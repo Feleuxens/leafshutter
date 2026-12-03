@@ -2,6 +2,7 @@
 //! OpenAPI schema (`just gen`) always matches the routes that exist.
 
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 use sqlx::PgPool;
 use utoipa::OpenApi;
@@ -26,19 +27,44 @@ pub struct AppState {
     pub db: PgPool,
     pub settings: Settings,
     pub auth: Arc<Auth>,
+    /// Set once an owner exists; it never goes back.
+    pub owner_known: Arc<AtomicBool>,
+}
+
+impl AppState {
+    pub fn new(db: PgPool, settings: Settings, auth: Auth) -> Self {
+        Self {
+            db,
+            settings,
+            auth: Arc::new(auth),
+            owner_known: Arc::new(AtomicBool::new(false)),
+        }
+    }
+
+    /// Whether the instance still needs its owner account.
+    pub async fn setup_required(&self) -> sqlx::Result<bool> {
+        if self.owner_known.load(Ordering::Relaxed) {
+            return Ok(false);
+        }
+        let exists = crate::owner::owner_exists(&self.db).await?;
+        if exists {
+            self.owner_known.store(true, Ordering::Relaxed);
+        }
+        Ok(!exists)
+    }
 }
 
 #[cfg(test)]
 impl AppState {
     pub fn for_tests(db: PgPool) -> Self {
-        Self {
-            settings: Settings::new(db.clone(), crate::settings::cipher::test_cipher()),
-            auth: Arc::new(Auth::new(
+        Self::new(
+            db.clone(),
+            Settings::new(db, crate::settings::cipher::test_cipher()),
+            Auth::new(
                 crate::auth::password::for_tests(),
                 crate::auth::client_ip::TrustedProxies::default(),
-            )),
-            db,
-        }
+            ),
+        )
     }
 }
 
@@ -70,6 +96,7 @@ fn api_router() -> OpenApiRouter<AppState> {
         .routes(routes!(admin::discard_job))
         .routes(routes!(admin::list_settings))
         .routes(routes!(admin::set_setting, admin::reset_setting))
+        .routes(routes!(admin::hand_over_ownership))
 }
 
 pub fn router(state: AppState) -> axum::Router {

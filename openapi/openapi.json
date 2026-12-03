@@ -201,6 +201,57 @@
         }
       }
     },
+    "/api/v1/admin/ownership": {
+      "post": {
+        "tags": [
+          "admin"
+        ],
+        "summary": "Hands the owner role to an admin. The current owner becomes an admin.",
+        "operationId": "hand_over_ownership",
+        "parameters": [
+          {
+            "name": "X-CSRF-Token",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/HandOver"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {},
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "No active admin with this username",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/admin/settings": {
       "get": {
         "tags": [
@@ -705,6 +756,18 @@
           }
         }
       },
+      "HandOver": {
+        "type": "object",
+        "required": [
+          "username"
+        ],
+        "properties": {
+          "username": {
+            "type": "string",
+            "description": "Username of the admin who becomes the owner."
+          }
+        }
+      },
       "Health": {
         "type": "object",
         "required": [
@@ -777,11 +840,16 @@
         "type": "object",
         "description": "Who is signed in, and the token to send in `X-CSRF-Token`.",
         "required": [
-          "csrf_token"
+          "csrf_token",
+          "setup_required"
         ],
         "properties": {
           "csrf_token": {
             "type": "string"
+          },
+          "setup_required": {
+            "type": "boolean",
+            "description": "No owner account exists yet: the site shows how to create one."
           },
           "user": {
             "oneOf": [

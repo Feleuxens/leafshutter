@@ -8,6 +8,7 @@ mod config;
 mod db;
 mod jobs;
 mod migrate;
+mod owner;
 mod serve;
 mod settings;
 mod shutdown;
@@ -33,6 +34,8 @@ enum Command {
     Worker(config::Worker),
     /// Apply database migrations, then exit.
     Migrate(config::Database),
+    /// Create the owner account. Asks for name, username, email and password.
+    CreateOwner(config::CreateOwner),
     /// Print the OpenAPI schema as JSON. Used by `just gen`.
     #[command(hide = true)]
     Openapi,
@@ -52,6 +55,7 @@ async fn main() -> ExitCode {
         Command::Serve(serve) => serve::run(&serve).await,
         Command::Worker(args) => worker::run(&args).await,
         Command::Migrate(database) => migrate::run(&database).await,
+        Command::CreateOwner(args) => owner::run_command(&args).await,
         Command::Openapi => print_openapi(),
     };
 

@@ -89,6 +89,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/ownership": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Hands the owner role to an admin. The current owner becomes an admin. */
+        post: operations["hand_over_ownership"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/settings": {
         parameters: {
             query?: never;
@@ -279,6 +296,10 @@ export interface components {
             kind: string;
             last_error?: string | null;
         };
+        HandOver: {
+            /** @description Username of the admin who becomes the owner. */
+            username: string;
+        };
         Health: {
             status: components["schemas"]["HealthStatus"];
         };
@@ -305,6 +326,8 @@ export interface components {
         /** @description Who is signed in, and the token to send in `X-CSRF-Token`. */
         SessionInfo: {
             csrf_token: string;
+            /** @description No owner account exists yet: the site shows how to create one. */
+            setup_required: boolean;
             user?: components["schemas"]["UserInfo"] | null;
         };
         /** @description A setting as the admin area shows it. Secret values are never sent. */
@@ -497,6 +520,46 @@ export interface operations {
                 };
             };
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    hand_over_ownership: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-CSRF-Token": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["HandOver"];
+            };
+        };
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description No active admin with this username */
+            422: {
                 headers: {
                     [name: string]: unknown;
                 };

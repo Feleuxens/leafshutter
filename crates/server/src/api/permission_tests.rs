@@ -38,6 +38,9 @@ fn no_body() -> Option<Value> {
 fn same_password() -> Option<Value> {
     Some(json!({ "current_password": PASSWORD, "new_password": PASSWORD }))
 }
+fn unknown_admin() -> Option<Value> {
+    Some(json!({ "username": "nobody" }))
+}
 fn setting_value() -> Option<Value> {
     Some(json!({ "value": 30 }))
 }
@@ -163,6 +166,21 @@ const PRIVATE_ROUTES: &[Case] = &[
             FORBIDDEN,
             S::NO_CONTENT,
             S::NO_CONTENT,
+        ],
+    ),
+    // Only the owner hands over ownership; "nobody" isn't an admin, so the
+    // owner gets 422 here (the happy path is tested in owner.rs).
+    (
+        "POST /api/v1/admin/ownership",
+        "/api/v1/admin/ownership",
+        "POST",
+        unknown_admin,
+        [
+            UNAUTHORIZED,
+            FORBIDDEN,
+            FORBIDDEN,
+            FORBIDDEN,
+            S::UNPROCESSABLE_ENTITY,
         ],
     ),
 ];

@@ -73,6 +73,32 @@ pub struct Serve {
     pub argon2: Argon2,
 }
 
+#[derive(Args)]
+pub struct CreateOwner {
+    #[command(flatten)]
+    pub database: Database,
+
+    #[command(flatten)]
+    pub argon2: Argon2,
+
+    /// The owner's name as shown on the site. Asked for when missing.
+    #[arg(long = "name")]
+    pub display_name: Option<String>,
+
+    /// Asked for when missing.
+    #[arg(long)]
+    pub username: Option<String>,
+
+    /// Asked for when missing.
+    #[arg(long)]
+    pub email: Option<String>,
+
+    /// Read the password from the first line of standard input instead of
+    /// asking for it, for scripts.
+    #[arg(long)]
+    pub password_stdin: bool,
+}
+
 /// Cost of password hashing. Higher values make stolen hashes harder to crack
 /// and each sign-in slower. Defaults follow the OWASP recommendation.
 #[derive(Args)]

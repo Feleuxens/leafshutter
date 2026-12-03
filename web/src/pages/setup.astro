@@ -1,0 +1,30 @@
+---
+// Shown until an owner account exists (see src/middleware.ts).
+import { pickLanguage, t } from '../i18n';
+
+const lang = pickLanguage(Astro.request.headers.get('accept-language'));
+Astro.response.status = 503;
+Astro.response.headers.set('Retry-After', '60');
+---
+
+<html lang={lang}>
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="robots" content="noindex" />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <link rel="icon" href="/favicon.ico" sizes="32x32" />
+    <title>{t(lang, 'setup.title')}</title>
+  </head>
+  <body>
+    <main>
+      <h1>{t(lang, 'setup.title')}</h1>
+      <p>{t(lang, 'setup.intro')}</p>
+      <p>{t(lang, 'setup.step')}</p>
+      <pre><code>docker compose exec server leafshutter create-owner</code></pre>
+      <p>{t(lang, 'setup.dev')}</p>
+      <pre><code>cargo run --bin leafshutter -- create-owner</code></pre>
+      <p>{t(lang, 'setup.after')}</p>
+    </main>
+  </body>
+</html>

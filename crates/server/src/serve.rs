@@ -11,14 +11,11 @@ pub async fn run(serve: &config::Serve) -> anyhow::Result<()> {
         serve.argon2.iterations,
         serve.argon2.parallelism,
     )?;
-    let state = AppState {
-        settings: crate::settings::Settings::new(db.clone(), cipher),
-        auth: std::sync::Arc::new(crate::auth::Auth::new(
-            passwords,
-            serve.trusted_proxies.clone(),
-        )),
-        db,
-    };
+    let state = AppState::new(
+        db.clone(),
+        crate::settings::Settings::new(db, cipher),
+        crate::auth::Auth::new(passwords, serve.trusted_proxies.clone()),
+    );
     let app = api::router(state);
 
     let listener = tokio::net::TcpListener::bind(serve.listen)

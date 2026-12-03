@@ -1,0 +1,7 @@
+{
+  "setup.title": "Leafshutter einrichten",
+  "setup.intro": "Leafshutter hat noch kein Eigentümerkonto. Der Eigentümer verwaltet die Seite und lädt alle anderen ein.",
+  "setup.step": "Lege das Eigentümerkonto auf dem Server an:",
+  "setup.dev": "In der Entwicklung stattdessen:",
+  "setup.after": "Der Befehl fragt nach Name, Benutzername, E-Mail-Adresse und Passwort. Lade diese Seite danach neu."
+}

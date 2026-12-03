@@ -44,6 +44,8 @@ impl From<&SessionUser> for UserInfo {
 pub struct SessionInfo {
     pub user: Option<UserInfo>,
     pub csrf_token: String,
+    /// No owner account exists yet: the site shows how to create one.
+    pub setup_required: bool,
 }
 
 /// The current session. Visitors who aren't signed in get a CSRF token for
@@ -55,15 +57,18 @@ pub struct SessionInfo {
     responses((status = OK, body = SessionInfo))
 )]
 pub async fn current_session(
+    State(state): State<AppState>,
     MaybeUser(user): MaybeUser,
     jar: CookieJar,
-) -> (CookieJar, Json<SessionInfo>) {
-    match user {
+) -> Result<(CookieJar, Json<SessionInfo>), ApiError> {
+    let setup_required = state.setup_required().await?;
+    Ok(match user {
         Some(user) => (
             jar,
             Json(SessionInfo {
                 user: Some(UserInfo::from(&user)),
                 csrf_token: user.csrf_token,
+                setup_required,
             }),
         ),
         None => {
@@ -78,10 +83,11 @@ pub async fn current_session(
                 Json(SessionInfo {
                     user: None,
                     csrf_token: token,
+                    setup_required,
                 }),
             )
         }
-    }
+    })
 }
 
 #[derive(Debug, Deserialize, ToSchema)]
@@ -167,6 +173,7 @@ pub async fn sign_in(
         Json(SessionInfo {
             user: Some(UserInfo::from(&session)),
             csrf_token: new.csrf_token,
+            setup_required: false,
         }),
     ))
 }

@@ -4,6 +4,7 @@
 //! other I/O dependencies, so its rules can be tested exhaustively. Anything
 //! that needs a clock or randomness takes it as an argument.
 
+pub mod accounts;
 pub mod ids;
 pub mod metadata;
 pub mod permissions;

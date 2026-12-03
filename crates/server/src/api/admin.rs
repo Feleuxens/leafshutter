@@ -201,3 +201,40 @@ pub async fn reset_setting(
     tracing::info!(setting = key, by = %user.user_id, "setting reset");
     Ok(StatusCode::NO_CONTENT)
 }
+
+#[derive(Debug, Deserialize, ToSchema)]
+pub struct HandOver {
+    /// Username of the admin who becomes the owner.
+    pub username: String,
+}
+
+/// Hands the owner role to an admin. The current owner becomes an admin.
+#[utoipa::path(
+    post,
+    path = "/api/v1/admin/ownership",
+    tag = "admin",
+    request_body = HandOver,
+    params(("X-CSRF-Token" = String, Header)),
+    responses(
+        (status = NO_CONTENT),
+        (status = UNPROCESSABLE_ENTITY, body = ErrorBody, description = "No active admin with this username"),
+        (status = FORBIDDEN, body = ErrorBody),
+    )
+)]
+pub async fn hand_over_ownership(
+    State(state): State<AppState>,
+    CurrentUser(user): CurrentUser,
+    Json(body): Json<HandOver>,
+) -> Result<StatusCode, ApiError> {
+    user.permit(InstanceAction::TransferOwnership)?;
+    match crate::owner::hand_over(&state.db, user.user_id, &body.username).await {
+        Ok(to) => {
+            tracing::info!(from = %user.user_id, %to, "owner role handed over");
+            Ok(StatusCode::NO_CONTENT)
+        }
+        Err(crate::owner::HandOverError::NoSuchAdmin) => Err(ApiError::Invalid(
+            "there is no active admin with this username".into(),
+        )),
+        Err(crate::owner::HandOverError::Database(e)) => Err(e.into()),
+    }
+}

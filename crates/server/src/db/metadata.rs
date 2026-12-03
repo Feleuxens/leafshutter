@@ -34,7 +34,6 @@ pub async fn store(
 
 /// The metadata of an item that the policy allows visitors to see, or `None`
 /// when nothing was extracted.
-#[cfg_attr(not(test), expect(dead_code, reason = "used by the photo view (#62)"))]
 pub async fn visible(
     db: impl PgExecutor<'_>,
     item_id: Uuid,

@@ -1,0 +1,47 @@
+---
+// A photo's own page: the same view as the overlay, rendered on the server,
+// for shared links, link previews and visitors without JavaScript.
+import { PhotoView } from '../../../components/public/PhotoView';
+import BaseLayout from '../../../layouts/BaseLayout.astro';
+import { parseAlbumParam } from '../../../lib/route';
+import { visitorApi } from '../../../lib/visitor';
+import { albumUrl, photoUrl, site } from '../../../site';
+
+const lang = Astro.locals.lang;
+const info = site();
+const param = parseAlbumParam(Astro.params.album);
+const photoId = Astro.params.photo ?? '';
+if (!param || !/^[0-9A-Za-z]{10}$/.test(photoId)) return Astro.rewrite('/404');
+const api = visitorApi(Astro);
+const { data: resolved } = await api.GET('/api/v1/resolve', {
+  params: { query: { slug: param.slug, photo: photoId, secret: param.secret } },
+});
+if (!resolved) return Astro.rewrite('/404');
+const self = photoUrl(resolved.slug, resolved.photo ?? photoId, param.secret);
+if (resolved.redirect) return Astro.redirect(self, 301);
+
+const [{ data: album }, { data: photo }] = await Promise.all([
+  api.GET('/api/v1/albums/{id}', {
+    params: { path: { id: resolved.album }, query: { secret: param.secret } },
+  }),
+  api.GET('/api/v1/albums/{id}/media/{item}', {
+    params: { path: { id: resolved.album, item: photoId }, query: { secret: param.secret } },
+  }),
+]);
+if (!album || !photo) return Astro.rewrite('/404');
+if (album.noindex) Astro.response.headers.set('x-robots-tag', 'noindex');
+const base = albumUrl(resolved.slug, param.secret);
+const links = {
+  close: `${base}#${photo.id}`,
+  previous: photo.previous ? `${base}/${photo.previous}` : undefined,
+  next: photo.next ? `${base}/${photo.next}` : undefined,
+  self,
+};
+const title = photo.title || album.title;
+---
+
+<BaseLayout title={`${title} · ${info.name}`} bodyClass="ls-photo-page">
+  <main id="main">
+    <PhotoView client:idle photo={photo} albumTitle={album.title} links={links} lang={lang} />
+  </main>
+</BaseLayout>

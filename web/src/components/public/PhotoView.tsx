@@ -1,0 +1,216 @@
+// One photo with its details: the photo large, a bar with close, position
+// and actions, arrows to the neighbours, and the info panel. The same
+// component renders the photo page on the server and the overlay over the
+// album. Every control is a link or button that works without JavaScript;
+// the overlay replaces the links' navigation with its own.
+import { useEffect, useRef, useState, type TouchEvent } from 'react';
+
+import type { components } from '../../api/schema';
+import { t, type Language } from '../../i18n';
+import { metadataRows } from '../../lib/photo';
+import { LineIcon } from '../ui/LineIcon';
+import { Picture } from '../ui/Picture';
+import { ShareButton } from './ShareButton';
+
+export type Photo = components['schemas']['Photo'];
+
+export interface PhotoLinks {
+  close: string;
+  previous?: string;
+  next?: string;
+  self: string;
+}
+
+interface Props {
+  photo: Photo;
+  albumTitle: string;
+  links: PhotoLinks;
+  lang: Language;
+  /** In the overlay: handlers instead of following the links. */
+  onClose?: () => void;
+  onPrevious?: () => void;
+  onNext?: () => void;
+}
+
+const SWIPE = 50;
+
+export function PhotoView({ photo, albumTitle, links, lang, onClose, onPrevious, onNext }: Props) {
+  const [details, setDetails] = useState(false);
+  const touch = useRef<{ x: number; y: number } | null>(null);
+  const hdr = photo.image?.sources.some((s) => s.hdr) ?? false;
+  const rows = metadataRows(photo, lang);
+  const copyright = [
+    photo.copyright.creator && `© ${photo.copyright.creator}`,
+    photo.copyright.notice,
+  ]
+    .filter(Boolean)
+    .join(' · ');
+  const ratio = photo.image ? photo.image.width / photo.image.height : 1.5;
+
+  // Keyboard: arrows move, Escape closes. On the photo page the links do it.
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if (event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey) return;
+      const target = event.target as HTMLElement | null;
+      if (target?.closest('input, textarea, select')) return;
+      const go = (handler: (() => void) | undefined, href: string | undefined) => {
+        if (handler) handler();
+        else if (href) window.location.assign(href);
+        else return false;
+        event.preventDefault();
+        return true;
+      };
+      if (event.key === 'ArrowLeft') go(links.previous ? onPrevious : undefined, links.previous);
+      else if (event.key === 'ArrowRight') go(links.next ? onNext : undefined, links.next);
+      else if (event.key === 'Escape') go(onClose, links.close);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [links, onClose, onNext, onPrevious]);
+
+  const follow = (handler: (() => void) | undefined) => (event: React.MouseEvent) => {
+    if (!handler || event.metaKey || event.ctrlKey || event.shiftKey) return;
+    event.preventDefault();
+    handler();
+  };
+
+  function onTouchStart(event: TouchEvent) {
+    const t0 = event.touches[0];
+    touch.current = { x: t0.clientX, y: t0.clientY };
+  }
+
+  function onTouchEnd(event: TouchEvent) {
+    const start = touch.current;
+    touch.current = null;
+    if (!start) return;
+    const end = event.changedTouches[0];
+    const dx = end.clientX - start.x;
+    const dy = end.clientY - start.y;
+    if (Math.abs(dx) > SWIPE && Math.abs(dx) > Math.abs(dy) * 1.5) {
+      if (dx < 0 && links.next) (onNext ?? (() => window.location.assign(links.next!)))();
+      if (dx > 0 && links.previous)
+        (onPrevious ?? (() => window.location.assign(links.previous!)))();
+    } else if (dy < -SWIPE && Math.abs(dy) > Math.abs(dx) * 1.5) {
+      setDetails(true);
+    } else if (dy > SWIPE && details) {
+      setDetails(false);
+    }
+  }
+
+  return (
+    <div className="ls-photo-view" data-details={details || undefined}>
+      <div className="ls-photo-stage" onTouchStart={onTouchStart} onTouchEnd={onTouchEnd}>
+        <div className="ls-photo-bar">
+          <a
+            className="ls-button ls-button--icon ls-photo-close"
+            href={links.close}
+            onClick={follow(onClose)}
+            aria-label={t(lang, 'photo.close')}
+          >
+            <LineIcon name="close" />
+          </a>
+          <p className="ls-meta ls-photo-position">
+            {albumTitle} · {photo.position} / {photo.total}
+          </p>
+          <div className="ls-photo-tools">
+            <ShareButton
+              title={photo.title || albumTitle}
+              url={links.self}
+              label={t(lang, 'share.label')}
+              copied={t(lang, 'share.copied')}
+              className="ls-button ls-button--icon"
+            />
+            {/* The download button (#56) goes here. */}
+            <button
+              type="button"
+              className="ls-button ls-button--icon ls-photo-info-toggle"
+              aria-pressed={details}
+              aria-label={t(lang, 'photo.info')}
+              onClick={() => setDetails((d) => !d)}
+            >
+              <LineIcon name="info" />
+            </button>
+          </div>
+        </div>
+
+        <div className="ls-photo-frame" style={{ '--ar': ratio } as React.CSSProperties}>
+          <Picture
+            image={photo.image}
+            alt={photo.alt}
+            sizes="(max-width: 60rem) 100vw, calc(100vw - 20rem)"
+            eager
+            className="ls-photo-picture"
+          />
+        </div>
+
+        {links.previous && (
+          <a
+            className="ls-button ls-button--icon ls-photo-arrow ls-photo-arrow--previous"
+            href={links.previous}
+            onClick={follow(onPrevious)}
+            aria-label={t(lang, 'photo.previous')}
+            rel="prev"
+          >
+            <LineIcon name="chevron-left" />
+          </a>
+        )}
+        {links.next && (
+          <a
+            className="ls-button ls-button--icon ls-photo-arrow ls-photo-arrow--next"
+            href={links.next}
+            onClick={follow(onNext)}
+            aria-label={t(lang, 'photo.next')}
+            rel="next"
+          >
+            <LineIcon name="chevron-right" />
+          </a>
+        )}
+      </div>
+
+      <aside className="ls-photo-info" aria-label={t(lang, 'photo.details')}>
+        <button
+          type="button"
+          className="ls-photo-handle"
+          aria-expanded={details}
+          aria-label={details ? t(lang, 'photo.hideDetails') : t(lang, 'photo.details')}
+          onClick={() => setDetails((d) => !d)}
+        />
+        {hdr && <span className="ls-badge ls-badge--hdr">HDR</span>}
+        {photo.title && <h1 className="ls-photo-title">{photo.title}</h1>}
+        <div className="ls-photo-sheet-tools">
+          <ShareButton
+            title={photo.title || albumTitle}
+            url={links.self}
+            label={t(lang, 'share.label')}
+            copied={t(lang, 'share.copied')}
+            className="ls-button ls-button--secondary ls-button--icon"
+          />
+          {/* The download button (#56) goes here. */}
+          <button
+            type="button"
+            className="ls-button ls-button--secondary"
+            aria-expanded={details}
+            onClick={() => setDetails((d) => !d)}
+          >
+            {details ? t(lang, 'photo.hideDetails') : t(lang, 'photo.info')}
+          </button>
+        </div>
+        <div className="ls-photo-more">
+          {photo.description && <p className="ls-photo-description">{photo.description}</p>}
+          {rows.length > 0 && (
+            <dl className="ls-photo-meta">
+              {rows.map((row) => (
+                <div key={row.label}>
+                  <dt>{row.label}</dt>
+                  <dd>{row.value}</dd>
+                </div>
+              ))}
+            </dl>
+          )}
+          {/* Category and tags (v1) go here. */}
+        </div>
+        {copyright && <p className="ls-photo-copyright">{copyright}</p>}
+      </aside>
+    </div>
+  );
+}

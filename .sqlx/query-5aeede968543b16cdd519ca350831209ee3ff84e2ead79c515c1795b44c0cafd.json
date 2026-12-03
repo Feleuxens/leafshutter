@@ -1,0 +1,124 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT kind, title, description, alt_text, captured_at, capture_offset_minutes,\n                  copyright_creator, copyright_notice, copyright_usage_terms\n           FROM media_items WHERE id = $1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "kind",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "media_items",
+            "name": "kind"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "title",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "media_items",
+            "name": "title"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "description",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "media_items",
+            "name": "description"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "alt_text",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "media_items",
+            "name": "alt_text"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "captured_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "media_items",
+            "name": "captured_at"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "capture_offset_minutes",
+        "type_info": "Int2",
+        "origin": {
+          "Table": {
+            "table": "media_items",
+            "name": "capture_offset_minutes"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "copyright_creator",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "media_items",
+            "name": "copyright_creator"
+          }
+        }
+      },
+      {
+        "ordinal": 7,
+        "name": "copyright_notice",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "media_items",
+            "name": "copyright_notice"
+          }
+        }
+      },
+      {
+        "ordinal": 8,
+        "name": "copyright_usage_terms",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "media_items",
+            "name": "copyright_usage_terms"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      true,
+      true,
+      true,
+      true,
+      true
+    ]
+  },
+  "hash": "5aeede968543b16cdd519ca350831209ee3ff84e2ead79c515c1795b44c0cafd"
+}

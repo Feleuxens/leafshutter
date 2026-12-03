@@ -272,3 +272,239 @@
     --row: 100px;
   }
 }
+
+/* --- Photo view ------------------------------------------------------------ */
+
+.ls-photo-page {
+  background: var(--bg);
+}
+
+.ls-photo-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  background: var(--bg);
+  outline: none;
+  animation: ls-fade var(--duration) var(--ease);
+}
+
+@keyframes ls-fade {
+  from {
+    opacity: 0;
+  }
+}
+
+.ls-photo-loading {
+  display: grid;
+  place-items: center;
+  height: 100%;
+  margin: 0;
+}
+
+.ls-photo-view {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 20rem;
+  height: 100dvh;
+  overflow: hidden;
+}
+
+.ls-photo-stage {
+  position: relative;
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  min-height: 0;
+  touch-action: pan-y pinch-zoom;
+}
+
+.ls-photo-bar {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-3) var(--space-4);
+}
+
+.ls-photo-position {
+  justify-content: center;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.ls-photo-tools {
+  display: flex;
+  gap: var(--space-1);
+}
+
+.ls-photo-bar .ls-button--icon {
+  border-color: transparent;
+}
+
+.ls-photo-frame {
+  container-type: size;
+  display: grid;
+  place-items: center;
+  min-height: 0;
+  padding: 0 var(--space-8) var(--space-6);
+}
+
+/* As large as fits, never cropped. */
+.ls-photo-picture {
+  width: min(100cqw, 100cqh * var(--ar));
+  height: auto;
+}
+
+.ls-photo-picture img {
+  object-fit: contain;
+}
+
+.ls-photo-arrow {
+  position: absolute;
+  inset-block-start: 50%;
+  translate: 0 -50%;
+  background: color-mix(in srgb, var(--surface-2) 80%, transparent);
+  border-color: transparent;
+}
+
+.ls-photo-arrow--previous {
+  inset-inline-start: var(--space-2);
+}
+
+.ls-photo-arrow--next {
+  inset-inline-end: var(--space-2);
+}
+
+.ls-photo-info {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  padding: var(--space-5);
+  border-inline-start: 1px solid var(--border);
+  background: var(--surface);
+  overflow-y: auto;
+}
+
+.ls-photo-info .ls-badge {
+  align-self: flex-start;
+}
+
+.ls-photo-handle,
+.ls-photo-sheet-tools {
+  display: none;
+}
+
+.ls-photo-title {
+  margin: 0;
+  font-size: 1.25rem;
+  font-weight: 600;
+  letter-spacing: var(--tracking-title);
+  overflow-wrap: anywhere;
+}
+
+.ls-photo-more {
+  display: grid;
+  gap: var(--space-4);
+}
+
+.ls-photo-description {
+  margin: 0;
+  color: var(--text-muted);
+  white-space: pre-line;
+}
+
+.ls-photo-meta {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-3) var(--space-4);
+  margin: 0;
+}
+
+.ls-photo-meta dt {
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+  letter-spacing: var(--tracking-meta);
+  text-transform: uppercase;
+  color: var(--text-muted);
+}
+
+.ls-photo-meta dd {
+  margin: 2px 0 0;
+  font-size: var(--text-sm);
+  overflow-wrap: anywhere;
+}
+
+.ls-photo-copyright {
+  margin: auto 0 0;
+  font-size: var(--text-sm);
+  color: var(--text-muted);
+}
+
+/* The info panel can be closed on wide screens too. */
+@media (min-width: 60.01rem) {
+  .ls-photo-view[data-details] {
+    grid-template-columns: minmax(0, 1fr) 0;
+  }
+
+  .ls-photo-view[data-details] .ls-photo-info {
+    visibility: hidden;
+  }
+}
+
+/* Phone: photo full width, a bottom sheet with title and buttons; swiping
+   up (or the Details button) opens the rest. */
+@media (max-width: 60rem) {
+  .ls-photo-view {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: minmax(0, 1fr) auto;
+  }
+
+  .ls-photo-tools {
+    display: none;
+  }
+
+  .ls-photo-frame {
+    padding: 0;
+  }
+
+  .ls-photo-arrow {
+    display: none;
+  }
+
+  .ls-photo-info {
+    gap: var(--space-3);
+    max-height: 70dvh;
+    padding: var(--space-2) var(--page-padding) max(var(--space-4), env(safe-area-inset-bottom));
+    border-inline-start: 0;
+    border-top: 1px solid var(--border);
+    border-radius: 16px 16px 0 0;
+  }
+
+  .ls-photo-handle {
+    display: block;
+    align-self: center;
+    width: 3rem;
+    height: var(--space-4);
+    padding: 0;
+    border: 0;
+    background: none;
+    cursor: pointer;
+  }
+
+  .ls-photo-handle::before {
+    content: '';
+    display: block;
+    height: 4px;
+    border-radius: 2px;
+    background: var(--border);
+  }
+
+  .ls-photo-sheet-tools {
+    display: flex;
+    gap: var(--space-2);
+  }
+
+  .ls-photo-view:not([data-details]) .ls-photo-more,
+  .ls-photo-view:not([data-details]) .ls-photo-copyright {
+    display: none;
+  }
+}

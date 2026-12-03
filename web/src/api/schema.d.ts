@@ -314,6 +314,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/albums/{id}/media/{item}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * One photo or video of an album, with the metadata the album shows and its
+         *     neighbours. Answers 404 when the visitor may not open the album, or the
+         *     item isn't (or no longer) in it.
+         */
+        get: operations["get_photo"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/albums/{id}/move": {
         parameters: {
             query?: never;
@@ -668,6 +689,11 @@ export interface components {
             current_password: string;
             new_password: string;
         };
+        Copyright: {
+            creator?: string | null;
+            notice?: string | null;
+            usage_terms?: string | null;
+        };
         /** @description An ancestor in the breadcrumb trail. */
         Crumb: {
             id: string;
@@ -772,6 +798,62 @@ export interface components {
         NewLink: {
             /** @description The new secret for sharing links. The old link stops working at once. */
             link_secret: string;
+        };
+        Photo: {
+            /** @description The text for screen readers: alt text, otherwise title, otherwise empty. */
+            alt: string;
+            /** @description Local capture date where it was taken, `YYYY-MM-DD`, when shown. */
+            captured_date?: string | null;
+            /** @description Local capture time, `HH:MM`, when shown. */
+            captured_time?: string | null;
+            copyright: components["schemas"]["Copyright"];
+            description: string;
+            /** @description Short ID used in API paths and page URLs. */
+            id: string;
+            image?: components["schemas"]["Image"] | null;
+            /** @description `image` or `video`. */
+            kind: string;
+            metadata: components["schemas"]["PhotoMetadata"];
+            next?: string | null;
+            /**
+             * Format: int64
+             * @description Position in the album, from 1.
+             */
+            position: number;
+            /** @description Short IDs of the neighbours in the album's order. */
+            previous?: string | null;
+            title: string;
+            /** Format: int64 */
+            total: number;
+        };
+        /** @description Metadata a visitor may see. Every field the album's policy hides is null. */
+        PhotoMetadata: {
+            /**
+             * Format: double
+             * @description f-number, for example 2.8.
+             */
+            aperture?: number | null;
+            camera?: string | null;
+            camera_serial?: string | null;
+            /**
+             * Format: double
+             * @description Exposure time in seconds, for example 0.004.
+             */
+            exposure_seconds?: number | null;
+            /** Format: double */
+            focal_length_mm?: number | null;
+            /** Format: int32 */
+            iso?: number | null;
+            /**
+             * Format: double
+             * @description Shown only when the policy allows the GPS position.
+             */
+            latitude?: number | null;
+            lens?: string | null;
+            lens_serial?: string | null;
+            /** Format: double */
+            longitude?: number | null;
+            software?: string | null;
         };
         Readiness: {
             status: components["schemas"]["ReadinessStatus"];
@@ -1701,6 +1783,48 @@ export interface operations {
                 };
             };
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    get_photo: {
+        parameters: {
+            query?: {
+                /** @description The secret from an unlisted link. */
+                secret?: string | null;
+            };
+            header?: never;
+            path: {
+                id: string;
+                item: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Photo"];
+                };
+            };
+            /** @description The album needs a password */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };

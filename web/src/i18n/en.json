@@ -120,5 +120,21 @@
   "share.copied": "Link copied",
   "notFound.title": "Page not found",
   "notFound.text": "This page doesn't exist, or you can't see it. Check the address, or start from the album overview.",
-  "notFound.home": "Go to the albums"
+  "notFound.home": "Go to the albums",
+  "photo.close": "Back to the album",
+  "photo.previous": "Previous photo",
+  "photo.next": "Next photo",
+  "photo.info": "Details",
+  "photo.details": "Photo details",
+  "photo.hideDetails": "Hide details",
+  "photo.captured": "Captured",
+  "photo.camera": "Camera",
+  "photo.lens": "Lens",
+  "photo.focal": "Focal length",
+  "photo.exposure": "Exposure",
+  "photo.location": "Location",
+  "photo.cameraSerial": "Serial number",
+  "photo.software": "Software",
+  "photo.loading": "Loading photo …",
+  "photo.failed": "This photo couldn't be loaded."
 }

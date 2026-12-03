@@ -119,6 +119,7 @@ export function PhotoGrid({
             <li key={item.id} style={{ '--ar': ratio } as React.CSSProperties}>
               <a
                 className="ls-photo-tile"
+                id={item.id}
                 href={`${base}/${item.id}`}
                 data-item={item.id}
                 onClick={(event) => {

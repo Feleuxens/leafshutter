@@ -9,7 +9,7 @@ use super::auth_tests::Browser;
 use crate::storage::LOCAL_TARGET;
 
 /// Marks an item processed, with 400 and 800 px derivatives in two formats.
-async fn process(db: &PgPool, item: &str) {
+pub(crate) async fn process(db: &PgPool, item: &str) {
     sqlx::query(
         "INSERT INTO media_files (id, item_id, role, item_version, generation, format, color_space, byte_size, storage_target_id, storage_path)
          SELECT $1, id, 'original', version, generation, 'jpeg', 'Display P3', 1, $2, $3 FROM media_items WHERE short_id = $4",

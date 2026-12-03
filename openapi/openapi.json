@@ -1065,6 +1065,75 @@
         }
       }
     },
+    "/api/v1/albums/{id}/media/{item}": {
+      "get": {
+        "tags": [
+          "albums"
+        ],
+        "summary": "One photo or video of an album, with the metadata the album shows and its\nneighbours. Answers 404 when the visitor may not open the album, or the\nitem isn't (or no longer) in it.",
+        "operationId": "get_photo",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "item",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "secret",
+            "in": "query",
+            "description": "The secret from an unlisted link.",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Photo"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The album needs a password",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/albums/{id}/move": {
       "post": {
         "tags": [
@@ -2072,6 +2141,29 @@
           }
         }
       },
+      "Copyright": {
+        "type": "object",
+        "properties": {
+          "creator": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "notice": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "usage_terms": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
       "Crumb": {
         "type": "object",
         "description": "An ancestor in the breadcrumb trail.",
@@ -2360,6 +2452,174 @@
           "link_secret": {
             "type": "string",
             "description": "The new secret for sharing links. The old link stops working at once."
+          }
+        }
+      },
+      "Photo": {
+        "type": "object",
+        "required": [
+          "id",
+          "kind",
+          "title",
+          "description",
+          "alt",
+          "metadata",
+          "copyright",
+          "position",
+          "total"
+        ],
+        "properties": {
+          "alt": {
+            "type": "string",
+            "description": "The text for screen readers: alt text, otherwise title, otherwise empty."
+          },
+          "captured_date": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Local capture date where it was taken, `YYYY-MM-DD`, when shown."
+          },
+          "captured_time": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Local capture time, `HH:MM`, when shown."
+          },
+          "copyright": {
+            "$ref": "#/components/schemas/Copyright"
+          },
+          "description": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string",
+            "description": "Short ID used in API paths and page URLs."
+          },
+          "image": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Image"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "kind": {
+            "type": "string",
+            "description": "`image` or `video`."
+          },
+          "metadata": {
+            "$ref": "#/components/schemas/PhotoMetadata"
+          },
+          "next": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "position": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Position in the album, from 1."
+          },
+          "previous": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Short IDs of the neighbours in the album's order."
+          },
+          "title": {
+            "type": "string"
+          },
+          "total": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "PhotoMetadata": {
+        "type": "object",
+        "description": "Metadata a visitor may see. Every field the album's policy hides is null.",
+        "properties": {
+          "aperture": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double",
+            "description": "f-number, for example 2.8."
+          },
+          "camera": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "camera_serial": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "exposure_seconds": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double",
+            "description": "Exposure time in seconds, for example 0.004."
+          },
+          "focal_length_mm": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double"
+          },
+          "iso": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "minimum": 0
+          },
+          "latitude": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double",
+            "description": "Shown only when the policy allows the GPS position."
+          },
+          "lens": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "lens_serial": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "longitude": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double"
+          },
+          "software": {
+            "type": [
+              "string",
+              "null"
+            ]
           }
         }
       },

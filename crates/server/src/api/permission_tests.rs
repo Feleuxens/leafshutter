@@ -21,6 +21,8 @@ const PUBLIC_ROUTES: &[(&str, &str)] = &[
     ("GET", "/api/v1/albums/{id}"),
     // Same rules as the album; tested in album_media_tests.rs.
     ("GET", "/api/v1/albums/{id}/media"),
+    // Same rules as the album; tested in photos/tests.rs.
+    ("GET", "/api/v1/albums/{id}/media/{item}"),
     ("GET", "/api/v1/resolve"),
 ];
 

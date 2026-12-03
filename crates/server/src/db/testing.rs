@@ -1,22 +1,13 @@
 //! Rows for database tests.
 
-use leafshutter_core::ids::{InternalId, Secret, ShortId};
+use leafshutter_core::ids::{Secret, ShortId};
 use sqlx::PgPool;
 use uuid::Uuid;
 
+pub use crate::db::new_id;
+
 /// The storage target every migrated database has.
 pub const LOCAL_TARGET: Uuid = uuid::uuid!("019ae4a0-0000-7000-8000-000000000001");
-
-pub fn new_id() -> Uuid {
-    let millis = u64::try_from(
-        std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .unwrap()
-            .as_millis(),
-    )
-    .unwrap();
-    *InternalId::new_v7(millis, &mut rand::rng()).as_uuid()
-}
 
 /// A user with one album containing one photo.
 pub struct Fixture {

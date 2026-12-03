@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE jobs SET status = 'queued', attempts = 0, run_after = now(), updated_at = now()\n         WHERE id = $1 AND status = 'failed'",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "ff9cb6473b9a45ed9a470b813d8e4f7ced6177fbaa74b3b8c2bee4c55b942e10"
+}

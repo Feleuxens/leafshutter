@@ -2,7 +2,9 @@
 //! command-line flags). Settings an admin edits live in the database instead.
 //! Every variable here is listed in `.env.example`.
 
+use std::collections::HashMap;
 use std::net::SocketAddr;
+use std::str::FromStr;
 
 use clap::{Args, ValueEnum};
 
@@ -31,8 +33,81 @@ pub struct Serve {
     pub listen: SocketAddr,
 }
 
+#[derive(Args)]
+pub struct Worker {
+    #[command(flatten)]
+    pub database: Database,
+
+    /// Parallel jobs per kind, for example `process_image=4,process_video=1`.
+    /// Kinds not listed keep their default.
+    #[arg(long, env = "LEAFSHUTTER_WORKER_CONCURRENCY", default_value = "")]
+    pub concurrency: Concurrency,
+
+    /// Seconds running jobs may take to finish after a stop signal before they
+    /// are cancelled and returned to the queue.
+    #[arg(long, env = "LEAFSHUTTER_WORKER_SHUTDOWN_GRACE", default_value = "30", value_parser = parse_seconds)]
+    pub shutdown_grace: Seconds,
+}
+
+#[derive(Debug, Clone, Copy)]
+pub struct Seconds(pub u64);
+
+impl From<Seconds> for std::time::Duration {
+    fn from(seconds: Seconds) -> Self {
+        Self::from_secs(seconds.0)
+    }
+}
+
+fn parse_seconds(input: &str) -> Result<Seconds, String> {
+    input
+        .parse()
+        .map(Seconds)
+        .map_err(|_| format!("expected a whole number of seconds, found {input:?}"))
+}
+
+/// Parallel jobs per kind, parsed from `kind=n,kind=n`.
+#[derive(Debug, Clone, Default)]
+pub struct Concurrency(pub HashMap<String, usize>);
+
+impl FromStr for Concurrency {
+    type Err = String;
+
+    fn from_str(input: &str) -> Result<Self, Self::Err> {
+        let mut limits = HashMap::new();
+        for entry in input.split(',').map(str::trim).filter(|e| !e.is_empty()) {
+            let (kind, limit) = entry
+                .split_once('=')
+                .ok_or_else(|| format!("expected kind=number, found {entry:?}"))?;
+            let limit: usize = limit
+                .trim()
+                .parse()
+                .ok()
+                .filter(|&n| n > 0)
+                .ok_or_else(|| format!("expected a number of at least 1 for {kind:?}"))?;
+            limits.insert(kind.trim().to_owned(), limit);
+        }
+        Ok(Self(limits))
+    }
+}
+
 #[derive(Clone, Copy, ValueEnum)]
 pub enum LogFormat {
     Json,
     Pretty,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn concurrency_limits_are_parsed() {
+        let parsed: Concurrency = " process_image=4, process_video = 1 ,".parse().unwrap();
+        assert_eq!(parsed.0.get("process_image"), Some(&4));
+        assert_eq!(parsed.0.get("process_video"), Some(&1));
+        assert!("".parse::<Concurrency>().unwrap().0.is_empty());
+        assert!("process_image".parse::<Concurrency>().is_err());
+        assert!("process_image=0".parse::<Concurrency>().is_err());
+        assert!("process_image=x".parse::<Concurrency>().is_err());
+    }
 }

@@ -1,8 +1,10 @@
 use std::time::Duration;
 
 use anyhow::Context;
+use leafshutter_core::ids::InternalId;
 use sqlx::PgPool;
 use sqlx::postgres::PgPoolOptions;
+use uuid::Uuid;
 
 /// How long a request waits for a free connection before it fails.
 const ACQUIRE_TIMEOUT: Duration = Duration::from_secs(3);
@@ -24,6 +26,14 @@ pub async fn connect(url: &str) -> anyhow::Result<PgPool> {
         .await
         .context("cannot reach the database at DATABASE_URL")?;
     Ok(pool)
+}
+
+/// A new primary key: a UUIDv7 from the current time and the system CSPRNG.
+pub fn new_id() -> Uuid {
+    let millis = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |d| u64::try_from(d.as_millis()).unwrap_or(u64::MAX));
+    *InternalId::new_v7(millis, &mut rand::rng()).as_uuid()
 }
 
 pub mod metadata;

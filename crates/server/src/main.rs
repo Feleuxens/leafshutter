@@ -5,6 +5,7 @@ use clap::{Parser, Subcommand};
 mod api;
 mod config;
 mod db;
+mod jobs;
 mod migrate;
 mod serve;
 mod shutdown;
@@ -27,7 +28,7 @@ enum Command {
     /// Serve the HTTP API and media files.
     Serve(config::Serve),
     /// Run background jobs.
-    Worker(config::Database),
+    Worker(config::Worker),
     /// Apply database migrations, then exit.
     Migrate(config::Database),
     /// Print the OpenAPI schema as JSON. Used by `just gen`.
@@ -47,7 +48,7 @@ async fn main() -> ExitCode {
 
     let result = match cli.command {
         Command::Serve(serve) => serve::run(&serve).await,
-        Command::Worker(database) => worker::run(&database).await,
+        Command::Worker(args) => worker::run(&args).await,
         Command::Migrate(database) => migrate::run(&database).await,
         Command::Openapi => print_openapi(),
     };

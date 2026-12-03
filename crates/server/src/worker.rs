@@ -1,14 +1,29 @@
+use tokio_util::sync::CancellationToken;
+
 use crate::config;
+use crate::jobs::{self, Registry, WorkerConfig};
 
 /// Runs background jobs until the process is told to stop.
-///
-/// The job queue arrives in its own issue; for now the worker only checks
-/// that it can reach the database and then waits.
-pub async fn run(database: &config::Database) -> anyhow::Result<()> {
-    let pool = crate::db::connect(&database.database_url).await?;
-    tracing::info!(version = leafshutter_core::VERSION, "worker started");
+pub async fn run(args: &config::Worker) -> anyhow::Result<()> {
+    let db = crate::db::connect(&args.database.database_url).await?;
+    let mut registry = Registry::standard();
+    registry.set_concurrency(&args.concurrency.0);
 
-    crate::shutdown::signal().await;
-    pool.close().await;
+    let shutdown = CancellationToken::new();
+    tokio::spawn({
+        let shutdown = shutdown.clone();
+        async move {
+            crate::shutdown::signal().await;
+            shutdown.cancel();
+        }
+    });
+
+    let config = WorkerConfig {
+        shutdown_grace: args.shutdown_grace.into(),
+        ..WorkerConfig::default()
+    };
+    tracing::info!(version = leafshutter_core::VERSION, "starting worker");
+    jobs::run(db.clone(), registry, config, shutdown).await?;
+    db.close().await;
     Ok(())
 }

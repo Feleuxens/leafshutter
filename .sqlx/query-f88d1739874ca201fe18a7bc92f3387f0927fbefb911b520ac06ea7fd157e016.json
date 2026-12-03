@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE jobs\n         SET status = 'queued', attempts = greatest(attempts - 1, 0), run_after = now(),\n             lease_expires_at = NULL, locked_by = NULL, progress = NULL, updated_at = now()\n         WHERE locked_by = $1 AND status = 'running'",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "f88d1739874ca201fe18a7bc92f3387f0927fbefb911b520ac06ea7fd157e016"
+}

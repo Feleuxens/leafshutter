@@ -1,0 +1,122 @@
+# Runs the same `just` recipes as docs/development.md. Each step's name says
+# which command reproduces it locally.
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  CARGO_TERM_COLOR: always
+  # Queries compile against the committed data in .sqlx/.
+  SQLX_OFFLINE: "true"
+  # Tells `just` that CI provides the test database.
+  LEAFSHUTTER_CI: "1"
+
+jobs:
+  rust:
+    name: Rust
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_USER: leafshutter
+          POSTGRES_PASSWORD: leafshutter
+          POSTGRES_DB: leafshutter
+          POSTGRES_INITDB_ARGS: --locale-provider=icu --icu-locale=und
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U leafshutter -d leafshutter"
+          --health-interval 2s --health-timeout 3s --health-retries 15
+    env:
+      DATABASE_URL: postgres://leafshutter:leafshutter@localhost:5432/leafshutter
+      TEST_DATABASE_URL: postgres://leafshutter:leafshutter@localhost:5432/leafshutter
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Install the Rust toolchain from rust-toolchain.toml
+        run: rustup toolchain install
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      - uses: taiki-e/install-action@43dc658ea8a4fa76c68a84c0acd17c34169b6e2a # v2.90.12
+        with:
+          tool: just,sqlx-cli
+      - name: Formatting and Clippy (run `just lint-rust`)
+        run: just lint-rust
+      - name: Tests (run `just test-rust`)
+        run: just test-rust
+      - name: SQLx query data is up to date (run `just prepare` and commit .sqlx/)
+        env:
+          SQLX_OFFLINE: "false"
+        run: |
+          cargo run --quiet --bin leafshutter -- migrate
+          cargo sqlx prepare --workspace --check -- --all-targets
+
+  dependencies:
+    name: Dependency licences and advisories
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: taiki-e/install-action@43dc658ea8a4fa76c68a84c0acd17c34169b6e2a # v2.90.12
+        with:
+          tool: just,cargo-deny
+      - name: cargo-deny (run `just deny`)
+        run: just deny
+
+  web:
+    name: Web
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: web/.nvmrc
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - uses: taiki-e/install-action@43dc658ea8a4fa76c68a84c0acd17c34169b6e2a # v2.90.12
+        with:
+          tool: just
+      - name: Install dependencies (run `just setup`)
+        run: just setup
+      - name: Formatting, types and lint rules (run `just lint-web`)
+        run: just lint-web
+      - name: Tests (run `just test-web`)
+        run: just test-web
+      - name: Build (run `npm --prefix web run build`)
+        run: npm --prefix web run build
+
+  generated:
+    name: Generated files are up to date
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Install the Rust toolchain from rust-toolchain.toml
+        run: rustup toolchain install
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: web/.nvmrc
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - uses: taiki-e/install-action@43dc658ea8a4fa76c68a84c0acd17c34169b6e2a # v2.90.12
+        with:
+          tool: just
+      - run: just setup
+      - name: Regenerate (run `just gen`)
+        run: just gen
+      - name: Compare with the committed files
+        run: |
+          if [ -n "$(git status --porcelain -- openapi web/src/api)" ]; then
+            git status --short -- openapi web/src/api
+            git diff -- openapi web/src/api
+            echo "::error::The OpenAPI schema or the web API types are out of date. Run \`just gen\` and commit the result."
+            exit 1
+          fi

@@ -14,6 +14,13 @@ database. You also know which checks to run before you commit.
   OrbStack and colima all work, and so does the standalone `docker-compose`
   command.
 - **[just](https://just.systems)** to run the development tasks.
+- **sqlx-cli** and **cargo-deny**, for the database query check and the
+  dependency check:
+
+  ```sh
+  cargo install --locked sqlx-cli --no-default-features --features rustls,postgres
+  cargo install --locked cargo-deny
+  ```
 
 ## Start Leafshutter
 
@@ -64,11 +71,16 @@ database keeps running in the background and keeps its data; stop it with
 | API server (`leafshutter serve`) | <http://127.0.0.1:8080> | `just dev` |
 | Worker (`leafshutter worker`) | no port | `just dev` |
 | PostgreSQL 17 | `127.0.0.1:54329` | `just dev` or `just db-up` |
+| PostgreSQL 17 for tests | `127.0.0.1:54330` | `just test` |
 
 In development, the web app forwards `/api` and `/media` to the API server, so
 the browser talks to one address, as it does behind a reverse proxy in
-production. The database listens on port 54329 instead of 5432, so it doesn't
-collide with another PostgreSQL on your computer.
+production. The databases listen on ports 54329 and 54330 instead of 5432, so
+they don't collide with another PostgreSQL on your computer.
+
+The test database is separate from your development data. Each integration
+test creates its own database there and drops it afterwards, and everything is
+kept in memory, so stopping it with `just test-db-down` deletes it.
 
 ## Everyday tasks
 
@@ -78,14 +90,17 @@ Run `just` to list every task.
 |---|---|
 | `just dev` | Starts the database, applies migrations, then runs the server, worker and web app |
 | `just gen` | Regenerates the OpenAPI schema and the web app's API types |
+| `just prepare` | Refreshes the SQLx query data in `.sqlx/` |
 | `just fmt` | Formats Rust and web code |
 | `just lint` | Checks formatting, Clippy warnings, TypeScript types and lint rules |
-| `just test` | Runs the Rust and web tests |
+| `just test` | Starts the test database, then runs the Rust and web tests |
+| `just deny` | Checks dependency licences and security advisories |
 | `just build` | Builds the release binary and the web app |
-| `just check` | Runs `lint`, `test` and `build`, in that order |
+| `just check` | Runs `lint`, `test`, `deny` and `build`, in that order |
 | `just db-up` | Starts only the database |
 | `just db-down` | Stops the database and keeps its data |
 | `just db-reset` | Deletes the database and all its data |
+| `just test-db-down` | Stops and deletes the test database |
 
 `just db-reset` cannot be undone. Your development data is gone afterwards;
 the next `just dev` creates an empty database and applies the migrations again.
@@ -112,17 +127,56 @@ change and its callers can't drift apart.
 Commit the generated files together with the change. CI fails when they are
 out of date.
 
+## Change a SQL query
+
+SQL queries are checked against the database schema at compile time. So that
+building needs no running database, the checked queries are stored in `.sqlx/`
+and `.env` sets `SQLX_OFFLINE=true`.
+
+After you add or change a query, or add a migration:
+
+1. Refresh the stored query data:
+
+   ```sh
+   just prepare
+   ```
+
+   This starts the dev database, applies the migrations and rewrites `.sqlx/`.
+
+2. Commit the changes in `.sqlx/` together with your change. CI fails when
+   they are out of date.
+
 ## Before you commit
 
 Run the checks in this order and fix what each one reports before going on:
 
 1. `just gen`, if you changed an API route or its types.
-2. `just fmt` formats the code, so formatting never fails the next step.
-3. `just lint` finds type errors, Clippy warnings and lint problems.
-4. `just test` runs the tests.
-5. `just build` makes sure the release build and the web build succeed.
+2. `just prepare`, if you changed a SQL query or added a migration.
+3. `just fmt` formats the code, so formatting never fails the next step.
+4. `just lint` finds type errors, Clippy warnings and lint problems.
+5. `just test` runs the tests.
+6. `just deny`, if you added or updated a dependency.
+7. `just build` makes sure the release build and the web build succeed.
 
-`just check` runs steps 3 to 5 in one go.
+`just check` runs steps 4 to 7 in one go.
+
+## Continuous integration
+
+Every push to `main` and every pull request runs the same checks on GitHub
+(`.github/workflows/ci.yml`). Each step's name contains the command that
+reproduces it locally, for example **Tests (run `just test-rust`)**.
+
+CI also fails when:
+
+- `openapi/openapi.json` or `web/src/api/schema.d.ts` differ from what
+  `just gen` produces;
+- `.sqlx/` differs from what `just prepare` produces;
+- a dependency has a licence that isn't allowed in `deny.toml`, or a known
+  security advisory.
+
+To accept a new licence, add it to `allow` in `deny.toml`. Leafshutter is
+AGPL-3.0, and the list holds only permissive licences and MPL-2.0 on purpose.
+To accept an advisory, add its ID to `ignore` with a comment saying why.
 
 ## Use the binary directly
 
@@ -145,3 +199,5 @@ lists each setting with its environment variable.
   `LEAFSHUTTER_API_URL` in `.env` to a free port.
 - **`cannot reach the database at DATABASE_URL`:** the database isn't running.
   Start it with `just db-up` and check that Docker is running.
+- **`no cached data for this query` when building:** a query changed without
+  refreshing `.sqlx/`. Run `just prepare`.

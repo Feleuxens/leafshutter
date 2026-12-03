@@ -9,6 +9,9 @@ services:
       POSTGRES_USER: leafshutter
       POSTGRES_PASSWORD: leafshutter
       POSTGRES_DB: leafshutter
+      # ICU collation sorts text by language rules (Ä next to A) on every
+      # image, including Alpine, which has no system locales.
+      POSTGRES_INITDB_ARGS: --locale-provider=icu --icu-locale=und
     ports:
       # Local only, and not 5432, so it can't collide with another PostgreSQL.
       - "127.0.0.1:54329:5432"

@@ -1,10 +1,12 @@
 # Development tasks. Run `just` to list them; see docs/development.md.
+# CI runs the same recipes, so a failing CI step names the command to run here.
 
 set dotenv-load
 
 # `docker compose` (plugin) or `docker-compose` (standalone), whichever exists.
 compose := if `docker compose version >/dev/null 2>&1 && echo plugin || echo standalone` == "plugin" { "docker compose" } else { "docker-compose" }
 dev_db := compose + " -f deploy/compose.dev.yaml"
+test_db := compose + " -f deploy/compose.test.yaml"
 
 # List the tasks.
 default:
@@ -48,23 +50,44 @@ gen:
     cargo run --quiet --bin leafshutter -- openapi > openapi/openapi.json
     cd web && npx openapi-typescript ../openapi/openapi.json --output src/api/schema.d.ts
 
+# Refresh the SQLx query data in .sqlx/ from the dev database. Run after changing a SQL query.
+prepare: _require-env db-up
+    cargo run --quiet --bin leafshutter -- migrate
+    SQLX_OFFLINE=false cargo sqlx prepare --workspace -- --all-targets
+
 # Format Rust and web code.
 fmt:
     cargo fmt --all
     npm --prefix web run format
 
 # Check formatting, Clippy, types and lint rules, without changing files.
-lint:
+lint: lint-rust lint-web
+
+# Check Rust formatting and Clippy warnings.
+lint-rust:
     cargo fmt --all --check
     cargo clippy --workspace --all-targets -- -D warnings
+
+# Check web formatting, types and lint rules.
+lint-web:
     npm --prefix web run format:check
     npm --prefix web run check
     npm --prefix web run lint
 
 # Run the Rust and web tests.
-test:
-    cargo test --workspace
+test: test-rust test-web
+
+# Run the Rust tests. Starts the throwaway test database unless TEST_DATABASE_URL points elsewhere.
+test-rust: _test-db-up
+    DATABASE_URL="${TEST_DATABASE_URL}" cargo test --workspace
+
+# Run the web tests.
+test-web:
     npm --prefix web test
+
+# Check dependency licences and security advisories.
+deny:
+    cargo deny check
 
 # Build the release binary and the web app.
 build:
@@ -72,7 +95,15 @@ build:
     npm --prefix web run build
 
 # Everything CI runs, in order.
-check: lint test build
+check: lint test deny build
+
+# Stop the test database.
+test-db-down:
+    {{test_db}} down
 
 _require-env:
     @[ -f .env ] || { echo "error: .env is missing. Create it with: cp .env.example .env" >&2; exit 1; }
+
+# CI provides its own database and sets LEAFSHUTTER_CI.
+_test-db-up:
+    @[ -n "${LEAFSHUTTER_CI:-}" ] || {{test_db}} up -d --wait

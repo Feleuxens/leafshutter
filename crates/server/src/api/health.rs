@@ -98,9 +98,11 @@ mod tests {
     }
 
     async fn get(path: &str) -> (StatusCode, String) {
-        let app = router(AppState {
-            db: unreachable_db(),
-        });
+        get_with(unreachable_db(), path).await
+    }
+
+    async fn get_with(db: PgPool, path: &str) -> (StatusCode, String) {
+        let app = router(AppState { db });
         let response = app
             .oneshot(Request::get(path).body(Body::empty()).unwrap())
             .await
@@ -126,6 +128,14 @@ mod tests {
                 StatusCode::SERVICE_UNAVAILABLE,
                 r#"{"status":"unavailable"}"#.into()
             )
+        );
+    }
+
+    #[sqlx::test(migrations = "../../migrations")]
+    async fn ready_succeeds_with_database(db: PgPool) {
+        assert_eq!(
+            get_with(db, "/api/ready").await,
+            (StatusCode::OK, r#"{"status":"ready"}"#.into())
         );
     }
 }

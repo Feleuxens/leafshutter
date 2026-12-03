@@ -1,0 +1,51 @@
+# cargo-deny configuration: `just deny` locally, and in CI.
+# https://embarkstudios.github.io/cargo-deny/
+
+[graph]
+all-features = true
+
+[advisories]
+# Every security advisory fails the check. To accept one deliberately, add its
+# ID to `ignore` with a comment saying why.
+yanked = "deny"
+ignore = []
+
+[licenses]
+# Leafshutter is AGPL-3.0-only. Dependencies are limited to permissive licences
+# and MPL-2.0 for now. GPL-family licences would be compatible with the AGPL,
+# but would rule out a later move to a source-available licence, so adding one
+# is a deliberate decision, not an automatic pass.
+allow = [
+    "MIT",
+    "MIT-0",
+    "Apache-2.0",
+    "Apache-2.0 WITH LLVM-exception",
+    "BSD-2-Clause",
+    "BSD-3-Clause",
+    "ISC",
+    "Zlib",
+    "BSL-1.0",
+    "Unicode-3.0",
+    "Unlicense",
+    "CC0-1.0",
+    "CDLA-Permissive-2.0",
+    "MPL-2.0",
+]
+confidence-threshold = 0.9
+# The list anticipates common licences; not all of them are in use yet.
+unused-allowed-license = "allow"
+
+[licenses.private]
+# Our own crates are not published and carry the project licence.
+ignore = true
+
+[bans]
+# Duplicate versions come from upstream crates and are not worth failing on.
+multiple-versions = "allow"
+wildcards = "deny"
+allow-wildcard-paths = true
+
+[sources]
+unknown-registry = "deny"
+unknown-git = "deny"
+allow-registry = ["https://github.com/rust-lang/crates.io-index"]

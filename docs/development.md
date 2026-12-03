@@ -77,6 +77,7 @@ Run `just` to list every task.
 | Command | What it does |
 |---|---|
 | `just dev` | Starts the database, applies migrations, then runs the server, worker and web app |
+| `just gen` | Regenerates the OpenAPI schema and the web app's API types |
 | `just fmt` | Formats Rust and web code |
 | `just lint` | Checks formatting, Clippy warnings, TypeScript types and lint rules |
 | `just test` | Runs the Rust and web tests |
@@ -89,16 +90,39 @@ Run `just` to list every task.
 `just db-reset` cannot be undone. Your development data is gone afterwards;
 the next `just dev` creates an empty database and applies the migrations again.
 
+## Change the API
+
+The web app talks to the server only through a generated client, so an API
+change and its callers can't drift apart.
+
+1. Change the route or its types in `crates/server/src/api/`. Every route is
+   registered with `routes!(…)` and described with `#[utoipa::path(…)]`.
+2. Regenerate the schema and the web app's types:
+
+   ```sh
+   just gen
+   ```
+
+   This writes `openapi/openapi.json` and `web/src/api/schema.d.ts`. Never edit
+   these two files by hand.
+
+3. Run `just lint`. A type error in `web/` means the change broke a caller:
+   fix the caller, not the generated file.
+
+Commit the generated files together with the change. CI fails when they are
+out of date.
+
 ## Before you commit
 
 Run the checks in this order and fix what each one reports before going on:
 
-1. `just fmt` formats the code, so formatting never fails the next step.
-2. `just lint` finds type errors, Clippy warnings and lint problems.
-3. `just test` runs the tests.
-4. `just build` makes sure the release build and the web build succeed.
+1. `just gen`, if you changed an API route or its types.
+2. `just fmt` formats the code, so formatting never fails the next step.
+3. `just lint` finds type errors, Clippy warnings and lint problems.
+4. `just test` runs the tests.
+5. `just build` makes sure the release build and the web build succeed.
 
-`just check` runs steps 2 to 4 in one go.
+`just check` runs steps 3 to 5 in one go.
 
 ## Use the binary directly
 

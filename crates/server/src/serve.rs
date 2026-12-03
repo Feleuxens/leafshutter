@@ -3,9 +3,9 @@ use anyhow::Context;
 use crate::api::{self, AppState};
 use crate::config;
 
-pub async fn run(common: &config::Common, serve: &config::Serve) -> anyhow::Result<()> {
+pub async fn run(serve: &config::Serve) -> anyhow::Result<()> {
     let state = AppState {
-        db: crate::db::lazy_pool(&common.database_url)?,
+        db: crate::db::lazy_pool(&serve.database.database_url)?,
     };
     let app = api::router(state);
 

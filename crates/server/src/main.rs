@@ -27,9 +27,17 @@ enum Command {
     /// Serve the HTTP API and media files.
     Serve(config::Serve),
     /// Run background jobs.
-    Worker,
+    Worker(config::Database),
     /// Apply database migrations, then exit.
-    Migrate,
+    Migrate(config::Database),
+    /// Print the OpenAPI schema as JSON. Used by `just gen`.
+    #[command(hide = true)]
+    Openapi,
+}
+
+fn print_openapi() -> anyhow::Result<()> {
+    println!("{}", api::openapi().to_pretty_json()?);
+    Ok(())
 }
 
 #[tokio::main]
@@ -38,9 +46,10 @@ async fn main() -> ExitCode {
     telemetry::init(cli.common.log_format);
 
     let result = match cli.command {
-        Command::Serve(serve) => serve::run(&cli.common, &serve).await,
-        Command::Worker => worker::run(&cli.common).await,
-        Command::Migrate => migrate::run(&cli.common).await,
+        Command::Serve(serve) => serve::run(&serve).await,
+        Command::Worker(database) => worker::run(&database).await,
+        Command::Migrate(database) => migrate::run(&database).await,
+        Command::Openapi => print_openapi(),
     };
 
     // Errors go through the log, so they appear in JSON in production.

@@ -1,63 +1,84 @@
 use std::time::Duration;
 
+use axum::Json;
 use axum::extract::State;
 use axum::http::StatusCode;
-use axum::routing::get;
-use axum::{Json, Router};
 use serde::Serialize;
-use sqlx::PgPool;
+use utoipa::ToSchema;
+
+use super::AppState;
 
 /// Upper bound for the readiness check, so a hanging database doesn't hang
 /// health monitoring as well.
 const READY_TIMEOUT: Duration = Duration::from_secs(2);
 
-#[derive(Clone)]
-pub struct AppState {
-    pub db: PgPool,
+#[derive(Serialize, ToSchema)]
+pub struct Health {
+    pub status: HealthStatus,
 }
 
-pub fn router(state: AppState) -> Router {
-    // Health routes stay unversioned for Compose health checks and monitoring.
-    // Versioned routes go under /api/v1.
-    Router::new()
-        .route("/api/health", get(health))
-        .route("/api/ready", get(ready))
-        .with_state(state)
+#[derive(Serialize, ToSchema)]
+#[serde(rename_all = "lowercase")]
+pub enum HealthStatus {
+    Ok,
 }
 
-#[derive(Serialize)]
-struct Status {
-    status: &'static str,
+#[derive(Serialize, ToSchema)]
+pub struct Readiness {
+    pub status: ReadinessStatus,
+}
+
+#[derive(Serialize, ToSchema)]
+#[serde(rename_all = "lowercase")]
+pub enum ReadinessStatus {
+    Ready,
+    Unavailable,
 }
 
 /// The process is alive. Never touches the database.
-async fn health() -> Json<Status> {
-    Json(Status { status: "ok" })
+#[utoipa::path(
+    get,
+    path = "/api/health",
+    tag = "health",
+    responses((status = OK, description = "The server process is running", body = Health))
+)]
+pub async fn health() -> Json<Health> {
+    Json(Health {
+        status: HealthStatus::Ok,
+    })
 }
 
 /// The server can handle requests: the database answers.
-async fn ready(State(state): State<AppState>) -> (StatusCode, Json<Status>) {
+#[utoipa::path(
+    get,
+    path = "/api/ready",
+    tag = "health",
+    responses(
+        (status = OK, description = "The database answers", body = Readiness),
+        (status = SERVICE_UNAVAILABLE, description = "The database is unreachable", body = Readiness),
+    )
+)]
+pub async fn ready(State(state): State<AppState>) -> (StatusCode, Json<Readiness>) {
     let check = tokio::time::timeout(READY_TIMEOUT, sqlx::query("SELECT 1").execute(&state.db));
-    match check.await {
-        Ok(Ok(_)) => (StatusCode::OK, Json(Status { status: "ready" })),
+    let status = match check.await {
+        Ok(Ok(_)) => {
+            return (
+                StatusCode::OK,
+                Json(Readiness {
+                    status: ReadinessStatus::Ready,
+                }),
+            );
+        }
         Ok(Err(error)) => {
             tracing::warn!(%error, "database not reachable");
-            not_ready()
+            ReadinessStatus::Unavailable
         }
         Err(_) => {
             tracing::warn!("database did not answer within {READY_TIMEOUT:?}");
-            not_ready()
+            ReadinessStatus::Unavailable
         }
-    }
-}
-
-fn not_ready() -> (StatusCode, Json<Status>) {
-    (
-        StatusCode::SERVICE_UNAVAILABLE,
-        Json(Status {
-            status: "unavailable",
-        }),
-    )
+    };
+    (StatusCode::SERVICE_UNAVAILABLE, Json(Readiness { status }))
 }
 
 #[cfg(test)]
@@ -65,8 +86,10 @@ mod tests {
     use axum::body::Body;
     use axum::http::Request;
     use http_body_util::BodyExt;
+    use sqlx::PgPool;
     use tower::ServiceExt;
 
+    use super::super::{AppState, router};
     use super::*;
 
     /// A pool pointing at a port where nothing listens.

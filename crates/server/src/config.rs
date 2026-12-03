@@ -8,18 +8,24 @@ use clap::{Args, ValueEnum};
 
 #[derive(Args)]
 pub struct Common {
-    /// PostgreSQL connection URL.
-    #[arg(long, env = "DATABASE_URL", hide_env_values = true)]
-    pub database_url: String,
-
     /// Log output: `json` for production, `pretty` for reading in a terminal.
     /// Log levels come from `RUST_LOG` (default: `info`).
-    #[arg(long, env = "LEAFSHUTTER_LOG_FORMAT", value_enum, default_value_t = LogFormat::Json)]
+    #[arg(long, env = "LEAFSHUTTER_LOG_FORMAT", value_enum, default_value_t = LogFormat::Json, global = true)]
     pub log_format: LogFormat,
 }
 
 #[derive(Args)]
+pub struct Database {
+    /// PostgreSQL connection URL.
+    #[arg(long, env = "DATABASE_URL", hide_env_values = true)]
+    pub database_url: String,
+}
+
+#[derive(Args)]
 pub struct Serve {
+    #[command(flatten)]
+    pub database: Database,
+
     /// Address and port the HTTP server listens on.
     #[arg(long, env = "LEAFSHUTTER_LISTEN", default_value = "0.0.0.0:8080")]
     pub listen: SocketAddr,

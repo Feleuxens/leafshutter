@@ -42,6 +42,12 @@ db-down:
 db-reset:
     {{dev_db}} down --volumes
 
+# Regenerate the OpenAPI schema and the web app's API types. Run after changing an API route or its types.
+gen:
+    mkdir -p openapi
+    cargo run --quiet --bin leafshutter -- openapi > openapi/openapi.json
+    cd web && npx openapi-typescript ../openapi/openapi.json --output src/api/schema.d.ts
+
 # Format Rust and web code.
 fmt:
     cargo fmt --all

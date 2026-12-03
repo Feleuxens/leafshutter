@@ -5,8 +5,8 @@ use crate::config;
 /// Migrations are embedded in the binary at build time.
 static MIGRATOR: sqlx::migrate::Migrator = sqlx::migrate!("../../migrations");
 
-pub async fn run(common: &config::Common) -> anyhow::Result<()> {
-    let pool = crate::db::connect(&common.database_url).await?;
+pub async fn run(database: &config::Database) -> anyhow::Result<()> {
+    let pool = crate::db::connect(&database.database_url).await?;
     MIGRATOR
         .run(&pool)
         .await

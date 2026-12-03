@@ -1,0 +1,7 @@
+# Seeds for failure cases proptest has generated in the past. It is
+# automatically read and these particular cases re-run before any
+# novel cases are generated.
+#
+# It is recommended to check this file in to source control so that
+# everyone who runs the test benefits from these saved cases.
+cc a8477707e1db1ba96e9d2203e2dc3310eeeca5359ac7e9c99b02292406b838f6 # shrinks to albums = [AlbumNode { id: 1, parent: Some(0), visibility: Unlisted, has_password: true }, AlbumNode { id: 0, parent: None, visibility: Unlisted, has_password: false }]

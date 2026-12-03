@@ -420,10 +420,13 @@ pub async fn create(db: &PgPool, album: &NewAlbum<'_>) -> sqlx::Result<AlbumRow>
 
 /// Public top-level albums for the overview, newest event first. Lists that
 /// cross albums contain public albums only, whoever is looking.
-pub async fn public_top_level(db: impl PgExecutor<'_>) -> sqlx::Result<Vec<AlbumRow>> {
+pub async fn public_top_level(db: impl PgExecutor<'_>, page: Page) -> sqlx::Result<Vec<AlbumRow>> {
     select_albums!(
         "WHERE a.parent_id IS NULL AND a.visibility = 'public' AND a.trashed_at IS NULL
-         ORDER BY coalesce(a.event_date, a.created_at::date) DESC, a.created_at DESC, a.id"
+         ORDER BY coalesce(a.event_date, a.created_at::date) DESC, a.created_at DESC, a.id
+         OFFSET $1 LIMIT $2",
+        page.offset,
+        page.limit,
     )
     .fetch_all(db)
     .await
@@ -545,4 +548,12 @@ pub async fn refresh_all(db: &PgPool) -> sqlx::Result<usize> {
         refresh_effective(&mut conn, *root).await?;
     }
     Ok(roots.len())
+}
+
+/// A slice of a list: `limit` entries after skipping `offset`. No limit
+/// means all.
+#[derive(Debug, Clone, Copy, Default)]
+pub struct Page {
+    pub offset: i64,
+    pub limit: Option<i64>,
 }

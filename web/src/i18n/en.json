@@ -103,5 +103,11 @@
   "upload.duplicate.open": "Open",
   "upload.error.network": "The upload failed. Check your connection, then add the file again; it continues where it stopped.",
   "upload.error.unknown": "The server didn't say what happened to this file. Check the album.",
-  "upload.noAlbums": "Create an album first; photos always go into an album."
+  "upload.noAlbums": "Create an album first; photos always go into an album.",
+  "overview.newest": "Newest album",
+  "overview.view": "View {photos}",
+  "overview.more": "More albums",
+  "overview.loading": "Loading more albums …",
+  "overview.empty": "No albums are public yet.",
+  "overview.emptyAdmin": "Go to your albums"
 }

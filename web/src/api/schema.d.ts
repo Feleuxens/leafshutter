@@ -1370,7 +1370,12 @@ export interface operations {
     };
     list_public_albums: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Entries to skip. */
+                offset?: number | null;
+                /** @description Entries to return, at most 200. Without it, all. */
+                limit?: number | null;
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -1616,6 +1621,10 @@ export interface operations {
             query?: {
                 /** @description The secret from an unlisted link. */
                 secret?: string | null;
+                /** @description Entries to skip. */
+                offset?: number | null;
+                /** @description Entries to return, at most 200. Without it, all. */
+                limit?: number | null;
             };
             header?: never;
             path: {

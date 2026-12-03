@@ -375,6 +375,24 @@ pub struct AlbumQuery {
     pub secret: Option<String>,
 }
 
+/// A slice of a long list, for endless scrolling.
+#[derive(Debug, Deserialize, IntoParams)]
+pub struct PageQuery {
+    /// Entries to skip.
+    pub offset: Option<u32>,
+    /// Entries to return, at most 200. Without it, all.
+    pub limit: Option<u32>,
+}
+
+impl PageQuery {
+    pub(crate) fn page(&self) -> albums::Page {
+        albums::Page {
+            offset: i64::from(self.offset.unwrap_or(0)),
+            limit: self.limit.map(|l| i64::from(l.min(200))),
+        }
+    }
+}
+
 /// One album. Answers 404 when the visitor may not open it, as for an album
 /// that doesn't exist.
 #[utoipa::path(
@@ -824,13 +842,15 @@ pub async fn update_album(
     get,
     path = "/api/v1/albums",
     tag = "albums",
+    params(PageQuery),
     responses((status = OK, body = Vec<Album>))
 )]
 pub async fn list_public_albums(
     State(state): State<AppState>,
     MaybeUser(user): MaybeUser,
+    Query(page): Query<PageQuery>,
 ) -> Result<Json<Vec<Album>>, ApiError> {
-    let rows = albums::public_top_level(&state.db).await?;
+    let rows = albums::public_top_level(&state.db, page.page()).await?;
     let actor = user.as_ref().map(SessionUser::actor).transpose()?;
     // Top-level public albums are effectively public.
     let public = Effective {
@@ -1197,7 +1217,7 @@ pub struct AlbumItem {
     get,
     path = "/api/v1/albums/{id}/media",
     tag = "albums",
-    params(("id" = String, Path), AlbumQuery),
+    params(("id" = String, Path), AlbumQuery, PageQuery),
     responses(
         (status = OK, body = Vec<AlbumItem>),
         (status = NOT_FOUND, body = ErrorBody),
@@ -1209,7 +1229,9 @@ pub async fn list_album_media(
     MaybeUser(user): MaybeUser,
     Path(id): Path<String>,
     Query(query): Query<AlbumQuery>,
+    Query(page): Query<PageQuery>,
 ) -> Result<Json<Vec<AlbumItem>>, ApiError> {
+    let page = page.page();
     let album = open_album(&state, user.as_ref(), &id, query.secret.as_deref()).await?;
     let rows = sqlx::query!(
         r#"SELECT m.id, m.short_id, m.kind, m.title, m.original_filename, m.captured_at,
@@ -1222,10 +1244,13 @@ pub async fn list_album_media(
                CASE WHEN $3 = 'manual' THEN m.manual_sort_key END ASC NULLS LAST,
                CASE WHEN $3 = 'capture_desc' THEN m.captured_at END DESC NULLS LAST,
                CASE WHEN $3 = 'capture_desc' THEN m.original_filename END DESC,
-               m.captured_at ASC NULLS LAST, m.original_filename, m.created_at, m.id"#,
+               m.captured_at ASC NULLS LAST, m.original_filename, m.created_at, m.id
+           OFFSET $4 LIMIT $5"#,
         album.row.id,
         album.can_edit,
         album.row.sort_order,
+        page.offset,
+        page.limit,
     )
     .fetch_all(&state.db)
     .await?;

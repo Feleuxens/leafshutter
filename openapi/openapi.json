@@ -549,6 +549,36 @@
         ],
         "summary": "Public top-level albums, newest event first. Lists that cross albums\ncontain public albums only, whoever is looking.",
         "operationId": "list_public_albums",
+        "parameters": [
+          {
+            "name": "offset",
+            "in": "query",
+            "description": "Entries to skip.",
+            "required": false,
+            "schema": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "format": "int32",
+              "minimum": 0
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "description": "Entries to return, at most 200. Without it, all.",
+            "required": false,
+            "schema": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "format": "int32",
+              "minimum": 0
+            }
+          }
+        ],
         "responses": {
           "200": {
             "content": {
@@ -902,6 +932,34 @@
                 "string",
                 "null"
               ]
+            }
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "description": "Entries to skip.",
+            "required": false,
+            "schema": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "format": "int32",
+              "minimum": 0
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "description": "Entries to return, at most 200. Without it, all.",
+            "required": false,
+            "schema": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "format": "int32",
+              "minimum": 0
             }
           }
         ],

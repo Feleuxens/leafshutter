@@ -1,25 +1,103 @@
 ---
-// Placeholder page until the album overview (#60): shows that the web app
-// reaches the API server.
-import { LEAFSHUTTER_API_URL } from 'astro:env/server';
-
+// The start page: public top-level albums, newest first. The newest is the
+// banner; the rest are square tiles with endless scrolling.
 import { apiForVisitor } from '../api/client';
-import { apiHealth } from '../api/health';
-import BaseLayout from '../layouts/BaseLayout.astro';
-import { ApiStatus } from '../components/ApiStatus';
-import SiteHeader from '../components/ui/SiteHeader.astro';
+import { LEAFSHUTTER_API_URL } from 'astro:env/server';
+import { AlbumGrid } from '../components/public/AlbumGrid';
+import { Picture } from '../components/ui/Picture';
 import SiteFooter from '../components/ui/SiteFooter.astro';
+import SiteHeader from '../components/ui/SiteHeader.astro';
+import { atLeast, isRole } from '../admin/nav';
+import { t, tCount } from '../i18n';
+import BaseLayout from '../layouts/BaseLayout.astro';
+import { albumDate } from '../lib/format';
+import { albumUrl, site } from '../site';
 
-const status = await apiHealth(
-  apiForVisitor(Astro.request, Astro.clientAddress, LEAFSHUTTER_API_URL),
+const PAGE = 20;
+const lang = Astro.locals.lang;
+const info = site();
+const pages = Math.min(
+  Math.max(Number.parseInt(Astro.url.searchParams.get('page') ?? '1', 10) || 1, 1),
+  50,
 );
+let address: string | undefined;
+try {
+  address = Astro.clientAddress;
+} catch {
+  // Prerendering.
+}
+const api = apiForVisitor(Astro.request, address, LEAFSHUTTER_API_URL);
+// The banner, then `pages` pages of tiles, plus one to know whether more exist.
+const { data: albums, error } = await api.GET('/api/v1/albums', {
+  params: { query: { offset: 0, limit: 1 + pages * PAGE + 1 } },
+});
+if (error || !albums) {
+  return new Response(null, { status: 503 });
+}
+const [newest, ...rest] = albums;
+const tiles = rest.slice(0, pages * PAGE);
+const hasMore = rest.length > pages * PAGE;
+const user = Astro.locals.user;
+const canCreate = user && atLeast(isRole(user.role) ? user.role : 'viewer', 'editor');
+const intro = info.intro;
 ---
 
-<BaseLayout title="Leafshutter">
-  <SiteHeader name="Leafshutter" />
-  <main class="ls-page">
-    <h1 class="ls-page-title">Leafshutter</h1>
-    <ApiStatus status={status} />
+<BaseLayout title={info.name}>
+  <SiteHeader name={info.name} logo={info.logo} links={info.navLinks} />
+  <main class="ls-page ls-overview" id="main">
+    {newest ? (
+      <>
+        <a class="ls-banner" href={albumUrl(newest.slug)}>
+          <Picture
+            image={newest.cover_image}
+            sizes="(max-width: 90rem) 100vw, 90rem"
+            alt=""
+            eager
+            className="ls-banner-cover"
+          />
+          <span class="ls-on-photo ls-banner-text">
+            <span class="ls-meta ls-meta--on-photo">
+              {[t(lang, 'overview.newest'), albumDate(newest, lang)].filter(Boolean).join(' · ')}
+            </span>
+            <span class="ls-banner-title">{newest.title}</span>
+            <span class="ls-button ls-button--on-photo ls-banner-button">
+              {t(lang, 'overview.view', {
+                photos: tCount(lang, 'count.photos', newest.photo_count),
+              })}
+            </span>
+          </span>
+        </a>
+        {(intro.label || intro.heading || intro.text) && (
+          <section class="ls-intro">
+            {intro.label && <p class="ls-meta">{intro.label}</p>}
+            {intro.heading && <h2>{intro.heading}</h2>}
+            {intro.text && <p>{intro.text}</p>}
+          </section>
+        )}
+        <h1 class="ls-visually-hidden">{info.name}</h1>
+        {tiles.length > 0 && (
+          <AlbumGrid
+            client:visible
+            albums={tiles}
+            skip={1}
+            pageSize={PAGE}
+            pages={pages}
+            hasMore={hasMore}
+            lang={lang}
+          />
+        )}
+      </>
+    ) : (
+      <section class="ls-empty">
+        <h1 class="ls-page-title">{info.name}</h1>
+        <p>{t(lang, 'overview.empty')}</p>
+        {canCreate && (
+          <a class="ls-button ls-button--primary" href="/admin/albums">
+            {t(lang, 'overview.emptyAdmin')}
+          </a>
+        )}
+      </section>
+    )}
   </main>
-  <SiteFooter />
+  <SiteFooter copyright={info.copyright} links={info.footerLinks} />
 </BaseLayout>

@@ -103,5 +103,11 @@
   "upload.duplicate.open": "Öffnen",
   "upload.error.network": "Der Upload ist fehlgeschlagen. Prüfe deine Verbindung und füge die Datei erneut hinzu; sie wird dort fortgesetzt, wo sie aufgehört hat.",
   "upload.error.unknown": "Der Server hat nicht gemeldet, was mit der Datei passiert ist. Sieh im Album nach.",
-  "upload.noAlbums": "Lege zuerst ein Album an; Fotos landen immer in einem Album."
+  "upload.noAlbums": "Lege zuerst ein Album an; Fotos landen immer in einem Album.",
+  "overview.newest": "Neuestes Album",
+  "overview.view": "{photos} ansehen",
+  "overview.more": "Weitere Alben",
+  "overview.loading": "Weitere Alben werden geladen …",
+  "overview.empty": "Noch keine Alben sind öffentlich.",
+  "overview.emptyAdmin": "Zu deinen Alben"
 }

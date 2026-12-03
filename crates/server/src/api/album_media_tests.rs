@@ -164,3 +164,45 @@ async fn managed_list_has_parent_effective_level_and_cover(db: PgPool) {
         "admins see all albums"
     );
 }
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn lists_come_in_pages(db: PgPool) {
+    let state = AppState::for_tests(db.clone());
+    let mut anna = User::new(&state, "anna", "editor").await;
+    let mut albums = Vec::new();
+    for i in 0..5 {
+        let album = anna.album(&format!("Album {i}")).await;
+        set_visibility(&db, &album, "public").await;
+        albums.push(album);
+    }
+    let mut items = Vec::new();
+    for minute in 0..5 {
+        let item = add_item(
+            &db,
+            &albums[0],
+            "image",
+            Some(&format!("2026-10-18T09:0{minute}:00Z")),
+        )
+        .await;
+        process(&db, &item).await;
+        items.push(item);
+    }
+    let mut visitor = Browser::from_address(state.clone(), "10.20.0.3:1000");
+    let ids = |body: &serde_json::Value| -> Vec<String> {
+        body.as_array()
+            .unwrap()
+            .iter()
+            .map(|a| a["id"].as_str().unwrap().to_owned())
+            .collect()
+    };
+    let all = ids(&visitor.get("/api/v1/albums").await.body);
+    assert_eq!(all.len(), 5);
+    let first = ids(&visitor.get("/api/v1/albums?limit=2").await.body);
+    let second = ids(&visitor.get("/api/v1/albums?offset=2&limit=2").await.body);
+    let rest = ids(&visitor.get("/api/v1/albums?offset=4&limit=2").await.body);
+    assert_eq!([first, second, rest].concat(), all);
+
+    let path = format!("/api/v1/albums/{}/media", albums[0]);
+    let page = ids(&visitor.get(&format!("{path}?offset=1&limit=3")).await.body);
+    assert_eq!(page, items[1..4]);
+}

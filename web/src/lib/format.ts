@@ -1,0 +1,30 @@
+// Dates and counts for metadata lines, in the visitor's language.
+import type { Album } from '../admin/albums';
+import { tCount, type Language } from '../i18n';
+
+/** "18.10.2026" or "18.–19.10.2026": the event date, otherwise the capture range. */
+export function albumDate(album: Album, lang: Language): string {
+  const format = new Intl.DateTimeFormat(lang, {
+    day: '2-digit',
+    month: '2-digit',
+    year: 'numeric',
+    timeZone: 'UTC',
+  });
+  if (album.event_date) return format.format(new Date(album.event_date));
+  if (!album.first_capture) return '';
+  const first = new Date(album.first_capture);
+  const last = new Date(album.last_capture ?? album.first_capture);
+  return first.toISOString().slice(0, 10) === last.toISOString().slice(0, 10)
+    ? format.format(first)
+    : format.formatRange(first, last);
+}
+
+/** Date and counts, joined for a metadata line. */
+export function albumMeta(album: Album, lang: Language, withVideos = true): string[] {
+  const parts = [albumDate(album, lang)];
+  if (album.photo_count > 0 || album.video_count === 0)
+    parts.push(tCount(lang, 'count.photos', album.photo_count));
+  if (withVideos && album.video_count > 0)
+    parts.push(tCount(lang, 'count.videos', album.video_count));
+  return parts.filter(Boolean);
+}

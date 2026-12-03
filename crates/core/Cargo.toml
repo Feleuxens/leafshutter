@@ -3,6 +3,7 @@ name = "leafshutter-core"
 description = "Domain types and rules: visibility, metadata policy, capture time, view models. Pure logic, no I/O."
 version.workspace = true
 edition.workspace = true
+license.workspace = true
 publish.workspace = true
 
 # Keep this crate free of async runtimes, databases, HTTP and other I/O.

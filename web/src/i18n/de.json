@@ -109,5 +109,16 @@
   "overview.more": "Weitere Alben",
   "overview.loading": "Weitere Alben werden geladen …",
   "overview.empty": "Noch keine Alben sind öffentlich.",
-  "overview.emptyAdmin": "Zu deinen Alben"
+  "overview.emptyAdmin": "Zu deinen Alben",
+  "album.albums": "Alben",
+  "album.children": "Enthaltene Alben",
+  "album.empty": "Dieses Album hat noch keine Fotos.",
+  "album.progress": "{shown} von {total}",
+  "album.more": "Mehr zeigen",
+  "album.loading": "weitere werden geladen",
+  "share.label": "Teilen",
+  "share.copied": "Link kopiert",
+  "notFound.title": "Seite nicht gefunden",
+  "notFound.text": "Diese Seite gibt es nicht, oder du kannst sie nicht sehen. Prüfe die Adresse oder beginne bei der Albumübersicht.",
+  "notFound.home": "Zu den Alben"
 }

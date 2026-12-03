@@ -166,3 +166,109 @@
     padding: 2rem 0.75rem 0.75rem;
   }
 }
+
+/* --- Album page ----------------------------------------------------------- */
+
+.ls-album {
+  display: grid;
+  gap: var(--space-6);
+  padding-bottom: var(--space-8);
+}
+
+.ls-album-head {
+  display: grid;
+  gap: var(--space-3);
+}
+
+.ls-album-head .ls-page-title {
+  margin: 0;
+}
+
+.ls-album-intro {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: var(--space-4);
+}
+
+.ls-album-description {
+  max-width: 40rem;
+  margin: 0;
+  color: var(--text-muted);
+  white-space: pre-line;
+}
+
+.ls-album-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin-inline-start: auto;
+}
+
+.ls-photo-grid {
+  --row: 280px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--gap-grid);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* Widths grow in proportion to the aspect ratio, so every photo in a row has
+   the same height and keeps its shape. */
+.ls-photo-grid > li {
+  flex: var(--ar) 1 calc(var(--ar) * var(--row));
+  min-width: 0;
+}
+
+/* Keeps the last row at its natural size instead of stretching it. */
+.ls-photo-grid::after {
+  content: '';
+  flex: 1000000 1 0;
+}
+
+.ls-photo-tile {
+  position: relative;
+  display: block;
+  overflow: hidden;
+  border-radius: var(--radius-media);
+}
+
+.ls-photo-tile .ls-picture {
+  width: 100%;
+}
+
+.ls-photo-tile .ls-badge {
+  position: absolute;
+  inset-block-start: var(--space-2);
+  inset-inline-start: var(--space-2);
+}
+
+.ls-empty-line {
+  margin: 0;
+  color: var(--text-muted);
+}
+
+.ls-toast {
+  position: absolute;
+  inset-block-start: calc(100% + var(--space-2));
+  inset-inline-end: 0;
+  padding: var(--space-1) var(--space-3);
+  border-radius: var(--radius-pill);
+  background: var(--text);
+  color: var(--bg);
+  font-size: var(--text-sm);
+  white-space: nowrap;
+}
+
+.ls-album-actions .ls-button {
+  position: relative;
+}
+
+@media (max-width: 40rem) {
+  .ls-photo-grid {
+    --row: 100px;
+  }
+}

@@ -1,0 +1,171 @@
+// An album's photos in justified rows: each photo keeps its shape, rows fill
+// the width, and the order stays left to right. Width and height are known
+// before loading, so nothing moves while photos arrive or more are added.
+// More photos load when the end comes into view; without JavaScript, a link
+// loads the next page.
+import { useEffect, useRef, useState } from 'react';
+
+import { browserApi } from '../../api/browser';
+import type { components } from '../../api/schema';
+import { t, type Language } from '../../i18n';
+import { Picture } from '../ui/Picture';
+
+export type Item = components['schemas']['AlbumItem'];
+
+interface Props {
+  album: string;
+  secret?: string;
+  items: Item[];
+  pageSize: number;
+  pages: number;
+  hasMore: boolean;
+  total: number;
+  /** The photo page URL for an item. */
+  base: string;
+  lang: Language;
+  /** Called instead of following the link, to open the photo over the album. */
+  onOpen?: (item: Item, index: number, items: Item[]) => void;
+  /** Lets the photo view load more photos while browsing. */
+  exposeLoader?: (load: () => Promise<Item[]>) => void;
+}
+
+/** Row heights in CSS pixels, matching `--row` in public.css. */
+const ROW_PHONE = 100;
+const ROW_WIDE = 280;
+
+export function sizesFor(item: Item): string {
+  const ratio = item.image ? item.image.width / item.image.height : 1;
+  // Rows stretch photos by up to about a quarter to fill the width.
+  return `(max-width: 40rem) ${Math.round(ROW_PHONE * ratio * 1.25)}px, ${Math.round(ROW_WIDE * ratio * 1.25)}px`;
+}
+
+export function PhotoGrid({
+  album,
+  secret,
+  items: initial,
+  pageSize,
+  pages: initialPages,
+  hasMore: initialMore,
+  total,
+  base,
+  lang,
+  onOpen,
+  exposeLoader,
+}: Props) {
+  const [items, setItems] = useState(initial);
+  const [pages, setPages] = useState(initialPages);
+  const [hasMore, setHasMore] = useState(initialMore);
+  const [loading, setLoading] = useState(false);
+  const sentinel = useRef<HTMLAnchorElement>(null);
+  // The latest values for loadMore, which the photo view calls later.
+  const state = useRef({ items, hasMore, loading, pages });
+  useEffect(() => {
+    state.current = { items, hasMore, loading, pages };
+  }, [items, hasMore, loading, pages]);
+
+  async function loadMore(): Promise<Item[]> {
+    const current = state.current;
+    if (current.loading || !current.hasMore) return current.items;
+    setLoading(true);
+    state.current.loading = true;
+    const { data } = await browserApi()
+      .GET('/api/v1/albums/{id}/media', {
+        params: {
+          path: { id: album },
+          query: { secret, offset: current.items.length, limit: pageSize + 1 },
+        },
+      })
+      .catch(() => ({ data: undefined }));
+    setLoading(false);
+    state.current.loading = false;
+    if (!data) return current.items;
+    const next = [...current.items, ...data.slice(0, pageSize)];
+    state.current.items = next;
+    setItems(next);
+    setHasMore(data.length > pageSize);
+    setPages(current.pages + 1);
+    const url = new URL(window.location.href);
+    if (!url.pathname.endsWith(album)) {
+      url.searchParams.set('page', String(current.pages + 1));
+      window.history.replaceState(window.history.state, '', url);
+    }
+    return next;
+  }
+
+  useEffect(() => {
+    exposeLoader?.(loadMore);
+  });
+
+  useEffect(() => {
+    const target = sentinel.current;
+    if (!target || !hasMore || loading) return;
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (entries.some((e) => e.isIntersecting)) void loadMore();
+      },
+      { rootMargin: '1200px 0px' },
+    );
+    observer.observe(target);
+    return () => observer.disconnect();
+  });
+
+  return (
+    <>
+      <ul className="ls-photo-grid" role="list">
+        {items.map((item, index) => {
+          const ratio = item.image ? item.image.width / item.image.height : 1;
+          const hdr = item.image?.sources.some((s) => s.hdr) ?? false;
+          return (
+            <li key={item.id} style={{ '--ar': ratio } as React.CSSProperties}>
+              <a
+                className="ls-photo-tile"
+                href={`${base}/${item.id}`}
+                data-item={item.id}
+                onClick={(event) => {
+                  if (
+                    !onOpen ||
+                    event.metaKey ||
+                    event.ctrlKey ||
+                    event.shiftKey ||
+                    event.button !== 0
+                  )
+                    return;
+                  event.preventDefault();
+                  onOpen(item, index, items);
+                }}
+              >
+                <Picture
+                  image={item.image}
+                  sizes={sizesFor(item)}
+                  alt={item.title}
+                  eager={index < 6}
+                />
+                {hdr && <span className="ls-badge ls-badge--hdr ls-badge--on-photo">HDR</span>}
+              </a>
+            </li>
+          );
+        })}
+      </ul>
+      {hasMore && (
+        <p className="ls-load-more" aria-live="polite">
+          <a
+            ref={sentinel}
+            className="ls-meta"
+            href={`?page=${pages + 1}`}
+            onClick={(e) => {
+              e.preventDefault();
+              void loadMore();
+            }}
+          >
+            {t(lang, 'album.progress', {
+              shown: String(items.length),
+              total: String(Math.max(total, items.length)),
+            })}
+            {' · '}
+            {loading ? t(lang, 'album.loading') : t(lang, 'album.more')}
+          </a>
+        </p>
+      )}
+    </>
+  );
+}

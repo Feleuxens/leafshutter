@@ -1,0 +1,119 @@
+---
+// An album page: breadcrumb, title, metadata line and description, child
+// albums as tiles, then the photos. What the visitor may see is decided by
+// the API; anything else is a 404, the same as an album that doesn't exist.
+import { AlbumTile } from '../../../components/public/AlbumTile';
+import { AlbumViewer } from '../../../components/public/AlbumViewer';
+import { ShareButton } from '../../../components/public/ShareButton';
+import SiteFooter from '../../../components/ui/SiteFooter.astro';
+import SiteHeader from '../../../components/ui/SiteHeader.astro';
+import { t } from '../../../i18n';
+import BaseLayout from '../../../layouts/BaseLayout.astro';
+import { albumMeta } from '../../../lib/format';
+import { parseAlbumParam } from '../../../lib/route';
+import { pagesFrom, visitorApi } from '../../../lib/visitor';
+import { albumUrl, site } from '../../../site';
+
+const PAGE = 48;
+const lang = Astro.locals.lang;
+const info = site();
+const param = parseAlbumParam(Astro.params.album);
+if (!param) return Astro.rewrite('/404');
+const api = visitorApi(Astro);
+const { data: resolved } = await api.GET('/api/v1/resolve', {
+  params: { query: { slug: param.slug, secret: param.secret } },
+});
+if (!resolved) return Astro.rewrite('/404');
+const here = albumUrl(resolved.slug, param.secret);
+if (resolved.redirect) return Astro.redirect(here + Astro.url.search, 301);
+
+const pages = pagesFrom(Astro.url);
+const [{ data: album }, { data: items }] = await Promise.all([
+  api.GET('/api/v1/albums/{id}', {
+    params: { path: { id: resolved.album }, query: { secret: param.secret } },
+  }),
+  api.GET('/api/v1/albums/{id}/media', {
+    params: {
+      path: { id: resolved.album },
+      query: { secret: param.secret, offset: 0, limit: pages * PAGE + 1 },
+    },
+  }),
+]);
+if (!album || !items) return Astro.rewrite('/404');
+if (album.noindex) Astro.response.headers.set('x-robots-tag', 'noindex');
+
+const shown = items.slice(0, pages * PAGE);
+const children = album.children;
+const meta = albumMeta(album, lang);
+---
+
+<BaseLayout title={`${album.title} · ${info.name}`}>
+  <SiteHeader name={info.name} logo={info.logo} links={info.navLinks} />
+  <main class="ls-page ls-album" id="main">
+    <header class="ls-album-head">
+      <nav class="ls-breadcrumb" aria-label={t(lang, 'breadcrumb.label')}>
+        <ol>
+          <li>
+            <a href="/">{t(lang, 'album.albums')}</a>
+          </li>
+          {album.breadcrumbs.map((crumb) => (
+            <li>
+              <a href={albumUrl(crumb.slug, param.secret)}>{crumb.title}</a>
+            </li>
+          ))}
+        </ol>
+      </nav>
+      <h1 class="ls-page-title">{album.title}</h1>
+      {meta.length > 0 && <p class="ls-meta">{meta.join(' · ')}</p>}
+      <div class="ls-album-intro">
+        {album.description && <p class="ls-album-description">{album.description}</p>}
+        <div class="ls-album-actions">
+          {/* The call-to-action and album download buttons (v1) go here. */}
+          <ShareButton
+            client:idle
+            title={album.title}
+            url={here}
+            label={t(lang, 'share.label')}
+            copied={t(lang, 'share.copied')}
+          />
+        </div>
+      </div>
+    </header>
+
+    {children.length > 0 && (
+      <section class="ls-album-children" aria-label={t(lang, 'album.children')}>
+        <ul class="ls-album-grid" role="list">
+          {children.map((child) => (
+            <li>
+              <AlbumTile
+                album={child}
+                href={albumUrl(child.slug, param.secret)}
+                meta={albumMeta(child, lang, false).join(' · ')}
+                sizes="(max-width: 40rem) 50vw, (max-width: 64rem) 33vw, 20vw"
+              />
+            </li>
+          ))}
+        </ul>
+      </section>
+    )}
+
+    {shown.length > 0 ? (
+      <AlbumViewer
+        client:load
+        album={album.id}
+        albumTitle={album.title}
+        secret={param.secret}
+        items={shown}
+        pageSize={PAGE}
+        pages={pages}
+        hasMore={items.length > shown.length}
+        total={album.photo_count + album.video_count}
+        base={here}
+        lang={lang}
+      />
+    ) : (
+      children.length === 0 && <p class="ls-empty-line">{t(lang, 'album.empty')}</p>
+    )}
+  </main>
+  <SiteFooter copyright={info.copyright} links={info.footerLinks} />
+</BaseLayout>

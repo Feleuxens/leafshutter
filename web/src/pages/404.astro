@@ -1,0 +1,25 @@
+---
+// Shown for pages that don't exist and for albums and photos the visitor may
+// not see; both look the same on purpose. The full error pages come with #65.
+import SiteFooter from '../components/ui/SiteFooter.astro';
+import SiteHeader from '../components/ui/SiteHeader.astro';
+import { t } from '../i18n';
+import BaseLayout from '../layouts/BaseLayout.astro';
+import { site } from '../site';
+
+const lang = Astro.locals.lang;
+const info = site();
+Astro.response.status = 404;
+---
+
+<BaseLayout title={`${t(lang, 'notFound.title')} · ${info.name}`}>
+  <SiteHeader name={info.name} logo={info.logo} links={info.navLinks} />
+  <main class="ls-page ls-empty" id="main">
+    <h1 class="ls-page-title">{t(lang, 'notFound.title')}</h1>
+    <p>{t(lang, 'notFound.text')}</p>
+    <a class="ls-button ls-button--secondary" href="/">
+      {t(lang, 'notFound.home')}
+    </a>
+  </main>
+  <SiteFooter copyright={info.copyright} links={info.footerLinks} />
+</BaseLayout>

@@ -109,5 +109,16 @@
   "overview.more": "More albums",
   "overview.loading": "Loading more albums …",
   "overview.empty": "No albums are public yet.",
-  "overview.emptyAdmin": "Go to your albums"
+  "overview.emptyAdmin": "Go to your albums",
+  "album.albums": "Albums",
+  "album.children": "Albums inside",
+  "album.empty": "This album has no photos yet.",
+  "album.progress": "{shown} of {total}",
+  "album.more": "Show more",
+  "album.loading": "loading more",
+  "share.label": "Share",
+  "share.copied": "Link copied",
+  "notFound.title": "Page not found",
+  "notFound.text": "This page doesn't exist, or you can't see it. Check the address, or start from the album overview.",
+  "notFound.home": "Go to the albums"
 }

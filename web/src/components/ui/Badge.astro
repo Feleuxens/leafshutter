@@ -1,0 +1,30 @@
+---
+// HDR and video badges, on photos (over the image) or in panels.
+import { t } from '../../i18n';
+import Icon from './Icon.astro';
+
+interface Props {
+  kind: 'hdr' | 'video';
+  /** Video length in seconds. */
+  duration?: number;
+  onPhoto?: boolean;
+}
+
+const { kind, duration, onPhoto = false } = Astro.props;
+const lang = Astro.locals.lang;
+const time =
+  duration === undefined
+    ? undefined
+    : `${Math.floor(duration / 60)}:${String(Math.round(duration % 60)).padStart(2, '0')}`;
+const label =
+  kind === 'hdr' ? t(lang, 'badge.hdr') : t(lang, 'badge.video', { duration: time ?? '' });
+---
+
+<span
+  class:list={['ls-badge', `ls-badge--${kind}`, onPhoto && 'ls-badge--on-photo']}
+  aria-label={label}
+  title={label}
+>
+  {kind === 'video' && <Icon name="play" />}
+  <span aria-hidden="true">{kind === 'hdr' ? 'HDR' : time}</span>
+</span>

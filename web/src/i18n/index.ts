@@ -25,6 +25,18 @@ export function pickLanguage(acceptLanguage: string | null, fallback: Language =
   return fallback;
 }
 
-export function t(language: Language, key: MessageKey): string {
-  return messages[language][key];
+/** The text for `key`, with `{name}` placeholders filled from `values`. */
+export function t(
+  language: Language,
+  key: MessageKey,
+  values: Record<string, string> = {},
+): string {
+  return messages[language][key].replace(
+    /\{(\w+)\}/g,
+    (match, name: string) => values[name] ?? match,
+  );
+}
+
+export function isLanguage(value: string | undefined | null): value is Language {
+  return !!value && value in messages;
 }

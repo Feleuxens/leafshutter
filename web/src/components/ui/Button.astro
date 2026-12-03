@@ -1,0 +1,44 @@
+---
+// A pill-shaped button, or a link that looks like one when `href` is set.
+import Icon, { type IconName } from './Icon.astro';
+
+interface Props {
+  variant?: 'primary' | 'secondary' | 'danger' | 'on-photo';
+  href?: string;
+  icon?: IconName;
+  /** Icon-only buttons need a label for screen readers. */
+  label?: string;
+  type?: 'button' | 'submit';
+  disabled?: boolean;
+  class?: string;
+}
+
+const {
+  variant = 'secondary',
+  href,
+  icon,
+  label,
+  type = 'button',
+  disabled,
+  class: className,
+} = Astro.props;
+const iconOnly = icon && !Astro.slots.has('default');
+const classes = ['ls-button', `ls-button--${variant}`, iconOnly && 'ls-button--icon', className];
+---
+
+{href ? (
+  <a
+    class:list={classes}
+    href={href}
+    aria-label={label}
+    aria-disabled={disabled ? 'true' : undefined}
+  >
+    {icon && <Icon name={icon} />}
+    <slot />
+  </a>
+) : (
+  <button class:list={classes} type={type} aria-label={label} disabled={disabled}>
+    {icon && <Icon name={icon} />}
+    <slot />
+  </button>
+)}

@@ -1,27 +1,25 @@
 ---
-// Placeholder page: shows that the web app reaches the API server.
+// Placeholder page until the album overview (#60): shows that the web app
+// reaches the API server.
 import { LEAFSHUTTER_API_URL } from 'astro:env/server';
 
 import { apiForVisitor } from '../api/client';
 import { apiHealth } from '../api/health';
+import BaseLayout from '../layouts/BaseLayout.astro';
 import { ApiStatus } from '../components/ApiStatus';
+import SiteHeader from '../components/ui/SiteHeader.astro';
+import SiteFooter from '../components/ui/SiteFooter.astro';
 
 const status = await apiHealth(
   apiForVisitor(Astro.request, Astro.clientAddress, LEAFSHUTTER_API_URL),
 );
 ---
 
-<html lang="en">
-  <head>
-    <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <meta name="robots" content="noindex" />
-    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
-    <link rel="icon" href="/favicon.ico" sizes="32x32" />
-    <title>Leafshutter</title>
-  </head>
-  <body>
-    <h1>Leafshutter</h1>
+<BaseLayout title="Leafshutter">
+  <SiteHeader name="Leafshutter" />
+  <main class="ls-page">
+    <h1 class="ls-page-title">Leafshutter</h1>
     <ApiStatus status={status} />
-  </body>
-</html>
+  </main>
+  <SiteFooter />
+</BaseLayout>

@@ -1,30 +1,50 @@
 ---
 // Shown until an owner account exists (see src/middleware.ts).
-import { pickLanguage, t } from '../i18n';
+import BaseLayout from '../layouts/BaseLayout.astro';
+import { t } from '../i18n';
 
-const lang = pickLanguage(Astro.request.headers.get('accept-language'));
+const lang = Astro.locals.lang;
 Astro.response.status = 503;
 Astro.response.headers.set('Retry-After', '60');
 ---
 
-<html lang={lang}>
-  <head>
-    <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <meta name="robots" content="noindex" />
-    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
-    <link rel="icon" href="/favicon.ico" sizes="32x32" />
-    <title>{t(lang, 'setup.title')}</title>
-  </head>
-  <body>
-    <main>
-      <h1>{t(lang, 'setup.title')}</h1>
-      <p>{t(lang, 'setup.intro')}</p>
-      <p>{t(lang, 'setup.step')}</p>
-      <pre><code>docker compose exec server leafshutter create-owner</code></pre>
-      <p>{t(lang, 'setup.dev')}</p>
-      <pre><code>just create-owner</code></pre>
-      <p>{t(lang, 'setup.after')}</p>
-    </main>
-  </body>
-</html>
+<BaseLayout title={t(lang, 'setup.title')}>
+  <main class="ls-page ls-setup">
+    <img class="ls-setup-mark" src="/favicon.svg" alt="" width="48" height="48" />
+    <h1 class="ls-page-title">{t(lang, 'setup.title')}</h1>
+    <p>{t(lang, 'setup.intro')}</p>
+    <p>{t(lang, 'setup.step')}</p>
+    <pre><code>docker compose exec server leafshutter create-owner</code></pre>
+    <p>{t(lang, 'setup.dev')}</p>
+    <pre><code>just create-owner</code></pre>
+    <p class="ls-setup-after">{t(lang, 'setup.after')}</p>
+  </main>
+</BaseLayout>
+
+<style>
+  .ls-setup {
+    max-width: 42rem;
+    padding-block: var(--space-8);
+    display: grid;
+    gap: var(--space-4);
+  }
+  .ls-setup-mark {
+    margin-bottom: var(--space-2);
+  }
+  .ls-page-title {
+    margin-bottom: var(--space-2);
+  }
+  pre {
+    margin: 0;
+    padding: var(--space-3) var(--space-4);
+    overflow-x: auto;
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    background: var(--surface);
+    font-family: var(--font-mono);
+    font-size: var(--text-sm);
+  }
+  .ls-setup-after {
+    color: var(--text-muted);
+  }
+</style>

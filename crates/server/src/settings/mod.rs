@@ -227,8 +227,23 @@ pub const PREVIEW_SIZE: Setting<u32> = Setting {
     check: |&v| whole_number_between(200, 2400, v),
 };
 
+/// The language for visitors whose browser asks for none Leafshutter has.
+pub const SITE_LANGUAGE: Setting<String> = Setting {
+    key: "site.language",
+    description: "Language for visitors whose browser prefers one the site doesn't have: en or de",
+    default: || "en".to_owned(),
+    check: |language| {
+        if matches!(language.as_str(), "en" | "de") {
+            Ok(())
+        } else {
+            Err("use en or de".into())
+        }
+    },
+};
+
 /// Every setting an admin can edit.
 pub static ALL: &[&dyn Definition] = &[
+    &SITE_LANGUAGE,
     &DERIVATIVE_SIZES,
     &DERIVATIVE_FORMATS,
     &QUALITY_AVIF,

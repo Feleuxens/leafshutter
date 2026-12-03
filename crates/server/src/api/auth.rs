@@ -46,6 +46,8 @@ pub struct SessionInfo {
     pub csrf_token: String,
     /// No owner account exists yet: the site shows how to create one.
     pub setup_required: bool,
+    /// The language for visitors whose browser prefers none the site has.
+    pub site_language: String,
 }
 
 /// The current session. Visitors who aren't signed in get a CSRF token for
@@ -62,6 +64,7 @@ pub async fn current_session(
     jar: CookieJar,
 ) -> Result<(CookieJar, Json<SessionInfo>), ApiError> {
     let setup_required = state.setup_required().await?;
+    let site_language = state.settings.get(&crate::settings::SITE_LANGUAGE).await?;
     Ok(match user {
         Some(user) => (
             jar,
@@ -69,6 +72,7 @@ pub async fn current_session(
                 user: Some(UserInfo::from(&user)),
                 csrf_token: user.csrf_token,
                 setup_required,
+                site_language,
             }),
         ),
         None => {
@@ -84,6 +88,7 @@ pub async fn current_session(
                     user: None,
                     csrf_token: token,
                     setup_required,
+                    site_language,
                 }),
             )
         }
@@ -174,6 +179,7 @@ pub async fn sign_in(
             user: Some(UserInfo::from(&session)),
             csrf_token: new.csrf_token,
             setup_required: false,
+            site_language: state.settings.get(&crate::settings::SITE_LANGUAGE).await?,
         }),
     ))
 }

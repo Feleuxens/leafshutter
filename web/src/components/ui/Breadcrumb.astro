@@ -1,0 +1,25 @@
+---
+// The path to the current page. The last entry is the current page itself
+// and isn't a link.
+import { t } from '../../i18n';
+
+interface Props {
+  items: { label: string; href?: string }[];
+}
+
+const { items } = Astro.props;
+---
+
+<nav class="ls-breadcrumb" aria-label={t(Astro.locals.lang, 'breadcrumb.label')}>
+  <ol>
+    {items.map((item, i) => (
+      <li>
+        {item.href && i < items.length - 1 ? (
+          <a href={item.href}>{item.label}</a>
+        ) : (
+          <span aria-current={i === items.length - 1 ? 'page' : undefined}>{item.label}</span>
+        )}
+      </li>
+    ))}
+  </ol>
+</nav>

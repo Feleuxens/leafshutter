@@ -1,0 +1,261 @@
+---
+// Every shared component on one page, for checking the theme in both colour
+// modes. Development only: the production build answers 404.
+import BaseLayout from '../layouts/BaseLayout.astro';
+import Badge from '../components/ui/Badge.astro';
+import Breadcrumb from '../components/ui/Breadcrumb.astro';
+import Button from '../components/ui/Button.astro';
+import Chip from '../components/ui/Chip.astro';
+import MetaLine from '../components/ui/MetaLine.astro';
+import SiteFooter from '../components/ui/SiteFooter.astro';
+import SiteHeader from '../components/ui/SiteHeader.astro';
+
+if (!import.meta.env.DEV) {
+  return new Response(null, { status: 404 });
+}
+
+// Example content, as in the mockups: in a real instance it comes from data.
+const colours = [
+  'bg',
+  'surface',
+  'surface-2',
+  'border',
+  'text',
+  'text-muted',
+  'accent-select',
+  'badge-hdr',
+  'danger',
+];
+---
+
+<BaseLayout title="Styleguide · Leafshutter">
+  <SiteHeader
+    name="Example Studio"
+    links={[
+      { label: 'Albums', href: '/styleguide', current: true },
+      { label: 'Categories', href: '/styleguide' },
+    ]}
+    searchHref="/styleguide"
+  />
+  <main class="ls-page sg">
+    <section>
+      <Breadcrumb
+        items={[
+          { label: 'Albums', href: '/styleguide' },
+          { label: 'Running events', href: '/styleguide' },
+          { label: 'City run' },
+        ]}
+      />
+      <h1 class="ls-page-title">City Run 2026</h1>
+      <MetaLine items={['18.10.2026', 'Filderstadt', '214 photos', '3 videos']} />
+      <p class="sg-text">
+        Main race over 10 km and the school runs. Photos are free for private use; please ask before
+        publishing them.
+      </p>
+      <div class="sg-row">
+        <Button variant="primary" icon="external" href="/styleguide">
+          Results
+        </Button>
+        <Button icon="download">Download album (ZIP)</Button>
+        <Button icon="share" label="Share" />
+        <Button variant="danger">Delete permanently</Button>
+        <Button disabled>Disabled</Button>
+      </div>
+    </section>
+
+    <section>
+      <h2>Chips</h2>
+      <div class="ls-chips ls-chips--scroll">
+        <Chip href="/styleguide" selected>
+          All
+        </Chip>
+        <Chip href="/styleguide">Running events</Chip>
+        <Chip href="/styleguide">Athletics</Chip>
+        <Chip href="/styleguide">Architecture</Chip>
+        <Chip href="/styleguide">Portraits</Chip>
+      </div>
+      <div class="ls-chips">
+        <Chip tag>Running events</Chip>
+        <Chip tag>Canon EOS R6 Mark III</Chip>
+        <Chip tag>RF 70–200mm F2.8</Chip>
+      </div>
+    </section>
+
+    <section>
+      <h2>Badges</h2>
+      <div class="sg-row">
+        <Badge kind="hdr" />
+        <Badge kind="video" duration={42} />
+      </div>
+    </section>
+
+    <section>
+      <h2>On a photo</h2>
+      <div class="sg-tiles">
+        {['#6b7b5c', '#8a5a4a', '#c9c2b0'].map((tone, i) => (
+          <div class="sg-tile" style={`--tone: ${tone}`}>
+            <div class="sg-badges">
+              {i === 0 && <Badge kind="hdr" onPhoto />}
+              {i === 1 && <Badge kind="video" duration={42} onPhoto />}
+            </div>
+            <div class="ls-on-photo">
+              <strong class="sg-tile-title">
+                {['Team championships U16', 'Relay finals', 'Old town details'][i]}
+              </strong>
+              <MetaLine
+                items={
+                  [
+                    ['Sindelfingen', '21.09.2026', 386],
+                    ['13.09.2026', 142],
+                    ['Architecture', 38],
+                  ][i]
+                }
+                onPhoto
+              />
+            </div>
+          </div>
+        ))}
+      </div>
+      <div class="sg-banner">
+        <div class="ls-on-photo sg-banner-text">
+          <h2 class="ls-page-title">City Run 2026</h2>
+          <Button variant="on-photo">View 214 photos</Button>
+        </div>
+      </div>
+    </section>
+
+    <section>
+      <h2>Colours</h2>
+      <div class="sg-swatches">
+        {colours.map((name) => (
+          <div class="sg-swatch">
+            <span style={`background: var(--${name})`} />
+            <code>--{name}</code>
+          </div>
+        ))}
+      </div>
+    </section>
+
+    <section>
+      <h2>Type</h2>
+      <p class="sg-text">
+        Inter for interface and text. Body text sits between 14 and 16 pixels, with a comfortable
+        line length for album descriptions.
+      </p>
+      <MetaLine items={['Captured 18.10.2026, 09:01', 'f/2.8', '1/500 s', 'ISO 400']} />
+      <label class="sg-field">
+        <span>Album title</span>
+        <input type="text" value="City Run 2026" />
+      </label>
+    </section>
+  </main>
+  <SiteFooter
+    copyright="© 2026 Example Studio"
+    links={[
+      { label: 'Legal notice', href: '/styleguide' },
+      { label: 'Privacy', href: '/styleguide' },
+      { label: 'Request removal of a photo', href: '/styleguide' },
+    ]}
+  />
+</BaseLayout>
+
+<style>
+  .sg {
+    display: grid;
+    align-content: start;
+    gap: var(--space-8);
+    padding-block: var(--space-5) var(--space-6);
+  }
+  section {
+    display: grid;
+    align-content: start;
+    gap: var(--space-4);
+    min-width: 0;
+  }
+  section > h2 {
+    font-size: var(--text-base);
+    font-weight: 600;
+  }
+  .ls-page-title {
+    margin-block: var(--space-2) 0;
+  }
+  .sg-text {
+    max-width: 60ch;
+    color: var(--text-muted);
+  }
+  .sg-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-2);
+    align-items: center;
+  }
+  .sg-tiles {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(min(12rem, calc(50% - 2px)), 1fr));
+    gap: var(--gap-grid);
+  }
+  .sg-tile {
+    position: relative;
+    aspect-ratio: 1;
+    border-radius: var(--radius-media);
+    overflow: hidden;
+    background: linear-gradient(160deg, color-mix(in srgb, var(--tone) 70%, white), var(--tone));
+  }
+  .sg-badges {
+    position: absolute;
+    inset: 0.6rem auto auto 0.6rem;
+  }
+  .sg-tile-title {
+    display: block;
+    font-size: var(--text-cover);
+    font-weight: 600;
+    line-height: 1.25;
+  }
+  .sg-banner {
+    position: relative;
+    min-height: 18rem;
+    border-radius: var(--radius-media);
+    overflow: hidden;
+    background: linear-gradient(120deg, #7c8b6a, #b9a98a 45%, #6f5d55);
+  }
+  .sg-banner-text {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: end;
+    justify-content: space-between;
+    gap: var(--space-4);
+    padding: 4rem 2rem 2rem;
+  }
+  .sg-swatches {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(10rem, 1fr));
+    gap: var(--space-3);
+  }
+  .sg-swatch {
+    display: flex;
+    align-items: center;
+    gap: var(--space-3);
+    font-size: var(--text-sm);
+  }
+  .sg-swatch span {
+    width: 2.25rem;
+    height: 2.25rem;
+    border: 1px solid var(--border);
+    border-radius: 50%;
+  }
+  .sg-field {
+    display: grid;
+    gap: var(--space-1);
+    max-width: 24rem;
+    font-size: var(--text-sm);
+    color: var(--text-muted);
+  }
+  .sg-field input {
+    min-height: var(--touch);
+    padding: 0 var(--space-3);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    background: var(--surface);
+    color: var(--text);
+  }
+</style>

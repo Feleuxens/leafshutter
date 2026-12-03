@@ -1,0 +1,134 @@
+# Theming reference (draft)
+
+With this reference you can restyle Leafshutter with your own CSS: change
+colours, fonts and spacing through CSS variables, and adjust single parts of
+the page through their class names. The variables and class names below are a
+public interface. They stay stable between releases; renaming or removing one
+is noted in the release notes as a breaking change.
+
+This is a draft. Custom CSS itself comes with a later release; until then,
+this page describes what the theme is built from.
+
+## Colour mode
+
+The site follows the visitor's system setting: light by default, dark when the
+system asks for it. Override a colour for both modes by setting it on `:root`,
+or for one mode inside `@media (prefers-color-scheme: dark)`.
+
+## Variables
+
+### Colours
+
+| Variable | Light | Dark | Used for |
+|---|---|---|---|
+| `--bg` | `#f6f6f4` | `#0d0d0e` | Page background |
+| `--surface` | `#ffffff` | `#141415` | Panels, sheets, inputs |
+| `--surface-2` | `#ececea` | `#1f1f21` | Chips, selected navigation |
+| `--border` | `#e2e2e0` | `#242426` | Dividers |
+| `--text` | `#141414` | `#ededed` | Body text; filled buttons and the selected chip use it as background |
+| `--text-muted` | `#5e5e5e` | `#a8a8a8` | Metadata, secondary text |
+| `--accent-select` | `#1d5fd6` | `#4c8dff` | Selection in the admin area, focus rings |
+| `--badge-hdr` | `#8a5a00` | `#ffd27a` | HDR badge |
+| `--danger` | `#b42318` | `#ff9b9b` | Destructive actions |
+
+Text on photos is the same in both modes:
+
+| Variable | Value | Used for |
+|---|---|---|
+| `--on-photo` | `#ffffff` | Titles over photos |
+| `--on-photo-muted` | white at 72 % | Metadata over photos |
+| `--on-photo-gradient` | dark gradient, bottom to top | Behind text over photos |
+| `--badge-on-photo-bg` | near-black at 72 % | Badges over photos |
+| `--badge-hdr-on-photo` | `#ffd27a` | HDR badge over photos |
+
+Keep text contrast at 4.5:1 or more when you change colours, including the
+small metadata text.
+
+### Type
+
+| Variable | Default | Used for |
+|---|---|---|
+| `--font-sans` | Inter | Interface and text |
+| `--font-mono` | IBM Plex Mono | Metadata lines, badges, breadcrumbs |
+| `--text-xs` | 11 px | Metadata lines |
+| `--text-sm` | 14 px | Navigation, buttons, chips |
+| `--text-base` | 16 px | Body text and inputs |
+| `--text-cover` | 16 px | Album titles on covers |
+| `--text-page-title` | 28–56 px, by screen width | Page titles |
+| `--tracking-meta` | `0.08em` | Letter spacing of metadata lines |
+| `--tracking-title` | `-0.025em` | Letter spacing of titles |
+
+Inputs never go below 16 px, so phones don't zoom in on focus.
+
+### Shape, spacing and motion
+
+| Variable | Default | Used for |
+|---|---|---|
+| `--radius-media` | `2px` | Photos and album tiles |
+| `--radius-pill` | `999px` | Buttons and chips |
+| `--radius-badge` | `3px` | Badges |
+| `--space-1` … `--space-8` | 4, 8, 12, 16, 24, 32, 48, 64 px | Spacing |
+| `--gap-grid` | `4px` | Gaps between photos |
+| `--page-padding` | 16–24 px | Space at the page edges |
+| `--page-width` | `90rem` | Widest content width |
+| `--touch` | `44px` | Smallest touch target |
+| `--duration`, `--ease` | `160ms`, ease-out | The short fades the interface uses |
+
+## Class names
+
+Every public class starts with `ls-`.
+
+| Class | Element |
+|---|---|
+| `.ls-page` | A content column with the page padding and width |
+| `.ls-page-title` | A page's main heading |
+| `.ls-header`, `.ls-site-name`, `.ls-nav`, `.ls-nav-link`, `.ls-nav-search` | The header: site name or logo, navigation, search |
+| `.ls-menu`, `.ls-menu-panel`, `.ls-menu-link` | The navigation menu on narrow screens |
+| `.ls-footer`, `.ls-footer-links` | The footer |
+| `.ls-button` | A button or a link shaped like one |
+| `.ls-button--primary`, `--secondary`, `--danger`, `--on-photo`, `--icon` | Button styles |
+| `.ls-chips`, `.ls-chips--scroll`, `.ls-chip`, `.ls-chip--tag` | Filter chips and tags |
+| `.ls-badge`, `.ls-badge--hdr`, `.ls-badge--video`, `.ls-badge--on-photo` | HDR and video badges |
+| `.ls-meta`, `.ls-meta--on-photo` | A metadata line |
+| `.ls-breadcrumb` | The path to the current page |
+| `.ls-on-photo` | Text over a photo, on its gradient |
+| `.ls-icon` | Line icons |
+
+States use attributes rather than extra classes: the current navigation link
+has `aria-current="page"`, the selected filter chip `aria-current="true"` or
+`aria-pressed="true"`, and disabled buttons `disabled` or
+`aria-disabled="true"`.
+
+Page-specific classes (album grid, album tile, photo view) are added here as
+those pages are built.
+
+## Example
+
+A warmer dark mode with a serif for titles, square buttons and wider gaps
+between photos:
+
+```css
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #12100e;
+    --surface: #1a1714;
+    --surface-2: #26211c;
+    --border: #2e2822;
+    --text: #efe8df;
+    --text-muted: #b3a999;
+  }
+}
+
+:root {
+  --radius-pill: 4px;
+  --gap-grid: 8px;
+}
+
+.ls-page-title {
+  font-family: Georgia, 'Times New Roman', serif;
+  font-weight: 400;
+}
+```
+
+Fonts in custom CSS must be served by your own instance: the site's content
+security policy blocks fonts and images from other servers.

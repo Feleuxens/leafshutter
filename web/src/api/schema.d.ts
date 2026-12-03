@@ -757,6 +757,8 @@ export interface components {
             csrf_token: string;
             /** @description No owner account exists yet: the site shows how to create one. */
             setup_required: boolean;
+            /** @description The language for visitors whose browser prefers none the site has. */
+            site_language: string;
             user?: components["schemas"]["UserInfo"] | null;
         };
         SetVisibility: {

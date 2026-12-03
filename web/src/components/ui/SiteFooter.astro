@@ -1,0 +1,23 @@
+---
+// The footer: the copyright line and the operator's links (legal notice,
+// privacy policy, removal requests). Without settings it stays empty.
+interface Props {
+  copyright?: string;
+  links?: { label: string; href: string }[];
+}
+
+const { copyright, links = [] } = Astro.props;
+---
+
+<footer class="ls-footer">
+  <div class="ls-page ls-footer-inner">
+    <span>{copyright}</span>
+    {links.length > 0 && (
+      <nav class="ls-footer-links">
+        {links.map((link) => (
+          <a href={link.href}>{link.label}</a>
+        ))}
+      </nav>
+    )}
+  </div>
+</footer>

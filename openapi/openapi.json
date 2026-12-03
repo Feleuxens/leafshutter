@@ -2226,7 +2226,8 @@
         "description": "Who is signed in, and the token to send in `X-CSRF-Token`.",
         "required": [
           "csrf_token",
-          "setup_required"
+          "setup_required",
+          "site_language"
         ],
         "properties": {
           "csrf_token": {
@@ -2235,6 +2236,10 @@
           "setup_required": {
             "type": "boolean",
             "description": "No owner account exists yet: the site shows how to create one."
+          },
+          "site_language": {
+            "type": "string",
+            "description": "The language for visitors whose browser prefers none the site has."
           },
           "user": {
             "oneOf": [

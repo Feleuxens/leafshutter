@@ -1,0 +1,59 @@
+---
+// The site's header: name or logo, navigation, search. Everything shown
+// comes from the instance's settings; nothing personal is built in. On
+// narrow screens the links move into a menu (a native disclosure, no script).
+import { t } from '../../i18n';
+import Icon from './Icon.astro';
+
+interface Props {
+  name: string;
+  logo?: string;
+  links?: { label: string; href: string; current?: boolean }[];
+  searchHref?: string;
+}
+
+const { name, logo, links = [], searchHref } = Astro.props;
+const lang = Astro.locals.lang;
+---
+
+<header class="ls-page ls-header">
+  <a class="ls-site-name" href="/">
+    {logo ? <img src={logo} alt={name} /> : name}
+  </a>
+  <nav class="ls-nav" aria-label={t(lang, 'nav.label')}>
+    <div class="ls-nav-links">
+      {links.map((link) => (
+        <a class="ls-nav-link" href={link.href} aria-current={link.current ? 'page' : undefined}>
+          {link.label}
+        </a>
+      ))}
+    </div>
+    {searchHref && (
+      <a
+        class="ls-button ls-button--icon ls-nav-search"
+        href={searchHref}
+        aria-label={t(lang, 'nav.search')}
+      >
+        <Icon name="search" />
+      </a>
+    )}
+    {links.length > 0 && (
+      <details class="ls-menu">
+        <summary class="ls-button ls-button--icon" aria-label={t(lang, 'nav.menu')}>
+          <Icon name="menu" />
+        </summary>
+        <div class="ls-menu-panel">
+          {links.map((link) => (
+            <a
+              class="ls-menu-link"
+              href={link.href}
+              aria-current={link.current ? 'page' : undefined}
+            >
+              {link.label}
+            </a>
+          ))}
+        </div>
+      </details>
+    )}
+  </nav>
+</header>

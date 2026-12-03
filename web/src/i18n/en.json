@@ -3,5 +3,11 @@
   "setup.intro": "Leafshutter has no owner account yet. The owner manages the site and invites everyone else.",
   "setup.step": "Create the owner account on the server:",
   "setup.dev": "In development, run instead:",
-  "setup.after": "The command asks for name, username, email address and password. Reload this page afterwards."
+  "setup.after": "The command asks for name, username, email address and password. Reload this page afterwards.",
+  "nav.label": "Main",
+  "nav.search": "Search",
+  "breadcrumb.label": "Breadcrumb",
+  "badge.hdr": "HDR photo",
+  "badge.video": "Video, {duration}",
+  "nav.menu": "Menu"
 }

@@ -1,0 +1,520 @@
+/* Base styles and the shared components. Class names starting with ls- are
+ * a public interface for custom CSS (see docs/theming.md). */
+
+@import '@fontsource-variable/inter';
+@import '@fontsource/ibm-plex-mono/400.css';
+@import '@fontsource/ibm-plex-mono/500.css';
+@import './tokens.css';
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html {
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+  background: var(--bg);
+  scrollbar-color: var(--border) transparent;
+  scrollbar-width: thin;
+}
+
+body {
+  margin: 0;
+  min-height: 100dvh;
+  display: flex;
+  flex-direction: column;
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--font-sans);
+  font-size: var(--text-base);
+  line-height: 1.55;
+  font-optical-sizing: auto;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+main {
+  flex: 1;
+}
+
+img,
+svg,
+video {
+  display: block;
+  max-width: 100%;
+}
+
+h1,
+h2,
+h3 {
+  margin: 0;
+  line-height: 1.1;
+  letter-spacing: var(--tracking-title);
+  text-wrap: balance;
+}
+
+p {
+  margin: 0;
+  text-wrap: pretty;
+}
+
+a {
+  color: inherit;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 0.22em;
+}
+
+button,
+input,
+select,
+textarea {
+  font: inherit;
+  color: inherit;
+}
+
+/* Inputs stay at 16px, so phones don't zoom in on focus. */
+input,
+select,
+textarea {
+  font-size: max(var(--text-base), 16px);
+}
+
+::selection {
+  background: color-mix(in srgb, var(--accent-select) 35%, transparent);
+  color: var(--text);
+}
+
+:focus-visible {
+  outline: 2px solid var(--accent-select);
+  outline-offset: 2px;
+}
+
+.ls-visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+.ls-page {
+  width: 100%;
+  max-width: var(--page-width);
+  margin-inline: auto;
+  padding-inline: var(--page-padding);
+}
+
+.ls-page-title {
+  font-size: var(--text-page-title);
+  font-weight: 650;
+}
+
+/* Header */
+.ls-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-4);
+  min-height: 5.25rem;
+}
+
+.ls-site-name {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: var(--touch);
+  font-weight: 700;
+  font-size: var(--text-base);
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+  text-decoration: none;
+}
+
+.ls-site-name img {
+  height: 1.75rem;
+  width: auto;
+}
+
+.ls-nav {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.ls-nav-links {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+/* The menu replaces the links on narrow screens. */
+.ls-menu {
+  display: none;
+  position: relative;
+}
+
+.ls-menu summary {
+  list-style: none;
+}
+
+.ls-menu summary::-webkit-details-marker {
+  display: none;
+}
+
+.ls-menu[open] summary {
+  background: var(--surface-2);
+}
+
+.ls-menu-panel {
+  position: absolute;
+  inset-inline-end: 0;
+  top: calc(100% + var(--space-2));
+  z-index: 10;
+  min-width: 13rem;
+  padding: var(--space-2);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--surface);
+  box-shadow: 0 12px 32px rgb(0 0 0 / 0.22);
+}
+
+.ls-menu-link {
+  display: flex;
+  align-items: center;
+  min-height: var(--touch);
+  padding-inline: var(--space-3);
+  border-radius: 8px;
+  color: var(--text-muted);
+  text-decoration: none;
+}
+
+.ls-menu-link:hover,
+.ls-menu-link[aria-current='page'] {
+  background: var(--surface-2);
+  color: var(--text);
+}
+
+@media (max-width: 40rem) {
+  .ls-nav-links {
+    display: none;
+  }
+
+  .ls-menu {
+    display: block;
+  }
+}
+
+.ls-nav-link {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--touch);
+  padding-inline: var(--space-3);
+  color: var(--text-muted);
+  font-size: var(--text-sm);
+  text-decoration: none;
+  transition: color var(--duration) var(--ease);
+}
+
+.ls-nav-link:hover,
+.ls-nav-link[aria-current='page'] {
+  color: var(--text);
+}
+
+/* Footer */
+.ls-footer {
+  border-top: 1px solid var(--border);
+  margin-top: var(--space-8);
+}
+
+.ls-footer-inner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2) var(--space-5);
+  min-height: 4rem;
+  padding-block: var(--space-4);
+  color: var(--text-muted);
+  font-size: var(--text-sm);
+}
+
+.ls-footer-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-5);
+}
+
+.ls-footer-links a {
+  text-decoration: none;
+}
+
+.ls-footer-links a:hover {
+  color: var(--text);
+  text-decoration: underline;
+}
+
+/* Buttons: pill-shaped, at least 44px tall */
+.ls-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
+  min-height: var(--touch);
+  padding: 0 1.25rem;
+  border: 1px solid transparent;
+  border-radius: var(--radius-pill);
+  font-size: var(--text-sm);
+  font-weight: 500;
+  line-height: 1;
+  text-decoration: none;
+  white-space: nowrap;
+  cursor: pointer;
+  transition:
+    background-color var(--duration) var(--ease),
+    border-color var(--duration) var(--ease),
+    color var(--duration) var(--ease);
+}
+
+.ls-button svg {
+  width: 1rem;
+  height: 1rem;
+  flex: none;
+}
+
+.ls-button--primary {
+  background: var(--text);
+  color: var(--bg);
+}
+
+.ls-button--primary:hover {
+  background: color-mix(in srgb, var(--text) 86%, var(--bg));
+}
+
+.ls-button--secondary {
+  border-color: color-mix(in srgb, var(--text) 28%, transparent);
+  color: var(--text);
+  background: transparent;
+}
+
+.ls-button--secondary:hover {
+  background: var(--surface-2);
+}
+
+.ls-button--danger {
+  border-color: color-mix(in srgb, var(--danger) 55%, transparent);
+  color: var(--danger);
+  background: transparent;
+}
+
+.ls-button--danger:hover {
+  background: color-mix(in srgb, var(--danger) 12%, transparent);
+}
+
+/* On photos: white outline, readable over the gradient. */
+.ls-button--on-photo {
+  border-color: rgb(255 255 255 / 0.55);
+  color: var(--on-photo);
+  background: rgb(0 0 0 / 0.12);
+}
+
+.ls-button--on-photo:hover {
+  background: rgb(255 255 255 / 0.14);
+}
+
+.ls-button--icon {
+  width: var(--touch);
+  padding: 0;
+}
+
+.ls-button:disabled,
+.ls-button[aria-disabled='true'] {
+  opacity: 0.45;
+  cursor: not-allowed;
+  pointer-events: none;
+}
+
+/* Chips: filters and tags */
+.ls-chips {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+/* A filter row: one line that scrolls sideways on narrow screens. */
+.ls-chips--scroll {
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  margin-inline: calc(var(--page-padding) * -1);
+  padding-inline: var(--page-padding);
+  scrollbar-width: none;
+}
+
+.ls-chips--scroll::-webkit-scrollbar {
+  display: none;
+}
+
+.ls-chips--scroll > * {
+  flex: none;
+}
+
+.ls-chip {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--touch);
+  padding: 0 1rem;
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: transparent;
+  color: var(--text-muted);
+  font-size: var(--text-sm);
+  line-height: 1;
+  text-decoration: none;
+  cursor: pointer;
+  transition:
+    background-color var(--duration) var(--ease),
+    color var(--duration) var(--ease);
+}
+
+.ls-chip:hover {
+  background: var(--surface-2);
+  color: var(--text);
+}
+
+.ls-chip[aria-current='true'],
+.ls-chip[aria-pressed='true'] {
+  background: var(--text);
+  color: var(--bg);
+}
+
+.ls-chip--tag {
+  background: var(--surface-2);
+  color: var(--text);
+}
+
+/* Badges: HDR and video, on photos or in panels */
+.ls-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3em;
+  padding: 0.25em 0.5em;
+  border-radius: var(--radius-badge);
+  font-family: var(--font-mono);
+  font-size: 0.625rem;
+  font-weight: 500;
+  letter-spacing: var(--tracking-meta);
+  line-height: 1;
+  text-transform: uppercase;
+  font-variant-numeric: tabular-nums;
+}
+
+.ls-badge svg {
+  width: 0.7em;
+  height: 0.7em;
+}
+
+.ls-badge--hdr {
+  background: color-mix(in srgb, var(--badge-hdr) 10%, transparent);
+  color: var(--badge-hdr);
+}
+
+.ls-badge--video {
+  background: var(--surface-2);
+  color: var(--text);
+}
+
+.ls-badge--on-photo {
+  background: var(--badge-on-photo-bg);
+  color: var(--on-photo);
+}
+
+.ls-badge--on-photo.ls-badge--hdr {
+  color: var(--badge-hdr-on-photo);
+}
+
+/* Metadata line: dates, counts, camera data */
+.ls-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 0.6em;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  color: var(--text-muted);
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+  letter-spacing: var(--tracking-meta);
+  line-height: 1.6;
+  text-transform: uppercase;
+  font-variant-numeric: tabular-nums;
+}
+
+.ls-meta li {
+  white-space: nowrap;
+}
+
+/* The dot follows an item, so a wrapped line never starts with one. */
+.ls-meta li:not(:last-child)::after {
+  content: '·';
+  margin-inline-start: 0.6em;
+}
+
+.ls-meta--on-photo {
+  color: var(--on-photo-muted);
+}
+
+/* Breadcrumb */
+.ls-breadcrumb ol {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 0.5em;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+  letter-spacing: var(--tracking-meta);
+  text-transform: uppercase;
+  color: var(--text-muted);
+}
+
+.ls-breadcrumb li + li::before {
+  content: '/';
+  margin-inline-end: 0.5em;
+}
+
+.ls-breadcrumb a {
+  text-decoration: none;
+}
+
+.ls-breadcrumb a:hover {
+  color: var(--text);
+  text-decoration: underline;
+}
+
+/* Text over a photo, always white on a dark gradient */
+.ls-on-photo {
+  position: absolute;
+  inset: auto 0 0 0;
+  padding: 2.5rem 1rem 1rem;
+  background: var(--on-photo-gradient);
+  color: var(--on-photo);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    transition-duration: 0.01ms !important;
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    scroll-behavior: auto !important;
+  }
+}

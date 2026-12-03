@@ -1,0 +1,80 @@
+/*
+ * Darkroom, the default theme. These variables are a public interface for
+ * custom CSS (see docs/theming.md): renaming or removing one is a breaking
+ * change. The colour mode follows the visitor's system setting.
+ */
+
+:root {
+  color-scheme: light dark;
+
+  /* Colours: light mode */
+  --bg: #f6f6f4;
+  --surface: #ffffff;
+  --surface-2: #ececea;
+  --border: #e2e2e0;
+  --text: #141414;
+  --text-muted: #5e5e5e;
+  --accent-select: #1d5fd6;
+  --badge-hdr: #8a5a00;
+  --danger: #b42318;
+
+  /* Text on photos is white on a dark gradient in both modes. */
+  --on-photo: #ffffff;
+  --on-photo-muted: rgb(255 255 255 / 0.72);
+  --on-photo-gradient: linear-gradient(
+    to top,
+    rgb(0 0 0 / 0.74) 0%,
+    rgb(0 0 0 / 0.38) 45%,
+    rgb(0 0 0 / 0) 100%
+  );
+  --badge-on-photo-bg: rgb(13 13 14 / 0.72);
+  --badge-hdr-on-photo: #ffd27a;
+
+  /* Type */
+  --font-sans: 'Inter Variable', 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --font-mono: 'IBM Plex Mono', ui-monospace, 'SF Mono', Menlo, monospace;
+  --text-xs: 0.6875rem; /* 11px: metadata lines, badges */
+  --text-sm: 0.875rem; /* 14px */
+  --text-base: 1rem; /* 16px: body, inputs */
+  --text-cover: 1rem; /* album titles on covers */
+  --text-page-title: clamp(1.75rem, 4.5vw, 3.5rem); /* 28–56px */
+  --tracking-meta: 0.08em;
+  --tracking-title: -0.025em;
+
+  /* Shape */
+  --radius-media: 2px; /* photos and album tiles */
+  --radius-pill: 999px; /* buttons and chips */
+  --radius-badge: 3px;
+
+  /* Spacing */
+  --space-1: 0.25rem;
+  --space-2: 0.5rem;
+  --space-3: 0.75rem;
+  --space-4: 1rem;
+  --space-5: 1.5rem;
+  --space-6: 2rem;
+  --space-7: 3rem;
+  --space-8: 4rem;
+  --gap-grid: 4px; /* photos read as one surface */
+  --page-padding: clamp(1rem, 2vw, 1.5rem);
+  --page-width: 90rem;
+  --touch: 44px; /* the smallest touch target */
+
+  /* Motion: short fades only */
+  --duration: 160ms;
+  --ease: cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #0d0d0e;
+    --surface: #141415;
+    --surface-2: #1f1f21;
+    --border: #242426;
+    --text: #ededed;
+    --text-muted: #a8a8a8;
+    --accent-select: #4c8dff;
+    --badge-hdr: #ffd27a;
+    --danger: #ff9b9b;
+  }
+}

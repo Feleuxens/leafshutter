@@ -1,0 +1,18 @@
+---
+// A metadata line: dates, places, counts, camera data, separated by dots.
+interface Props {
+  items: (string | number | null | undefined)[];
+  onPhoto?: boolean;
+}
+
+const { items, onPhoto = false } = Astro.props;
+const shown = items.filter((item) => item !== null && item !== undefined && item !== '');
+---
+
+{shown.length > 0 && (
+  <ul class:list={['ls-meta', onPhoto && 'ls-meta--on-photo']}>
+    {shown.map((item) => (
+      <li>{item}</li>
+    ))}
+  </ul>
+)}

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import de from './de.json';
 import en from './en.json';
-import { pickLanguage } from './index';
+import { pickLanguage, t } from './index';
 
 describe('translations', () => {
   it('have the same keys in every language', () => {
@@ -27,5 +27,16 @@ describe('pickLanguage', () => {
     expect(pickLanguage('fr, it')).toBe('en');
     expect(pickLanguage(null, 'de')).toBe('de');
     expect(pickLanguage('de;q=0')).toBe('en');
+  });
+});
+
+describe('t', () => {
+  it('fills placeholders', () => {
+    expect(t('en', 'badge.video', { duration: '0:42' })).toBe('Video, 0:42');
+    expect(t('de', 'nav.search')).toBe('Suche');
+  });
+
+  it('keeps placeholders without a value', () => {
+    expect(t('en', 'badge.video')).toBe('Video, {duration}');
   });
 });

@@ -3,5 +3,11 @@
   "setup.intro": "Leafshutter hat noch kein Eigentümerkonto. Der Eigentümer verwaltet die Seite und lädt alle anderen ein.",
   "setup.step": "Lege das Eigentümerkonto auf dem Server an:",
   "setup.dev": "In der Entwicklung stattdessen:",
-  "setup.after": "Der Befehl fragt nach Name, Benutzername, E-Mail-Adresse und Passwort. Lade diese Seite danach neu."
+  "setup.after": "Der Befehl fragt nach Name, Benutzername, E-Mail-Adresse und Passwort. Lade diese Seite danach neu.",
+  "nav.label": "Hauptnavigation",
+  "nav.search": "Suche",
+  "breadcrumb.label": "Navigationspfad",
+  "badge.hdr": "HDR-Foto",
+  "badge.video": "Video, {duration}",
+  "nav.menu": "Menü"
 }

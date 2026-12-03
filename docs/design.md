@@ -131,8 +131,8 @@ in both modes.
 
 Admins change colours, fonts and layout options in the admin area, and can add
 custom CSS. Custom CSS relies on documented CSS variables and class names
-(prefixed `ls-`), which are part of the public interface. See the theming
-reference once it exists.
+(prefixed `ls-`), which are part of the public interface. See the
+[theming reference](theming.md).
 
 Leafshutter ships no personal content: site name, logo, intro texts, links and
 legal pages (legal notice, privacy policy) come from each operator's settings.

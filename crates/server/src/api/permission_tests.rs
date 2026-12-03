@@ -56,6 +56,9 @@ fn move_media() -> Option<Value> {
 fn move_top() -> Option<Value> {
     Some(json!({ "parent": null }))
 }
+fn public_level() -> Option<Value> {
+    Some(json!({ "visibility": "public" }))
+}
 fn setting_value() -> Option<Value> {
     Some(json!({ "value": 30 }))
 }
@@ -269,6 +272,32 @@ const PRIVATE_ROUTES: &[Case] = &[
     (
         "POST /api/v1/albums/{id}/restore",
         "/api/v1/albums/AbCdEfGhIj/restore",
+        "POST",
+        no_body,
+        [
+            UNAUTHORIZED,
+            S::NOT_FOUND,
+            S::NOT_FOUND,
+            S::NOT_FOUND,
+            S::NOT_FOUND,
+        ],
+    ),
+    (
+        "PUT /api/v1/albums/{id}/visibility",
+        "/api/v1/albums/AbCdEfGhIj/visibility",
+        "PUT",
+        public_level,
+        [
+            UNAUTHORIZED,
+            S::NOT_FOUND,
+            S::NOT_FOUND,
+            S::NOT_FOUND,
+            S::NOT_FOUND,
+        ],
+    ),
+    (
+        "POST /api/v1/albums/{id}/link",
+        "/api/v1/albums/AbCdEfGhIj/link",
         "POST",
         no_body,
         [

@@ -690,6 +690,72 @@
         }
       }
     },
+    "/api/v1/albums/{id}/link": {
+      "post": {
+        "tags": [
+          "albums"
+        ],
+        "summary": "Replaces an unlisted album's secret link. The old link stops working at\nonce, and every photo reached through it gets a new media key, so old\nmedia URLs stop working too.",
+        "operationId": "renew_link",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "X-CSRF-Token",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NewLink"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The album itself isn't unlisted",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/albums/{id}/media/order": {
       "post": {
         "tags": [
@@ -888,6 +954,72 @@
           },
           "409": {
             "description": "The parent album is in the trash too",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/albums/{id}/visibility": {
+      "put": {
+        "tags": [
+          "albums"
+        ],
+        "summary": "Sets an album's own visibility level. Becoming unlisted creates a secret\nlink; leaving unlisted deletes it, so an old link never works again.",
+        "operationId": "set_visibility",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "X-CSRF-Token",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetVisibility"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VisibilityResult"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
             "content": {
               "application/json": {
                 "schema": {
@@ -1269,6 +1401,17 @@
           "video_count": {
             "type": "integer",
             "format": "int64"
+          },
+          "visibility": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/VisibilityLevel",
+                "description": "The album's own level, before its ancestors are taken into account.\nOnly for those who may change the album."
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         }
       },
@@ -1330,7 +1473,9 @@
             "type": "object",
             "required": [
               "breadcrumbs",
-              "children"
+              "children",
+              "effective_visibility",
+              "noindex"
             ],
             "properties": {
               "breadcrumbs": {
@@ -1346,6 +1491,21 @@
                   "$ref": "#/components/schemas/Album"
                 },
                 "description": "Child albums the visitor may see listed."
+              },
+              "effective_visibility": {
+                "$ref": "#/components/schemas/VisibilityLevel",
+                "description": "The level that applies, taking ancestors into account: the strictest\nalong the path."
+              },
+              "link_secret": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "The secret for sharing links (`/a/{slug}~{secret}`), when the album is\nunlisted. Only for those who may change the album."
+              },
+              "noindex": {
+                "type": "boolean",
+                "description": "Pages of albums that aren't public must not be indexed."
               }
             }
           }
@@ -1581,6 +1741,18 @@
           }
         }
       },
+      "NewLink": {
+        "type": "object",
+        "required": [
+          "link_secret"
+        ],
+        "properties": {
+          "link_secret": {
+            "type": "string",
+            "description": "The new secret for sharing links. The old link stops working at once."
+          }
+        }
+      },
       "Readiness": {
         "type": "object",
         "required": [
@@ -1656,6 +1828,17 @@
                 "type": "null"
               }
             ]
+          }
+        }
+      },
+      "SetVisibility": {
+        "type": "object",
+        "required": [
+          "visibility"
+        ],
+        "properties": {
+          "visibility": {
+            "$ref": "#/components/schemas/VisibilityLevel"
           }
         }
       },
@@ -1757,6 +1940,38 @@
           },
           "username": {
             "type": "string"
+          }
+        }
+      },
+      "VisibilityLevel": {
+        "type": "string",
+        "description": "An album's visibility level.",
+        "enum": [
+          "public",
+          "unlisted",
+          "private"
+        ]
+      },
+      "VisibilityResult": {
+        "type": "object",
+        "required": [
+          "album",
+          "less_visible"
+        ],
+        "properties": {
+          "album": {
+            "$ref": "#/components/schemas/Album"
+          },
+          "less_visible": {
+            "type": "boolean",
+            "description": "This album or one of its descendants became less visible. Their old\nmedia URLs stop working."
+          },
+          "link_secret": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The secret for sharing links, when the album is now unlisted."
           }
         }
       }

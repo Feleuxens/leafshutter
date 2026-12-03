@@ -210,6 +210,27 @@ export interface paths {
         patch: operations["update_album"];
         trace?: never;
     };
+    "/api/v1/albums/{id}/link": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Replaces an unlisted album's secret link. The old link stops working at
+         *     once, and every photo reached through it gets a new media key, so old
+         *     media URLs stop working too.
+         */
+        post: operations["renew_link"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/albums/{id}/media/order": {
         parameters: {
             query?: never;
@@ -264,6 +285,26 @@ export interface paths {
          *     together with it.
          */
         post: operations["restore_album"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/albums/{id}/visibility": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Sets an album's own visibility level. Becoming unlisted creates a secret
+         *     link; leaving unlisted deletes it, so an old link never works again.
+         */
+        put: operations["set_visibility"];
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -427,6 +468,7 @@ export interface components {
             updated_at: string;
             /** Format: int64 */
             video_count: number;
+            visibility?: components["schemas"]["VisibilityLevel"] | null;
         };
         /** @description Fields to change; missing fields stay as they are. */
         AlbumChanges: {
@@ -446,6 +488,18 @@ export interface components {
             breadcrumbs: components["schemas"]["Crumb"][];
             /** @description Child albums the visitor may see listed. */
             children: components["schemas"]["Album"][];
+            /**
+             * @description The level that applies, taking ancestors into account: the strictest
+             *     along the path.
+             */
+            effective_visibility: components["schemas"]["VisibilityLevel"];
+            /**
+             * @description The secret for sharing links (`/a/{slug}~{secret}`), when the album is
+             *     unlisted. Only for those who may change the album.
+             */
+            link_secret?: string | null;
+            /** @description Pages of albums that aren't public must not be indexed. */
+            noindex: boolean;
         };
         ChangePassword: {
             current_password: string;
@@ -525,6 +579,10 @@ export interface components {
             time_zone?: string | null;
             title: string;
         };
+        NewLink: {
+            /** @description The new secret for sharing links. The old link stops working at once. */
+            link_secret: string;
+        };
         Readiness: {
             status: components["schemas"]["ReadinessStatus"];
         };
@@ -549,6 +607,9 @@ export interface components {
             /** @description No owner account exists yet: the site shows how to create one. */
             setup_required: boolean;
             user?: components["schemas"]["UserInfo"] | null;
+        };
+        SetVisibility: {
+            visibility: components["schemas"]["VisibilityLevel"];
         };
         /** @description A setting as the admin area shows it. Secret values are never sent. */
         Setting: {
@@ -586,6 +647,21 @@ export interface components {
             /** @description `owner`, `admin`, `editor` or `viewer`. */
             role: string;
             username: string;
+        };
+        /**
+         * @description An album's visibility level.
+         * @enum {string}
+         */
+        VisibilityLevel: "public" | "unlisted" | "private";
+        VisibilityResult: {
+            album: components["schemas"]["Album"];
+            /**
+             * @description This album or one of its descendants became less visible. Their old
+             *     media URLs stop working.
+             */
+            less_visible: boolean;
+            /** @description The secret for sharing links, when the album is now unlisted. */
+            link_secret?: string | null;
         };
     };
     responses: never;
@@ -1125,6 +1201,54 @@ export interface operations {
             };
         };
     };
+    renew_link: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-CSRF-Token": string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NewLink"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description The album itself isn't unlisted */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
     move_media: {
         parameters: {
             query?: never;
@@ -1265,6 +1389,49 @@ export interface operations {
             };
             /** @description The parent album is in the trash too */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    set_visibility: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-CSRF-Token": string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SetVisibility"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VisibilityResult"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };

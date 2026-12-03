@@ -24,6 +24,8 @@ mod album_tests;
 mod auth_tests;
 #[cfg(test)]
 mod permission_tests;
+#[cfg(test)]
+mod visibility_tests;
 
 #[derive(Clone)]
 pub struct AppState {
@@ -108,6 +110,8 @@ fn api_router() -> OpenApiRouter<AppState> {
         ))
         .routes(routes!(albums::move_album))
         .routes(routes!(albums::restore_album))
+        .routes(routes!(albums::set_visibility))
+        .routes(routes!(albums::renew_link))
         .routes(routes!(albums::list_managed_albums))
         .routes(routes!(albums::move_media))
 }

@@ -21,7 +21,6 @@ pub fn parse_visibility(value: &str) -> Visibility {
     }
 }
 
-#[expect(dead_code, reason = "used by nesting (#23) and visibility (#24)")]
 pub fn visibility_name(visibility: Visibility) -> &'static str {
     match visibility {
         Visibility::Public => "public",
@@ -32,7 +31,6 @@ pub fn visibility_name(visibility: Visibility) -> &'static str {
 
 /// An album as stored.
 #[derive(Debug, Clone)]
-#[expect(dead_code, reason = "used by nesting (#23) and visibility (#24)")]
 pub struct AlbumRow {
     pub id: Uuid,
     pub short_id: String,
@@ -259,7 +257,9 @@ pub fn became_stricter(
         .filter(|id| {
             let (b, a) = (&before[id], &after[id]);
             a.visibility > b.visibility
-                || (a.visibility == Visibility::Unlisted && a.secret_of != b.secret_of)
+                || (a.visibility == Visibility::Unlisted
+                    && b.visibility == Visibility::Unlisted
+                    && a.secret_of != b.secret_of)
         })
         .collect()
 }
@@ -424,4 +424,46 @@ pub async fn managed_by(
     )
     .fetch_all(db)
     .await
+}
+
+/// Gives every photo and video in `albums` a new media key, so their old media
+/// URLs stop working. Returns how many items got one.
+pub async fn renew_media_keys(db: &mut sqlx::PgConnection, albums: &[Uuid]) -> sqlx::Result<u64> {
+    if albums.is_empty() {
+        return Ok(0);
+    }
+    let items: Vec<Uuid> = sqlx::query_scalar!(
+        "SELECT id FROM media_items WHERE album_id = ANY($1)",
+        albums
+    )
+    .fetch_all(&mut *db)
+    .await?;
+    // The thread-local generator must not live across an await.
+    let keys: Vec<String> = {
+        let mut rng = rand::rng();
+        items
+            .iter()
+            .map(|_| Secret::generate(&mut rng).expose().to_owned())
+            .collect()
+    };
+    let result = sqlx::query!(
+        "UPDATE media_items m SET media_key = k.key, updated_at = now()
+         FROM unnest($1::uuid[], $2::text[]) AS k(id, key)
+         WHERE m.id = k.id",
+        &items,
+        &keys,
+    )
+    .execute(&mut *db)
+    .await?;
+    Ok(result.rows_affected())
+}
+
+/// Albums in `tree` that open with `album`'s secret: the album itself and
+/// descendants that are unlisted only because of it.
+pub fn opened_by_secret_of(tree: &[PathRow], album: Uuid) -> Vec<Uuid> {
+    effective_with(tree, &[])
+        .into_iter()
+        .filter(|(_, e)| e.secret_of == Some(album))
+        .map(|(id, _)| id)
+        .collect()
 }

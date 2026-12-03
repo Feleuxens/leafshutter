@@ -8,7 +8,8 @@ use leafshutter_core::permissions::{
     AlbumAction, AlbumFacts, Decision, InstanceAction, check_album, viewer,
 };
 use leafshutter_core::visibility::{
-    AlbumAccess, ChildAlbum, Effective, OpenDecision, OpenRequest, can_open, is_listed_child,
+    AlbumAccess, ChildAlbum, Effective, OpenDecision, OpenRequest, Visibility, can_open,
+    is_listed_child,
 };
 use serde::{Deserialize, Deserializer, Serialize};
 use time::{Date, OffsetDateTime};
@@ -51,6 +52,38 @@ impl SortOrder {
     }
 }
 
+/// An album's visibility level.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "lowercase")]
+pub enum VisibilityLevel {
+    /// Everyone sees it; it appears in lists.
+    Public,
+    /// Opens only with its secret link; never listed.
+    Unlisted,
+    /// The owner, admins and users it is shared with.
+    Private,
+}
+
+impl From<Visibility> for VisibilityLevel {
+    fn from(v: Visibility) -> Self {
+        match v {
+            Visibility::Public => Self::Public,
+            Visibility::Unlisted => Self::Unlisted,
+            Visibility::Private => Self::Private,
+        }
+    }
+}
+
+impl From<VisibilityLevel> for Visibility {
+    fn from(v: VisibilityLevel) -> Self {
+        match v {
+            VisibilityLevel::Public => Self::Public,
+            VisibilityLevel::Unlisted => Self::Unlisted,
+            VisibilityLevel::Private => Self::Private,
+        }
+    }
+}
+
 /// An album as visitors and the admin area see it.
 #[derive(Debug, Serialize, ToSchema)]
 pub struct Album {
@@ -77,6 +110,9 @@ pub struct Album {
     pub cover: Option<String>,
     /// The signed-in user may change this album.
     pub can_edit: bool,
+    /// The album's own level, before its ancestors are taken into account.
+    /// Only for those who may change the album.
+    pub visibility: Option<VisibilityLevel>,
     #[serde(with = "time::serde::rfc3339")]
     pub created_at: OffsetDateTime,
     #[serde(with = "time::serde::rfc3339")]
@@ -100,6 +136,7 @@ pub(super) fn album_response(row: &AlbumRow, stats: Option<&Stats>, can_edit: bo
         last_capture: stats.last_capture,
         cover: stats.cover,
         can_edit,
+        visibility: can_edit.then(|| albums::parse_visibility(&row.visibility).into()),
         created_at: row.created_at,
         updated_at: row.updated_at,
     }
@@ -109,7 +146,6 @@ pub(super) fn album_response(row: &AlbumRow, stats: Option<&Stats>, can_edit: bo
 pub(super) struct Opened {
     pub row: AlbumRow,
     pub path: Vec<PathRow>,
-    #[expect(dead_code, reason = "used by visibility changes (#24)")]
     pub effective: Effective<Uuid>,
     pub can_edit: bool,
 }
@@ -393,10 +429,18 @@ pub async fn get_album(
         })
         .collect();
 
+    let link_secret = if opened.can_edit {
+        albums::required_secret(&opened.path, &opened.effective).map(|s| s.expose().to_owned())
+    } else {
+        None
+    };
     Ok(Json(AlbumDetail {
         album: album_response(&opened.row, stats.get(&opened.row.id), opened.can_edit),
         breadcrumbs,
         children,
+        effective_visibility: opened.effective.visibility.into(),
+        noindex: opened.effective.visibility != Visibility::Public,
+        link_secret,
     }))
 }
 
@@ -417,6 +461,14 @@ pub struct AlbumDetail {
     pub breadcrumbs: Vec<Crumb>,
     /// Child albums the visitor may see listed.
     pub children: Vec<Album>,
+    /// The level that applies, taking ancestors into account: the strictest
+    /// along the path.
+    pub effective_visibility: VisibilityLevel,
+    /// Pages of albums that aren't public must not be indexed.
+    pub noindex: bool,
+    /// The secret for sharing links (`/a/{slug}~{secret}`), when the album is
+    /// unlisted. Only for those who may change the album.
+    pub link_secret: Option<String>,
 }
 
 #[derive(Debug, Deserialize, ToSchema)]
@@ -480,13 +532,16 @@ pub async fn move_album(
     let after = albums::effective_after_move(&subtree, album.row.id, new_parent, &new_path);
     let stricter = albums::became_stricter(&before, &after, &subtree_ids);
 
+    let mut tx = state.db.begin().await?;
     sqlx::query!(
         "UPDATE albums SET parent_id = $2, updated_at = now() WHERE id = $1",
         album.row.id,
         new_parent
     )
-    .execute(&state.db)
+    .execute(&mut *tx)
     .await?;
+    albums::renew_media_keys(&mut tx, &stricter).await?;
+    tx.commit().await?;
     tracing::info!(album = album.row.short_id, by = %user.user_id, less_visible = !stricter.is_empty(), "album moved");
     let row = albums::by_short_id(&state.db, &id)
         .await?
@@ -786,4 +841,151 @@ pub async fn move_media(
         Err(OrderError::Database(e)) => Err(e.into()),
         Err(other) => Err(ApiError::Invalid(other.to_string())),
     }
+}
+
+#[derive(Debug, Deserialize, ToSchema)]
+pub struct SetVisibility {
+    pub visibility: VisibilityLevel,
+}
+
+#[derive(Debug, Serialize, ToSchema)]
+pub struct VisibilityResult {
+    pub album: Album,
+    /// This album or one of its descendants became less visible. Their old
+    /// media URLs stop working.
+    pub less_visible: bool,
+    /// The secret for sharing links, when the album is now unlisted.
+    pub link_secret: Option<String>,
+}
+
+/// Sets an album's own visibility level. Becoming unlisted creates a secret
+/// link; leaving unlisted deletes it, so an old link never works again.
+#[utoipa::path(
+    put,
+    path = "/api/v1/albums/{id}/visibility",
+    tag = "albums",
+    request_body = SetVisibility,
+    params(("id" = String, Path), ("X-CSRF-Token" = String, Header)),
+    responses(
+        (status = OK, body = VisibilityResult),
+        (status = NOT_FOUND, body = ErrorBody),
+        (status = FORBIDDEN, body = ErrorBody),
+    )
+)]
+pub async fn set_visibility(
+    State(state): State<AppState>,
+    CurrentUser(user): CurrentUser,
+    Path(id): Path<String>,
+    Json(body): Json<SetVisibility>,
+) -> Result<Json<VisibilityResult>, ApiError> {
+    let album = album_for(&state, &user, &id, AlbumAction::Edit).await?;
+    let level: Visibility = body.visibility.into();
+    let current = albums::parse_visibility(&album.row.visibility);
+    let secret = match level {
+        Visibility::Unlisted if current == Visibility::Unlisted => album.row.secret.clone(),
+        Visibility::Unlisted => Some(Secret::generate(&mut rand::rng()).expose().to_owned()),
+        Visibility::Public | Visibility::Private => None,
+    };
+
+    let mut tx = state.db.begin().await?;
+    // Lock the album, so two changes can't both decide on the old state.
+    sqlx::query!(
+        "SELECT id FROM albums WHERE id = $1 FOR UPDATE",
+        album.row.id
+    )
+    .fetch_one(&mut *tx)
+    .await?;
+    let tree = albums::tree_around(&mut *tx, album.row.id).await?;
+    let before = albums::effective_with(&tree, &[]);
+    let mut changed = tree.clone();
+    for row in changed.iter_mut().filter(|r| r.id == album.row.id) {
+        row.visibility = albums::visibility_name(level).to_owned();
+        row.secret.clone_from(&secret);
+    }
+    let after = albums::effective_with(&changed, &[]);
+    let subtree = albums::subtree_ids(&tree, album.row.id);
+    let stricter = albums::became_stricter(&before, &after, &subtree);
+
+    sqlx::query!(
+        "UPDATE albums SET visibility = $2, secret = $3, updated_at = now() WHERE id = $1",
+        album.row.id,
+        albums::visibility_name(level),
+        secret,
+    )
+    .execute(&mut *tx)
+    .await?;
+    let renewed = albums::renew_media_keys(&mut tx, &stricter).await?;
+    tx.commit().await?;
+    tracing::info!(album = album.row.short_id, by = %user.user_id, visibility = albums::visibility_name(level), renewed, "visibility changed");
+
+    let row = albums::by_short_id(&state.db, &id)
+        .await?
+        .ok_or(ApiError::NotFound)?;
+    let path = albums::path(&state.db, row.id).await?;
+    let effective = albums::effective_on_path(&path)
+        .remove(&row.id)
+        .expect("on its own path");
+    Ok(Json(VisibilityResult {
+        album: respond(&state, &row, true).await?,
+        less_visible: !stricter.is_empty(),
+        link_secret: albums::required_secret(&path, &effective).map(|s| s.expose().to_owned()),
+    }))
+}
+
+#[derive(Debug, Serialize, ToSchema)]
+pub struct NewLink {
+    /// The new secret for sharing links. The old link stops working at once.
+    pub link_secret: String,
+}
+
+/// Replaces an unlisted album's secret link. The old link stops working at
+/// once, and every photo reached through it gets a new media key, so old
+/// media URLs stop working too.
+#[utoipa::path(
+    post,
+    path = "/api/v1/albums/{id}/link",
+    tag = "albums",
+    params(("id" = String, Path), ("X-CSRF-Token" = String, Header)),
+    responses(
+        (status = OK, body = NewLink),
+        (status = NOT_FOUND, body = ErrorBody),
+        (status = FORBIDDEN, body = ErrorBody),
+        (status = CONFLICT, body = ErrorBody, description = "The album itself isn't unlisted"),
+    )
+)]
+pub async fn renew_link(
+    State(state): State<AppState>,
+    CurrentUser(user): CurrentUser,
+    Path(id): Path<String>,
+) -> Result<Json<NewLink>, ApiError> {
+    let album = album_for(&state, &user, &id, AlbumAction::Edit).await?;
+    if albums::parse_visibility(&album.row.visibility) != Visibility::Unlisted {
+        return Err(ApiError::Conflict(
+            "only an album whose own level is unlisted has a link of its own".into(),
+        ));
+    }
+    let secret = Secret::generate(&mut rand::rng()).expose().to_owned();
+
+    let mut tx = state.db.begin().await?;
+    sqlx::query!(
+        "SELECT id FROM albums WHERE id = $1 FOR UPDATE",
+        album.row.id
+    )
+    .fetch_one(&mut *tx)
+    .await?;
+    let tree = albums::tree_around(&mut *tx, album.row.id).await?;
+    let reached = albums::opened_by_secret_of(&tree, album.row.id);
+    sqlx::query!(
+        "UPDATE albums SET secret = $2, updated_at = now() WHERE id = $1",
+        album.row.id,
+        secret
+    )
+    .execute(&mut *tx)
+    .await?;
+    let renewed = albums::renew_media_keys(&mut tx, &reached).await?;
+    tx.commit().await?;
+    tracing::info!(album = album.row.short_id, by = %user.user_id, renewed, "unlisted link renewed");
+    Ok(Json(NewLink {
+        link_secret: secret,
+    }))
 }

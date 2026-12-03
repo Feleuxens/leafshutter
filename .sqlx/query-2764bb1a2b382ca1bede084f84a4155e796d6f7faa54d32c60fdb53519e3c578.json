@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE media_items m SET media_key = k.key, updated_at = now()\n         FROM unnest($1::uuid[], $2::text[]) AS k(id, key)\n         WHERE m.id = k.id",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "UuidArray",
+        "TextArray"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "2764bb1a2b382ca1bede084f84a4155e796d6f7faa54d32c60fdb53519e3c578"
+}

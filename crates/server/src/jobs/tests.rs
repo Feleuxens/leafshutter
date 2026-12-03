@@ -185,7 +185,12 @@ async fn failed_jobs_retry_then_stay_failed_with_their_error(db: PgPool) {
         Some("attempt 3 went wrong")
     );
     assert_eq!(failed[0].kind, "broken");
-    assert!(failed[0].failed_at <= time::OffsetDateTime::now_utc());
+    // The database clock may differ slightly from this machine's.
+    let age = time::OffsetDateTime::now_utc() - failed[0].failed_at;
+    assert!(
+        age.abs() < time::Duration::minutes(1),
+        "failed_at is {age} ago"
+    );
 
     // An admin retries it: queued again with fresh attempts.
     assert!(queue::retry_failed(&db, id).await.unwrap());

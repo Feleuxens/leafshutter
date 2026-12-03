@@ -1,0 +1,196 @@
+# Privacy and security
+
+Leafshutter publishes photos of people, often at public events and sometimes of
+children. This page lists the rules every part of the code keeps. If a change
+would break one of them, change the rule here first, with a reason.
+
+## Principles
+
+- **Private by default.** New albums are private. Metadata that identifies
+  places, devices or times precisely is hidden unless the photographer shows it.
+- **One place decides.** Visibility and metadata rules live in `crates/core`.
+  Everything public is built from its filtered view models; nothing renders
+  database rows or raw metadata directly.
+- **No tracking, no third parties.** Public pages load nothing from other
+  servers. Counters work without cookies or stored IP addresses.
+
+## Visibility
+
+Each album is **public**, **unlisted** or **private**:
+
+| Level | Who sees it | Listed? |
+|---|---|---|
+| Public | Everyone | Yes: overview, categories, profiles, search, feeds, sitemaps |
+| Unlisted | Anyone with the secret link | Never |
+| Private | The album owner and admins; other users once the album is shared with them | Only to them, including in their search |
+
+- **The most restrictive level along the album path wins.** A public album inside
+  a private album is private. An unlisted album inside a public album stays
+  unlisted.
+- **Albums below an unlisted album.** An album that is unlisted only because of
+  an ancestor opens with that ancestor's secret
+  (`/a/{child-slug}~{secret}`) and is listed when the ancestor is opened.
+  An album whose own level is unlisted is never listed, not even inside an
+  unlisted parent, and opens only with its own secret.
+- An album can additionally require a password.
+- Photos inherit visibility from their album. A photo reached through an
+  unlisted album carries the album's secret in its URL
+  (`/a/{slug}~{secret}/{shortId}`).
+- Lists that cross albums contain photos and albums from **public** albums only.
+  This covers the overview, category pages, user profiles, "most viewed",
+  feeds, sitemaps, and counts shown next to any of them.
+- **Search** is the one exception. Visitors who aren't signed in find public
+  content only. Signed-in users also find their own albums, every album if they
+  are admins, and private albums shared with them. Other users' unlisted albums
+  never appear.
+- **Profiles** exist only for users with at least one public album. For everyone
+  else, `/u/{username}` returns the same 404 as an unknown username, so the
+  instance reveals no list of its accounts.
+
+## Secrets in URLs
+
+- Unlisted links and media keys are 22 random base62 characters (~131 bits)
+  from a cryptographically secure random generator.
+- They are never derived from IDs, timestamps, counters or UUIDv7.
+- Changing an unlisted link revokes the old one immediately.
+- Each photo or video has one media key, used in all of its media URLs. The key
+  is renewed for every affected item when an unlisted link is renewed, and when
+  an album's effective visibility becomes stricter (public to unlisted or
+  private, unlisted to private). Old media URLs then return 404, and shared
+  caches keep public files for at most a day.
+- Short IDs (10 random characters) are used only where the server checks access on
+  every request; guessing one gets nothing.
+
+## Metadata
+
+Leafshutter reads all metadata on upload (EXIF, XMP, IPTC, maker notes) and keeps
+it privately. What visitors see is decided by an **allowlist**: a site-wide
+default with per-album overrides.
+
+| Field | Default |
+|---|---|
+| Camera, lens, aperture, shutter, ISO, focal length | Shown |
+| Capture date and time | Shown |
+| GPS position | Hidden |
+| Camera and lens serial numbers | Hidden |
+| Software, editing history, maker notes | Hidden |
+
+The allowlist applies everywhere metadata leaves the server:
+
+- photo view and API responses;
+- automatic camera and lens tags;
+- search and link previews;
+- downloads.
+
+Derivatives, including web-size downloads, carry only the colour profile, HDR
+data and copyright metadata (creator, copyright notice, usage terms, copyright
+URL). The copyright URL is a site setting, never the photo's own page, so a file
+never carries an unlisted album's secret.
+
+## Downloads and original files
+
+- Albums decide what visitors may download: nothing, the web size, or full
+  resolution.
+- A full-resolution download is the original image data, not re-encoded, with
+  every field the album's metadata policy hides removed. Colour profile and HDR
+  gain maps (including Apple's gain-map parameters in maker notes or XMP)
+  survive.
+- Photographers can also remove metadata from the stored originals, on upload
+  (for the whole batch) or later (for single photos or a selection). Removed
+  fields are deleted from the file **and** from the metadata stored in the
+  database.
+- Removing metadata never changes image data, colour profile or HDR gain maps.
+  Capture time, camera and lens stay stored for sorting and display.
+
+## Search engines and crawlers
+
+- Each album has an "allow search engines" setting, with a site-wide default
+  (off).
+- Allowed crawlers (Google, Bing, each switchable) are recognized by their
+  **published IP ranges**, refreshed daily. A user agent alone proves nothing.
+- Verified crawlers see album pages and the **preview size** only, the same file
+  every visitor sees in the grid. Crawlers never get a different version of a
+  file than visitors (no cloaking).
+- Everything not allowed carries `noindex`. Individual photo pages and media are
+  always `noindex`.
+- `robots.txt` excludes known AI crawlers by default, including `Google-Extended`.
+
+## Bot protection
+
+Album pages, photo pages and bulk downloads are protected by a proof-of-work
+check (Altcha):
+
+1. The page shows the check. Once solved, the browser receives a signed cookie
+   that is valid for a few hours.
+2. Media requests require that cookie. Without it they are refused, which also
+   blocks hotlinking.
+
+Exempt: the overview page, the preview size used for link previews (a small
+JPEG, 800 px on the long edge by default), feeds and embeds, signed-in users,
+requests with an API token, and verified crawlers on allowed albums. The check
+page carries the same OpenGraph tags as the page behind it, so messengers show
+link previews without solving the check. The cookie carries only an expiry and
+identifies nobody.
+
+Sign-in, password pages, the removal form, search, the API and archive downloads
+are rate-limited per client IP and answer `429` when a limit is exceeded. The
+client IP is taken from forwarded headers only when the request comes from a
+configured trusted proxy.
+
+## Counters
+
+- Views, downloads and share-button uses are counted on the server.
+- No cookies, no stored IP addresses, no identifiers. Repeated views within a
+  short window are recognized with a rotating hash that exists in memory only.
+- Requests without the bot-protection cookie, verified crawlers, link-preview
+  bots and signed-in users viewing their own albums are not counted.
+- Whether counts are public is a setting per counter type, with per-album
+  overrides. Admins always see them.
+
+## Deletion and personal data
+
+- **Trash:** deleted photos and albums stay in the trash for 30 days, then they
+  are purged.
+- **Removal requests** skip the trash. Purging removes the original, every
+  derivative, video segment and archive, and invalidates cached copies.
+- **Removal form:** every photo links to a form with the photo already filled in.
+  The form is protected by Altcha and links to the operator's privacy policy,
+  if one is set. Closed requests are deleted after a configurable retention
+  period (default 90 days).
+- **Data export:** every user can download their albums, originals and metadata
+  as an archive.
+
+## Uploads
+
+- Every upload is untrusted. Files are opened only by the worker, through `vips`,
+  `ffmpeg`, `exiftool` and an HDR gain-map tool as separate processes with time
+  and memory limits.
+- File types are recognized by content, not by extension. SVG and RAW files are
+  not accepted.
+- Size limits are configurable separately for images and videos.
+- Derivatives are re-encoded, never copied from the upload.
+
+## Web security
+
+- A strict Content Security Policy on all pages. Public pages load fonts,
+  scripts and styles only from the instance itself.
+- Custom CSS is allowed. Custom JavaScript is an explicit admin setting with a
+  warning, because it runs with the visitor's access to the site.
+- Session cookies are `HttpOnly`, `Secure` and `SameSite=Lax`.
+
+## Secrets at rest
+
+Secrets entered in the admin area (SMTP password, storage credentials) are
+encrypted with a key from the environment. A database dump does not reveal them.
+
+## Tests
+
+Every privacy rule on this page has an automated test. Changes to listings,
+search, media delivery, downloads, metadata or deletion include a test that:
+
+- an unlisted and a private album do not appear where they must not;
+- hidden metadata fields do not appear in responses, previews, tags or
+  downloads (web size and full resolution);
+- media URLs stop working after their key was renewed;
+- removed metadata is gone from the original and the database;
+- purged files cannot be fetched afterwards.

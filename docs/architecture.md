@@ -1,0 +1,231 @@
+# Architecture
+
+Leafshutter is a self-hosted photo portfolio. This page describes how its parts
+fit together. Privacy rules that every part must keep are in
+[Privacy and security](privacy-security.md); the visual design is in
+[Design](DESIGN.md).
+
+## Overview
+
+```
+                ┌──────────────── your reverse proxy (TLS) ────────────────┐
+browser ──────▶ │  /api/*, /media/*  ──▶ server   (leafshutter serve, :8080) │
+                │  /upload/*         ──▶ tusd     (resumable uploads)        │
+                │  everything else   ──▶ web      (Astro, server-rendered)   │
+                └───────────────────────────────────────────────────────────┘
+                     web ──(server-side API calls)──▶ server
+                     tusd ──(upload hooks)──────────▶ server
+                     server, worker ──▶ PostgreSQL
+                     server, worker ──▶ storage (originals, derivatives)
+                     worker ──▶ vips, ffmpeg, exiftool, gain-map tool (subprocesses)
+```
+
+Leafshutter does not ship a reverse proxy. It expects one in front of it that
+terminates TLS and routes by path. The repository provides configuration
+snippets for Caddy, nginx and Traefik.
+
+## Components
+
+| Component | What it does |
+|---|---|
+| **server** (`leafshutter serve`) | HTTP API, authentication, access decisions, media delivery, upload hooks |
+| **worker** (`leafshutter worker`) | Background jobs: image and video processing, metadata extraction, imports, exports, cleanup |
+| **web** | Astro app with TypeScript. Renders public pages and the admin area on the server; interactive parts are React islands |
+| **PostgreSQL** | All data except media files, plus the job queue and full-text search |
+| **tusd** | Receives resumable uploads and notifies the server through hooks |
+
+`server` and `worker` are the same Rust binary and the same container image,
+started with different subcommands. Further subcommands: `migrate`,
+`import-chevereto`, and maintenance commands.
+
+## Repository layout
+
+```
+Cargo.toml              Cargo workspace
+crates/core/            Domain types and rules: visibility, metadata policy,
+                        capture time, view models. Pure logic, no I/O.
+crates/server/          The binary: API (Axum), worker, CLI, database access (SQLx)
+migrations/             SQL migrations
+openapi/openapi.json    Generated from the server code and committed
+web/                    Astro + TypeScript; API client generated from openapi.json
+deploy/                 Compose file and reverse-proxy snippets
+docs/                   Reference documentation
+justfile                Development tasks
+```
+
+`crates/core` holds every rule that decides what a visitor may see. It has no
+database or HTTP dependencies, so its rules can be tested exhaustively. Other
+crates are split off only when they are needed.
+
+## Requests and pages
+
+Everything runs under one domain. The proxy sends `/api/*` and `/media/*` to the
+server and everything else to `web`, so the site itself makes no cross-origin
+requests. The only CORS configuration is for the JSON feed of the newest
+albums, which allows requests from the domains listed in the settings.
+
+Astro renders each page on the server for every request, because visibility,
+unlisted links and passwords are checked per request. It calls the API on the
+server side and passes the visitor's session cookie through. In the browser,
+React islands call `/api` directly for interactive parts such as the uploader,
+bulk editing and endless scrolling.
+
+Public pages ship as little JavaScript as possible. Photo pages work without
+JavaScript; the overlay viewer is an enhancement on top.
+
+A photo opened from an album appears as an overlay and the address bar changes
+to the photo's own URL. Opening that URL directly renders a full photo page with
+link previews.
+
+## Media delivery
+
+The server delivers every media file itself: derivatives, video playlists and
+segments, and downloads for albums that allow them. Access is checked on each
+request, and files are streamed with range requests, ETags and cache headers.
+The proxy may cache public derivatives but makes no access decisions.
+
+Media URLs look like `/media/{key}/{version}-{generation}/{size}.{format}`:
+
+- **Media key:** one secret per photo or video, shared by all of its files, so
+  the relative segment URLs of an HLS playlist work. It is renewed when an
+  unlisted link is renewed or an album becomes stricter; the old URLs then
+  return 404.
+- **Version:** increases when the photo is replaced or metadata is removed from
+  its original.
+- **Generation:** increases when the derivatives are regenerated.
+
+Public files get a long browser cache lifetime (`immutable`), because their URL
+changes whenever their content does. Shared caches keep them for at most a day
+(`s-maxage`), so files of an album that became stricter leave proxy caches
+soon. Non-public files are sent with `Cache-Control: private`.
+
+## Authentication
+
+- Accounts are created by invitation only. There is no registration page.
+- Sessions are HTTP-only cookies issued by the server and stored in PostgreSQL.
+  State-changing requests require a CSRF token.
+- Passwords are hashed with Argon2id. Passkeys and TOTP are supported as second
+  factors.
+- API tokens are for integrations. Each token has scopes and belongs to a user.
+- Roles: owner, admin, editor (manages own albums), viewer (sees private albums
+  shared with them).
+
+## Background jobs
+
+Jobs live in a PostgreSQL table. Workers claim them with
+`SELECT … FOR UPDATE SKIP LOCKED`, so no separate queue service is needed. Each
+job has a kind, a payload, an attempt counter and a lease. A job whose lease
+expires is picked up again, so a crashed worker does not lose work.
+
+Untrusted files are only ever opened by the worker, and only through `vips`,
+`ffmpeg`, `exiftool` and an HDR gain-map tool running as separate processes
+with limited time and memory. A crash or an exploit in a decoder stays inside that process.
+
+Job kinds include: process image, process video, regenerate derivatives, purge
+media, build album archive, export user data, import from Chevereto.
+
+## Storage
+
+Media is stored through a storage interface. Local disk is the default; other
+backends (S3-compatible) can be added later and chosen per user.
+
+- **Originals** keep their image data unchanged. Only two things rewrite an
+  original: replacing the photo (overwrites it and increments its version) and
+  removing metadata on request (deletes tags without re-encoding).
+  Photographers can remove metadata already during upload, before the original
+  is stored.
+- **Derivatives** (sizes, formats, video renditions, previews, and
+  full-resolution downloads) are generated from the originals and can be
+  regenerated at any time. A full-resolution download is the original with the
+  fields the album hides removed by `exiftool`, without re-encoding. Backups only
+  need the originals and the database.
+- Files are stored under random storage paths, never under names, dates, IDs or
+  media keys. Storage paths never appear in URLs, so renewing a media key moves
+  no files.
+- Each file records its storage target, so files can move between targets without
+  changing any URL.
+
+## Identifiers and URLs
+
+| Kind | Format | Used for |
+|---|---|---|
+| Primary key | UUIDv7 | Internal only, never in URLs |
+| Short ID | 10 random base62 characters | Photo pages, where the server checks access |
+| Secret | 22 random base62 characters (~131 bits) | Unlisted links, media keys |
+| Slug | Readable, flat (`/a/stadtlauf-2026`) | Album URLs |
+
+| Path | What it shows |
+|---|---|
+| `/a/{slug}` | Public or private album |
+| `/a/{slug}~{secret}` | Album reached through an unlisted album: its own secret, or that of the unlisted ancestor |
+| `/a/{slug}/{shortId}`, `/a/{slug}~{secret}/{shortId}` | Photo or video in that album |
+| `/u/{username}` | Profile, only for users with public albums |
+| `/c/{slug}`, `/t/{slug}` | Category and tag pages |
+| `/p/{slug}` | Editable pages |
+| `/media/…` | Media files (see [Media delivery](#media-delivery)) |
+| `/api/v1/…` | API |
+| `/api/health`, `/api/ready` | Health checks, unversioned |
+| `/upload/…` | tusd |
+
+Nested albums still use flat slugs, so moving an album never changes its URL.
+Renamed slugs and imported Chevereto URLs are kept in a generic redirect table.
+Each redirect records when it was last used, so unused ones can be removed.
+A photo URL whose album part is outdated (album renamed, photo moved) redirects
+to the current URL when the visitor may see the photo there.
+
+## Configuration
+
+- **Environment variables:** database connection, paths, secrets, encryption
+  key, trusted proxies, listen addresses.
+- **Database, edited in the admin area:** branding, theme, metadata defaults,
+  search engines, SMTP, storage targets, encoder settings, everything else.
+- Secrets entered in the admin area (SMTP password, storage keys) are encrypted
+  with the key from the environment. A database dump alone reveals no credentials.
+
+## Search
+
+Search uses PostgreSQL only:
+
+- Full-text search with the `simple` configuration (no stemming, because titles
+  and descriptions often mix German and English) and prefix matching.
+- Trigram similarity (`pg_trgm`) for typos and parts of words.
+- `unaccent` on both the index and the query, through an immutable wrapper
+  function.
+
+Search applies its own filter from `crates/core`: public content for visitors
+who aren't signed in; for signed-in users also their own albums, all albums for
+admins, and private albums shared with them. Other users' unlisted albums never
+appear. See [Privacy and security](privacy-security.md#visibility).
+
+## Counters
+
+View, download and share-button counts are collected in memory and written to
+the database every few seconds, aggregated per day. Repeated views by the same
+visitor within a short window count once, using a rotating hash that is kept in
+memory only. See [Privacy and security](privacy-security.md#counters).
+
+## Translations
+
+UI texts come from one translation file per language. German and English are
+maintained with the code; adding a language means adding a file. The default
+language is an admin setting; visitors get their browser language when available.
+
+## API and generated code
+
+The server describes its API with utoipa. `just gen` writes
+`openapi/openapi.json` and generates the TypeScript client in `web/` from it.
+Both are committed, and CI fails if they are out of date. The web app uses only
+this client; integrations use the same API with tokens.
+
+The API is served under `/api/v1/`, so a later breaking change can live next to
+the old version. The health routes `/api/health` and `/api/ready` stay
+unversioned, because Compose health checks and monitoring call them.
+
+## Releases and deployment
+
+- One version number for the whole project, following semantic versioning.
+- Container images for amd64 and arm64 are published to GitHub Container Registry.
+- The Compose file runs server, worker, web, tusd and PostgreSQL. Hardware video
+  encoding (Intel Quick Sync/VAAPI, NVIDIA) is enabled by passing the device to the
+  worker; the Compose file contains the lines commented out.
+- Backups consist of a PostgreSQL dump and the originals directory.

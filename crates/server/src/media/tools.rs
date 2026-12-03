@@ -1,0 +1,219 @@
+//! Running `vips` and `exiftool` on untrusted files, always through the
+//! sandbox subcommand and with a time limit.
+#![cfg_attr(
+    not(test),
+    expect(dead_code, reason = "used by media processing (#40)")
+)]
+
+use std::path::{Path, PathBuf};
+use std::process::Stdio;
+use std::time::Duration;
+
+use tokio::io::AsyncReadExt;
+use tokio::process::Command;
+
+/// Limits for every tool run. Infrastructure settings: they depend on the
+/// machine, so they come from environment variables.
+#[derive(Debug, Clone)]
+pub struct Limits {
+    /// Wall-clock time per tool run.
+    pub timeout: Duration,
+    /// Address space per tool run, in MiB.
+    pub memory_mib: u64,
+    /// Largest image accepted, in pixels, checked before decoding.
+    pub max_pixels: u64,
+    /// The `leafshutter` binary, which provides the `sandbox` subcommand.
+    pub sandbox: PathBuf,
+}
+
+impl Default for Limits {
+    fn default() -> Self {
+        Self {
+            timeout: Duration::from_secs(120),
+            memory_mib: 2048,
+            max_pixels: 200_000_000,
+            sandbox: std::env::current_exe().unwrap_or_else(|_| PathBuf::from("leafshutter")),
+        }
+    }
+}
+
+#[derive(Debug, thiserror::Error)]
+pub enum ToolError {
+    #[error("{tool} took longer than {seconds} seconds and was stopped")]
+    TimedOut { tool: String, seconds: u64 },
+    #[error(
+        "{tool} was stopped by signal {signal}, probably because it reached its memory or CPU limit"
+    )]
+    Killed { tool: String, signal: i32 },
+    #[error("{tool} failed: {message}")]
+    Failed { tool: String, message: String },
+    #[error("the image has {pixels} pixels, more than the limit of {limit}")]
+    TooManyPixels { pixels: u64, limit: u64 },
+    #[error("cannot run {tool}: {source}")]
+    Start {
+        tool: String,
+        source: std::io::Error,
+    },
+}
+
+/// One tool run.
+pub struct Run<'a> {
+    pub program: &'a str,
+    pub args: Vec<String>,
+    /// Files the tool may read.
+    pub read: Vec<PathBuf>,
+    /// The directory the tool may write to; also its temporary directory.
+    pub write: &'a Path,
+}
+
+/// The most output kept from a tool, so a misbehaving tool can't fill memory.
+const MAX_OUTPUT: u64 = 64 * 1024 * 1024;
+
+/// Runs a tool in the sandbox and returns its standard output.
+pub async fn run(limits: &Limits, run: Run<'_>) -> Result<Vec<u8>, ToolError> {
+    let mut command = Command::new(&limits.sandbox);
+    command.arg("sandbox");
+    for file in &run.read {
+        command.arg("--read").arg(file);
+    }
+    command
+        .arg("--write")
+        .arg(run.write)
+        .arg("--memory-mib")
+        .arg(limits.memory_mib.to_string())
+        .arg("--cpu-seconds")
+        .arg(limits.timeout.as_secs().max(1).to_string())
+        .arg("--")
+        .arg(run.program)
+        .args(&run.args)
+        // A clean environment: nothing from the worker leaks into the tool.
+        .env_clear()
+        .env("PATH", std::env::var_os("PATH").unwrap_or_default())
+        .env("LANG", "C.UTF-8")
+        // vips never uses loaders it marks as unsafe for untrusted input
+        // (ImageMagick, SVG and others).
+        .env("VIPS_BLOCK_UNTRUSTED", "1")
+        .env("HOME", run.write)
+        .env("TMPDIR", run.write)
+        .current_dir(run.write)
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .kill_on_drop(true);
+
+    let tool = run.program.to_owned();
+    let mut child = command.spawn().map_err(|source| ToolError::Start {
+        tool: tool.clone(),
+        source,
+    })?;
+    let mut stdout = child.stdout.take().expect("piped").take(MAX_OUTPUT);
+    let mut stderr = child.stderr.take().expect("piped").take(64 * 1024);
+
+    let work = async {
+        let (mut out, mut err) = (Vec::new(), Vec::new());
+        let (a, b) = tokio::join!(stdout.read_to_end(&mut out), stderr.read_to_end(&mut err));
+        a.and(b)?;
+        let status = child.wait().await?;
+        Ok::<_, std::io::Error>((status, out, err))
+    };
+    let (status, out, err) = match tokio::time::timeout(limits.timeout, work).await {
+        Err(_) => {
+            return Err(ToolError::TimedOut {
+                tool,
+                seconds: limits.timeout.as_secs(),
+            });
+        }
+        Ok(result) => result.map_err(|source| ToolError::Start {
+            tool: tool.clone(),
+            source,
+        })?,
+    };
+
+    if status.success() {
+        return Ok(out);
+    }
+    if let Some(signal) = std::os::unix::process::ExitStatusExt::signal(&status) {
+        return Err(ToolError::Killed { tool, signal });
+    }
+    let message = String::from_utf8_lossy(&err)
+        .trim()
+        .lines()
+        .last()
+        .unwrap_or("no error message")
+        .to_owned();
+    Err(ToolError::Failed { tool, message })
+}
+
+/// Width and height from the image header, without decoding the pixels.
+pub async fn dimensions(
+    limits: &Limits,
+    input: &Path,
+    workdir: &Path,
+) -> Result<(u64, u64), ToolError> {
+    let out = run(
+        limits,
+        Run {
+            program: "vipsheader",
+            args: vec![path_arg(input)],
+            read: vec![input.to_owned()],
+            write: workdir,
+        },
+    )
+    .await?;
+    // "file.jpg: 6000x4000 uchar, 3 bands, srgb, jpegload"
+    let text = String::from_utf8_lossy(&out);
+    let size = text
+        .rsplit(": ")
+        .next()
+        .and_then(|rest| rest.split_whitespace().next())
+        .and_then(|size| size.split_once('x'))
+        .and_then(|(w, h)| Some((w.parse().ok()?, h.parse().ok()?)));
+    size.ok_or_else(|| ToolError::Failed {
+        tool: "vipsheader".into(),
+        message: format!("unexpected output {text:?}"),
+    })
+}
+
+/// Rejects images above the pixel limit, before anything decodes them.
+pub async fn check_pixels(
+    limits: &Limits,
+    input: &Path,
+    workdir: &Path,
+) -> Result<(u64, u64), ToolError> {
+    let (width, height) = dimensions(limits, input, workdir).await?;
+    let pixels = width.saturating_mul(height);
+    if pixels > limits.max_pixels {
+        return Err(ToolError::TooManyPixels {
+            pixels,
+            limit: limits.max_pixels,
+        });
+    }
+    Ok((width, height))
+}
+
+/// Decodes the whole image once and fails on any damage, such as a truncated
+/// file. Only run after [`check_pixels`].
+pub async fn check_decodes(limits: &Limits, input: &Path, workdir: &Path) -> Result<(), ToolError> {
+    run(
+        limits,
+        Run {
+            program: "vips",
+            // Damaged or truncated data is an error, not a warning.
+            args: vec![
+                "avg".into(),
+                format!("{}[fail_on=truncated]", input.display()),
+            ],
+            read: vec![input.to_owned()],
+            write: workdir,
+        },
+    )
+    .await
+    .map(|_| ())
+}
+
+fn path_arg(path: &Path) -> String {
+    path.display().to_string()
+}
+
+#[cfg(test)]
+mod tests;

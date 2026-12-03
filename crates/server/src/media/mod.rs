@@ -1,0 +1,5 @@
+//! Processing of uploaded media. Untrusted files are only ever opened by
+//! external tools, run through the sandbox in the worker.
+
+pub mod sandbox;
+pub mod tools;

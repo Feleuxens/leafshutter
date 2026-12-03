@@ -22,13 +22,14 @@ dialoguer = "0.12.0"
 ipnet = "2.12.3"
 leafshutter-core = { path = "../core" }
 rand = "0.10.4"
+rlimit = "0.12.0"
 serde = { version = "1.0.229", features = ["derive"] }
 serde_json = "1.0.154"
 sha2 = "0.11.3"
 sqlx = { version = "0.9.1", default-features = false, features = ["runtime-tokio", "tls-rustls", "postgres", "migrate", "macros", "uuid", "time", "json"] }
 thiserror = "2.0.21"
 time = { version = "0.3.55", features = ["serde", "formatting", "parsing", "macros"] }
-tokio = { version = "1.54.1", features = ["rt-multi-thread", "macros", "signal", "time", "net", "sync"] }
+tokio = { version = "1.54.1", features = ["rt-multi-thread", "macros", "signal", "time", "net", "sync", "process", "fs", "io-util"] }
 tokio-util = "0.7.20"
 tracing = "0.1.44"
 tracing-subscriber = { version = "0.3.23", features = ["env-filter", "json", "fmt"] }
@@ -42,4 +43,9 @@ workspace = true
 [dev-dependencies]
 axum = { version = "0.8.9", features = ["macros"] }
 http-body-util = "0.1.5"
+tempfile = "3.27.0"
 tower = { version = "0.5.3", features = ["util"] }
+
+# File-access restrictions for media tools exist on Linux only.
+[target.'cfg(target_os = "linux")'.dependencies]
+landlock = "0.4.8"

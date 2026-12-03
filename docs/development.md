@@ -14,6 +14,9 @@ database. You also know which checks to run before you commit.
   OrbStack and colima all work, and so does the standalone `docker-compose`
   command.
 - **[just](https://just.systems)** to run the development tasks.
+- **vips** and **exiftool**, which the worker runs on uploaded files. On
+  macOS: `brew install vips exiftool`. On Debian or Ubuntu:
+  `sudo apt install libvips-tools libimage-exiftool-perl`.
 - **sqlx-cli** and **cargo-deny**, for the database query check and the
   dependency check:
 
@@ -210,6 +213,10 @@ lists each setting with its environment variable.
 - **`cannot listen on 127.0.0.1:8080` or the web app picks another port:**
   another program uses the port. Stop it, or change `LEAFSHUTTER_LISTEN` and
   `LEAFSHUTTER_API_URL` in `.env` to a free port.
+- **Media tests fail with `vips is installed`:** install vips and exiftool
+  (see [What you need](#what-you-need)).
+- **Media tests say the sandbox binary is missing:** run them through
+  `just test-rust`, which builds it first.
 - **`cannot reach the database at DATABASE_URL`:** the database isn't running.
   Start it with `just db-up` and check that Docker is running.
 - **`no cached data for this query` when building:** a query changed without

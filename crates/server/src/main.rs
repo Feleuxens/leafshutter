@@ -8,6 +8,7 @@ mod auth;
 mod config;
 mod db;
 mod jobs;
+mod media;
 mod migrate;
 mod owner;
 mod redirects;
@@ -38,6 +39,10 @@ enum Command {
     Migrate(config::Database),
     /// Create the owner account. Asks for name, username, email and password.
     CreateOwner(config::CreateOwner),
+    /// Run a media tool with limits and restricted file access. Used by the
+    /// worker; not for direct use.
+    #[command(hide = true)]
+    Sandbox(media::sandbox::SandboxArgs),
     /// Print the OpenAPI schema as JSON. Used by `just gen`.
     #[command(hide = true)]
     Openapi,
@@ -48,18 +53,32 @@ fn print_openapi() -> anyhow::Result<()> {
     Ok(())
 }
 
-#[tokio::main]
-async fn main() -> ExitCode {
+fn main() -> ExitCode {
     let cli = Cli::parse();
-    telemetry::init(cli.common.log_format);
+    // The sandbox restricts this process and then becomes the tool; it must
+    // not start the async runtime or logging first.
+    if let Command::Sandbox(args) = &cli.command {
+        if let Err(error) = media::sandbox::run(args) {
+            eprintln!("{error:#}");
+        }
+        return ExitCode::FAILURE;
+    }
 
-    let result = match cli.command {
-        Command::Serve(serve) => serve::run(&serve).await,
-        Command::Worker(args) => worker::run(&args).await,
-        Command::Migrate(database) => migrate::run(&database).await,
-        Command::CreateOwner(args) => owner::run_command(&args).await,
-        Command::Openapi => print_openapi(),
-    };
+    telemetry::init(cli.common.log_format);
+    let runtime = tokio::runtime::Builder::new_multi_thread()
+        .enable_all()
+        .build()
+        .expect("cannot start the async runtime");
+    let result = runtime.block_on(async {
+        match cli.command {
+            Command::Serve(serve) => serve::run(&serve).await,
+            Command::Worker(args) => worker::run(&args).await,
+            Command::Migrate(database) => migrate::run(&database).await,
+            Command::CreateOwner(args) => owner::run_command(&args).await,
+            Command::Openapi => print_openapi(),
+            Command::Sandbox(_) => unreachable!("handled above"),
+        }
+    });
 
     // Errors go through the log, so they appear in JSON in production.
     match result {

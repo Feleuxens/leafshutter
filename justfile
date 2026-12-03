@@ -93,6 +93,8 @@ test: test-rust test-web
 
 # Run the Rust tests. Starts the throwaway test database unless TEST_DATABASE_URL points elsewhere.
 test-rust: _test-db-up
+    # The media tests run tools through the binary's sandbox subcommand.
+    cargo build --bin leafshutter
     DATABASE_URL="${TEST_DATABASE_URL}" cargo test --workspace
 
 # Run the web tests.

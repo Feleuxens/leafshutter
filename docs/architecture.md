@@ -3,7 +3,7 @@
 Leafshutter is a self-hosted photo portfolio. This page describes how its parts
 fit together. Privacy rules that every part must keep are in
 [Privacy and security](privacy-security.md); the visual design is in
-[Design](DESIGN.md).
+[Design](design.md).
 
 ## Overview
 

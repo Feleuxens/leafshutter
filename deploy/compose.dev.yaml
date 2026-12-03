@@ -1,0 +1,24 @@
+# Disposable PostgreSQL for development. Started by `just dev`, deleted by
+# `just db-reset`. Not for production: see the Compose file for deployments.
+name: leafshutter-dev
+
+services:
+  postgres:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: leafshutter
+      POSTGRES_PASSWORD: leafshutter
+      POSTGRES_DB: leafshutter
+    ports:
+      # Local only, and not 5432, so it can't collide with another PostgreSQL.
+      - "127.0.0.1:54329:5432"
+    volumes:
+      - postgres:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U leafshutter -d leafshutter"]
+      interval: 2s
+      timeout: 3s
+      retries: 15
+
+volumes:
+  postgres:

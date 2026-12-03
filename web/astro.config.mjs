@@ -1,0 +1,34 @@
+// @ts-check
+import { defineConfig, envField } from 'astro/config';
+import node from '@astrojs/node';
+import react from '@astrojs/react';
+
+// In development, forward API and media requests to the Rust server, so the
+// browser sees one origin, as it will behind the reverse proxy in production.
+const apiUrl = process.env.LEAFSHUTTER_API_URL ?? 'http://127.0.0.1:8080';
+
+export default defineConfig({
+  // Every page is rendered per request, because access is checked per request.
+  output: 'server',
+  adapter: node({ mode: 'standalone' }),
+  integrations: [react()],
+  env: {
+    schema: {
+      // Read at runtime on the server, never sent to the browser.
+      LEAFSHUTTER_API_URL: envField.string({
+        context: 'server',
+        access: 'secret',
+        url: true,
+        default: 'http://127.0.0.1:8080',
+      }),
+    },
+  },
+  vite: {
+    server: {
+      proxy: {
+        '/api': apiUrl,
+        '/media': apiUrl,
+      },
+    },
+  },
+});

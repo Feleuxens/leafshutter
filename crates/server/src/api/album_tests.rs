@@ -59,6 +59,15 @@ pub async fn set_visibility(db: &PgPool, short_id: &str, visibility: &str) {
         .execute(db)
         .await
         .unwrap();
+    // Keep the stored effective visibility in step, as the API does.
+    let id: uuid::Uuid = sqlx::query_scalar("SELECT id FROM albums WHERE short_id = $1")
+        .bind(short_id)
+        .fetch_one(db)
+        .await
+        .unwrap();
+    crate::albums::refresh_effective(&mut db.acquire().await.unwrap(), id)
+        .await
+        .unwrap();
 }
 
 /// Adds a photo (or video) to an album. Returns its short ID.

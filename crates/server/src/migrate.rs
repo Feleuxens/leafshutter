@@ -11,7 +11,13 @@ pub async fn run(database: &config::Database) -> anyhow::Result<()> {
         .run(&pool)
         .await
         .context("applying migrations failed")?;
-    tracing::info!(count = MIGRATOR.iter().count(), "database is up to date");
+    // Stored effective visibility follows the rules of this version.
+    let roots = crate::albums::refresh_all(&pool).await?;
+    tracing::info!(
+        count = MIGRATOR.iter().count(),
+        albums = roots,
+        "database is up to date"
+    );
     pool.close().await;
     Ok(())
 }

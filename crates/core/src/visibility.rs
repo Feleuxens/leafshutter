@@ -301,5 +301,37 @@ pub fn in_search<K, U: PartialEq>(album: &AlbumAccess<'_, K, U>, viewer: &Viewer
     }
 }
 
+/// Whether a viewer may load a media file (a derivative) of an item.
+///
+/// For public and unlisted albums the media key in the URL is the secret:
+/// whoever has the URL may load the file, and nobody can list or guess keys.
+/// Private albums need a signed-in user with access. Items in the trash
+/// return nothing to anyone. Albums with a password serve their files only to
+/// their owner and admins until password unlocking exists.
+pub fn can_load_media<U: PartialEq>(
+    effective: Visibility,
+    locked: bool,
+    trashed: bool,
+    owner: &U,
+    viewer: &Viewer<U>,
+    shared_with_viewer: bool,
+) -> bool {
+    if trashed {
+        return false;
+    }
+    if let Viewer::User { id, admin } = viewer
+        && (*admin || id == owner)
+    {
+        return true;
+    }
+    if locked {
+        return false;
+    }
+    match effective {
+        Visibility::Public | Visibility::Unlisted => true,
+        Visibility::Private => matches!(viewer, Viewer::User { .. }) && shared_with_viewer,
+    }
+}
+
 #[cfg(test)]
 mod tests;

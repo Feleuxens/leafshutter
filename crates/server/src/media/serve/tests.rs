@@ -1,0 +1,357 @@
+//! Media delivery (#53): who gets which file, and how.
+
+use std::sync::Arc;
+
+use axum::body::Body;
+use axum::http::{Method, Request, StatusCode, header};
+use http_body_util::BodyExt;
+use serde_json::json;
+use sqlx::PgPool;
+use tower::ServiceExt;
+
+use super::url;
+use crate::api::AppState;
+use crate::api::album_tests::{User, add_item, set_visibility};
+use crate::storage::{LOCAL_TARGET, Storage};
+
+const BYTES: &[u8] = b"0123456789abcdefghij";
+
+struct Fixture {
+    state: AppState,
+    _media: tempfile::TempDir,
+}
+
+fn fixture(db: &PgPool) -> Fixture {
+    let media = tempfile::tempdir().unwrap();
+    let mut state = AppState::for_tests(db.clone());
+    state.storage = Arc::new(Storage::new(media.path()).unwrap());
+    Fixture {
+        state,
+        _media: media,
+    }
+}
+
+/// A photo with an original and one 400 px JPEG derivative. Returns its short
+/// ID and the derivative's URL.
+async fn photo(f: &Fixture, album: &str) -> (String, String) {
+    let short = add_item(&f.state.db, album, "image", None).await;
+    for role in ["original", "derivative"] {
+        let relative = Storage::random_path("jpeg");
+        let source = tempfile::NamedTempFile::new().unwrap();
+        std::fs::write(source.path(), BYTES).unwrap();
+        f.state.storage.put(source.path(), &relative).unwrap();
+        sqlx::query(
+            "INSERT INTO media_files (id, item_id, role, item_version, generation, size, format, byte_size, storage_target_id, storage_path)
+             SELECT $1, id, $2, 1, 1, CASE WHEN $2 = 'derivative' THEN '400' END, 'jpeg', $3, $4, $5 FROM media_items WHERE short_id = $6",
+        )
+        .bind(crate::db::new_id())
+        .bind(role)
+        .bind(BYTES.len() as i64)
+        .bind(LOCAL_TARGET)
+        .bind(&relative)
+        .bind(&short)
+        .execute(&f.state.db)
+        .await
+        .unwrap();
+    }
+    let key: String = sqlx::query_scalar("SELECT media_key FROM media_items WHERE short_id = $1")
+        .bind(&short)
+        .fetch_one(&f.state.db)
+        .await
+        .unwrap();
+    (short, url(&key, 1, 1, "400", "jpeg"))
+}
+
+struct Reply {
+    status: StatusCode,
+    headers: axum::http::HeaderMap,
+    body: Vec<u8>,
+}
+
+/// Requests a media URL, as an anonymous visitor or with a user's cookies.
+async fn fetch(f: &Fixture, user: Option<&User>, url: &str, extra: &[(&str, &str)]) -> Reply {
+    let mut request = Request::builder().method(Method::GET).uri(url);
+    if let Some(user) = user {
+        let cookie = user
+            .browser
+            .cookies
+            .iter()
+            .map(|(k, v)| format!("{k}={v}"))
+            .collect::<Vec<_>>()
+            .join("; ");
+        request = request.header(header::COOKIE, cookie);
+    }
+    for (name, value) in extra {
+        request = request.header(*name, *value);
+    }
+    let response = crate::api::router(f.state.clone())
+        .oneshot(request.body(Body::empty()).unwrap())
+        .await
+        .unwrap();
+    let status = response.status();
+    let headers = response.headers().clone();
+    let body = response
+        .into_body()
+        .collect()
+        .await
+        .unwrap()
+        .to_bytes()
+        .to_vec();
+    Reply {
+        status,
+        headers,
+        body,
+    }
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn every_level_for_every_kind_of_visitor(db: PgPool) {
+    let f = fixture(&db);
+    let mut anna = User::new(&f.state, "anna", "editor").await;
+    let vera = User::new(&f.state, "vera", "viewer").await;
+    let mut urls = Vec::new();
+    for level in ["public", "unlisted", "private"] {
+        let album = anna.album(level).await;
+        set_visibility(&db, &album, level).await;
+        urls.push((level, photo(&f, &album).await));
+    }
+    // A trashed photo in a public album, and a photo in a trashed album.
+    let public_album: String =
+        sqlx::query_scalar("SELECT short_id FROM albums WHERE title = 'public'")
+            .fetch_one(&db)
+            .await
+            .unwrap();
+    let (trashed_item, trashed_url) = photo(&f, &public_album).await;
+    anna.call(
+        Method::DELETE,
+        &format!("/api/v1/media/{trashed_item}"),
+        None,
+    )
+    .await;
+    let doomed = anna.album("Trashed album").await;
+    set_visibility(&db, &doomed, "public").await;
+    let (_, in_trashed_album) = photo(&f, &doomed).await;
+    anna.call(Method::DELETE, &format!("/api/v1/albums/{doomed}"), None)
+        .await;
+
+    // (url, anonymous, viewer, owner)
+    let mut cases: Vec<(&str, String, [StatusCode; 3])> = Vec::new();
+    for (level, (_, url)) in &urls {
+        let expected = match *level {
+            "public" | "unlisted" => [StatusCode::OK; 3],
+            _ => [StatusCode::NOT_FOUND, StatusCode::NOT_FOUND, StatusCode::OK],
+        };
+        cases.push((level, url.clone(), expected));
+    }
+    cases.push(("trashed photo", trashed_url, [StatusCode::NOT_FOUND; 3]));
+    cases.push((
+        "trashed album",
+        in_trashed_album,
+        [StatusCode::NOT_FOUND; 3],
+    ));
+
+    for (name, url, [anonymous, viewer, owner]) in cases {
+        assert_eq!(
+            fetch(&f, None, &url, &[]).await.status,
+            anonymous,
+            "{name}, anonymous"
+        );
+        assert_eq!(
+            fetch(&f, Some(&vera), &url, &[]).await.status,
+            viewer,
+            "{name}, viewer"
+        );
+        assert_eq!(
+            fetch(&f, Some(&anna), &url, &[]).await.status,
+            owner,
+            "{name}, owner"
+        );
+    }
+    let reply = fetch(&f, None, &urls[0].1.1, &[]).await;
+    assert_eq!(reply.body, BYTES);
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn originals_old_keys_and_old_versions_return_nothing(db: PgPool) {
+    let f = fixture(&db);
+    let mut anna = User::new(&f.state, "anna", "editor").await;
+    let album = anna.album("Event").await;
+    set_visibility(&db, &album, "unlisted").await;
+    let (_, url) = photo(&f, &album).await;
+    let key = url.split('/').nth(2).unwrap().to_owned();
+
+    for wrong in [
+        format!("/media/{key}/1-1/original.jpeg"),
+        format!("/media/{key}/2-1/400.jpeg"),
+        format!("/media/{key}/1-2/400.jpeg"),
+        format!("/media/{key}/1-1/400.webp"),
+        format!("/media/{key}/1-1/400.svg"),
+        format!("/media/{key}/x-1/400.jpeg"),
+        "/media/notakey/1-1/400.jpeg".to_owned(),
+        "/media/AAAAAAAAAAAAAAAAAAAAAA/1-1/400.jpeg".to_owned(),
+    ] {
+        assert_eq!(
+            fetch(&f, Some(&anna), &wrong, &[]).await.status,
+            StatusCode::NOT_FOUND,
+            "{wrong}"
+        );
+    }
+    assert_eq!(fetch(&f, None, &url, &[]).await.status, StatusCode::OK);
+
+    // A new unlisted link renews the media key: the old URL stops working.
+    anna.call(Method::POST, &format!("/api/v1/albums/{album}/link"), None)
+        .await;
+    assert_eq!(
+        fetch(&f, None, &url, &[]).await.status,
+        StatusCode::NOT_FOUND
+    );
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn caching_etags_and_ranges(db: PgPool) {
+    let f = fixture(&db);
+    let mut anna = User::new(&f.state, "anna", "editor").await;
+    let public = anna.album("Public").await;
+    set_visibility(&db, &public, "public").await;
+    let private = anna.album("Private").await;
+    let (_, public_url) = photo(&f, &public).await;
+    let (_, private_url) = photo(&f, &private).await;
+
+    let reply = fetch(&f, None, &public_url, &[]).await;
+    let h = &reply.headers;
+    assert_eq!(h[header::CONTENT_TYPE], "image/jpeg");
+    assert!(
+        h[header::CACHE_CONTROL]
+            .to_str()
+            .unwrap()
+            .contains("immutable")
+    );
+    assert!(
+        h[header::CACHE_CONTROL]
+            .to_str()
+            .unwrap()
+            .contains("s-maxage=86400")
+    );
+    assert_eq!(h["x-robots-tag"], "noindex");
+    let etag = h[header::ETAG].to_str().unwrap().to_owned();
+
+    let private_reply = fetch(&f, Some(&anna), &private_url, &[]).await;
+    assert!(
+        private_reply.headers[header::CACHE_CONTROL]
+            .to_str()
+            .unwrap()
+            .starts_with("private")
+    );
+    assert_eq!(private_reply.headers["x-robots-tag"], "noindex");
+
+    let cached = fetch(&f, None, &public_url, &[("if-none-match", &etag)]).await;
+    assert_eq!(cached.status, StatusCode::NOT_MODIFIED);
+    assert!(cached.body.is_empty());
+
+    let part = fetch(&f, None, &public_url, &[("range", "bytes=2-5")]).await;
+    assert_eq!(part.status, StatusCode::PARTIAL_CONTENT);
+    assert_eq!(part.body, b"2345");
+    assert_eq!(part.headers[header::CONTENT_RANGE], "bytes 2-5/20");
+    let tail = fetch(&f, None, &public_url, &[("range", "bytes=-3")]).await;
+    assert_eq!(tail.body, b"hij");
+    let rest = fetch(&f, None, &public_url, &[("range", "bytes=15-")]).await;
+    assert_eq!(rest.body, b"fghij");
+    let beyond = fetch(&f, None, &public_url, &[("range", "bytes=50-60")]).await;
+    assert_eq!(beyond.status, StatusCode::RANGE_NOT_SATISFIABLE);
+}
+
+/// The stored effective visibility must always match the rules in core:
+/// every combination of levels along a path, then moves and the trash.
+#[sqlx::test(migrations = "../../migrations")]
+async fn stored_effective_visibility_follows_every_change(db: PgPool) {
+    let f = fixture(&db);
+    let mut anna = User::new(&f.state, "anna", "editor").await;
+
+    async fn check(db: &PgPool) {
+        let ids: Vec<uuid::Uuid> = sqlx::query_scalar("SELECT id FROM albums")
+            .fetch_all(db)
+            .await
+            .unwrap();
+        for id in ids {
+            let path = crate::albums::path(db, id).await.unwrap();
+            let effective = crate::albums::effective_on_path(&path).remove(&id).unwrap();
+            let stored: (String, Option<uuid::Uuid>, bool, bool) = sqlx::query_as(
+                "SELECT effective_visibility, effective_secret_album, effective_locked, effective_trashed FROM albums WHERE id = $1",
+            )
+            .bind(id)
+            .fetch_one(db)
+            .await
+            .unwrap();
+            assert_eq!(
+                stored.0,
+                crate::albums::visibility_name(effective.visibility),
+                "{}",
+                path[0].title
+            );
+            assert_eq!(stored.1, effective.secret_of, "{}", path[0].title);
+            assert_eq!(stored.2, !effective.passwords.is_empty());
+            assert_eq!(
+                stored.3,
+                path.iter().any(|p| p.trashed),
+                "{}",
+                path[0].title
+            );
+        }
+    }
+
+    let levels = ["public", "unlisted", "private"];
+    let top = anna.album("Top").await;
+    let middle = anna.child(&top, "Middle").await;
+    let bottom = anna.child(&middle, "Bottom").await;
+    for a in levels {
+        for b in levels {
+            for c in levels {
+                for (album, level) in [(&top, a), (&middle, b), (&bottom, c)] {
+                    anna.call(
+                        Method::PUT,
+                        &format!("/api/v1/albums/{album}/visibility"),
+                        Some(json!({ "visibility": level })),
+                    )
+                    .await;
+                }
+                check(&db).await;
+            }
+        }
+    }
+
+    let other = anna.album("Other").await;
+    anna.call(
+        Method::PUT,
+        &format!("/api/v1/albums/{other}/visibility"),
+        Some(json!({ "visibility": "unlisted" })),
+    )
+    .await;
+    anna.move_to(&middle, Some(&other)).await;
+    check(&db).await;
+    anna.move_to(&middle, None).await;
+    check(&db).await;
+    anna.call(Method::DELETE, &format!("/api/v1/albums/{middle}"), None)
+        .await;
+    check(&db).await;
+    anna.call(
+        Method::POST,
+        &format!("/api/v1/albums/{middle}/restore"),
+        None,
+    )
+    .await;
+    check(&db).await;
+    sqlx::query("UPDATE albums SET password_hash = 'x' WHERE short_id = $1")
+        .bind(&middle)
+        .execute(&db)
+        .await
+        .unwrap();
+    let id: uuid::Uuid = sqlx::query_scalar("SELECT id FROM albums WHERE short_id = $1")
+        .bind(&middle)
+        .fetch_one(&db)
+        .await
+        .unwrap();
+    crate::albums::refresh_effective(&mut db.acquire().await.unwrap(), id)
+        .await
+        .unwrap();
+    check(&db).await;
+}

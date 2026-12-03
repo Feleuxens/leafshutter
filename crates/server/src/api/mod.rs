@@ -151,6 +151,11 @@ pub fn router(state: AppState) -> axum::Router {
             "/api/internal/tusd",
             axum::routing::post(crate::uploads::hook),
         )
+        // Media files: access-checked derivatives, not part of the JSON API.
+        .route(
+            "/media/{key}/{version}/{file}",
+            axum::routing::get(crate::media::serve::serve),
+        )
         .layer(axum::middleware::from_fn_with_state(
             state.clone(),
             crate::auth::require_csrf,

@@ -392,6 +392,8 @@ pub async fn create(db: &PgPool, album: &NewAlbum<'_>) -> sqlx::Result<AlbumRow>
         .await;
         match result {
             Ok(_) => {
+                let mut conn = db.acquire().await?;
+                refresh_effective(&mut conn, id).await?;
                 return by_short_id(db, short_id.as_str())
                     .await?
                     .ok_or(sqlx::Error::RowNotFound);
@@ -473,4 +475,63 @@ pub fn opened_by_secret_of(tree: &[PathRow], album: Uuid) -> Vec<Uuid> {
         .filter(|(_, e)| e.secret_of == Some(album))
         .map(|(id, _)| id)
         .collect()
+}
+
+/// Stores the effective settings of an album and all its descendants, from
+/// the rules in `leafshutter_core::visibility`. Call after anything that
+/// changes a level, parent, password or trash state.
+pub async fn refresh_effective(db: &mut sqlx::PgConnection, album: Uuid) -> sqlx::Result<()> {
+    let tree = tree_around(&mut *db, album).await?;
+    let effective = effective_with(&tree, &[]);
+    let subtree = subtree_ids(&tree, album);
+    let trashed_on_path = |id: Uuid| {
+        let mut current = Some(id);
+        while let Some(c) = current {
+            let Some(row) = tree.iter().find(|r| r.id == c) else {
+                break;
+            };
+            if row.trashed {
+                return true;
+            }
+            current = row.parent_id;
+        }
+        false
+    };
+    let (mut ids, mut levels, mut secrets, mut locked, mut trashed) =
+        (vec![], vec![], vec![], vec![], vec![]);
+    for id in subtree {
+        let e = &effective[&id];
+        ids.push(id);
+        levels.push(visibility_name(e.visibility).to_owned());
+        secrets.push(e.secret_of);
+        locked.push(!e.passwords.is_empty());
+        trashed.push(trashed_on_path(id));
+    }
+    sqlx::query!(
+        "UPDATE albums a SET effective_visibility = u.level, effective_secret_album = u.secret,
+                             effective_locked = u.locked, effective_trashed = u.trashed
+         FROM unnest($1::uuid[], $2::text[], $3::uuid[], $4::bool[], $5::bool[])
+              AS u(id, level, secret, locked, trashed)
+         WHERE a.id = u.id",
+        &ids,
+        &levels,
+        &secrets as &[Option<Uuid>],
+        &locked,
+        &trashed,
+    )
+    .execute(&mut *db)
+    .await?;
+    Ok(())
+}
+
+/// Recomputes every album's effective settings. Run after migrations.
+pub async fn refresh_all(db: &PgPool) -> sqlx::Result<usize> {
+    let roots: Vec<Uuid> = sqlx::query_scalar!("SELECT id FROM albums WHERE parent_id IS NULL")
+        .fetch_all(db)
+        .await?;
+    let mut conn = db.acquire().await?;
+    for root in &roots {
+        refresh_effective(&mut conn, *root).await?;
+    }
+    Ok(roots.len())
 }

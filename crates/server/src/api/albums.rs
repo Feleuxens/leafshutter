@@ -559,6 +559,7 @@ pub async fn move_album(
     )
     .execute(&mut *tx)
     .await?;
+    albums::refresh_effective(&mut tx, album.row.id).await?;
     albums::renew_media_keys(&mut tx, &stricter).await?;
     tx.commit().await?;
     tracing::info!(album = album.row.short_id, by = %user.user_id, less_visible = !stricter.is_empty(), "album moved");
@@ -595,6 +596,7 @@ pub async fn trash_album(
     }
     let album = album_for(&state, &user, &id, AlbumAction::Delete).await?;
     albums::trash(&state.db, album.row.id).await?;
+    albums::refresh_effective(&mut *state.db.acquire().await?, album.row.id).await?;
     tracing::info!(album = album.row.short_id, by = %user.user_id, "album moved to the trash");
     Ok(StatusCode::NO_CONTENT)
 }
@@ -667,6 +669,7 @@ pub async fn restore_album(
         ));
     }
     albums::restore(&state.db, row.id).await?;
+    albums::refresh_effective(&mut *state.db.acquire().await?, row.id).await?;
     tracing::info!(album = row.short_id, by = %user.user_id, "album restored");
     let row = albums::by_short_id(&state.db, &id)
         .await?
@@ -991,6 +994,7 @@ pub async fn set_visibility(
     )
     .execute(&mut *tx)
     .await?;
+    albums::refresh_effective(&mut tx, album.row.id).await?;
     let renewed = albums::renew_media_keys(&mut tx, &stricter).await?;
     tx.commit().await?;
     tracing::info!(album = album.row.short_id, by = %user.user_id, visibility = albums::visibility_name(level), renewed, "visibility changed");

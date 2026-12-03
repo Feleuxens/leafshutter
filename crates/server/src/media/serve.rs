@@ -1,0 +1,259 @@
+//! `GET /media/{key}/{version}-{generation}/{size}.{format}`: derivatives,
+//! with an access check on every request. See the architecture document's
+//! "Media delivery".
+//!
+//! - One indexed query finds the item by its media key, together with the
+//!   album's stored effective settings and the file.
+//! - Public and unlisted albums: the key is the secret. Private albums: only
+//!   signed-in users with access. Items in the trash: nobody.
+//! - Originals are never served here; only derivatives.
+//! - An unknown or renewed key, or an outdated version or generation, is
+//!   answered like a file that doesn't exist.
+
+use std::io::SeekFrom;
+
+use axum::body::Body;
+use axum::extract::{Path, State};
+use axum::http::{HeaderMap, HeaderValue, Method, StatusCode, header};
+use axum::response::{IntoResponse, Response};
+use leafshutter_core::permissions::viewer;
+use leafshutter_core::visibility::{Visibility, can_load_media};
+use tokio::io::{AsyncReadExt, AsyncSeekExt};
+use uuid::Uuid;
+
+use crate::albums::parse_visibility;
+use crate::api::AppState;
+use crate::auth::{MaybeUser, SessionUser};
+
+/// Public files: a year in browsers (their URL changes with their content),
+/// a day in shared caches (so files of an album that became stricter leave
+/// proxy caches soon).
+const PUBLIC_CACHE: &str = "public, max-age=31536000, immutable, s-maxage=86400";
+const PRIVATE_CACHE: &str = "private, max-age=86400";
+
+struct MediaFile {
+    file_id: Uuid,
+    storage_path: String,
+    byte_size: i64,
+    owner_id: Uuid,
+    effective_visibility: String,
+    effective_locked: bool,
+    trashed: bool,
+}
+
+fn not_found() -> Response {
+    let mut response = StatusCode::NOT_FOUND.into_response();
+    response
+        .headers_mut()
+        .insert("x-robots-tag", HeaderValue::from_static("noindex"));
+    response
+}
+
+fn content_type(format: &str) -> Option<&'static str> {
+    match format {
+        "jpeg" => Some("image/jpeg"),
+        "webp" => Some("image/webp"),
+        "avif" => Some("image/avif"),
+        _ => None,
+    }
+}
+
+/// The URL of a derivative.
+#[cfg_attr(
+    not(test),
+    expect(dead_code, reason = "used by the album photo list (#68)")
+)]
+pub fn url(media_key: &str, version: i32, generation: i32, size: &str, format: &str) -> String {
+    format!("/media/{media_key}/{version}-{generation}/{size}.{format}")
+}
+
+/// A single byte range from a `Range` header, as (first, last) inclusive.
+/// `None` for no or an unsupported header; `Some(Err)` for an unsatisfiable one.
+fn byte_range(headers: &HeaderMap, length: u64) -> Option<Result<(u64, u64), ()>> {
+    let value = headers.get(header::RANGE)?.to_str().ok()?;
+    let spec = value.strip_prefix("bytes=")?;
+    if spec.contains(',') {
+        return None; // Several ranges: send the whole file.
+    }
+    let (start, end) = spec.split_once('-')?;
+    let range = match (start.trim(), end.trim()) {
+        ("", "") => return Some(Err(())),
+        ("", suffix) => {
+            let n: u64 = suffix.parse().ok()?;
+            if n == 0 {
+                return Some(Err(()));
+            }
+            (length.saturating_sub(n), length.checked_sub(1)?)
+        }
+        (first, "") => (first.parse().ok()?, length.checked_sub(1)?),
+        (first, last) => (
+            first.parse().ok()?,
+            last.parse::<u64>().ok()?.min(length.checked_sub(1)?),
+        ),
+    };
+    if range.0 > range.1 || range.0 >= length {
+        return Some(Err(()));
+    }
+    Some(Ok(range))
+}
+
+pub async fn serve(
+    State(state): State<AppState>,
+    MaybeUser(user): MaybeUser,
+    Path((key, version_generation, file)): Path<(String, String, String)>,
+    method: Method,
+    headers: HeaderMap,
+) -> Response {
+    match respond(
+        &state,
+        user.as_ref(),
+        &key,
+        &version_generation,
+        &file,
+        &method,
+        &headers,
+    )
+    .await
+    {
+        Ok(response) => response,
+        Err(error) => {
+            tracing::error!("cannot serve a media file: {error:#}");
+            StatusCode::INTERNAL_SERVER_ERROR.into_response()
+        }
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
+async fn respond(
+    state: &AppState,
+    user: Option<&SessionUser>,
+    key: &str,
+    version_generation: &str,
+    file: &str,
+    method: &Method,
+    headers: &HeaderMap,
+) -> anyhow::Result<Response> {
+    let parsed = (|| {
+        let (version, generation) = version_generation.split_once('-')?;
+        let (size, format) = file.rsplit_once('.')?;
+        Some((
+            version.parse::<i32>().ok()?,
+            generation.parse::<i32>().ok()?,
+            size,
+            format,
+        ))
+    })();
+    let Some((version, generation, size, format)) = parsed else {
+        return Ok(not_found());
+    };
+    let Some(mime) = content_type(format) else {
+        return Ok(not_found());
+    };
+    if leafshutter_core::ids::Secret::parse(key).is_err() {
+        return Ok(not_found());
+    }
+
+    let found = sqlx::query_as!(
+        MediaFile,
+        r#"SELECT f.id AS file_id, f.storage_path, f.byte_size, a.owner_id, a.effective_visibility,
+                  a.effective_locked, (m.trashed_at IS NOT NULL OR a.effective_trashed) AS "trashed!"
+           FROM media_items m
+           JOIN albums a ON a.id = m.album_id
+           JOIN media_files f ON f.item_id = m.id AND f.role = 'derivative'
+                              AND f.item_version = m.version AND f.generation = m.generation
+                              AND f.size = $4 AND f.format = $5
+           WHERE m.media_key = $1 AND m.version = $2 AND m.generation = $3"#,
+        key,
+        version,
+        generation,
+        size,
+        format,
+    )
+    .fetch_optional(&state.db)
+    .await?;
+    let Some(found) = found else {
+        return Ok(not_found());
+    };
+
+    let actor = user.map(SessionUser::actor).transpose().ok().flatten();
+    let effective = parse_visibility(&found.effective_visibility);
+    // Album sharing (v1) isn't there yet.
+    let allowed = can_load_media(
+        effective,
+        found.effective_locked,
+        found.trashed,
+        &found.owner_id,
+        &viewer(actor.as_ref()),
+        false,
+    );
+    if !allowed {
+        return Ok(not_found());
+    }
+
+    let public = effective == Visibility::Public && !found.effective_locked;
+    let etag = format!("\"{}\"", found.file_id.simple());
+    let mut base = HeaderMap::new();
+    base.insert(header::CONTENT_TYPE, HeaderValue::from_static(mime));
+    base.insert(header::ETAG, HeaderValue::from_str(&etag)?);
+    base.insert(
+        header::CACHE_CONTROL,
+        HeaderValue::from_static(if public { PUBLIC_CACHE } else { PRIVATE_CACHE }),
+    );
+    base.insert(header::ACCEPT_RANGES, HeaderValue::from_static("bytes"));
+    base.insert("x-robots-tag", HeaderValue::from_static("noindex"));
+    base.insert(
+        header::X_CONTENT_TYPE_OPTIONS,
+        HeaderValue::from_static("nosniff"),
+    );
+    if !public {
+        // The answer depends on who asks.
+        base.insert(header::VARY, HeaderValue::from_static("Cookie"));
+    }
+
+    let not_modified = headers
+        .get(header::IF_NONE_MATCH)
+        .and_then(|v| v.to_str().ok())
+        .is_some_and(|v| v.split(',').any(|t| t.trim() == etag || t.trim() == "*"));
+    if not_modified {
+        return Ok((StatusCode::NOT_MODIFIED, base).into_response());
+    }
+
+    let path = state.storage.path(&found.storage_path)?;
+    let mut opened = match tokio::fs::File::open(&path).await {
+        Ok(f) => f,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
+            tracing::warn!(file = %found.file_id, "a media file is missing from storage");
+            return Ok(not_found());
+        }
+        Err(e) => return Err(e.into()),
+    };
+    let length = u64::try_from(found.byte_size)?;
+
+    let (status, start, count) = match byte_range(headers, length) {
+        None => (StatusCode::OK, 0, length),
+        Some(Err(())) => {
+            base.insert(
+                header::CONTENT_RANGE,
+                HeaderValue::from_str(&format!("bytes */{length}"))?,
+            );
+            return Ok((StatusCode::RANGE_NOT_SATISFIABLE, base).into_response());
+        }
+        Some(Ok((first, last))) => {
+            base.insert(
+                header::CONTENT_RANGE,
+                HeaderValue::from_str(&format!("bytes {first}-{last}/{length}"))?,
+            );
+            (StatusCode::PARTIAL_CONTENT, first, last - first + 1)
+        }
+    };
+    base.insert(header::CONTENT_LENGTH, HeaderValue::from(count));
+    if *method == Method::HEAD {
+        return Ok((status, base).into_response());
+    }
+    opened.seek(SeekFrom::Start(start)).await?;
+    let stream = tokio_util::io::ReaderStream::new(opened.take(count));
+    Ok((status, base, Body::from_stream(stream)).into_response())
+}
+
+#[cfg(test)]
+mod tests;

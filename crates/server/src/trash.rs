@@ -144,6 +144,8 @@ async fn detach(db: &PgPool, album: Uuid) -> anyhow::Result<()> {
     .execute(&mut *tx)
     .await?;
     tx.commit().await?;
+    // Its new place: the top level, outside the album being purged.
+    albums::refresh_effective(&mut *db.acquire().await?, album).await?;
     tracing::info!(%album, visibility = albums::visibility_name(effective.visibility), "trashed album moved to the top level");
     Ok(())
 }

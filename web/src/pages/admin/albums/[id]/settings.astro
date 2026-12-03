@@ -1,0 +1,89 @@
+---
+// Album settings. Only for users who may change the album.
+import { adminApi, albumPaths } from '../../../../admin/server';
+import { AlbumSettings } from '../../../../components/admin/AlbumSettings';
+import { t } from '../../../../i18n';
+import AdminLayout from '../../../../layouts/AdminLayout.astro';
+
+const lang = Astro.locals.lang;
+const id = Astro.params.id ?? '';
+const api = adminApi(Astro);
+const [{ data: album }, { data: managed = [] }, { data: items = [] }] = await Promise.all([
+  api.GET('/api/v1/albums/{id}', { params: { path: { id } } }),
+  api.GET('/api/v1/admin/albums'),
+  api.GET('/api/v1/albums/{id}/media', { params: { path: { id } } }),
+]);
+if (!album || !album.can_edit) {
+  return new Response(null, { status: 404 });
+}
+
+// The album and everything below it: neither may become its parent, and
+// all of it goes to the trash together.
+const below = new Set<string>([album.id]);
+let grew = true;
+while (grew) {
+  grew = false;
+  for (const a of managed) {
+    if (a.parent && below.has(a.parent) && !below.has(a.id)) {
+      below.add(a.id);
+      grew = true;
+    }
+  }
+}
+const descendants = managed.filter((a) => below.has(a.id) && a.id !== album.id);
+const contents = {
+  albums: descendants.length,
+  photos:
+    album.photo_count +
+    album.video_count +
+    descendants.reduce((n, a) => n + a.photo_count + a.video_count, 0),
+};
+const paths = albumPaths(managed);
+const parents = managed
+  .filter((a) => a.can_edit && !below.has(a.id))
+  .map((a) => ({ id: a.id, label: paths.get(a.id) ?? a.title }))
+  .sort((a, b) => a.label.localeCompare(b.label, lang));
+const photos = items.map((item) => ({
+  id: item.id,
+  label: item.title || item.filename || item.id,
+}));
+const initial = {
+  title: album.title,
+  description: album.description,
+  slug: album.slug,
+  parent: album.parent ?? '',
+  eventDate: album.event_date ?? '',
+  timeZone: album.time_zone ?? '',
+  sortOrder: album.sort_order,
+  cover: album.cover && items.some((i) => i.id === album.cover) ? album.cover : '',
+  visibility: album.visibility ?? 'private',
+};
+---
+
+<AdminLayout title={t(lang, 'settings.title')}>
+  <nav class="ls-breadcrumb" aria-label={t(lang, 'breadcrumb.label')}>
+    <ol>
+      <li>
+        <a href="/admin/albums">{t(lang, 'admin.albums.title')}</a>
+      </li>
+      <li>
+        <a href={`/admin/albums/${album.id}`}>{album.title}</a>
+      </li>
+    </ol>
+  </nav>
+  <div class="ls-admin-head">
+    <h1 class="ls-admin-title">{t(lang, 'settings.title')}</h1>
+  </div>
+  <AlbumSettings
+    client:only="react"
+    album={album.id}
+    lang={lang}
+    initial={initial}
+    effective={album.effective_visibility}
+    linkSecret={album.link_secret ?? null}
+    origin={Astro.url.origin}
+    parents={parents}
+    photos={photos}
+    contents={contents}
+  />
+</AdminLayout>

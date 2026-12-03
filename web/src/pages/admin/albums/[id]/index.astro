@@ -1,13 +1,13 @@
 ---
 // One album in the admin area: its photos in a grid, its child albums, and
 // the actions for it. Only for users who may change the album.
-import { dateRange } from '../../../admin/albums';
-import { READY } from '../../../admin/nav';
-import { adminApi } from '../../../admin/server';
-import { LevelBadge } from '../../../components/admin/LevelBadge';
-import { Thumb } from '../../../components/admin/Thumb';
-import { t, tCount } from '../../../i18n';
-import AdminLayout from '../../../layouts/AdminLayout.astro';
+import { dateRange } from '../../../../admin/albums';
+import { READY } from '../../../../admin/nav';
+import { adminApi } from '../../../../admin/server';
+import { LevelBadge } from '../../../../components/admin/LevelBadge';
+import { Thumb } from '../../../../components/admin/Thumb';
+import { t, tCount } from '../../../../i18n';
+import AdminLayout from '../../../../layouts/AdminLayout.astro';
 
 const lang = Astro.locals.lang;
 const id = Astro.params.id ?? '';

@@ -26,8 +26,8 @@ export const NAV: readonly NavItem[] = [
 /** Screens that other screens link to, once they exist. */
 export const READY = {
   upload: NAV.find((item) => item.href === '/admin/upload')?.ready ?? false,
-  albumSettings: false, // #71
-  publicAlbum: false, // #61
+  albumSettings: true,
+  publicAlbum: true,
 };
 
 export function isRole(value: string | undefined): value is Role {

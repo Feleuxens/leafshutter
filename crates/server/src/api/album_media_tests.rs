@@ -77,6 +77,8 @@ async fn visitors_see_processed_items_without_filenames(db: PgPool) {
     let sources = image["sources"].as_array().unwrap();
     assert_eq!(sources.len(), 4);
     assert_eq!(sources[0]["width"], 400);
+    assert_eq!(sources[0]["size"], "400");
+    assert_eq!(sources[0]["hdr"], false);
     assert!(sources[0]["url"].as_str().unwrap().starts_with("/media/"));
 
     let owner = anna.get(&path).await;

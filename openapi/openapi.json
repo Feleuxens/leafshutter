@@ -2164,13 +2164,23 @@
         "type": "object",
         "required": [
           "url",
+          "size",
           "format",
-          "width"
+          "width",
+          "hdr"
         ],
         "properties": {
           "format": {
             "type": "string",
             "description": "`avif`, `webp` or `jpeg`."
+          },
+          "hdr": {
+            "type": "boolean",
+            "description": "An HDR version (with a gain map): offer it only to HDR displays."
+          },
+          "size": {
+            "type": "string",
+            "description": "The size name: the long edge in pixels, for example `1600`."
           },
           "url": {
             "type": "string"

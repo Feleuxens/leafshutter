@@ -721,6 +721,10 @@ export interface components {
         ImageSource: {
             /** @description `avif`, `webp` or `jpeg`. */
             format: string;
+            /** @description An HDR version (with a gain map): offer it only to HDR displays. */
+            hdr: boolean;
+            /** @description The size name: the long edge in pixels, for example `1600`. */
+            size: string;
             url: string;
             /**
              * Format: int32

@@ -576,3 +576,24 @@ textarea {
 .ls-form-error:empty {
   display: none;
 }
+
+/* --- Photos ---------------------------------------------------------------- */
+
+/* The blurred placeholder sits behind the photo until it arrives. */
+.ls-picture {
+  display: block;
+  position: relative;
+  overflow: hidden;
+  background: var(--surface-2) center / cover no-repeat;
+}
+
+.ls-picture picture,
+.ls-picture img {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.ls-picture img {
+  object-fit: cover;
+}

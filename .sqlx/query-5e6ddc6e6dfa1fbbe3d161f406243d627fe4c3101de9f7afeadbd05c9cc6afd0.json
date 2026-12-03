@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT m.id, m.media_key, m.version, m.generation, m.placeholder,\n                  f.size AS \"size!\", f.format, f.width AS \"width!\", f.height AS \"height!\"\n           FROM media_items m\n           JOIN media_files f ON f.item_id = m.id AND f.role = 'derivative'\n                              AND f.item_version = m.version AND f.generation = m.generation\n           WHERE m.id = ANY($1) AND m.processed_at IS NOT NULL\n             AND f.size ~ '^[0-9]+$' AND f.width IS NOT NULL AND f.height IS NOT NULL\n           ORDER BY m.id, f.width, f.format",
+  "query": "SELECT m.id, m.media_key, m.version, m.generation, m.placeholder,\n                  f.size AS \"size!\", f.format, f.width AS \"width!\", f.height AS \"height!\", f.is_hdr\n           FROM media_items m\n           JOIN media_files f ON f.item_id = m.id AND f.role = 'derivative'\n                              AND f.item_version = m.version AND f.generation = m.generation\n           WHERE m.id = ANY($1) AND m.processed_at IS NOT NULL\n             AND f.size ~ '^[0-9]+$' AND f.width IS NOT NULL AND f.height IS NOT NULL\n           ORDER BY m.id, f.width, f.format",
   "describe": {
     "columns": [
       {
@@ -101,6 +101,17 @@
             "name": "height"
           }
         }
+      },
+      {
+        "ordinal": 9,
+        "name": "is_hdr",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "media_files",
+            "name": "is_hdr"
+          }
+        }
       }
     ],
     "parameters": {
@@ -117,8 +128,9 @@
       true,
       false,
       true,
-      true
+      true,
+      false
     ]
   },
-  "hash": "0042f1f352ff7813f9170cf0ffd4ebac7627ff07e336f02e8cbb28e2b608a571"
+  "hash": "5e6ddc6e6dfa1fbbe3d161f406243d627fe4c3101de9f7afeadbd05c9cc6afd0"
 }

@@ -15,10 +15,14 @@ use super::serve::url;
 #[derive(Debug, Clone, Serialize, ToSchema)]
 pub struct ImageSource {
     pub url: String,
+    /// The size name: the long edge in pixels, for example `1600`.
+    pub size: String,
     /// `avif`, `webp` or `jpeg`.
     pub format: String,
     /// Width in pixels.
     pub width: i32,
+    /// An HDR version (with a gain map): offer it only to HDR displays.
+    pub hdr: bool,
 }
 
 #[derive(Debug, Clone, Serialize, ToSchema)]
@@ -40,7 +44,7 @@ pub async fn for_items(
 ) -> sqlx::Result<HashMap<Uuid, Image>> {
     let rows = sqlx::query!(
         r#"SELECT m.id, m.media_key, m.version, m.generation, m.placeholder,
-                  f.size AS "size!", f.format, f.width AS "width!", f.height AS "height!"
+                  f.size AS "size!", f.format, f.width AS "width!", f.height AS "height!", f.is_hdr
            FROM media_items m
            JOIN media_files f ON f.item_id = m.id AND f.role = 'derivative'
                               AND f.item_version = m.version AND f.generation = m.generation
@@ -74,8 +78,10 @@ pub async fn for_items(
                 &row.size,
                 &row.format,
             ),
+            size: row.size,
             format: row.format,
             width: row.width,
+            hdr: row.is_hdr,
         });
     }
     Ok(images)

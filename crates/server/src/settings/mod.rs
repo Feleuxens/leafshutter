@@ -257,7 +257,10 @@ impl Settings {
 
     #[cfg_attr(
         not(test),
-        expect(dead_code, reason = "used by sessions (#14) and admin routes (#16)")
+        expect(
+            dead_code,
+            reason = "used by the first feature with a typed setting to save"
+        )
     )]
     pub async fn set<T: Serialize>(
         &self,
@@ -358,13 +361,6 @@ impl Settings {
         }
     }
 
-    #[cfg_attr(
-        not(test),
-        expect(
-            dead_code,
-            reason = "the first secret setting arrives with SMTP (#104)"
-        )
-    )]
     async fn store_secret(
         &self,
         key: &str,
@@ -389,10 +385,6 @@ impl Settings {
     }
 
     /// Removes a stored value, so the setting returns its default again.
-    #[cfg_attr(
-        not(test),
-        expect(dead_code, reason = "used by sessions (#14) and admin routes (#16)")
-    )]
     pub async fn reset(&self, key: &str) -> Result<(), SettingsError> {
         let definition = self.definition(key)?;
         sqlx::query!("DELETE FROM settings WHERE key = $1", definition.key())
@@ -403,10 +395,6 @@ impl Settings {
 
     /// Every setting with its current value, for the admin area. Secret
     /// values are never included, only whether one is set.
-    #[cfg_attr(
-        not(test),
-        expect(dead_code, reason = "admin routes arrive with roles (#16)")
-    )]
     pub async fn list(&self) -> Result<Vec<SettingView>, SettingsError> {
         let stored = sqlx::query!(
             r#"SELECT key, value AS "value: Json<Value>", ciphertext IS NOT NULL AS "has_secret!"
@@ -442,10 +430,6 @@ impl Settings {
     /// Stores a value coming from the admin API, after checking it against
     /// the setting's definition. Unknown keys, including every
     /// infrastructure setting, are rejected.
-    #[cfg_attr(
-        not(test),
-        expect(dead_code, reason = "admin routes arrive with roles (#16)")
-    )]
     pub async fn set_json(
         &self,
         key: &str,

@@ -1,0 +1,243 @@
+//! Calls every route that needs a signed-in user as each role and as an
+//! anonymous visitor, and checks the answer.
+
+use std::collections::BTreeSet;
+
+use axum::http::{Method, StatusCode};
+use serde_json::{Value, json};
+use sqlx::PgPool;
+
+use super::AppState;
+use super::auth_tests::{Browser, PASSWORD, create_user};
+
+/// Routes anyone may call. Everything else must be in [`PRIVATE_ROUTES`].
+const PUBLIC_ROUTES: &[(&str, &str)] = &[
+    ("GET", "/api/health"),
+    ("GET", "/api/ready"),
+    ("GET", "/api/v1/auth/session"),
+    ("POST", "/api/v1/auth/sign-in"),
+];
+
+use StatusCode as S;
+const UNAUTHORIZED: S = S::UNAUTHORIZED;
+const FORBIDDEN: S = S::FORBIDDEN;
+
+/// A route, the path to call (with example parameters), the body, and the
+/// expected status for: anonymous, viewer, editor, admin, owner.
+type Case = (
+    &'static str,
+    &'static str,
+    &'static str,
+    fn() -> Option<Value>,
+    [S; 5],
+);
+
+fn no_body() -> Option<Value> {
+    None
+}
+fn same_password() -> Option<Value> {
+    Some(json!({ "current_password": PASSWORD, "new_password": PASSWORD }))
+}
+fn setting_value() -> Option<Value> {
+    Some(json!({ "value": 30 }))
+}
+
+const PRIVATE_ROUTES: &[Case] = &[
+    // The user's own account: every role.
+    (
+        "POST /api/v1/auth/sign-out",
+        "/api/v1/auth/sign-out",
+        "POST",
+        no_body,
+        [
+            UNAUTHORIZED,
+            S::NO_CONTENT,
+            S::NO_CONTENT,
+            S::NO_CONTENT,
+            S::NO_CONTENT,
+        ],
+    ),
+    (
+        "GET /api/v1/auth/sessions",
+        "/api/v1/auth/sessions",
+        "GET",
+        no_body,
+        [UNAUTHORIZED, S::OK, S::OK, S::OK, S::OK],
+    ),
+    // An unknown session: allowed, then not found.
+    (
+        "DELETE /api/v1/auth/sessions/{id}",
+        "/api/v1/auth/sessions/019ae4a0-0000-7000-8000-00000000ffff",
+        "DELETE",
+        no_body,
+        [
+            UNAUTHORIZED,
+            S::NOT_FOUND,
+            S::NOT_FOUND,
+            S::NOT_FOUND,
+            S::NOT_FOUND,
+        ],
+    ),
+    (
+        "POST /api/v1/auth/sessions/end-others",
+        "/api/v1/auth/sessions/end-others",
+        "POST",
+        no_body,
+        [UNAUTHORIZED, S::OK, S::OK, S::OK, S::OK],
+    ),
+    (
+        "PUT /api/v1/auth/password",
+        "/api/v1/auth/password",
+        "PUT",
+        same_password,
+        [
+            UNAUTHORIZED,
+            S::NO_CONTENT,
+            S::NO_CONTENT,
+            S::NO_CONTENT,
+            S::NO_CONTENT,
+        ],
+    ),
+    // Admin area: admins and the owner only.
+    (
+        "GET /api/v1/admin/jobs/failed",
+        "/api/v1/admin/jobs/failed",
+        "GET",
+        no_body,
+        [UNAUTHORIZED, FORBIDDEN, FORBIDDEN, S::OK, S::OK],
+    ),
+    (
+        "POST /api/v1/admin/jobs/{id}/retry",
+        "/api/v1/admin/jobs/019ae4a0-0000-7000-8000-00000000ffff/retry",
+        "POST",
+        no_body,
+        [
+            UNAUTHORIZED,
+            FORBIDDEN,
+            FORBIDDEN,
+            S::NOT_FOUND,
+            S::NOT_FOUND,
+        ],
+    ),
+    (
+        "DELETE /api/v1/admin/jobs/{id}",
+        "/api/v1/admin/jobs/019ae4a0-0000-7000-8000-00000000ffff",
+        "DELETE",
+        no_body,
+        [
+            UNAUTHORIZED,
+            FORBIDDEN,
+            FORBIDDEN,
+            S::NOT_FOUND,
+            S::NOT_FOUND,
+        ],
+    ),
+    (
+        "GET /api/v1/admin/settings",
+        "/api/v1/admin/settings",
+        "GET",
+        no_body,
+        [UNAUTHORIZED, FORBIDDEN, FORBIDDEN, S::OK, S::OK],
+    ),
+    (
+        "PUT /api/v1/admin/settings/{key}",
+        "/api/v1/admin/settings/sessions.lifetime_days",
+        "PUT",
+        setting_value,
+        [
+            UNAUTHORIZED,
+            FORBIDDEN,
+            FORBIDDEN,
+            S::NO_CONTENT,
+            S::NO_CONTENT,
+        ],
+    ),
+    (
+        "DELETE /api/v1/admin/settings/{key}",
+        "/api/v1/admin/settings/sessions.lifetime_days",
+        "DELETE",
+        no_body,
+        [
+            UNAUTHORIZED,
+            FORBIDDEN,
+            FORBIDDEN,
+            S::NO_CONTENT,
+            S::NO_CONTENT,
+        ],
+    ),
+];
+
+const ROLES: [Option<&str>; 5] = [
+    None,
+    Some("viewer"),
+    Some("editor"),
+    Some("admin"),
+    Some("owner"),
+];
+
+#[test]
+fn every_route_is_covered() {
+    let doc = super::openapi();
+    let mut routes = BTreeSet::new();
+    for (path, item) in &doc.paths.paths {
+        let methods = [
+            ("GET", item.get.is_some()),
+            ("POST", item.post.is_some()),
+            ("PUT", item.put.is_some()),
+            ("PATCH", item.patch.is_some()),
+            ("DELETE", item.delete.is_some()),
+        ];
+        for (method, present) in methods {
+            if present {
+                routes.insert(format!("{method} {path}"));
+            }
+        }
+    }
+    let covered: BTreeSet<String> = PUBLIC_ROUTES
+        .iter()
+        .map(|(m, p)| format!("{m} {p}"))
+        .chain(PRIVATE_ROUTES.iter().map(|c| c.0.to_owned()))
+        .collect();
+    assert_eq!(
+        routes, covered,
+        "add new routes to PUBLIC_ROUTES or PRIVATE_ROUTES"
+    );
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn every_private_route_answers_each_role_as_expected(db: PgPool) {
+    let state = AppState::for_tests(db.clone());
+    for role in ROLES.iter().flatten() {
+        create_user(&state, role, role).await;
+    }
+
+    let mut address = 0u32;
+    for (route, path, method, body, expected) in PRIVATE_ROUTES {
+        for (role, expected) in ROLES.iter().zip(expected) {
+            // A fresh browser from its own address for every call, so earlier
+            // calls (signing out, rate limits) can't influence this one.
+            address += 1;
+            let ip = format!(
+                "10.{}.{}.{}:4000",
+                address >> 16,
+                (address >> 8) & 255,
+                address & 255
+            );
+            let mut browser = Browser::from_address(state.clone(), &ip);
+            if let Some(role) = role {
+                let reply = browser.sign_in(role, PASSWORD).await;
+                assert_eq!(reply.status, S::OK, "sign-in as {role}: {}", reply.body);
+            }
+            let csrf = browser.csrf().await;
+            let method: Method = method.parse().unwrap();
+            let reply = browser.send(method, path, body(), Some(&csrf)).await;
+            assert_eq!(
+                reply.status,
+                *expected,
+                "{route} as {}: {}",
+                role.unwrap_or("anonymous"),
+                reply.body
+            );
+        }
+    }
+}

@@ -17,6 +17,8 @@ use axum::response::{IntoResponse, Response};
 use axum_extra::extract::CookieJar;
 use axum_extra::extract::cookie::{Cookie, SameSite};
 
+use leafshutter_core::permissions::{Actor, Decision, InstanceAction, check_instance};
+
 use crate::api::AppState;
 use crate::api::error::ApiError;
 use crate::settings::SESSION_IDLE_MINUTES;
@@ -99,6 +101,29 @@ pub async fn session_from_jar(
     };
     let idle = state.settings.get(&SESSION_IDLE_MINUTES).await?;
     Ok(session::lookup(&state.db, token, idle).await?)
+}
+
+impl SessionUser {
+    /// The user as the permission rules see them.
+    pub fn actor(&self) -> Result<Actor<uuid::Uuid>, ApiError> {
+        let role = self
+            .role
+            .parse()
+            .map_err(|e: String| ApiError::Internal(anyhow::anyhow!(e)))?;
+        Ok(Actor {
+            id: self.user_id,
+            role,
+        })
+    }
+
+    /// Checks an instance action. Every route that needs a signed-in user
+    /// calls this (or an album check) before touching a resource.
+    pub fn permit(&self, action: InstanceAction) -> Result<(), ApiError> {
+        match check_instance(Some(&self.actor()?), action) {
+            Decision::Allow => Ok(()),
+            denied => Err(denied.into()),
+        }
+    }
 }
 
 /// A signed-in user. Rejects the request with 401 otherwise.

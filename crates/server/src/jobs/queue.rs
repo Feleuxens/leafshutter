@@ -214,10 +214,6 @@ pub async fn hand_back(db: impl PgExecutor<'_>, worker: &str) -> sqlx::Result<u6
 
 /// A job that ran out of attempts, for the admin area.
 #[derive(Debug, Clone)]
-#[cfg_attr(
-    not(test),
-    expect(dead_code, reason = "admin routes arrive with roles (#16)")
-)]
 pub struct FailedJob {
     pub id: Uuid,
     pub kind: String,
@@ -226,10 +222,6 @@ pub struct FailedJob {
     pub failed_at: OffsetDateTime,
 }
 
-#[cfg_attr(
-    not(test),
-    expect(dead_code, reason = "admin routes arrive with roles (#16)")
-)]
 pub async fn list_failed(db: impl PgExecutor<'_>, limit: i64) -> sqlx::Result<Vec<FailedJob>> {
     sqlx::query_as!(
         FailedJob,
@@ -245,10 +237,6 @@ pub async fn list_failed(db: impl PgExecutor<'_>, limit: i64) -> sqlx::Result<Ve
 
 /// Queues a failed job again with a fresh set of attempts. Returns false when
 /// no failed job has this ID.
-#[cfg_attr(
-    not(test),
-    expect(dead_code, reason = "admin routes arrive with roles (#16)")
-)]
 pub async fn retry_failed(db: impl PgExecutor<'_>, id: Uuid) -> sqlx::Result<bool> {
     let result = sqlx::query!(
         "UPDATE jobs SET status = 'queued', attempts = 0, run_after = now(), updated_at = now()
@@ -261,10 +249,6 @@ pub async fn retry_failed(db: impl PgExecutor<'_>, id: Uuid) -> sqlx::Result<boo
 }
 
 /// Deletes a failed job. Returns false when no failed job has this ID.
-#[cfg_attr(
-    not(test),
-    expect(dead_code, reason = "admin routes arrive with roles (#16)")
-)]
 pub async fn discard_failed(db: impl PgExecutor<'_>, id: Uuid) -> sqlx::Result<bool> {
     let result = sqlx::query!("DELETE FROM jobs WHERE id = $1 AND status = 'failed'", id)
         .execute(db)

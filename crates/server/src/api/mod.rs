@@ -11,12 +11,15 @@ use utoipa_axum::routes;
 use crate::auth::Auth;
 use crate::settings::Settings;
 
+mod admin;
 mod auth;
 pub mod error;
 mod health;
 
 #[cfg(test)]
 mod auth_tests;
+#[cfg(test)]
+mod permission_tests;
 
 #[derive(Clone)]
 pub struct AppState {
@@ -62,6 +65,11 @@ fn api_router() -> OpenApiRouter<AppState> {
         .routes(routes!(auth::end_session))
         .routes(routes!(auth::end_other_sessions))
         .routes(routes!(auth::change_password))
+        .routes(routes!(admin::failed_jobs))
+        .routes(routes!(admin::retry_job))
+        .routes(routes!(admin::discard_job))
+        .routes(routes!(admin::list_settings))
+        .routes(routes!(admin::set_setting, admin::reset_setting))
 }
 
 pub fn router(state: AppState) -> axum::Router {

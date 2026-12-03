@@ -26,6 +26,8 @@ pub enum ApiError {
     InvalidCredentials,
     #[error("the request is missing a valid CSRF token; reload the page and try again")]
     Csrf,
+    #[error("you are not allowed to do this")]
+    Forbidden,
     #[error("not found")]
     NotFound,
     #[error("too many attempts; try again later")]
@@ -42,10 +44,26 @@ impl ApiError {
             Self::Unauthorized => (StatusCode::UNAUTHORIZED, "unauthorized"),
             Self::InvalidCredentials => (StatusCode::UNAUTHORIZED, "invalid_credentials"),
             Self::Csrf => (StatusCode::FORBIDDEN, "csrf"),
+            Self::Forbidden => (StatusCode::FORBIDDEN, "forbidden"),
             Self::NotFound => (StatusCode::NOT_FOUND, "not_found"),
             Self::TooManyRequests { .. } => (StatusCode::TOO_MANY_REQUESTS, "too_many_requests"),
             Self::Invalid(_) => (StatusCode::UNPROCESSABLE_ENTITY, "invalid"),
             Self::Internal(_) => (StatusCode::INTERNAL_SERVER_ERROR, "internal"),
+        }
+    }
+}
+
+impl From<leafshutter_core::permissions::Decision> for ApiError {
+    /// Only for decisions that deny; `Allow` is a bug in the caller.
+    fn from(decision: leafshutter_core::permissions::Decision) -> Self {
+        use leafshutter_core::permissions::Decision;
+        match decision {
+            Decision::SignIn => Self::Unauthorized,
+            Decision::Forbidden => Self::Forbidden,
+            Decision::NotFound => Self::NotFound,
+            Decision::Allow => {
+                Self::Internal(anyhow::anyhow!("an allowed action was treated as denied"))
+            }
         }
     }
 }

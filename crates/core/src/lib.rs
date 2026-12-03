@@ -6,6 +6,7 @@
 
 pub mod ids;
 pub mod metadata;
+pub mod permissions;
 pub mod slug;
 pub mod visibility;
 

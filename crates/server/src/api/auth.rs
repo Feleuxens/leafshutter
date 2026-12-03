@@ -13,6 +13,8 @@ use uuid::Uuid;
 
 use super::AppState;
 use super::error::{ApiError, ErrorBody};
+use leafshutter_core::permissions::InstanceAction;
+
 use crate::auth::{self, ClientIp, CurrentUser, MaybeUser, SessionUser, password, session};
 use crate::settings::{SESSION_IDLE_MINUTES, SESSION_LIFETIME_DAYS};
 
@@ -182,6 +184,7 @@ pub async fn sign_out(
     CurrentUser(user): CurrentUser,
     jar: CookieJar,
 ) -> Result<(CookieJar, StatusCode), ApiError> {
+    user.permit(InstanceAction::ManageOwnAccount)?;
     session::end(&state.db, user.user_id, user.session_id).await?;
     Ok((jar.add(auth::removal_cookie()), StatusCode::NO_CONTENT))
 }
@@ -211,6 +214,7 @@ pub async fn list_sessions(
     State(state): State<AppState>,
     CurrentUser(user): CurrentUser,
 ) -> Result<Json<Vec<SessionEntry>>, ApiError> {
+    user.permit(InstanceAction::ManageOwnAccount)?;
     let idle = state.settings.get(&SESSION_IDLE_MINUTES).await?;
     let rows = session::list(&state.db, user.user_id, idle).await?;
     Ok(Json(
@@ -240,6 +244,7 @@ pub async fn end_session(
     Path(id): Path<Uuid>,
     jar: CookieJar,
 ) -> Result<(CookieJar, StatusCode), ApiError> {
+    user.permit(InstanceAction::ManageOwnAccount)?;
     if !session::end(&state.db, user.user_id, id).await? {
         return Err(ApiError::NotFound);
     }
@@ -268,6 +273,7 @@ pub async fn end_other_sessions(
     State(state): State<AppState>,
     CurrentUser(user): CurrentUser,
 ) -> Result<Json<EndedSessions>, ApiError> {
+    user.permit(InstanceAction::ManageOwnAccount)?;
     let ended = session::end_others(&state.db, user.user_id, user.session_id).await?;
     Ok(Json(EndedSessions { ended }))
 }
@@ -297,6 +303,7 @@ pub async fn change_password(
     CurrentUser(user): CurrentUser,
     Json(body): Json<ChangePassword>,
 ) -> Result<StatusCode, ApiError> {
+    user.permit(InstanceAction::ManageOwnAccount)?;
     let now = Instant::now();
     let account = user.username.to_lowercase();
     if let Err(retry_after) = state.auth.account_failures.check(&account, now) {

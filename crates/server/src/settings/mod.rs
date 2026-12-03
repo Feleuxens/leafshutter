@@ -27,7 +27,7 @@ use cipher::{Cipher, CipherError, Sealed};
 pub struct Setting<T: 'static> {
     pub key: &'static str,
     pub description: &'static str,
-    pub default: T,
+    pub default: fn() -> T,
     pub check: fn(&T) -> Result<(), String>,
 }
 
@@ -70,7 +70,7 @@ where
         false
     }
     fn default_json(&self) -> Option<Value> {
-        Some(serde_json::to_value(&self.default).expect("defaults serialize"))
+        Some(serde_json::to_value((self.default)()).expect("defaults serialize"))
     }
     fn check_json(&self, value: &Value) -> Result<(), String> {
         let typed: T = serde_json::from_value(value.clone())
@@ -110,7 +110,7 @@ fn whole_number_between(min: u32, max: u32, value: u32) -> Result<(), String> {
 pub const SESSION_IDLE_MINUTES: Setting<u32> = Setting {
     key: "sessions.idle_timeout_minutes",
     description: "Minutes without activity after which a user is signed out",
-    default: 7 * 24 * 60,
+    default: || 7 * 24 * 60,
     check: |&v| whole_number_between(5, 365 * 24 * 60, v),
 };
 
@@ -118,7 +118,7 @@ pub const SESSION_IDLE_MINUTES: Setting<u32> = Setting {
 pub const SESSION_LIFETIME_DAYS: Setting<u32> = Setting {
     key: "sessions.lifetime_days",
     description: "Days after sign-in after which a user must sign in again",
-    default: 30,
+    default: || 30,
     check: |&v| whole_number_between(1, 365, v),
 };
 
@@ -126,7 +126,7 @@ pub const SESSION_LIFETIME_DAYS: Setting<u32> = Setting {
 pub const MAX_IMAGE_MEGABYTES: Setting<u32> = Setting {
     key: "uploads.max_image_megabytes",
     description: "Largest image file accepted for upload, in megabytes",
-    default: 200,
+    default: || 200,
     check: |&v| whole_number_between(1, 10_000, v),
 };
 
@@ -134,12 +134,30 @@ pub const MAX_IMAGE_MEGABYTES: Setting<u32> = Setting {
 pub const MAX_VIDEO_MEGABYTES: Setting<u32> = Setting {
     key: "uploads.max_video_megabytes",
     description: "Largest video file accepted for upload, in megabytes",
-    default: 10_240,
+    default: || 10_240,
     check: |&v| whole_number_between(1, 1_000_000, v),
+};
+
+/// The time zone for capture times when neither the file, the upload nor the
+/// album names one.
+pub const SITE_TIME_ZONE: Setting<String> = Setting {
+    key: "site.time_zone",
+    description: "Time zone for capture times without one (IANA name, such as Europe/Berlin)",
+    default: || "UTC".to_owned(),
+    check: |zone| {
+        if leafshutter_core::capture::is_time_zone(zone) {
+            Ok(())
+        } else {
+            Err(format!(
+                "{zone:?} is not a time zone name like Europe/Berlin"
+            ))
+        }
+    },
 };
 
 /// Every setting an admin can edit.
 pub static ALL: &[&dyn Definition] = &[
+    &SITE_TIME_ZONE,
     &SESSION_IDLE_MINUTES,
     &SESSION_LIFETIME_DAYS,
     &MAX_IMAGE_MEGABYTES,
@@ -252,7 +270,7 @@ impl Settings {
     /// The setting's value, or its default when nothing (valid) is stored.
     pub async fn get<T>(&self, setting: &Setting<T>) -> Result<T, SettingsError>
     where
-        T: Clone + DeserializeOwned,
+        T: DeserializeOwned,
     {
         let stored = sqlx::query_scalar!(
             r#"SELECT value AS "value: Json<Value>" FROM settings WHERE key = $1"#,
@@ -262,7 +280,7 @@ impl Settings {
         .await?
         .flatten();
         let Some(Json(stored)) = stored else {
-            return Ok(setting.default.clone());
+            return Ok((setting.default)());
         };
         match serde_json::from_value::<T>(stored) {
             Ok(value) if (setting.check)(&value).is_ok() => Ok(value),
@@ -271,7 +289,7 @@ impl Settings {
                     setting = setting.key,
                     "stored value is invalid; using the default"
                 );
-                Ok(setting.default.clone())
+                Ok((setting.default)())
             }
         }
     }

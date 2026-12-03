@@ -92,7 +92,7 @@ async fn shown_order(db: &PgPool, album: &str) -> Vec<String> {
          WHERE a.short_id = $1 AND m.trashed_at IS NULL
          ORDER BY CASE WHEN a.sort_order = 'manual' THEN m.manual_sort_key END ASC NULLS LAST,
                   CASE WHEN a.sort_order = 'capture_desc' THEN m.captured_at END DESC NULLS LAST,
-                  m.captured_at ASC NULLS LAST, m.created_at, m.id",
+                  m.captured_at ASC NULLS LAST, m.original_filename, m.created_at, m.id",
     )
     .bind(album)
     .fetch_all(db)

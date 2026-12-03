@@ -61,6 +61,10 @@ fn fixture(db: &PgPool) -> Fixture {
             root: dir.path().join("media"),
         },
         limits: limits(),
+        settings: crate::settings::Settings::new(
+            db.clone(),
+            crate::settings::cipher::test_cipher(),
+        ),
     });
     Fixture {
         state: AppState::for_tests(db.clone()),
@@ -236,4 +240,152 @@ async fn no_route_returns_raw_metadata(db: PgPool) {
             assert!(!body.contains(secret), "{secret} in {body}");
         }
     }
+}
+
+async fn capture(
+    db: &PgPool,
+    item: Uuid,
+) -> (
+    Option<time::OffsetDateTime>,
+    Option<i16>,
+    Option<String>,
+    Option<String>,
+) {
+    sqlx::query_as("SELECT captured_at, capture_offset_minutes, capture_time_source, capture_zone_source FROM media_items WHERE id = $1")
+        .bind(item)
+        .fetch_one(db)
+        .await
+        .unwrap()
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn the_capture_time_comes_from_the_file_and_the_zones(db: PgPool) {
+    let f = fixture(&db);
+    let mut anna = User::new(&f.state, "anna", "editor").await;
+    let album = anna.album("Event").await;
+    let source = tempfile::tempdir().unwrap();
+
+    // EXIF with sub-seconds and an offset.
+    let with_offset = make_jpeg(source.path());
+    tag(
+        &with_offset,
+        &[
+            "-DateTimeOriginal=2026:05:17 14:30:05",
+            "-SubSecTimeOriginal=25",
+            "-OffsetTimeOriginal=+02:00",
+        ],
+    );
+    let (a, _) = item_from(&f, &mut anna, &album, &with_offset).await;
+    run_job(&f, a).await.unwrap();
+    let (at, offset, time_source, zone) = capture(&db, a).await;
+    assert_eq!(at.unwrap().to_string(), "2026-05-17 12:30:05.25 +00:00:00");
+    assert_eq!(
+        (offset, time_source.as_deref(), zone.as_deref()),
+        (Some(120), Some("exif"), Some("file"))
+    );
+
+    // XMP DateCreated without offset (the Photomator case): the upload's zone.
+    let dir2 = tempfile::tempdir().unwrap();
+    let xmp_only = make_jpeg(dir2.path());
+    tag(
+        &xmp_only,
+        &["-XMP-photoshop:DateCreated=2026:11:29 17:45:02"],
+    );
+    let (b, _) = item_from(&f, &mut anna, &album, &xmp_only).await;
+    sqlx::query("UPDATE media_items SET upload_time_zone = 'Europe/Berlin' WHERE id = $1")
+        .bind(b)
+        .execute(&db)
+        .await
+        .unwrap();
+    run_job(&f, b).await.unwrap();
+    let (at, offset, time_source, zone) = capture(&db, b).await;
+    assert_eq!(at.unwrap().to_string(), "2026-11-29 16:45:02.0 +00:00:00");
+    assert_eq!(
+        (offset, time_source.as_deref(), zone.as_deref()),
+        (Some(60), Some("xmp"), Some("upload"))
+    );
+
+    // No time in the file: the file time, marked as such; the instance zone.
+    f.state
+        .settings
+        .set(
+            &crate::settings::SITE_TIME_ZONE,
+            &"Asia/Kolkata".to_owned(),
+            None,
+        )
+        .await
+        .unwrap();
+    let dir3 = tempfile::tempdir().unwrap();
+    let no_time = make_jpeg(dir3.path());
+    let (c, _) = item_from(&f, &mut anna, &album, &no_time).await;
+    sqlx::query("UPDATE media_items SET file_modified_at = '2026-05-17T08:00:00Z' WHERE id = $1")
+        .bind(c)
+        .execute(&db)
+        .await
+        .unwrap();
+    run_job(&f, c).await.unwrap();
+    let (at, offset, time_source, zone) = capture(&db, c).await;
+    assert_eq!(at.unwrap().unix_timestamp(), 1_779_004_800);
+    assert_eq!(
+        (offset, time_source.as_deref(), zone.as_deref()),
+        (Some(330), Some("file_modified"), Some("instance"))
+    );
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn a_capture_time_set_by_hand_stays(db: PgPool) {
+    let f = fixture(&db);
+    let mut anna = User::new(&f.state, "anna", "editor").await;
+    let album = anna.album("Event").await;
+    let source = tempfile::tempdir().unwrap();
+    let jpeg = make_jpeg(source.path());
+    tag(
+        &jpeg,
+        &[
+            "-DateTimeOriginal=2026:05:17 14:30:05",
+            "-OffsetTimeOriginal=+02:00",
+        ],
+    );
+    let (id, _) = item_from(&f, &mut anna, &album, &jpeg).await;
+    sqlx::query("UPDATE media_items SET captured_at = '2020-01-01T00:00:00Z', capture_time_source = 'manual' WHERE id = $1")
+        .bind(id)
+        .execute(&db)
+        .await
+        .unwrap();
+    run_job(&f, id).await.unwrap();
+    let (at, _, source, _) = capture(&db, id).await;
+    assert_eq!(
+        (at.unwrap().year(), source.as_deref()),
+        (2020, Some("manual"))
+    );
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn bursts_keep_their_order_by_file_name(db: PgPool) {
+    let f = fixture(&db);
+    let mut anna = User::new(&f.state, "anna", "editor").await;
+    let album = anna.album("Burst").await;
+    let mut shorts = Vec::new();
+    for name in ["IMG_0003.JPG", "IMG_0001.JPG", "IMG_0002.JPG"] {
+        let short =
+            crate::api::album_tests::add_item(&db, &album, "image", Some("2026-05-17T12:30:05Z"))
+                .await;
+        sqlx::query("UPDATE media_items SET original_filename = $2 WHERE short_id = $1")
+            .bind(&short)
+            .bind(name)
+            .execute(&db)
+            .await
+            .unwrap();
+        shorts.push((name, short));
+    }
+    let first = shorts
+        .iter()
+        .find(|(n, _)| *n == "IMG_0001.JPG")
+        .unwrap()
+        .1
+        .clone();
+    assert_eq!(
+        anna.get(&format!("/api/v1/albums/{album}")).await.body["cover"],
+        first.as_str()
+    );
 }

@@ -1,0 +1,18 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE media_items SET captured_at = $2, capture_offset_minutes = $3,\n             capture_time_source = $4, capture_zone_source = $5, updated_at = now()\n         WHERE id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Timestamptz",
+        "Int2",
+        "Text",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "35d5dbad55e6bb98e0f6ea78b5f686de68054c19b888358a2d1d303e487ae76a"
+}

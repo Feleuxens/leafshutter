@@ -11,6 +11,7 @@ pub async fn run(args: &config::Worker) -> anyhow::Result<()> {
     let db = crate::db::connect(&args.database.database_url).await?;
     let media = crate::media::process::MediaContext {
         storage: crate::storage::Storage::new(&args.media_dir.media_dir)?,
+        settings: crate::settings::Settings::new(db.clone(), cipher),
         limits: crate::media::tools::Limits {
             timeout: std::time::Duration::from_secs(args.tools.timeout_seconds),
             memory_mib: args.tools.memory_mib,

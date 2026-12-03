@@ -9,6 +9,7 @@ use std::path::Path;
 use std::sync::Arc;
 
 use anyhow::Context;
+use leafshutter_core::capture;
 use leafshutter_core::metadata::{Normalized, normalize, strip_storage_details};
 use serde_json::Value;
 use uuid::Uuid;
@@ -18,10 +19,11 @@ use crate::jobs::JobContext;
 use crate::storage::Storage;
 
 /// What processing needs besides the database.
-#[derive(Debug, Clone)]
+#[derive(Clone)]
 pub struct MediaContext {
     pub storage: Storage,
     pub limits: Limits,
+    pub settings: crate::settings::Settings,
 }
 
 struct Item {
@@ -66,6 +68,7 @@ pub async fn process(ctx: JobContext, media: Arc<MediaContext>) -> anyhow::Resul
     let raw = read_metadata(&media.limits, &input, workdir.path()).await?;
     let normalized = normalize(&raw);
     save(&ctx, item_id, &raw, &normalized, dimensions).await?;
+    set_capture_time(&ctx, &media, item_id, &normalized).await?;
     ctx.set_progress(1.0).await?;
     Ok(())
 }
@@ -139,6 +142,71 @@ async fn save(
     .execute(&mut *tx)
     .await?;
     tx.commit().await?;
+    Ok(())
+}
+
+struct Zones {
+    upload_time_zone: Option<String>,
+    album_time_zone: Option<String>,
+    file_modified_at: Option<time::OffsetDateTime>,
+    capture_time_source: Option<String>,
+}
+
+/// Sets when the photo was taken, from its metadata and the time zones that
+/// apply (see `leafshutter_core::capture`). A time set by hand stays.
+async fn set_capture_time(
+    ctx: &JobContext,
+    media: &MediaContext,
+    item_id: Uuid,
+    normalized: &Normalized,
+) -> anyhow::Result<()> {
+    let zones = sqlx::query_as!(
+        Zones,
+        "SELECT m.upload_time_zone, a.time_zone AS album_time_zone, m.file_modified_at, m.capture_time_source
+         FROM media_items m JOIN albums a ON a.id = m.album_id WHERE m.id = $1",
+        item_id
+    )
+    .fetch_one(&ctx.db)
+    .await?;
+    if zones.capture_time_source.as_deref() == Some("manual") {
+        return Ok(());
+    }
+    let instance = media.settings.get(&crate::settings::SITE_TIME_ZONE).await?;
+    let file_modified = zones
+        .file_modified_at
+        .map(|t| i64::try_from(t.unix_timestamp_nanos() / 1000).unwrap_or(i64::MAX));
+    let capture = capture::capture_time(
+        &normalized.time,
+        file_modified,
+        &capture::Zones {
+            upload: zones.upload_time_zone.as_deref(),
+            album: zones.album_time_zone.as_deref(),
+            instance: &instance,
+        },
+    );
+    let (at, offset, source, zone) = match capture {
+        Some(c) => (
+            Some(time::OffsetDateTime::from_unix_timestamp_nanos(
+                i128::from(c.unix_micros) * 1000,
+            )?),
+            Some(i16::try_from(c.offset_seconds / 60)?),
+            Some(c.time_source.as_str()),
+            Some(c.zone_source.as_str()),
+        ),
+        None => (None, None, None, None),
+    };
+    sqlx::query!(
+        "UPDATE media_items SET captured_at = $2, capture_offset_minutes = $3,
+             capture_time_source = $4, capture_zone_source = $5, updated_at = now()
+         WHERE id = $1",
+        item_id,
+        at,
+        offset,
+        source,
+        zone,
+    )
+    .execute(&ctx.db)
+    .await?;
     Ok(())
 }
 

@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT m.id, m.short_id, m.manual_sort_key AS key\n           FROM media_items m JOIN albums a ON a.id = m.album_id\n           WHERE m.album_id = $1 AND m.trashed_at IS NULL\n           ORDER BY\n               CASE WHEN a.sort_order = 'manual' THEN m.manual_sort_key END ASC NULLS LAST,\n               CASE WHEN a.sort_order = 'capture_desc' THEN m.captured_at END DESC NULLS LAST,\n               m.captured_at ASC NULLS LAST, m.created_at, m.id",
+  "query": "SELECT m.id, m.short_id, m.manual_sort_key AS key\n           FROM media_items m JOIN albums a ON a.id = m.album_id\n           WHERE m.album_id = $1 AND m.trashed_at IS NULL\n           ORDER BY\n               CASE WHEN a.sort_order = 'manual' THEN m.manual_sort_key END ASC NULLS LAST,\n               CASE WHEN a.sort_order = 'capture_desc' THEN m.captured_at END DESC NULLS LAST,\n               CASE WHEN a.sort_order = 'capture_desc' THEN m.original_filename END DESC,\n               m.captured_at ASC NULLS LAST, m.original_filename, m.created_at, m.id",
   "describe": {
     "columns": [
       {
@@ -48,5 +48,5 @@
       true
     ]
   },
-  "hash": "1a426dbd5aba76142c436aedecffbb3d83d22e3f32d27fdbc9f2ed1327c976e7"
+  "hash": "4886572df86ddee6ad7da4318900407df8fe97742b6383d8c427ab52827b2b2d"
 }

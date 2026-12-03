@@ -2,11 +2,13 @@
 // Placeholder page: shows that the web app reaches the API server.
 import { LEAFSHUTTER_API_URL } from 'astro:env/server';
 
-import { createApiClient } from '../api/client';
+import { apiForVisitor } from '../api/client';
 import { apiHealth } from '../api/health';
 import { ApiStatus } from '../components/ApiStatus';
 
-const status = await apiHealth(createApiClient(LEAFSHUTTER_API_URL));
+const status = await apiHealth(
+  apiForVisitor(Astro.request, Astro.clientAddress, LEAFSHUTTER_API_URL),
+);
 ---
 
 <html lang="en">

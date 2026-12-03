@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "DELETE FROM sessions WHERE user_id = $1\n           AND (expires_at <= now() OR last_used_at <= now() - make_interval(mins => $2))",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Int4"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "2c49d97963fe88a94de563b1839510c20d8cf72b382c7f7b4ee138187dd333af"
+}

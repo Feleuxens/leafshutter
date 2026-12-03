@@ -1,0 +1,19 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO sessions (id, user_id, token_hash, csrf_token, user_agent, expires_at)\n         VALUES ($1, $2, $3, $4, $5, now() + make_interval(days => $6))",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Bytea",
+        "Text",
+        "Text",
+        "Int4"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "50b17d76fbeea7ec8ffb1a32537ae6fda5de7b666e82e4a95d15edabad3ed413"
+}

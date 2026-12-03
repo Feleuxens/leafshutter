@@ -63,6 +63,41 @@ pub struct Serve {
     /// Address and port the HTTP server listens on.
     #[arg(long, env = "LEAFSHUTTER_LISTEN", default_value = "0.0.0.0:8080")]
     pub listen: SocketAddr,
+
+    /// Addresses or networks of reverse proxies (and the web app) whose
+    /// `X-Forwarded-For` header names the client, comma-separated.
+    #[arg(long, env = "LEAFSHUTTER_TRUSTED_PROXIES", default_value = "")]
+    pub trusted_proxies: crate::auth::client_ip::TrustedProxies,
+
+    #[command(flatten)]
+    pub argon2: Argon2,
+}
+
+/// Cost of password hashing. Higher values make stolen hashes harder to crack
+/// and each sign-in slower. Defaults follow the OWASP recommendation.
+#[derive(Args)]
+pub struct Argon2 {
+    /// Memory per hash in KiB.
+    #[arg(
+        long = "argon2-memory-kib",
+        env = "LEAFSHUTTER_ARGON2_MEMORY_KIB",
+        default_value_t = 19_456
+    )]
+    pub memory_kib: u32,
+    /// Passes over the memory.
+    #[arg(
+        long = "argon2-iterations",
+        env = "LEAFSHUTTER_ARGON2_ITERATIONS",
+        default_value_t = 2
+    )]
+    pub iterations: u32,
+    /// Parallel lanes.
+    #[arg(
+        long = "argon2-parallelism",
+        env = "LEAFSHUTTER_ARGON2_PARALLELISM",
+        default_value_t = 1
+    )]
+    pub parallelism: u32,
 }
 
 #[derive(Args)]

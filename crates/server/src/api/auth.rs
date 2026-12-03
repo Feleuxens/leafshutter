@@ -1,0 +1,336 @@
+//! Sign-in, sign-out, the current session and the list of sessions.
+
+use std::time::Instant;
+
+use axum::Json;
+use axum::extract::{Path, State};
+use axum::http::{HeaderMap, StatusCode, header};
+use axum_extra::extract::CookieJar;
+use serde::{Deserialize, Serialize};
+use time::OffsetDateTime;
+use utoipa::ToSchema;
+use uuid::Uuid;
+
+use super::AppState;
+use super::error::{ApiError, ErrorBody};
+use crate::auth::{self, ClientIp, CurrentUser, MaybeUser, SessionUser, password, session};
+use crate::settings::{SESSION_IDLE_MINUTES, SESSION_LIFETIME_DAYS};
+
+/// The signed-in user.
+#[derive(Debug, Serialize, ToSchema)]
+pub struct UserInfo {
+    pub id: Uuid,
+    pub username: String,
+    pub display_name: String,
+    /// `owner`, `admin`, `editor` or `viewer`.
+    pub role: String,
+}
+
+impl From<&SessionUser> for UserInfo {
+    fn from(s: &SessionUser) -> Self {
+        Self {
+            id: s.user_id,
+            username: s.username.clone(),
+            display_name: s.display_name.clone(),
+            role: s.role.clone(),
+        }
+    }
+}
+
+/// Who is signed in, and the token to send in `X-CSRF-Token`.
+#[derive(Debug, Serialize, ToSchema)]
+pub struct SessionInfo {
+    pub user: Option<UserInfo>,
+    pub csrf_token: String,
+}
+
+/// The current session. Visitors who aren't signed in get a CSRF token for
+/// signing in.
+#[utoipa::path(
+    get,
+    path = "/api/v1/auth/session",
+    tag = "auth",
+    responses((status = OK, body = SessionInfo))
+)]
+pub async fn current_session(
+    MaybeUser(user): MaybeUser,
+    jar: CookieJar,
+) -> (CookieJar, Json<SessionInfo>) {
+    match user {
+        Some(user) => (
+            jar,
+            Json(SessionInfo {
+                user: Some(UserInfo::from(&user)),
+                csrf_token: user.csrf_token,
+            }),
+        ),
+        None => {
+            let token = jar
+                .get(auth::CSRF_COOKIE)
+                .map(|c| c.value().to_owned())
+                .filter(|t| t.len() == 43)
+                .unwrap_or_else(session::random_token);
+            let jar = jar.add(auth::csrf_cookie(token.clone()));
+            (
+                jar,
+                Json(SessionInfo {
+                    user: None,
+                    csrf_token: token,
+                }),
+            )
+        }
+    }
+}
+
+#[derive(Debug, Deserialize, ToSchema)]
+pub struct SignIn {
+    /// Username or email address.
+    pub login: String,
+    pub password: String,
+}
+
+/// Signs in with username or email and password.
+#[utoipa::path(
+    post,
+    path = "/api/v1/auth/sign-in",
+    tag = "auth",
+    request_body = SignIn,
+    params(("X-CSRF-Token" = String, Header, description = "Token from GET /api/v1/auth/session")),
+    responses(
+        (status = OK, body = SessionInfo, description = "Signed in; the session cookie is set"),
+        (status = UNAUTHORIZED, body = ErrorBody, description = "Unknown user or wrong password"),
+        (status = TOO_MANY_REQUESTS, body = ErrorBody),
+    )
+)]
+pub async fn sign_in(
+    State(state): State<AppState>,
+    ClientIp(ip): ClientIp,
+    headers: HeaderMap,
+    jar: CookieJar,
+    Json(body): Json<SignIn>,
+) -> Result<(CookieJar, Json<SessionInfo>), ApiError> {
+    let now = Instant::now();
+    let auth = &state.auth;
+    let account = body.login.trim().to_lowercase();
+
+    if let Err(retry_after) = auth.ip_attempts.check(&ip, now) {
+        tracing::warn!(%ip, "sign-in limit per address reached");
+        return Err(ApiError::TooManyRequests { retry_after });
+    }
+    auth.ip_attempts.record(ip, now);
+    // Counted per typed account name, known or not, so the limit doesn't
+    // reveal which accounts exist.
+    if let Err(retry_after) = auth.account_failures.check(&account, now) {
+        tracing::warn!(%ip, "sign-in limit per account reached");
+        return Err(ApiError::TooManyRequests { retry_after });
+    }
+
+    let user = sqlx::query!(
+        "SELECT id, password_hash, deactivated FROM users
+         WHERE lower(username) = $1 OR lower(email) = $1",
+        account
+    )
+    .fetch_optional(&state.db)
+    .await?;
+
+    let stored_hash = user
+        .as_ref()
+        .filter(|u| !u.deactivated)
+        .and_then(|u| u.password_hash.as_deref());
+    // Runs the full hash even without a user, so timing reveals nothing.
+    let valid = auth.passwords.verify(&body.password, stored_hash).await;
+    let Some(user) = user.filter(|_| valid) else {
+        auth.account_failures.record(account, now);
+        return Err(ApiError::InvalidCredentials);
+    };
+    auth.account_failures.clear(&account);
+
+    let idle = state.settings.get(&SESSION_IDLE_MINUTES).await?;
+    let lifetime = state.settings.get(&SESSION_LIFETIME_DAYS).await?;
+    session::delete_expired(&state.db, user.id, idle).await?;
+    let user_agent = headers
+        .get(header::USER_AGENT)
+        .and_then(|v| v.to_str().ok());
+    let new = session::create(&state.db, user.id, user_agent, lifetime).await?;
+    tracing::info!(user = %user.id, "signed in");
+
+    let session = session::lookup(&state.db, &new.token, idle)
+        .await?
+        .ok_or_else(|| ApiError::Internal(anyhow::anyhow!("new session not found")))?;
+    let jar = jar
+        .add(auth::session_cookie(new.token, lifetime))
+        .remove(auth::CSRF_COOKIE);
+    Ok((
+        jar,
+        Json(SessionInfo {
+            user: Some(UserInfo::from(&session)),
+            csrf_token: new.csrf_token,
+        }),
+    ))
+}
+
+/// Ends the current session.
+#[utoipa::path(
+    post,
+    path = "/api/v1/auth/sign-out",
+    tag = "auth",
+    params(("X-CSRF-Token" = String, Header)),
+    responses((status = NO_CONTENT), (status = UNAUTHORIZED, body = ErrorBody))
+)]
+pub async fn sign_out(
+    State(state): State<AppState>,
+    CurrentUser(user): CurrentUser,
+    jar: CookieJar,
+) -> Result<(CookieJar, StatusCode), ApiError> {
+    session::end(&state.db, user.user_id, user.session_id).await?;
+    Ok((jar.add(auth::removal_cookie()), StatusCode::NO_CONTENT))
+}
+
+/// One of the user's active sessions.
+#[derive(Debug, Serialize, ToSchema)]
+pub struct SessionEntry {
+    pub id: Uuid,
+    /// Browser and system, such as "Safari on iPhone".
+    pub device: String,
+    #[serde(with = "time::serde::rfc3339")]
+    pub signed_in_at: OffsetDateTime,
+    #[serde(with = "time::serde::rfc3339")]
+    pub last_used_at: OffsetDateTime,
+    /// This is the session making the request.
+    pub current: bool,
+}
+
+/// The signed-in user's active sessions.
+#[utoipa::path(
+    get,
+    path = "/api/v1/auth/sessions",
+    tag = "auth",
+    responses((status = OK, body = Vec<SessionEntry>), (status = UNAUTHORIZED, body = ErrorBody))
+)]
+pub async fn list_sessions(
+    State(state): State<AppState>,
+    CurrentUser(user): CurrentUser,
+) -> Result<Json<Vec<SessionEntry>>, ApiError> {
+    let idle = state.settings.get(&SESSION_IDLE_MINUTES).await?;
+    let rows = session::list(&state.db, user.user_id, idle).await?;
+    Ok(Json(
+        rows.into_iter()
+            .map(|row| SessionEntry {
+                id: row.id,
+                device: session::describe_device(row.user_agent.as_deref()),
+                signed_in_at: row.created_at,
+                last_used_at: row.last_used_at,
+                current: row.id == user.session_id,
+            })
+            .collect(),
+    ))
+}
+
+/// Ends one of the signed-in user's sessions.
+#[utoipa::path(
+    delete,
+    path = "/api/v1/auth/sessions/{id}",
+    tag = "auth",
+    params(("id" = Uuid, Path), ("X-CSRF-Token" = String, Header)),
+    responses((status = NO_CONTENT), (status = NOT_FOUND, body = ErrorBody))
+)]
+pub async fn end_session(
+    State(state): State<AppState>,
+    CurrentUser(user): CurrentUser,
+    Path(id): Path<Uuid>,
+    jar: CookieJar,
+) -> Result<(CookieJar, StatusCode), ApiError> {
+    if !session::end(&state.db, user.user_id, id).await? {
+        return Err(ApiError::NotFound);
+    }
+    let jar = if id == user.session_id {
+        jar.add(auth::removal_cookie())
+    } else {
+        jar
+    };
+    Ok((jar, StatusCode::NO_CONTENT))
+}
+
+#[derive(Debug, Serialize, ToSchema)]
+pub struct EndedSessions {
+    pub ended: u64,
+}
+
+/// Ends every session of the signed-in user except the current one.
+#[utoipa::path(
+    post,
+    path = "/api/v1/auth/sessions/end-others",
+    tag = "auth",
+    params(("X-CSRF-Token" = String, Header)),
+    responses((status = OK, body = EndedSessions))
+)]
+pub async fn end_other_sessions(
+    State(state): State<AppState>,
+    CurrentUser(user): CurrentUser,
+) -> Result<Json<EndedSessions>, ApiError> {
+    let ended = session::end_others(&state.db, user.user_id, user.session_id).await?;
+    Ok(Json(EndedSessions { ended }))
+}
+
+#[derive(Debug, Deserialize, ToSchema)]
+pub struct ChangePassword {
+    pub current_password: String,
+    pub new_password: String,
+}
+
+/// Changes the signed-in user's password and ends all their other sessions.
+#[utoipa::path(
+    put,
+    path = "/api/v1/auth/password",
+    tag = "auth",
+    request_body = ChangePassword,
+    params(("X-CSRF-Token" = String, Header)),
+    responses(
+        (status = NO_CONTENT),
+        (status = UNAUTHORIZED, body = ErrorBody, description = "The current password is wrong"),
+        (status = UNPROCESSABLE_ENTITY, body = ErrorBody, description = "The new password isn't allowed"),
+        (status = TOO_MANY_REQUESTS, body = ErrorBody),
+    )
+)]
+pub async fn change_password(
+    State(state): State<AppState>,
+    CurrentUser(user): CurrentUser,
+    Json(body): Json<ChangePassword>,
+) -> Result<StatusCode, ApiError> {
+    let now = Instant::now();
+    let account = user.username.to_lowercase();
+    if let Err(retry_after) = state.auth.account_failures.check(&account, now) {
+        return Err(ApiError::TooManyRequests { retry_after });
+    }
+    let stored = sqlx::query_scalar!(
+        "SELECT password_hash FROM users WHERE id = $1",
+        user.user_id
+    )
+    .fetch_one(&state.db)
+    .await?;
+    if !state
+        .auth
+        .passwords
+        .verify(&body.current_password, stored.as_deref())
+        .await
+    {
+        state.auth.account_failures.record(account, now);
+        return Err(ApiError::InvalidCredentials);
+    }
+    password::check_new(&body.new_password)
+        .map_err(|message| ApiError::Invalid(format!("new password: {message}")))?;
+
+    let hash = state.auth.passwords.hash(&body.new_password).await?;
+    let mut tx = state.db.begin().await?;
+    sqlx::query!(
+        "UPDATE users SET password_hash = $2 WHERE id = $1",
+        user.user_id,
+        hash
+    )
+    .execute(&mut *tx)
+    .await?;
+    session::end_others(&mut *tx, user.user_id, user.session_id).await?;
+    tx.commit().await?;
+    tracing::info!(user = %user.user_id, "password changed; other sessions ended");
+    Ok(StatusCode::NO_CONTENT)
+}

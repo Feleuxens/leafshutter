@@ -229,10 +229,6 @@ impl Settings {
     }
 
     /// The setting's value, or its default when nothing (valid) is stored.
-    #[cfg_attr(
-        not(test),
-        expect(dead_code, reason = "used by sessions (#14) and admin routes (#16)")
-    )]
     pub async fn get<T>(&self, setting: &Setting<T>) -> Result<T, SettingsError>
     where
         T: Clone + DeserializeOwned,

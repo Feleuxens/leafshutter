@@ -30,7 +30,9 @@ export default defineConfig({
       proxy: {
         '/api': apiUrl,
         '/media': apiUrl,
-        '/upload': tusdUrl,
+        // Keep the browser's Host: tusd builds the upload URLs it returns from
+        // it, and they must stay on this origin.
+        '/upload': { target: tusdUrl, changeOrigin: false, xfwd: true },
       },
     },
   },

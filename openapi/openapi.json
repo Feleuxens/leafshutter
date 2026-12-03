@@ -1958,6 +1958,13 @@
             ],
             "format": "date-time"
           },
+          "color_space": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The original's colour profile, for example `Display P3`, once\nprocessed. Only for those who may change the album."
+          },
           "filename": {
             "type": [
               "string",

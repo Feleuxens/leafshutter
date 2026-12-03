@@ -24,6 +24,12 @@ Leafshutter does not ship a reverse proxy. It expects one in front of it that
 terminates TLS and routes by path. The repository provides configuration
 snippets for Caddy, nginx and Traefik.
 
+For `/upload/`, the proxy must pass the original host and scheme to tusd
+(`Host`, or `X-Forwarded-Host` and `X-Forwarded-Proto`). tusd runs with
+`-behind-proxy` and builds the upload URLs it returns from them; with the
+wrong host, browsers send the rest of each upload to another origin and the
+upload fails. The development server's proxy does the same.
+
 ## Components
 
 | Component | What it does |

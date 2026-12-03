@@ -1184,6 +1184,9 @@ pub struct AlbumItem {
     pub captured_at: Option<OffsetDateTime>,
     /// Derivatives exist; until then there is no image.
     pub processed: bool,
+    /// The original's colour profile, for example `Display P3`, once
+    /// processed. Only for those who may change the album.
+    pub color_space: Option<String>,
     pub image: Option<crate::media::images::Image>,
 }
 
@@ -1210,7 +1213,9 @@ pub async fn list_album_media(
     let album = open_album(&state, user.as_ref(), &id, query.secret.as_deref()).await?;
     let rows = sqlx::query!(
         r#"SELECT m.id, m.short_id, m.kind, m.title, m.original_filename, m.captured_at,
-                  m.processed_at IS NOT NULL AS "processed!"
+                  m.processed_at IS NOT NULL AS "processed!",
+                  (SELECT o.color_space FROM media_files o
+                   WHERE o.item_id = m.id AND o.role = 'original' AND o.item_version = m.version) AS color_space
            FROM media_items m
            WHERE m.album_id = $1 AND m.trashed_at IS NULL AND ($2 OR m.processed_at IS NOT NULL)
            ORDER BY
@@ -1236,6 +1241,7 @@ pub async fn list_album_media(
                 filename: album.can_edit.then_some(r.original_filename),
                 captured_at: r.captured_at,
                 processed: r.processed,
+                color_space: r.color_space.filter(|_| album.can_edit),
             })
             .collect(),
     ))

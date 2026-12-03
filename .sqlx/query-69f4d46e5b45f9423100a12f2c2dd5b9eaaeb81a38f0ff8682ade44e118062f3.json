@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT m.id, m.short_id, m.kind, m.title, m.original_filename, m.captured_at,\n                  m.processed_at IS NOT NULL AS \"processed!\"\n           FROM media_items m\n           WHERE m.album_id = $1 AND m.trashed_at IS NULL AND ($2 OR m.processed_at IS NOT NULL)\n           ORDER BY\n               CASE WHEN $3 = 'manual' THEN m.manual_sort_key END ASC NULLS LAST,\n               CASE WHEN $3 = 'capture_desc' THEN m.captured_at END DESC NULLS LAST,\n               CASE WHEN $3 = 'capture_desc' THEN m.original_filename END DESC,\n               m.captured_at ASC NULLS LAST, m.original_filename, m.created_at, m.id",
+  "query": "SELECT m.id, m.short_id, m.kind, m.title, m.original_filename, m.captured_at,\n                  m.processed_at IS NOT NULL AS \"processed!\",\n                  (SELECT o.color_space FROM media_files o\n                   WHERE o.item_id = m.id AND o.role = 'original' AND o.item_version = m.version) AS color_space\n           FROM media_items m\n           WHERE m.album_id = $1 AND m.trashed_at IS NULL AND ($2 OR m.processed_at IS NOT NULL)\n           ORDER BY\n               CASE WHEN $3 = 'manual' THEN m.manual_sort_key END ASC NULLS LAST,\n               CASE WHEN $3 = 'capture_desc' THEN m.captured_at END DESC NULLS LAST,\n               CASE WHEN $3 = 'capture_desc' THEN m.original_filename END DESC,\n               m.captured_at ASC NULLS LAST, m.original_filename, m.created_at, m.id",
   "describe": {
     "columns": [
       {
@@ -74,6 +74,12 @@
         "name": "processed!",
         "type_info": "Bool",
         "origin": "Expression"
+      },
+      {
+        "ordinal": 7,
+        "name": "color_space",
+        "type_info": "Text",
+        "origin": "Expression"
       }
     ],
     "parameters": {
@@ -90,8 +96,9 @@
       false,
       false,
       true,
+      null,
       null
     ]
   },
-  "hash": "f46a1540bd50a29935839fd497df763d0ab61adfa3853e7663b49e07dbfa646d"
+  "hash": "69f4d46e5b45f9423100a12f2c2dd5b9eaaeb81a38f0ff8682ade44e118062f3"
 }

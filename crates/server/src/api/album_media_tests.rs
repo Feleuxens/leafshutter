@@ -10,6 +10,17 @@ use crate::storage::LOCAL_TARGET;
 
 /// Marks an item processed, with 400 and 800 px derivatives in two formats.
 async fn process(db: &PgPool, item: &str) {
+    sqlx::query(
+        "INSERT INTO media_files (id, item_id, role, item_version, generation, format, color_space, byte_size, storage_target_id, storage_path)
+         SELECT $1, id, 'original', version, generation, 'jpeg', 'Display P3', 1, $2, $3 FROM media_items WHERE short_id = $4",
+    )
+    .bind(crate::db::new_id())
+    .bind(LOCAL_TARGET)
+    .bind(crate::storage::Storage::random_path("jpeg"))
+    .bind(item)
+    .execute(db)
+    .await
+    .unwrap();
     sqlx::query("UPDATE media_items SET processed_at = now(), placeholder = '\\x0102'::bytea WHERE short_id = $1")
         .bind(item)
         .execute(db)
@@ -58,6 +69,7 @@ async fn visitors_see_processed_items_without_filenames(db: PgPool) {
     assert_eq!(items.len(), 1, "{}", reply.body);
     assert_eq!(items[0]["id"], first.as_str());
     assert!(items[0]["filename"].is_null());
+    assert!(items[0]["color_space"].is_null());
     let image = &items[0]["image"];
     assert_eq!(image["width"], 800);
     assert_eq!(image["height"], 600);
@@ -77,6 +89,7 @@ async fn visitors_see_processed_items_without_filenames(db: PgPool) {
         .collect();
     assert_eq!(ids, [first.as_str(), pending.as_str()]);
     assert!(owner.body[0]["filename"].is_string());
+    assert_eq!(owner.body[0]["color_space"], "Display P3");
     assert_eq!(owner.body[1]["processed"], false);
     assert!(owner.body[1]["image"].is_null());
 }

@@ -71,6 +71,11 @@ database. You also know which checks to run before you commit.
    should see `Created the owner account …`. Reload the page in your browser.
    You should now see **Leafshutter** and **API: ok**.
 
+6. Open <http://localhost:4321/admin> and sign in with that username or email
+   address and password. You should see the **Overview**. Under **Albums**,
+   choose **New album**; under **Upload**, drop photos onto the page. Each
+   file's status changes to **Done** once the worker has made its sizes.
+
 To stop everything, press Ctrl-C in the terminal running `just dev`. The
 database keeps running in the background, so the next start is faster. To stop
 it, and the test database that `just test` starts, run `just down`. Your

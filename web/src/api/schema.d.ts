@@ -648,6 +648,11 @@ export interface components {
         AlbumItem: {
             /** Format: date-time */
             captured_at?: string | null;
+            /**
+             * @description The original's colour profile, for example `Display P3`, once
+             *     processed. Only for those who may change the album.
+             */
+            color_space?: string | null;
             /** @description The uploaded file's name. Only for those who may change the album. */
             filename?: string | null;
             /** @description Short ID used in API paths. */

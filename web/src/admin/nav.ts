@@ -17,7 +17,7 @@ const RANK: Record<Role, number> = { viewer: 0, editor: 1, admin: 2, owner: 3 };
 export const NAV: readonly NavItem[] = [
   { href: '/admin', label: 'admin.nav.overview', minimum: 'viewer', ready: true },
   { href: '/admin/albums', label: 'admin.nav.albums', minimum: 'editor', ready: true },
-  { href: '/admin/upload', label: 'admin.nav.upload', minimum: 'editor', ready: false },
+  { href: '/admin/upload', label: 'admin.nav.upload', minimum: 'editor', ready: true },
   { href: '/admin/users', label: 'admin.nav.users', minimum: 'admin', ready: false },
   { href: '/admin/trash', label: 'admin.nav.trash', minimum: 'editor', ready: false },
   { href: '/admin/settings', label: 'admin.nav.settings', minimum: 'admin', ready: false },

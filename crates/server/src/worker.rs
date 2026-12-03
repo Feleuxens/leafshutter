@@ -5,6 +5,9 @@ use crate::jobs::{self, Registry, WorkerConfig};
 
 /// Runs background jobs until the process is told to stop.
 pub async fn run(args: &config::Worker) -> anyhow::Result<()> {
+    // Checked at start, so a missing key shows up before the first job needs it.
+    let cipher = args.secret_key.cipher()?;
+    tracing::info!(key_id = cipher.key_id(), "secret key loaded");
     let db = crate::db::connect(&args.database.database_url).await?;
     let mut registry = Registry::standard();
     registry.set_concurrency(&args.concurrency.0);

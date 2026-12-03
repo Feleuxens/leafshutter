@@ -24,21 +24,17 @@ database. You also know which checks to run before you commit.
 
 ## Start Leafshutter
 
-1. Create your local configuration from the example:
-
-   ```sh
-   cp .env.example .env
-   ```
-
-   The defaults work as they are. Each variable is explained in `.env.example`.
-
-2. Install the web app's dependencies:
+1. Create your local configuration and install the web app's dependencies:
 
    ```sh
    just setup
    ```
 
-3. Start everything:
+   You should see `Created .env with a new secret key.` The file holds your
+   local settings; each variable is explained in `.env.example`. The defaults
+   work as they are.
+
+2. Start everything:
 
    ```sh
    just dev
@@ -48,10 +44,10 @@ database. You also know which checks to run before you commit.
    takes a few minutes. When it's ready, the output contains
    `server listening`, `worker started` and the web app's address.
 
-4. Open <http://localhost:4321>. You should see **Leafshutter** and
+3. Open <http://localhost:4321>. You should see **Leafshutter** and
    **API: ok**.
 
-5. Check that the server reaches the database:
+4. Check that the server reaches the database:
 
    ```sh
    curl http://localhost:4321/api/ready
@@ -193,7 +189,10 @@ lists each setting with its environment variable.
 
 ## When something doesn't work
 
-- **`error: .env is missing`:** run `cp .env.example .env`.
+- **`error: .env is missing`:** run `just setup`.
+- **`LEAFSHUTTER_SECRET_KEY is not set`:** your `.env` is older than the
+  secret key. Add a line `LEAFSHUTTER_SECRET_KEY=` followed by the output of
+  `openssl rand -base64 32`.
 - **`cannot listen on 127.0.0.1:8080` or the web app picks another port:**
   another program uses the port. Stop it, or change `LEAFSHUTTER_LISTEN` and
   `LEAFSHUTTER_API_URL` in `.env` to a free port.

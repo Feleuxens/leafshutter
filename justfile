@@ -12,8 +12,15 @@ test_db := compose + " -f deploy/compose.test.yaml"
 default:
     @just --list
 
-# Install the web app's dependencies.
+# Create .env with a new secret key (if it doesn't exist yet) and install the web app's dependencies.
 setup:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    if [ ! -f .env ]; then
+        key="$(openssl rand -base64 32)"
+        sed "s|^LEAFSHUTTER_SECRET_KEY=.*|LEAFSHUTTER_SECRET_KEY=${key}|" .env.example > .env
+        echo "Created .env with a new secret key."
+    fi
     npm --prefix web ci
 
 # Start the dev database, apply migrations, then run server, worker and web. Ctrl-C stops all.
@@ -104,7 +111,7 @@ test-db-down:
     {{test_db}} down
 
 _require-env:
-    @[ -f .env ] || { echo "error: .env is missing. Create it with: cp .env.example .env" >&2; exit 1; }
+    @[ -f .env ] || { echo "error: .env is missing. Create it with: just setup" >&2; exit 1; }
 
 # CI provides its own database and sets LEAFSHUTTER_CI.
 _test-db-up:

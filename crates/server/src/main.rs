@@ -8,6 +8,7 @@ mod db;
 mod jobs;
 mod migrate;
 mod serve;
+mod settings;
 mod shutdown;
 mod telemetry;
 mod worker;

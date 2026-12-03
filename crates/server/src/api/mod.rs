@@ -11,6 +11,21 @@ mod health;
 #[derive(Clone)]
 pub struct AppState {
     pub db: PgPool,
+    #[expect(dead_code, reason = "admin routes arrive with roles (#16)")]
+    pub settings: crate::settings::Settings,
+}
+
+#[cfg(test)]
+impl AppState {
+    pub fn for_tests(db: PgPool) -> Self {
+        Self {
+            settings: crate::settings::Settings::new(
+                db.clone(),
+                crate::settings::cipher::test_cipher(),
+            ),
+            db,
+        }
+    }
 }
 
 #[derive(OpenApi)]

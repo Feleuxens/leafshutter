@@ -4,8 +4,11 @@ use crate::api::{self, AppState};
 use crate::config;
 
 pub async fn run(serve: &config::Serve) -> anyhow::Result<()> {
+    let cipher = serve.secret_key.cipher()?;
+    let db = crate::db::lazy_pool(&serve.database.database_url)?;
     let state = AppState {
-        db: crate::db::lazy_pool(&serve.database.database_url)?,
+        settings: crate::settings::Settings::new(db.clone(), cipher),
+        db,
     };
     let app = api::router(state);
 

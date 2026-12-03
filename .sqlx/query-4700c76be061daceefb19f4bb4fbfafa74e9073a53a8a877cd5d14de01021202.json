@@ -1,0 +1,18 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO settings (key, ciphertext, nonce, key_id, updated_by) VALUES ($1, $2, $3, $4, $5)\n             ON CONFLICT (key) DO UPDATE\n             SET value = NULL, ciphertext = excluded.ciphertext, nonce = excluded.nonce,\n                 key_id = excluded.key_id, updated_at = now(), updated_by = excluded.updated_by",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Bytea",
+        "Bytea",
+        "Text",
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "4700c76be061daceefb19f4bb4fbfafa74e9073a53a8a877cd5d14de01021202"
+}

@@ -23,10 +23,42 @@ pub struct Database {
     pub database_url: String,
 }
 
+/// The key that encrypts secret settings.
+#[derive(Args)]
+pub struct SecretKey {
+    /// 32 random bytes in base64. Generate with `openssl rand -base64 32`.
+    #[arg(
+        long = "secret-key",
+        env = "LEAFSHUTTER_SECRET_KEY",
+        hide_env_values = true
+    )]
+    pub secret_key: Option<String>,
+}
+
+impl SecretKey {
+    /// The cipher, or an error explaining how to create a key.
+    pub fn cipher(&self) -> anyhow::Result<crate::settings::cipher::Cipher> {
+        let key = self
+            .secret_key
+            .as_deref()
+            .filter(|k| !k.trim().is_empty())
+            .ok_or_else(|| {
+                anyhow::anyhow!(
+                    "LEAFSHUTTER_SECRET_KEY is not set. {}",
+                    crate::settings::cipher::KEY_HELP
+                )
+            })?;
+        Ok(crate::settings::cipher::Cipher::from_base64(key)?)
+    }
+}
+
 #[derive(Args)]
 pub struct Serve {
     #[command(flatten)]
     pub database: Database,
+
+    #[command(flatten)]
+    pub secret_key: SecretKey,
 
     /// Address and port the HTTP server listens on.
     #[arg(long, env = "LEAFSHUTTER_LISTEN", default_value = "0.0.0.0:8080")]
@@ -37,6 +69,9 @@ pub struct Serve {
 pub struct Worker {
     #[command(flatten)]
     pub database: Database,
+
+    #[command(flatten)]
+    pub secret_key: SecretKey,
 
     /// Parallel jobs per kind, for example `process_image=4,process_video=1`.
     /// Kinds not listed keep their default.

@@ -102,7 +102,7 @@ mod tests {
     }
 
     async fn get_with(db: PgPool, path: &str) -> (StatusCode, String) {
-        let app = router(AppState { db });
+        let app = router(AppState::for_tests(db));
         let response = app
             .oneshot(Request::get(path).body(Body::empty()).unwrap())
             .await

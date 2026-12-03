@@ -1,12 +1,14 @@
 // Runs before every page. Until an owner account exists, every page shows the
-// setup instructions instead.
+// setup instructions instead. Admin pages need a signed-in user.
 import { defineMiddleware } from 'astro:middleware';
 import { LEAFSHUTTER_API_URL } from 'astro:env/server';
 
 import { apiForVisitor } from './api/client';
+import { safeNext } from './admin/nav';
 import { isLanguage, pickLanguage } from './i18n';
 
 const SETUP_PATH = '/setup';
+const SIGN_IN_PATH = '/admin/sign-in';
 
 export const onRequest = defineMiddleware(async (context, next) => {
   let clientAddress: string | undefined;
@@ -18,12 +20,14 @@ export const onRequest = defineMiddleware(async (context, next) => {
   const api = apiForVisitor(context.request, clientAddress, LEAFSHUTTER_API_URL);
   let setupRequired = false;
   let siteLanguage: string | undefined;
+  context.locals.user = null;
   try {
     const { data } = await api.GET('/api/v1/auth/session', {
       signal: AbortSignal.timeout(2000),
     });
     setupRequired = data?.setup_required ?? false;
     siteLanguage = data?.site_language;
+    context.locals.user = data?.user ?? null;
   } catch {
     // The API is unreachable; pages report that themselves.
   }
@@ -39,5 +43,21 @@ export const onRequest = defineMiddleware(async (context, next) => {
   if (!setupRequired && onSetupPage) {
     return context.redirect('/', 302);
   }
-  return next();
+
+  const path = context.url.pathname;
+  const inAdmin = path === '/admin' || path.startsWith('/admin/');
+  if (inAdmin && path !== SIGN_IN_PATH && !context.locals.user) {
+    const back = encodeURIComponent(path + context.url.search);
+    return context.redirect(`${SIGN_IN_PATH}?next=${back}`, 302);
+  }
+  if (path === SIGN_IN_PATH && context.locals.user) {
+    return context.redirect(safeNext(context.url.searchParams.get('next')), 302);
+  }
+  const response = await next();
+  if (inAdmin) {
+    // Never indexed, whatever the search engine settings say.
+    response.headers.set('x-robots-tag', 'noindex, nofollow');
+    response.headers.set('cache-control', 'private, no-store');
+  }
+  return response;
 });

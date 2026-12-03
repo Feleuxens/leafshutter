@@ -143,8 +143,8 @@ const colours = [
         line length for album descriptions.
       </p>
       <MetaLine items={['Captured 18.10.2026, 09:01', 'f/2.8', '1/500 s', 'ISO 400']} />
-      <label class="sg-field">
-        <span>Album title</span>
+      <label class="ls-field sg-field">
+        <span class="ls-field-label">Album title</span>
         <input type="text" value="City Run 2026" />
       </label>
     </section>
@@ -244,18 +244,6 @@ const colours = [
     border-radius: 50%;
   }
   .sg-field {
-    display: grid;
-    gap: var(--space-1);
     max-width: 24rem;
-    font-size: var(--text-sm);
-    color: var(--text-muted);
-  }
-  .sg-field input {
-    min-height: var(--touch);
-    padding: 0 var(--space-3);
-    border: 1px solid var(--border);
-    border-radius: 6px;
-    background: var(--surface);
-    color: var(--text);
   }
 </style>

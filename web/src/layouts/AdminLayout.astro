@@ -1,0 +1,99 @@
+---
+// The admin area's frame: sidebar on wide screens; on phones a bar with the
+// most used action (Upload) and the same items in a menu. Only items the
+// user's role may use are listed. The middleware makes sure a user is
+// signed in.
+import '../styles/admin.css';
+import { currentItem, isRole, navFor } from '../admin/nav';
+import { SignOutButton } from '../components/admin/SignOutButton';
+import Icon from '../components/ui/Icon.astro';
+import { t } from '../i18n';
+import BaseLayout from './BaseLayout.astro';
+
+interface Props {
+  title: string;
+}
+
+const { title } = Astro.props;
+const lang = Astro.locals.lang;
+const user = Astro.locals.user!;
+const role = isRole(user.role) ? user.role : 'viewer';
+const items = navFor(role);
+const current = currentItem(Astro.url.pathname);
+const upload = items.find((item) => item.href === '/admin/upload');
+const brand = t(lang, 'admin.brand');
+---
+
+<BaseLayout title={`${title} · ${t(lang, 'admin.label')}`} bodyClass="ls-admin-body">
+  <div class="ls-admin">
+    <header class="ls-admin-bar">
+      <a class="ls-admin-brand" href="/admin">
+        {brand}
+        <span class="ls-admin-badge">{t(lang, 'admin.badge')}</span>
+      </a>
+      <div class="ls-admin-bar-actions">
+        {upload && (
+          <a
+            class="ls-button ls-button--primary"
+            href={upload.href}
+            aria-current={current === upload.href ? 'page' : undefined}
+          >
+            {t(lang, upload.label)}
+          </a>
+        )}
+        <details class="ls-admin-menu">
+          <summary class="ls-button ls-button--icon" aria-label={t(lang, 'nav.menu')}>
+            <Icon name="menu" />
+          </summary>
+          <nav class="ls-admin-menu-panel" aria-label={t(lang, 'admin.label')}>
+            {items.map((item) => (
+              <a
+                class="ls-admin-nav-link"
+                href={item.href}
+                aria-current={current === item.href ? 'page' : undefined}
+              >
+                {t(lang, item.label)}
+              </a>
+            ))}
+            <a class="ls-admin-nav-link" href="/">
+              {t(lang, 'admin.viewSite')} <Icon name="external" />
+            </a>
+            <SignOutButton client:idle label={t(lang, 'admin.signOut')} />
+          </nav>
+        </details>
+      </div>
+    </header>
+
+    <aside class="ls-admin-sidebar">
+      <a class="ls-admin-brand" href="/admin">
+        {brand}
+        <span class="ls-admin-badge">{t(lang, 'admin.badge')}</span>
+      </a>
+      <nav class="ls-admin-nav" aria-label={t(lang, 'admin.label')}>
+        {items.map((item) => (
+          <a
+            class="ls-admin-nav-link"
+            href={item.href}
+            aria-current={current === item.href ? 'page' : undefined}
+          >
+            {t(lang, item.label)}
+          </a>
+        ))}
+      </nav>
+      <a class="ls-admin-nav-link ls-admin-site-link" href="/">
+        {t(lang, 'admin.viewSite')} <Icon name="external" />
+      </a>
+      <div class="ls-admin-account">
+        <p>
+          {t(lang, 'admin.signedInAs', { name: user.display_name })}
+          <span class="ls-admin-role">{t(lang, `admin.role.${role}`)}</span>
+        </p>
+        <SignOutButton client:idle label={t(lang, 'admin.signOut')} />
+      </div>
+    </aside>
+
+    <main class="ls-admin-main" id="main">
+      <slot />
+    </main>
+  </div>
+</BaseLayout>

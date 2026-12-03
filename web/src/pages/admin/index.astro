@@ -1,0 +1,19 @@
+---
+import { atLeast, isRole } from '../../admin/nav';
+import { t } from '../../i18n';
+import AdminLayout from '../../layouts/AdminLayout.astro';
+
+const lang = Astro.locals.lang;
+const user = Astro.locals.user!;
+const role = isRole(user.role) ? user.role : 'viewer';
+---
+
+<AdminLayout title={t(lang, 'admin.overview.title')}>
+  <div class="ls-admin-head">
+    <h1 class="ls-admin-title">{t(lang, 'admin.overview.title')}</h1>
+  </div>
+  <p class="ls-admin-lead">
+    {t(lang, 'admin.overview.welcome', { name: user.display_name })}{' '}
+    {t(lang, atLeast(role, 'editor') ? 'admin.overview.editor' : 'admin.overview.viewer')}
+  </p>
+</AdminLayout>

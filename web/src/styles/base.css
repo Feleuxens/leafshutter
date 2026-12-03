@@ -518,3 +518,61 @@ textarea {
     scroll-behavior: auto !important;
   }
 }
+
+/* --- Forms ---------------------------------------------------------------- */
+
+.ls-form {
+  display: grid;
+  gap: var(--space-4);
+}
+
+.ls-field {
+  display: grid;
+  gap: var(--space-1);
+  min-width: 0;
+}
+
+.ls-field-label {
+  font-size: var(--text-sm);
+  color: var(--text-muted);
+}
+
+.ls-field-hint {
+  margin: 0;
+  font-size: var(--text-sm);
+  color: var(--text-muted);
+}
+
+.ls-field :is(input:not([type='checkbox'], [type='radio']), select, textarea) {
+  width: 100%;
+  min-height: var(--touch);
+  padding: 0 var(--space-3);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--surface);
+  color: var(--text);
+}
+
+.ls-field textarea {
+  min-height: 6rem;
+  padding-block: var(--space-2);
+  resize: vertical;
+}
+
+.ls-field :is(input, select, textarea):focus-visible {
+  border-color: var(--accent-select);
+}
+
+.ls-field :is(input, select, textarea)[aria-invalid='true'] {
+  border-color: var(--danger);
+}
+
+.ls-form-error {
+  margin: 0;
+  font-size: var(--text-sm);
+  color: var(--danger);
+}
+
+.ls-form-error:empty {
+  display: none;
+}

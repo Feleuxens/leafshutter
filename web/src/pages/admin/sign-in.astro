@@ -1,0 +1,36 @@
+---
+import { safeNext } from '../../admin/nav';
+import { SignInForm } from '../../components/admin/SignInForm';
+import { t } from '../../i18n';
+import BaseLayout from '../../layouts/BaseLayout.astro';
+import '../../styles/admin.css';
+
+const lang = Astro.locals.lang;
+const next = safeNext(Astro.url.searchParams.get('next'));
+---
+
+<BaseLayout title={`${t(lang, 'signin.title')} · ${t(lang, 'admin.label')}`}>
+  <main class="ls-signin">
+    <div class="ls-signin-panel">
+      <a class="ls-admin-brand" href="/">
+        {t(lang, 'admin.brand')}
+        <span class="ls-admin-badge">{t(lang, 'admin.badge')}</span>
+      </a>
+      <h1>{t(lang, 'signin.title')}</h1>
+      <SignInForm
+        client:load
+        next={next}
+        labels={{
+          login: t(lang, 'signin.login'),
+          password: t(lang, 'signin.password'),
+          submit: t(lang, 'signin.submit'),
+          working: t(lang, 'signin.working'),
+          failed: t(lang, 'signin.failed'),
+          tooMany: t(lang, 'signin.tooMany'),
+          unreachable: t(lang, 'signin.unreachable'),
+        }}
+      />
+      <p class="ls-signin-note">{t(lang, 'signin.invited')}</p>
+    </div>
+  </main>
+</BaseLayout>

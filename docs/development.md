@@ -56,8 +56,9 @@ database. You also know which checks to run before you commit.
    You should see `{"status":"ready"}`.
 
 To stop everything, press Ctrl-C in the terminal running `just dev`. The
-database keeps running in the background and keeps its data; stop it with
-`just db-down`.
+database keeps running in the background, so the next start is faster. To stop
+it, and the test database that `just test` starts, run `just down`. Your
+development data is kept.
 
 ## How the parts connect
 
@@ -97,6 +98,7 @@ Run `just` to list every task.
 | `just db-down` | Stops the database and keeps its data |
 | `just db-reset` | Deletes the database and all its data |
 | `just test-db-down` | Stops and deletes the test database |
+| `just down` | Stops the dev and test databases; dev data is kept |
 
 `just db-reset` cannot be undone. Your development data is gone afterwards;
 the next `just dev` creates an empty database and applies the migrations again.

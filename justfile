@@ -110,6 +110,9 @@ check: lint test deny build
 test-db-down:
     {{test_db}} down
 
+# Stop the dev and test databases. Dev data is kept.
+down: db-down test-db-down
+
 _require-env:
     @[ -f .env ] || { echo "error: .env is missing. Create it with: just setup" >&2; exit 1; }
 

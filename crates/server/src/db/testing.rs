@@ -43,12 +43,15 @@ impl Fixture {
 
 pub async fn new_album(db: &PgPool, owner: Uuid, parent: Option<Uuid>) -> Uuid {
     let id = new_id();
+    let short_id = ShortId::generate(&mut rand::rng());
     sqlx::query!(
-        "INSERT INTO albums (id, owner_id, parent_id, slug, title) VALUES ($1, $2, $3, $4, 'Album')",
+        "INSERT INTO albums (id, owner_id, parent_id, slug, title, short_id)
+         VALUES ($1, $2, $3, $4, 'Album', $5)",
         id,
         owner,
         parent,
         format!("album-{}", id.simple()),
+        short_id.as_str(),
     )
     .execute(db)
     .await

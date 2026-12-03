@@ -16,6 +16,9 @@ const PUBLIC_ROUTES: &[(&str, &str)] = &[
     ("GET", "/api/ready"),
     ("GET", "/api/v1/auth/session"),
     ("POST", "/api/v1/auth/sign-in"),
+    // Visibility rules decide; tested in album_tests.rs.
+    ("GET", "/api/v1/albums"),
+    ("GET", "/api/v1/albums/{id}"),
 ];
 
 use StatusCode as S;
@@ -40,6 +43,15 @@ fn same_password() -> Option<Value> {
 }
 fn unknown_admin() -> Option<Value> {
     Some(json!({ "username": "nobody" }))
+}
+fn new_album() -> Option<Value> {
+    Some(json!({ "title": "Stadtlauf 2026" }))
+}
+fn album_changes() -> Option<Value> {
+    Some(json!({ "title": "Renamed" }))
+}
+fn move_media() -> Option<Value> {
+    Some(json!({ "items": ["AbCdEfGhIj"] }))
 }
 fn setting_value() -> Option<Value> {
     Some(json!({ "value": 30 }))
@@ -181,6 +193,48 @@ const PRIVATE_ROUTES: &[Case] = &[
             FORBIDDEN,
             FORBIDDEN,
             S::UNPROCESSABLE_ENTITY,
+        ],
+    ),
+    // Albums. Changing a specific album also depends on ownership and
+    // visibility (album_tests.rs); an unknown album is 404 for everyone.
+    (
+        "POST /api/v1/albums",
+        "/api/v1/albums",
+        "POST",
+        new_album,
+        [UNAUTHORIZED, FORBIDDEN, S::CREATED, S::CREATED, S::CREATED],
+    ),
+    (
+        "GET /api/v1/admin/albums",
+        "/api/v1/admin/albums",
+        "GET",
+        no_body,
+        [UNAUTHORIZED, FORBIDDEN, S::OK, S::OK, S::OK],
+    ),
+    (
+        "PATCH /api/v1/albums/{id}",
+        "/api/v1/albums/AbCdEfGhIj",
+        "PATCH",
+        album_changes,
+        [
+            UNAUTHORIZED,
+            S::NOT_FOUND,
+            S::NOT_FOUND,
+            S::NOT_FOUND,
+            S::NOT_FOUND,
+        ],
+    ),
+    (
+        "POST /api/v1/albums/{id}/media/order",
+        "/api/v1/albums/AbCdEfGhIj/media/order",
+        "POST",
+        move_media,
+        [
+            UNAUTHORIZED,
+            S::NOT_FOUND,
+            S::NOT_FOUND,
+            S::NOT_FOUND,
+            S::NOT_FOUND,
         ],
     ),
 ];

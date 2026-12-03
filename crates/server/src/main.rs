@@ -2,6 +2,7 @@ use std::process::ExitCode;
 
 use clap::{Parser, Subcommand};
 
+mod albums;
 mod api;
 mod auth;
 mod config;

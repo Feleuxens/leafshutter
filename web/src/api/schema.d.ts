@@ -38,6 +38,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/albums": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The albums the signed-in user manages: their own, or every album for
+         *     admins. Newest event first.
+         */
+        get: operations["list_managed_albums"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/jobs/failed": {
         parameters: {
             query?: never;
@@ -139,6 +159,71 @@ export interface paths {
         post?: never;
         /** Resets a setting to its default (for secrets: removes it). */
         delete: operations["reset_setting"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/albums": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Public top-level albums, newest event first. Lists that cross albums
+         *     contain public albums only, whoever is looking.
+         */
+        get: operations["list_public_albums"];
+        put?: never;
+        /** Creates an album. New albums are private. */
+        post: operations["create_album"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/albums/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * One album. Answers 404 when the visitor may not open it, as for an album
+         *     that doesn't exist.
+         */
+        get: operations["get_album"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Changes an album's title, description, time zone, sort order, event date
+         *     or cover.
+         */
+        patch: operations["update_album"];
+        trace?: never;
+    };
+    "/api/v1/albums/{id}/media/order": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Moves photos and videos to a position in the album's manual order. The
+         *     album switches to manual order.
+         */
+        post: operations["move_media"];
+        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -270,6 +355,50 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /** @description An album as visitors and the admin area see it. */
+        Album: {
+            /** @description The signed-in user may change this album. */
+            can_edit: boolean;
+            /** @description Short ID of the cover photo: the chosen one, or the first in sort order. */
+            cover?: string | null;
+            /** Format: date-time */
+            created_at: string;
+            description: string;
+            /** @description `YYYY-MM-DD`. */
+            event_date?: string | null;
+            /** Format: date-time */
+            first_capture?: string | null;
+            /** @description Short ID used in API paths. */
+            id: string;
+            /** Format: date-time */
+            last_capture?: string | null;
+            /** @description Username of the album's owner. */
+            owner: string;
+            /** Format: int64 */
+            photo_count: number;
+            /** @description Used in page URLs: `/a/{slug}`. */
+            slug: string;
+            sort_order: components["schemas"]["SortOrder"];
+            /** @description IANA time zone for capture times without an offset; null for the site default. */
+            time_zone?: string | null;
+            title: string;
+            /** Format: date-time */
+            updated_at: string;
+            /** Format: int64 */
+            video_count: number;
+        };
+        /** @description Fields to change; missing fields stay as they are. */
+        AlbumChanges: {
+            /** @description Short ID of a photo in this album, or null for the first in sort order. */
+            cover?: string | null;
+            description?: string | null;
+            /** @description `YYYY-MM-DD`, or null for none. */
+            event_date?: string | null;
+            sort_order?: components["schemas"]["SortOrder"] | null;
+            /** @description IANA time zone name, or null for the site default. */
+            time_zone?: string | null;
+            title?: string | null;
+        };
         ChangePassword: {
             current_password: string;
             new_password: string;
@@ -305,6 +434,25 @@ export interface components {
         };
         /** @enum {string} */
         HealthStatus: "ok";
+        MoveMedia: {
+            /**
+             * @description Put them directly after this item. Without `before` or `after`, they
+             *     go to the end.
+             */
+            after?: string | null;
+            /** @description Put them directly before this item. */
+            before?: string | null;
+            /** @description Short IDs of the photos and videos to move, in their new order. */
+            items: string[];
+        };
+        NewAlbum: {
+            description?: string;
+            /** @description `YYYY-MM-DD`. */
+            event_date?: string | null;
+            sort_order?: components["schemas"]["SortOrder"] | null;
+            time_zone?: string | null;
+            title: string;
+        };
         Readiness: {
             status: components["schemas"]["ReadinessStatus"];
         };
@@ -353,6 +501,11 @@ export interface components {
             login: string;
             password: string;
         };
+        /**
+         * @description How an album sorts its photos and videos.
+         * @enum {string}
+         */
+        SortOrder: "capture_asc" | "capture_desc" | "manual";
         /** @description The signed-in user. */
         UserInfo: {
             display_name: string;
@@ -416,6 +569,33 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Readiness"];
+                };
+            };
+        };
+    };
+    list_managed_albums: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Album"][];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
                 };
             };
         };
@@ -675,6 +855,207 @@ export interface operations {
                 };
             };
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    list_public_albums: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Album"][];
+                };
+            };
+        };
+    };
+    create_album: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-CSRF-Token": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NewAlbum"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Album"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    get_album: {
+        parameters: {
+            query?: {
+                /** @description The secret from an unlisted link. */
+                secret?: string | null;
+            };
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Album"];
+                };
+            };
+            /** @description The album needs a password */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    update_album: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-CSRF-Token": string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AlbumChanges"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Album"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    move_media: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-CSRF-Token": string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MoveMedia"];
+            };
+        };
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            422: {
                 headers: {
                     [name: string]: unknown;
                 };

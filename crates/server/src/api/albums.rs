@@ -1,0 +1,543 @@
+//! Albums: create, read, edit, list and order.
+
+use axum::Json;
+use axum::extract::{Path, Query, State};
+use axum::http::StatusCode;
+use leafshutter_core::ids::{Secret, ShortId};
+use leafshutter_core::permissions::{
+    AlbumAction, AlbumFacts, Decision, InstanceAction, check_album, viewer,
+};
+use leafshutter_core::visibility::{AlbumAccess, Effective, OpenDecision, OpenRequest, can_open};
+use serde::{Deserialize, Deserializer, Serialize};
+use time::{Date, OffsetDateTime};
+use utoipa::{IntoParams, ToSchema};
+use uuid::Uuid;
+
+use super::AppState;
+use super::error::{ApiError, ErrorBody};
+use crate::albums::order::{OrderError, Position};
+use crate::albums::{self, AlbumRow, PathRow, Stats};
+use crate::auth::{CurrentUser, MaybeUser, SessionUser};
+
+const DATE_FORMAT: &[time::format_description::FormatItem<'static>] =
+    time::macros::format_description!("[year]-[month]-[day]");
+
+/// How an album sorts its photos and videos.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum SortOrder {
+    CaptureAsc,
+    CaptureDesc,
+    Manual,
+}
+
+impl SortOrder {
+    fn as_str(self) -> &'static str {
+        match self {
+            Self::CaptureAsc => "capture_asc",
+            Self::CaptureDesc => "capture_desc",
+            Self::Manual => "manual",
+        }
+    }
+
+    fn parse(value: &str) -> Self {
+        match value {
+            "capture_desc" => Self::CaptureDesc,
+            "manual" => Self::Manual,
+            _ => Self::CaptureAsc,
+        }
+    }
+}
+
+/// An album as visitors and the admin area see it.
+#[derive(Debug, Serialize, ToSchema)]
+pub struct Album {
+    /// Short ID used in API paths.
+    pub id: String,
+    /// Used in page URLs: `/a/{slug}`.
+    pub slug: String,
+    pub title: String,
+    pub description: String,
+    /// Username of the album's owner.
+    pub owner: String,
+    /// `YYYY-MM-DD`.
+    pub event_date: Option<String>,
+    /// IANA time zone for capture times without an offset; null for the site default.
+    pub time_zone: Option<String>,
+    pub sort_order: SortOrder,
+    pub photo_count: i64,
+    pub video_count: i64,
+    #[serde(with = "time::serde::rfc3339::option")]
+    pub first_capture: Option<OffsetDateTime>,
+    #[serde(with = "time::serde::rfc3339::option")]
+    pub last_capture: Option<OffsetDateTime>,
+    /// Short ID of the cover photo: the chosen one, or the first in sort order.
+    pub cover: Option<String>,
+    /// The signed-in user may change this album.
+    pub can_edit: bool,
+    #[serde(with = "time::serde::rfc3339")]
+    pub created_at: OffsetDateTime,
+    #[serde(with = "time::serde::rfc3339")]
+    pub updated_at: OffsetDateTime,
+}
+
+pub(super) fn album_response(row: &AlbumRow, stats: Option<&Stats>, can_edit: bool) -> Album {
+    let stats = stats.cloned().unwrap_or_default();
+    Album {
+        id: row.short_id.clone(),
+        slug: row.slug.clone(),
+        title: row.title.clone(),
+        description: row.description.clone(),
+        owner: row.owner_username.clone(),
+        event_date: row.event_date.and_then(|d| d.format(DATE_FORMAT).ok()),
+        time_zone: row.time_zone.clone(),
+        sort_order: SortOrder::parse(&row.sort_order),
+        photo_count: stats.photo_count,
+        video_count: stats.video_count,
+        first_capture: stats.first_capture,
+        last_capture: stats.last_capture,
+        cover: stats.cover,
+        can_edit,
+        created_at: row.created_at,
+        updated_at: row.updated_at,
+    }
+}
+
+/// An album the request may see, with what the rules decided about it.
+#[expect(dead_code, reason = "used by nesting (#23) and visibility (#24)")]
+pub(super) struct Opened {
+    pub row: AlbumRow,
+    pub path: Vec<PathRow>,
+    pub effective: Effective<Uuid>,
+    pub can_edit: bool,
+}
+
+fn facts<'a>(row: &AlbumRow, effective: &'a Effective<Uuid>) -> AlbumFacts<'a, Uuid, Uuid> {
+    AlbumFacts {
+        effective,
+        owner: row.owner_id,
+        shared_with_actor: false,
+    }
+}
+
+async fn load(
+    state: &AppState,
+    short_id: &str,
+) -> Result<(AlbumRow, Vec<PathRow>, Effective<Uuid>), ApiError> {
+    ShortId::parse(short_id).map_err(|_| ApiError::NotFound)?;
+    let row = albums::by_short_id(&state.db, short_id)
+        .await?
+        .ok_or(ApiError::NotFound)?;
+    let path = albums::path(&state.db, row.id).await?;
+    // An album in the trash, or inside one, exists only in the trash view.
+    if path.iter().any(|p| p.trashed) {
+        return Err(ApiError::NotFound);
+    }
+    let effective = albums::effective_on_path(&path)
+        .remove(&row.id)
+        .expect("the album is on its own path");
+    Ok((row, path, effective))
+}
+
+/// Loads an album for reading: 404 unless the visitor may open it.
+pub(super) async fn open_album(
+    state: &AppState,
+    user: Option<&SessionUser>,
+    short_id: &str,
+    secret: Option<&str>,
+) -> Result<Opened, ApiError> {
+    let (row, path, effective) = load(state, short_id).await?;
+    let actor = user.map(SessionUser::actor).transpose()?;
+    let presented = secret.and_then(|s| Secret::parse(s).ok());
+    let required = albums::required_secret(&path, &effective);
+    let access = AlbumAccess {
+        effective: &effective,
+        owner: row.owner_id,
+        shared_with_viewer: false,
+    };
+    let request = OpenRequest {
+        presented_secret: presented.as_ref(),
+        required_secret: required.as_ref(),
+        unlocked_passwords: &[],
+    };
+    match can_open(&access, &viewer(actor.as_ref()), &request) {
+        OpenDecision::Granted => {}
+        OpenDecision::NeedsPassword(_) => return Err(ApiError::PasswordRequired),
+        OpenDecision::NotFound => return Err(ApiError::NotFound),
+    }
+    let can_edit =
+        check_album(actor.as_ref(), AlbumAction::Edit, &facts(&row, &effective)) == Decision::Allow;
+    Ok(Opened {
+        row,
+        path,
+        effective,
+        can_edit,
+    })
+}
+
+/// Loads an album for a change: 404 unless the user may know it exists, 403
+/// unless they may make the change.
+pub(super) async fn album_for(
+    state: &AppState,
+    user: &SessionUser,
+    short_id: &str,
+    action: AlbumAction,
+) -> Result<Opened, ApiError> {
+    let (row, path, effective) = load(state, short_id).await?;
+    let actor = user.actor()?;
+    match check_album(Some(&actor), action, &facts(&row, &effective)) {
+        Decision::Allow => Ok(Opened {
+            row,
+            path,
+            effective,
+            can_edit: true,
+        }),
+        denied => Err(denied.into()),
+    }
+}
+
+async fn respond(state: &AppState, row: &AlbumRow, can_edit: bool) -> Result<Album, ApiError> {
+    let stats = albums::stats(&state.db, &[row.id]).await?;
+    Ok(album_response(row, stats.get(&row.id), can_edit))
+}
+
+fn check_title(title: &str) -> Result<String, ApiError> {
+    let title = title.trim();
+    if title.is_empty() || title.chars().count() > 200 {
+        return Err(ApiError::Invalid("title: use 1 to 200 characters".into()));
+    }
+    Ok(title.to_owned())
+}
+
+fn check_description(description: &str) -> Result<(), ApiError> {
+    if description.chars().count() > 10_000 {
+        return Err(ApiError::Invalid(
+            "description: use at most 10,000 characters".into(),
+        ));
+    }
+    Ok(())
+}
+
+fn parse_date(value: &str) -> Result<Date, ApiError> {
+    Date::parse(value, DATE_FORMAT)
+        .map_err(|_| ApiError::Invalid("event_date: use the format YYYY-MM-DD".into()))
+}
+
+async fn check_time_zone(state: &AppState, zone: &str) -> Result<(), ApiError> {
+    if albums::is_time_zone(&state.db, zone).await? {
+        Ok(())
+    } else {
+        Err(ApiError::Invalid(format!(
+            "time_zone: {zone:?} is not a time zone name like Europe/Berlin"
+        )))
+    }
+}
+
+#[derive(Debug, Deserialize, ToSchema)]
+pub struct NewAlbum {
+    pub title: String,
+    #[serde(default)]
+    pub description: String,
+    pub time_zone: Option<String>,
+    pub sort_order: Option<SortOrder>,
+    /// `YYYY-MM-DD`.
+    pub event_date: Option<String>,
+}
+
+/// Creates an album. New albums are private.
+#[utoipa::path(
+    post,
+    path = "/api/v1/albums",
+    tag = "albums",
+    request_body = NewAlbum,
+    params(("X-CSRF-Token" = String, Header)),
+    responses(
+        (status = CREATED, body = Album),
+        (status = UNPROCESSABLE_ENTITY, body = ErrorBody),
+        (status = FORBIDDEN, body = ErrorBody),
+    )
+)]
+pub async fn create_album(
+    State(state): State<AppState>,
+    CurrentUser(user): CurrentUser,
+    Json(body): Json<NewAlbum>,
+) -> Result<(StatusCode, Json<Album>), ApiError> {
+    user.permit(InstanceAction::CreateAlbum)?;
+    let title = check_title(&body.title)?;
+    check_description(&body.description)?;
+    if let Some(zone) = &body.time_zone {
+        check_time_zone(&state, zone).await?;
+    }
+    let event_date = body.event_date.as_deref().map(parse_date).transpose()?;
+
+    let row = albums::create(
+        &state.db,
+        &albums::NewAlbum {
+            owner_id: user.user_id,
+            parent_id: None,
+            title: &title,
+            description: &body.description,
+            time_zone: body.time_zone.as_deref(),
+            sort_order: body.sort_order.unwrap_or(SortOrder::CaptureAsc).as_str(),
+            event_date,
+        },
+    )
+    .await?;
+    tracing::info!(album = row.short_id, by = %user.user_id, "album created");
+    Ok((
+        StatusCode::CREATED,
+        Json(respond(&state, &row, true).await?),
+    ))
+}
+
+#[derive(Debug, Deserialize, IntoParams)]
+pub struct AlbumQuery {
+    /// The secret from an unlisted link.
+    pub secret: Option<String>,
+}
+
+/// One album. Answers 404 when the visitor may not open it, as for an album
+/// that doesn't exist.
+#[utoipa::path(
+    get,
+    path = "/api/v1/albums/{id}",
+    tag = "albums",
+    params(("id" = String, Path), AlbumQuery),
+    responses(
+        (status = OK, body = Album),
+        (status = NOT_FOUND, body = ErrorBody),
+        (status = UNAUTHORIZED, body = ErrorBody, description = "The album needs a password"),
+    )
+)]
+pub async fn get_album(
+    State(state): State<AppState>,
+    MaybeUser(user): MaybeUser,
+    Path(id): Path<String>,
+    Query(query): Query<AlbumQuery>,
+) -> Result<Json<Album>, ApiError> {
+    let opened = open_album(&state, user.as_ref(), &id, query.secret.as_deref()).await?;
+    Ok(Json(respond(&state, &opened.row, opened.can_edit).await?))
+}
+
+/// `null` in JSON sets a field to null; a missing field leaves it unchanged.
+fn present<'de, D, T>(deserializer: D) -> Result<Option<Option<T>>, D::Error>
+where
+    D: Deserializer<'de>,
+    T: Deserialize<'de>,
+{
+    Option::deserialize(deserializer).map(Some)
+}
+
+/// Fields to change; missing fields stay as they are.
+#[derive(Debug, Default, Deserialize, ToSchema)]
+pub struct AlbumChanges {
+    pub title: Option<String>,
+    pub description: Option<String>,
+    /// IANA time zone name, or null for the site default.
+    #[serde(default, deserialize_with = "present")]
+    #[schema(value_type = Option<String>)]
+    pub time_zone: Option<Option<String>>,
+    pub sort_order: Option<SortOrder>,
+    /// `YYYY-MM-DD`, or null for none.
+    #[serde(default, deserialize_with = "present")]
+    #[schema(value_type = Option<String>)]
+    pub event_date: Option<Option<String>>,
+    /// Short ID of a photo in this album, or null for the first in sort order.
+    #[serde(default, deserialize_with = "present")]
+    #[schema(value_type = Option<String>)]
+    pub cover: Option<Option<String>>,
+}
+
+/// Changes an album's title, description, time zone, sort order, event date
+/// or cover.
+#[utoipa::path(
+    patch,
+    path = "/api/v1/albums/{id}",
+    tag = "albums",
+    request_body = AlbumChanges,
+    params(("id" = String, Path), ("X-CSRF-Token" = String, Header)),
+    responses(
+        (status = OK, body = Album),
+        (status = NOT_FOUND, body = ErrorBody),
+        (status = FORBIDDEN, body = ErrorBody),
+        (status = UNPROCESSABLE_ENTITY, body = ErrorBody),
+    )
+)]
+pub async fn update_album(
+    State(state): State<AppState>,
+    CurrentUser(user): CurrentUser,
+    Path(id): Path<String>,
+    Json(changes): Json<AlbumChanges>,
+) -> Result<Json<Album>, ApiError> {
+    let album = album_for(&state, &user, &id, AlbumAction::Edit).await?.row;
+    let title = changes.title.as_deref().map(check_title).transpose()?;
+    if let Some(description) = &changes.description {
+        check_description(description)?;
+    }
+    if let Some(Some(zone)) = &changes.time_zone {
+        check_time_zone(&state, zone).await?;
+    }
+    let event_date = match &changes.event_date {
+        Some(Some(date)) => Some(Some(parse_date(date)?)),
+        Some(None) => Some(None),
+        None => None,
+    };
+    let cover: Option<Option<Uuid>> = match &changes.cover {
+        Some(Some(short_id)) => {
+            let item = sqlx::query_scalar!(
+                "SELECT id FROM media_items WHERE short_id = $1 AND album_id = $2 AND trashed_at IS NULL",
+                short_id,
+                album.id
+            )
+            .fetch_optional(&state.db)
+            .await?
+            .ok_or_else(|| ApiError::Invalid("cover: not a photo or video in this album".into()))?;
+            Some(Some(item))
+        }
+        Some(None) => Some(None),
+        None => None,
+    };
+
+    sqlx::query!(
+        "UPDATE albums SET
+             title = coalesce($2, title),
+             description = coalesce($3, description),
+             time_zone = CASE WHEN $4 THEN $5 ELSE time_zone END,
+             sort_order = coalesce($6, sort_order),
+             event_date = CASE WHEN $7 THEN $8 ELSE event_date END,
+             cover_item_id = CASE WHEN $9 THEN $10 ELSE cover_item_id END,
+             updated_at = now()
+         WHERE id = $1",
+        album.id,
+        title,
+        changes.description,
+        changes.time_zone.is_some(),
+        changes.time_zone.clone().flatten(),
+        changes.sort_order.map(SortOrder::as_str),
+        event_date.is_some(),
+        event_date.flatten(),
+        cover.is_some(),
+        cover.flatten(),
+    )
+    .execute(&state.db)
+    .await?;
+    let row = albums::by_short_id(&state.db, &id)
+        .await?
+        .ok_or(ApiError::NotFound)?;
+    Ok(Json(respond(&state, &row, true).await?))
+}
+
+/// Public top-level albums, newest event first. Lists that cross albums
+/// contain public albums only, whoever is looking.
+#[utoipa::path(
+    get,
+    path = "/api/v1/albums",
+    tag = "albums",
+    responses((status = OK, body = Vec<Album>))
+)]
+pub async fn list_public_albums(
+    State(state): State<AppState>,
+    MaybeUser(user): MaybeUser,
+) -> Result<Json<Vec<Album>>, ApiError> {
+    let rows = albums::public_top_level(&state.db).await?;
+    let actor = user.as_ref().map(SessionUser::actor).transpose()?;
+    // Top-level public albums are effectively public.
+    let public = Effective {
+        visibility: leafshutter_core::visibility::Visibility::Public,
+        secret_of: None,
+        passwords: Vec::new(),
+    };
+    list_response(&state, rows, |row| {
+        check_album(actor.as_ref(), AlbumAction::Edit, &facts(row, &public)) == Decision::Allow
+    })
+    .await
+}
+
+/// The albums the signed-in user manages: their own, or every album for
+/// admins. Newest event first.
+#[utoipa::path(
+    get,
+    path = "/api/v1/admin/albums",
+    tag = "albums",
+    responses((status = OK, body = Vec<Album>), (status = FORBIDDEN, body = ErrorBody))
+)]
+pub async fn list_managed_albums(
+    State(state): State<AppState>,
+    CurrentUser(user): CurrentUser,
+) -> Result<Json<Vec<Album>>, ApiError> {
+    user.permit(InstanceAction::CreateAlbum)?;
+    let all = user.actor()?.role.is_admin();
+    let rows = albums::managed_by(&state.db, user.user_id, all).await?;
+    list_response(&state, rows, |_| true).await
+}
+
+async fn list_response(
+    state: &AppState,
+    rows: Vec<AlbumRow>,
+    can_edit: impl Fn(&AlbumRow) -> bool,
+) -> Result<Json<Vec<Album>>, ApiError> {
+    let ids: Vec<Uuid> = rows.iter().map(|r| r.id).collect();
+    let stats = albums::stats(&state.db, &ids).await?;
+    Ok(Json(
+        rows.iter()
+            .map(|row| album_response(row, stats.get(&row.id), can_edit(row)))
+            .collect(),
+    ))
+}
+
+#[derive(Debug, Deserialize, ToSchema)]
+pub struct MoveMedia {
+    /// Short IDs of the photos and videos to move, in their new order.
+    pub items: Vec<String>,
+    /// Put them directly before this item.
+    pub before: Option<String>,
+    /// Put them directly after this item. Without `before` or `after`, they
+    /// go to the end.
+    pub after: Option<String>,
+}
+
+/// Moves photos and videos to a position in the album's manual order. The
+/// album switches to manual order.
+#[utoipa::path(
+    post,
+    path = "/api/v1/albums/{id}/media/order",
+    tag = "albums",
+    request_body = MoveMedia,
+    params(("id" = String, Path), ("X-CSRF-Token" = String, Header)),
+    responses(
+        (status = NO_CONTENT),
+        (status = NOT_FOUND, body = ErrorBody),
+        (status = FORBIDDEN, body = ErrorBody),
+        (status = UNPROCESSABLE_ENTITY, body = ErrorBody),
+    )
+)]
+pub async fn move_media(
+    State(state): State<AppState>,
+    CurrentUser(user): CurrentUser,
+    Path(id): Path<String>,
+    Json(body): Json<MoveMedia>,
+) -> Result<StatusCode, ApiError> {
+    let album = album_for(&state, &user, &id, AlbumAction::ManageMedia)
+        .await?
+        .row;
+    if body.items.is_empty() {
+        return Err(ApiError::Invalid(
+            "items: name at least one photo or video".into(),
+        ));
+    }
+    let position = match (&body.before, &body.after) {
+        (Some(_), Some(_)) => {
+            return Err(ApiError::Invalid(
+                "use either before or after, not both".into(),
+            ));
+        }
+        (Some(before), None) => Position::Before(before),
+        (None, Some(after)) => Position::After(after),
+        (None, None) => Position::End,
+    };
+    match albums::order::move_items(&state.db, album.id, &body.items, position).await {
+        Ok(()) => Ok(StatusCode::NO_CONTENT),
+        Err(OrderError::Database(e)) => Err(e.into()),
+        Err(other) => Err(ApiError::Invalid(other.to_string())),
+    }
+}

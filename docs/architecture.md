@@ -150,7 +150,7 @@ backends (S3-compatible) can be added later and chosen per user.
 | Kind | Format | Used for |
 |---|---|---|
 | Primary key | UUIDv7 | Internal only, never in URLs |
-| Short ID | 10 random base62 characters | Photo pages, where the server checks access |
+| Short ID | 10 random base62 characters | Photo pages and album API paths, where the server checks access |
 | Secret | 22 random base62 characters (~131 bits) | Unlisted links, media keys |
 | Slug | Readable, flat (`/a/stadtlauf-2026`) | Album URLs |
 

@@ -13,10 +13,13 @@ use crate::auth::Auth;
 use crate::settings::Settings;
 
 mod admin;
+mod albums;
 mod auth;
 pub mod error;
 mod health;
 
+#[cfg(test)]
+mod album_tests;
 #[cfg(test)]
 mod auth_tests;
 #[cfg(test)]
@@ -97,6 +100,10 @@ fn api_router() -> OpenApiRouter<AppState> {
         .routes(routes!(admin::list_settings))
         .routes(routes!(admin::set_setting, admin::reset_setting))
         .routes(routes!(admin::hand_over_ownership))
+        .routes(routes!(albums::create_album, albums::list_public_albums))
+        .routes(routes!(albums::get_album, albums::update_album))
+        .routes(routes!(albums::list_managed_albums))
+        .routes(routes!(albums::move_media))
 }
 
 pub fn router(state: AppState) -> axum::Router {

@@ -9,6 +9,7 @@ pub mod ids;
 pub mod metadata;
 pub mod permissions;
 pub mod slug;
+pub mod sort_key;
 pub mod visibility;
 
 /// The version of Leafshutter, shared by every crate in the workspace.

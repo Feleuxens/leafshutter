@@ -101,7 +101,13 @@ fn api_router() -> OpenApiRouter<AppState> {
         .routes(routes!(admin::set_setting, admin::reset_setting))
         .routes(routes!(admin::hand_over_ownership))
         .routes(routes!(albums::create_album, albums::list_public_albums))
-        .routes(routes!(albums::get_album, albums::update_album))
+        .routes(routes!(
+            albums::get_album,
+            albums::update_album,
+            albums::trash_album
+        ))
+        .routes(routes!(albums::move_album))
+        .routes(routes!(albums::restore_album))
         .routes(routes!(albums::list_managed_albums))
         .routes(routes!(albums::move_media))
 }

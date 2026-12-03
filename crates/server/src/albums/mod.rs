@@ -79,7 +79,6 @@ pub async fn by_short_id(
 /// One album on the path from an album to the top, as the visibility rules
 /// need it.
 #[derive(Debug, Clone)]
-#[expect(dead_code, reason = "used by nesting (#23) and visibility (#24)")]
 pub struct PathRow {
     pub id: Uuid,
     pub parent_id: Option<Uuid>,
@@ -113,18 +112,161 @@ pub async fn path(db: impl PgExecutor<'_>, id: Uuid) -> sqlx::Result<Vec<PathRow
     .await
 }
 
+/// The album's whole subtree (itself and every descendant, also those in the
+/// trash) and its ancestors, in one query.
+pub async fn tree_around(db: impl PgExecutor<'_>, id: Uuid) -> sqlx::Result<Vec<PathRow>> {
+    sqlx::query_as!(
+        PathRow,
+        r#"WITH RECURSIVE down AS (
+               SELECT a.* FROM albums a WHERE a.id = $1
+               UNION ALL
+               SELECT c.* FROM albums c JOIN down d ON c.parent_id = d.id
+           ), up AS (
+               SELECT p.* FROM albums p WHERE p.id = (SELECT parent_id FROM albums WHERE id = $1)
+               UNION ALL
+               SELECT p.* FROM albums p JOIN up ON p.id = up.parent_id
+           ), tree AS (
+               SELECT * FROM down UNION ALL SELECT * FROM up
+           )
+           SELECT id AS "id!", parent_id, short_id AS "short_id!", slug AS "slug!",
+                  title AS "title!", visibility AS "visibility!",
+                  password_hash IS NOT NULL AS "has_password!", secret,
+                  owner_id AS "owner_id!", trashed_at IS NOT NULL AS "trashed!"
+           FROM tree"#,
+        id
+    )
+    .fetch_all(db)
+    .await
+}
+
+/// The IDs of an album and its descendants within `tree`.
+pub fn subtree_ids(tree: &[PathRow], root: Uuid) -> Vec<Uuid> {
+    let mut ids = vec![root];
+    let mut i = 0;
+    while i < ids.len() {
+        let current = ids[i];
+        ids.extend(
+            tree.iter()
+                .filter(|r| r.parent_id == Some(current))
+                .map(|r| r.id),
+        );
+        i += 1;
+    }
+    ids
+}
+
+/// Direct child albums that aren't in the trash, newest event first.
+pub async fn children(db: impl PgExecutor<'_>, parent: Uuid) -> sqlx::Result<Vec<AlbumRow>> {
+    select_albums!(
+        "WHERE a.parent_id = $1 AND a.trashed_at IS NULL
+         ORDER BY coalesce(a.event_date, a.created_at::date) DESC, a.created_at DESC, a.id",
+        parent,
+    )
+    .fetch_all(db)
+    .await
+}
+
+/// Moves an album and its descendants to the trash, all with the same time,
+/// so restoring brings back exactly what was trashed together.
+pub async fn trash(db: impl PgExecutor<'_>, id: Uuid) -> sqlx::Result<()> {
+    sqlx::query!(
+        "WITH RECURSIVE down AS (
+             SELECT id FROM albums WHERE id = $1
+             UNION ALL
+             SELECT c.id FROM albums c JOIN down d ON c.parent_id = d.id
+         )
+         UPDATE albums SET trashed_at = now()
+         WHERE id IN (SELECT id FROM down) AND trashed_at IS NULL",
+        id
+    )
+    .execute(db)
+    .await?;
+    Ok(())
+}
+
+/// Restores an album and the descendants that went to the trash with it.
+/// Descendants trashed earlier on their own stay in the trash.
+pub async fn restore(db: impl PgExecutor<'_>, id: Uuid) -> sqlx::Result<()> {
+    sqlx::query!(
+        "WITH RECURSIVE down AS (
+             SELECT id, trashed_at FROM albums WHERE id = $1
+             UNION ALL
+             SELECT c.id, c.trashed_at FROM albums c JOIN down d ON c.parent_id = d.id
+         )
+         UPDATE albums SET trashed_at = NULL
+         WHERE id IN (SELECT id FROM down)
+           AND trashed_at = (SELECT trashed_at FROM albums WHERE id = $1)",
+        id
+    )
+    .execute(db)
+    .await?;
+    Ok(())
+}
+
+/// The effective settings of the albums in `tree` plus `extra` albums whose
+/// parents are in `tree` (children of the last album on a path).
+pub fn effective_with(tree: &[PathRow], extra: &[AlbumRow]) -> HashMap<Uuid, Effective<Uuid>> {
+    let mut nodes: Vec<AlbumNode<Uuid>> = tree.iter().map(node).collect();
+    nodes.extend(extra.iter().map(|row| AlbumNode {
+        id: row.id,
+        parent: row.parent_id,
+        visibility: parse_visibility(&row.visibility),
+        has_password: row.has_password,
+    }));
+    effective_visibility(&nodes).expect("albums from the database form a consistent tree")
+}
+
+/// The effective settings of a subtree after moving its root under
+/// `new_parent`. `subtree` holds the root and its descendants; `new_path` the
+/// new parent and its ancestors.
+pub fn effective_after_move(
+    subtree: &[PathRow],
+    root: Uuid,
+    new_parent: Option<Uuid>,
+    new_path: &[PathRow],
+) -> HashMap<Uuid, Effective<Uuid>> {
+    let mut nodes: Vec<AlbumNode<Uuid>> = new_path.iter().map(node).collect();
+    nodes.extend(subtree.iter().map(|row| {
+        let mut n = node(row);
+        if row.id == root {
+            n.parent = new_parent;
+        }
+        n
+    }));
+    effective_visibility(&nodes).expect("a move checked for loops forms a consistent tree")
+}
+
+fn node(row: &PathRow) -> AlbumNode<Uuid> {
+    AlbumNode {
+        id: row.id,
+        parent: row.parent_id,
+        visibility: parse_visibility(&row.visibility),
+        has_password: row.has_password,
+    }
+}
+
+/// Albums whose effective visibility became stricter, or that stay unlisted
+/// but now open with a different album's secret. Their media keys must be
+/// renewed, and the user told.
+pub fn became_stricter(
+    before: &HashMap<Uuid, Effective<Uuid>>,
+    after: &HashMap<Uuid, Effective<Uuid>>,
+    albums: &[Uuid],
+) -> Vec<Uuid> {
+    albums
+        .iter()
+        .copied()
+        .filter(|id| {
+            let (b, a) = (&before[id], &after[id]);
+            a.visibility > b.visibility
+                || (a.visibility == Visibility::Unlisted && a.secret_of != b.secret_of)
+        })
+        .collect()
+}
+
 /// The effective settings of every album on a path.
 pub fn effective_on_path(path: &[PathRow]) -> HashMap<Uuid, Effective<Uuid>> {
-    let nodes: Vec<AlbumNode<Uuid>> = path
-        .iter()
-        .map(|row| AlbumNode {
-            id: row.id,
-            parent: row.parent_id,
-            visibility: parse_visibility(&row.visibility),
-            has_password: row.has_password,
-        })
-        .collect();
-    effective_visibility(&nodes).expect("a path from the database is a consistent tree")
+    effective_with(path, &[])
 }
 
 /// The stored secret of the album that opens `effective`, if any.

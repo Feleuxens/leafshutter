@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "WITH RECURSIVE down AS (\n             SELECT id, trashed_at FROM albums WHERE id = $1\n             UNION ALL\n             SELECT c.id, c.trashed_at FROM albums c JOIN down d ON c.parent_id = d.id\n         )\n         UPDATE albums SET trashed_at = NULL\n         WHERE id IN (SELECT id FROM down)\n           AND trashed_at = (SELECT trashed_at FROM albums WHERE id = $1)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "f12f67af79f4cc1677e38cb98ba0c8564c3873a271c3743066689236d8c6bcaa"
+}

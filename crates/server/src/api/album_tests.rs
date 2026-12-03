@@ -4,6 +4,7 @@ use axum::http::{Method, StatusCode};
 use leafshutter_core::ids::{Secret, ShortId};
 use serde_json::{Value, json};
 use sqlx::PgPool;
+use uuid::Uuid;
 
 use super::AppState;
 use super::auth_tests::{Browser, PASSWORD, Reply, create_user};
@@ -472,4 +473,280 @@ async fn album_lists_sort_by_event_date_or_creation_date(db: PgPool) {
     );
     assert_eq!(ids(ben.get("/api/v1/admin/albums").await), [bens.as_str()]);
     assert_eq!(ids(admin.get("/api/v1/admin/albums").await).len(), 4);
+}
+
+// ---------------------------------------------------------------------------
+// Nesting (#23)
+
+impl User {
+    /// Creates an album inside `parent` and returns its short ID.
+    pub async fn child(&mut self, parent: &str, title: &str) -> String {
+        let reply = self
+            .call(
+                Method::POST,
+                "/api/v1/albums",
+                Some(json!({ "title": title, "parent": parent })),
+            )
+            .await;
+        assert_eq!(reply.status, StatusCode::CREATED, "{}", reply.body);
+        reply.body["id"].as_str().unwrap().to_owned()
+    }
+
+    pub async fn move_to(&mut self, album: &str, parent: Option<&str>) -> Reply {
+        self.call(
+            Method::POST,
+            &format!("{}/move", path(album)),
+            Some(json!({ "parent": parent })),
+        )
+        .await
+    }
+}
+
+pub async fn secret_of(db: &PgPool, short_id: &str) -> String {
+    sqlx::query_scalar("SELECT secret FROM albums WHERE short_id = $1")
+        .bind(short_id)
+        .fetch_one(db)
+        .await
+        .unwrap()
+}
+
+fn titles(list: &Value) -> Vec<String> {
+    list.as_array()
+        .unwrap()
+        .iter()
+        .map(|a| a["title"].as_str().unwrap().to_owned())
+        .collect()
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn albums_are_created_inside_albums_their_user_may_change(db: PgPool) {
+    let state = AppState::for_tests(db.clone());
+    let mut anna = User::new(&state, "anna", "editor").await;
+    let mut ben = User::new(&state, "ben", "editor").await;
+    let season = anna.album("Season").await;
+    let event = anna.child(&season, "Event").await;
+    let parent: Option<Uuid> = sqlx::query_scalar(
+        "SELECT p.id FROM albums c JOIN albums p ON p.id = c.parent_id WHERE c.short_id = $1",
+    )
+    .bind(&event)
+    .fetch_optional(&db)
+    .await
+    .unwrap();
+    assert!(parent.is_some());
+
+    let attempt = json!({ "title": "Intruder", "parent": season });
+    let reply = ben
+        .call(Method::POST, "/api/v1/albums", Some(attempt.clone()))
+        .await;
+    assert_eq!(
+        reply.status,
+        StatusCode::NOT_FOUND,
+        "private parent: it doesn't exist for Ben"
+    );
+    set_visibility(&db, &season, "public").await;
+    let reply = ben
+        .call(Method::POST, "/api/v1/albums", Some(attempt))
+        .await;
+    assert_eq!(
+        reply.status,
+        StatusCode::FORBIDDEN,
+        "public parent: Ben may not change it"
+    );
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn an_album_cannot_be_moved_into_itself_or_its_descendants(db: PgPool) {
+    let state = AppState::for_tests(db);
+    let mut anna = User::new(&state, "anna", "editor").await;
+    let a = anna.album("A").await;
+    let b = anna.child(&a, "B").await;
+    let c = anna.child(&b, "C").await;
+
+    for target in [&a, &b, &c] {
+        let reply = anna.move_to(&a, Some(target)).await;
+        assert_eq!(
+            reply.status,
+            StatusCode::UNPROCESSABLE_ENTITY,
+            "into {target}"
+        );
+    }
+    let reply = anna.move_to(&c, None).await;
+    assert_eq!(reply.status, StatusCode::OK, "{}", reply.body);
+    let reply = anna.move_to(&a, Some(&c)).await;
+    assert_eq!(reply.status, StatusCode::OK, "C is no longer below A");
+    assert_eq!(reply.body["album"]["slug"], "a", "moving keeps the URL");
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn a_move_that_hides_an_album_says_so(db: PgPool) {
+    let state = AppState::for_tests(db.clone());
+    let mut anna = User::new(&state, "anna", "editor").await;
+    let public_parent = anna.album("Public parent").await;
+    let private_parent = anna.album("Private parent").await;
+    let album = anna.album("Album").await;
+    let inner = anna.child(&album, "Inner").await;
+    for a in [&public_parent, &album, &inner] {
+        set_visibility(&db, a, "public").await;
+    }
+
+    let reply = anna.move_to(&album, Some(&public_parent)).await;
+    assert_eq!(reply.body["less_visible"], false);
+    let reply = anna.move_to(&album, Some(&private_parent)).await;
+    assert_eq!(reply.body["less_visible"], true);
+    let reply = anna.move_to(&album, None).await;
+    assert_eq!(
+        reply.body["less_visible"], false,
+        "becoming more visible isn't less visible"
+    );
+
+    // Only a descendant changes: still reported.
+    set_visibility(&db, &album, "private").await;
+    set_visibility(&db, &public_parent, "unlisted").await;
+    set_visibility(&db, &album, "public").await;
+    let reply = anna.move_to(&album, Some(&public_parent)).await;
+    assert_eq!(
+        reply.body["less_visible"], true,
+        "public to unlisted is less visible"
+    );
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn breadcrumbs_show_only_ancestors_the_visitor_may_see(db: PgPool) {
+    let state = AppState::for_tests(db.clone());
+    let mut anna = User::new(&state, "anna", "editor").await;
+    let top = anna.album("Top").await;
+    let middle = anna.child(&top, "Middle").await;
+    let bottom = anna.child(&middle, "Bottom").await;
+    set_visibility(&db, &top, "unlisted").await;
+    set_visibility(&db, &middle, "unlisted").await;
+    set_visibility(&db, &bottom, "public").await;
+    let middle_secret = secret_of(&db, &middle).await;
+
+    // Bottom opens with Middle's link; Top needs its own link.
+    let mut visitor = Browser::new(state.clone());
+    let reply = visitor
+        .get(&format!("{}?secret={middle_secret}", path(&bottom)))
+        .await;
+    assert_eq!(reply.status, StatusCode::OK, "{}", reply.body);
+    assert_eq!(titles(&reply.body["breadcrumbs"]), ["Middle"]);
+    assert_eq!(
+        visitor.get(&path(&bottom)).await.status,
+        StatusCode::NOT_FOUND
+    );
+
+    // The owner sees the whole trail.
+    let reply = anna.get(&path(&bottom)).await;
+    assert_eq!(titles(&reply.body["breadcrumbs"]), ["Top", "Middle"]);
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn child_albums_are_listed_by_their_own_level(db: PgPool) {
+    let state = AppState::for_tests(db.clone());
+    let mut anna = User::new(&state, "anna", "editor").await;
+    let mut ben = User::new(&state, "ben", "editor").await;
+    let parent = anna.album("Parent").await;
+    for (title, level) in [
+        ("Public child", "public"),
+        ("Unlisted child", "unlisted"),
+        ("Private child", "private"),
+    ] {
+        let child = anna.child(&parent, title).await;
+        set_visibility(&db, &child, level).await;
+    }
+
+    set_visibility(&db, &parent, "public").await;
+    let mut visitor = Browser::new(state.clone());
+    assert_eq!(
+        titles(&visitor.get(&path(&parent)).await.body["children"]),
+        ["Public child"]
+    );
+    assert_eq!(
+        titles(&ben.get(&path(&parent)).await.body["children"]),
+        ["Public child"]
+    );
+    let mut own = titles(&anna.get(&path(&parent)).await.body["children"]);
+    own.sort();
+    assert_eq!(
+        own,
+        ["Private child", "Public child"],
+        "unlisted children never appear, not even to the owner"
+    );
+
+    // Inside an unlisted parent opened with its link, public children appear.
+    set_visibility(&db, &parent, "unlisted").await;
+    let secret = secret_of(&db, &parent).await;
+    let reply = visitor
+        .get(&format!("{}?secret={secret}", path(&parent)))
+        .await;
+    assert_eq!(titles(&reply.body["children"]), ["Public child"]);
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn trashing_an_album_trashes_its_descendants_and_restoring_restores_them(db: PgPool) {
+    let state = AppState::for_tests(db.clone());
+    let mut anna = User::new(&state, "anna", "editor").await;
+    let mut ben = User::new(&state, "ben", "editor").await;
+    let season = anna.album("Season").await;
+    let event = anna.child(&season, "Event").await;
+    let earlier = anna.child(&season, "Trashed earlier").await;
+
+    assert_eq!(
+        anna.call(Method::DELETE, &path(&earlier), None)
+            .await
+            .status,
+        StatusCode::NO_CONTENT
+    );
+    // Make the earlier trash time clearly different from the next one.
+    sqlx::query(
+        "UPDATE albums SET trashed_at = trashed_at - interval '1 hour' WHERE short_id = $1",
+    )
+    .bind(&earlier)
+    .execute(&db)
+    .await
+    .unwrap();
+    assert_eq!(
+        ben.call(Method::DELETE, &path(&season), None).await.status,
+        StatusCode::NOT_FOUND
+    );
+    assert_eq!(
+        anna.call(Method::DELETE, &path(&season), None).await.status,
+        StatusCode::NO_CONTENT
+    );
+    for album in [&season, &event] {
+        assert_eq!(anna.get(&path(album)).await.status, StatusCode::NOT_FOUND);
+    }
+    assert!(
+        anna.get("/api/v1/admin/albums")
+            .await
+            .body
+            .as_array()
+            .unwrap()
+            .is_empty()
+    );
+
+    // A child can't come back while its parent is in the trash.
+    let restore = |album: &str| format!("{}/restore", path(album));
+    assert_eq!(
+        anna.call(Method::POST, &restore(&event), None).await.status,
+        StatusCode::CONFLICT
+    );
+    assert_eq!(
+        ben.call(Method::POST, &restore(&season), None).await.status,
+        StatusCode::NOT_FOUND
+    );
+
+    let reply = anna.call(Method::POST, &restore(&season), None).await;
+    assert_eq!(reply.status, StatusCode::OK, "{}", reply.body);
+    assert_eq!(anna.get(&path(&event)).await.status, StatusCode::OK);
+    assert_eq!(
+        anna.get(&path(&earlier)).await.status,
+        StatusCode::NOT_FOUND,
+        "trashed on its own, stays trashed"
+    );
+    assert_eq!(
+        anna.call(Method::POST, &restore(&earlier), None)
+            .await
+            .status,
+        StatusCode::OK
+    );
 }

@@ -199,7 +199,8 @@ export interface paths {
         get: operations["get_album"];
         put?: never;
         post?: never;
-        delete?: never;
+        /** Moves an album and all its albums to the trash. */
+        delete: operations["trash_album"];
         options?: never;
         head?: never;
         /**
@@ -223,6 +224,46 @@ export interface paths {
          *     album switches to manual order.
          */
         post: operations["move_media"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/albums/{id}/move": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Moves an album, with everything in it, under another parent. The album's
+         *     URL stays the same.
+         */
+        post: operations["move_album"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/albums/{id}/restore": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Restores an album from the trash, with the albums that went to the trash
+         *     together with it.
+         */
+        post: operations["restore_album"];
         delete?: never;
         options?: never;
         head?: never;
@@ -399,9 +440,22 @@ export interface components {
             time_zone?: string | null;
             title?: string | null;
         };
+        /** @description An album with its place in the tree. */
+        AlbumDetail: components["schemas"]["Album"] & {
+            /** @description Ancestors the visitor may see, from the top down. */
+            breadcrumbs: components["schemas"]["Crumb"][];
+            /** @description Child albums the visitor may see listed. */
+            children: components["schemas"]["Album"][];
+        };
         ChangePassword: {
             current_password: string;
             new_password: string;
+        };
+        /** @description An ancestor in the breadcrumb trail. */
+        Crumb: {
+            id: string;
+            slug: string;
+            title: string;
         };
         EndedSessions: {
             /** Format: int64 */
@@ -434,6 +488,10 @@ export interface components {
         };
         /** @enum {string} */
         HealthStatus: "ok";
+        MoveAlbum: {
+            /** @description Short ID of the new parent album, or null for the top level. */
+            parent?: string | null;
+        };
         MoveMedia: {
             /**
              * @description Put them directly after this item. Without `before` or `after`, they
@@ -445,10 +503,24 @@ export interface components {
             /** @description Short IDs of the photos and videos to move, in their new order. */
             items: string[];
         };
+        MoveResult: {
+            album: components["schemas"]["Album"];
+            /**
+             * @description The move made this album or one of its descendants less visible
+             *     (stricter visibility, or reachable through another unlisted link).
+             *     Old media URLs of the affected photos stop working.
+             */
+            less_visible: boolean;
+        };
         NewAlbum: {
             description?: string;
             /** @description `YYYY-MM-DD`. */
             event_date?: string | null;
+            /**
+             * @description Short ID of the parent album; none for a top-level album. Needs
+             *     permission to change the parent.
+             */
+            parent?: string | null;
             sort_order?: components["schemas"]["SortOrder"] | null;
             time_zone?: string | null;
             title: string;
@@ -943,11 +1015,48 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Album"];
+                    "application/json": components["schemas"]["AlbumDetail"];
                 };
             };
             /** @description The album needs a password */
             401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    trash_album: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-CSRF-Token": string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -1056,6 +1165,106 @@ export interface operations {
                 };
             };
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    move_album: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-CSRF-Token": string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MoveAlbum"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MoveResult"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description The move would create a loop */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    restore_album: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-CSRF-Token": string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Album"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description The parent album is in the trash too */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };

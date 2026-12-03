@@ -7,7 +7,9 @@ use leafshutter_core::ids::{Secret, ShortId};
 use leafshutter_core::permissions::{
     AlbumAction, AlbumFacts, Decision, InstanceAction, check_album, viewer,
 };
-use leafshutter_core::visibility::{AlbumAccess, Effective, OpenDecision, OpenRequest, can_open};
+use leafshutter_core::visibility::{
+    AlbumAccess, ChildAlbum, Effective, OpenDecision, OpenRequest, can_open, is_listed_child,
+};
 use serde::{Deserialize, Deserializer, Serialize};
 use time::{Date, OffsetDateTime};
 use utoipa::{IntoParams, ToSchema};
@@ -104,10 +106,10 @@ pub(super) fn album_response(row: &AlbumRow, stats: Option<&Stats>, can_edit: bo
 }
 
 /// An album the request may see, with what the rules decided about it.
-#[expect(dead_code, reason = "used by nesting (#23) and visibility (#24)")]
 pub(super) struct Opened {
     pub row: AlbumRow,
     pub path: Vec<PathRow>,
+    #[expect(dead_code, reason = "used by visibility changes (#24)")]
     pub effective: Effective<Uuid>,
     pub can_edit: bool,
 }
@@ -236,6 +238,9 @@ async fn check_time_zone(state: &AppState, zone: &str) -> Result<(), ApiError> {
 #[derive(Debug, Deserialize, ToSchema)]
 pub struct NewAlbum {
     pub title: String,
+    /// Short ID of the parent album; none for a top-level album. Needs
+    /// permission to change the parent.
+    pub parent: Option<String>,
     #[serde(default)]
     pub description: String,
     pub time_zone: Option<String>,
@@ -269,12 +274,21 @@ pub async fn create_album(
         check_time_zone(&state, zone).await?;
     }
     let event_date = body.event_date.as_deref().map(parse_date).transpose()?;
+    let parent_id = match &body.parent {
+        Some(parent) => Some(
+            album_for(&state, &user, parent, AlbumAction::Edit)
+                .await?
+                .row
+                .id,
+        ),
+        None => None,
+    };
 
     let row = albums::create(
         &state.db,
         &albums::NewAlbum {
             owner_id: user.user_id,
-            parent_id: None,
+            parent_id,
             title: &title,
             description: &body.description,
             time_zone: body.time_zone.as_deref(),
@@ -304,7 +318,7 @@ pub struct AlbumQuery {
     tag = "albums",
     params(("id" = String, Path), AlbumQuery),
     responses(
-        (status = OK, body = Album),
+        (status = OK, body = AlbumDetail),
         (status = NOT_FOUND, body = ErrorBody),
         (status = UNAUTHORIZED, body = ErrorBody, description = "The album needs a password"),
     )
@@ -314,9 +328,241 @@ pub async fn get_album(
     MaybeUser(user): MaybeUser,
     Path(id): Path<String>,
     Query(query): Query<AlbumQuery>,
+) -> Result<Json<AlbumDetail>, ApiError> {
+    let secret = query.secret.as_deref();
+    let opened = open_album(&state, user.as_ref(), &id, secret).await?;
+    let actor = user.as_ref().map(SessionUser::actor).transpose()?;
+    let viewer = viewer(actor.as_ref());
+    let presented = secret.and_then(|s| Secret::parse(s).ok());
+
+    // Ancestors the visitor may see, from the top down.
+    let effective = albums::effective_on_path(&opened.path);
+    let breadcrumbs = opened.path[1..]
+        .iter()
+        .rev()
+        .filter(|ancestor| {
+            let e = &effective[&ancestor.id];
+            let required = albums::required_secret(&opened.path, e);
+            let access = AlbumAccess {
+                effective: e,
+                owner: ancestor.owner_id,
+                shared_with_viewer: false,
+            };
+            let request = OpenRequest {
+                presented_secret: presented.as_ref(),
+                required_secret: required.as_ref(),
+                unlocked_passwords: &[],
+            };
+            can_open(&access, &viewer, &request) != OpenDecision::NotFound
+        })
+        .map(|a| Crumb {
+            id: a.short_id.clone(),
+            slug: a.slug.clone(),
+            title: a.title.clone(),
+        })
+        .collect();
+
+    // Child albums whose own level is public, and private ones the visitor
+    // may open. Unlisted children never appear.
+    let children = albums::children(&state.db, opened.row.id).await?;
+    let child_effective = albums::effective_with(&opened.path, &children);
+    let listed: Vec<AlbumRow> = children
+        .into_iter()
+        .filter(|row| {
+            let child = ChildAlbum {
+                id: row.id,
+                visibility: albums::parse_visibility(&row.visibility),
+                owner: row.owner_id,
+                shared_with_viewer: false,
+            };
+            is_listed_child(&child, &viewer)
+        })
+        .collect();
+    let mut ids: Vec<Uuid> = listed.iter().map(|r| r.id).collect();
+    ids.push(opened.row.id);
+    let stats = albums::stats(&state.db, &ids).await?;
+    let children = listed
+        .iter()
+        .map(|row| {
+            let can_edit = check_album(
+                actor.as_ref(),
+                AlbumAction::Edit,
+                &facts(row, &child_effective[&row.id]),
+            ) == Decision::Allow;
+            album_response(row, stats.get(&row.id), can_edit)
+        })
+        .collect();
+
+    Ok(Json(AlbumDetail {
+        album: album_response(&opened.row, stats.get(&opened.row.id), opened.can_edit),
+        breadcrumbs,
+        children,
+    }))
+}
+
+/// An ancestor in the breadcrumb trail.
+#[derive(Debug, Serialize, ToSchema)]
+pub struct Crumb {
+    pub id: String,
+    pub slug: String,
+    pub title: String,
+}
+
+/// An album with its place in the tree.
+#[derive(Debug, Serialize, ToSchema)]
+pub struct AlbumDetail {
+    #[serde(flatten)]
+    pub album: Album,
+    /// Ancestors the visitor may see, from the top down.
+    pub breadcrumbs: Vec<Crumb>,
+    /// Child albums the visitor may see listed.
+    pub children: Vec<Album>,
+}
+
+#[derive(Debug, Deserialize, ToSchema)]
+pub struct MoveAlbum {
+    /// Short ID of the new parent album, or null for the top level.
+    pub parent: Option<String>,
+}
+
+#[derive(Debug, Serialize, ToSchema)]
+pub struct MoveResult {
+    pub album: Album,
+    /// The move made this album or one of its descendants less visible
+    /// (stricter visibility, or reachable through another unlisted link).
+    /// Old media URLs of the affected photos stop working.
+    pub less_visible: bool,
+}
+
+/// Moves an album, with everything in it, under another parent. The album's
+/// URL stays the same.
+#[utoipa::path(
+    post,
+    path = "/api/v1/albums/{id}/move",
+    tag = "albums",
+    request_body = MoveAlbum,
+    params(("id" = String, Path), ("X-CSRF-Token" = String, Header)),
+    responses(
+        (status = OK, body = MoveResult),
+        (status = NOT_FOUND, body = ErrorBody),
+        (status = FORBIDDEN, body = ErrorBody),
+        (status = UNPROCESSABLE_ENTITY, body = ErrorBody, description = "The move would create a loop"),
+    )
+)]
+pub async fn move_album(
+    State(state): State<AppState>,
+    CurrentUser(user): CurrentUser,
+    Path(id): Path<String>,
+    Json(body): Json<MoveAlbum>,
+) -> Result<Json<MoveResult>, ApiError> {
+    let album = album_for(&state, &user, &id, AlbumAction::Edit).await?;
+    let (new_parent, new_path) = match &body.parent {
+        Some(parent) => {
+            let parent = album_for(&state, &user, parent, AlbumAction::Edit).await?;
+            if parent.path.iter().any(|p| p.id == album.row.id) {
+                return Err(ApiError::Invalid(
+                    "parent: an album can't be moved into itself or one of its albums".into(),
+                ));
+            }
+            (Some(parent.row.id), parent.path)
+        }
+        None => (None, Vec::new()),
+    };
+
+    let tree = albums::tree_around(&state.db, album.row.id).await?;
+    let subtree_ids = albums::subtree_ids(&tree, album.row.id);
+    let subtree: Vec<PathRow> = tree
+        .iter()
+        .filter(|r| subtree_ids.contains(&r.id))
+        .cloned()
+        .collect();
+    let before = albums::effective_with(&tree, &[]);
+    let after = albums::effective_after_move(&subtree, album.row.id, new_parent, &new_path);
+    let stricter = albums::became_stricter(&before, &after, &subtree_ids);
+
+    sqlx::query!(
+        "UPDATE albums SET parent_id = $2, updated_at = now() WHERE id = $1",
+        album.row.id,
+        new_parent
+    )
+    .execute(&state.db)
+    .await?;
+    tracing::info!(album = album.row.short_id, by = %user.user_id, less_visible = !stricter.is_empty(), "album moved");
+    let row = albums::by_short_id(&state.db, &id)
+        .await?
+        .ok_or(ApiError::NotFound)?;
+    Ok(Json(MoveResult {
+        album: respond(&state, &row, true).await?,
+        less_visible: !stricter.is_empty(),
+    }))
+}
+
+/// Moves an album and all its albums to the trash.
+#[utoipa::path(
+    delete,
+    path = "/api/v1/albums/{id}",
+    tag = "albums",
+    params(("id" = String, Path), ("X-CSRF-Token" = String, Header)),
+    responses((status = NO_CONTENT), (status = NOT_FOUND, body = ErrorBody), (status = FORBIDDEN, body = ErrorBody))
+)]
+pub async fn trash_album(
+    State(state): State<AppState>,
+    CurrentUser(user): CurrentUser,
+    Path(id): Path<String>,
+) -> Result<StatusCode, ApiError> {
+    let album = album_for(&state, &user, &id, AlbumAction::Delete).await?;
+    albums::trash(&state.db, album.row.id).await?;
+    tracing::info!(album = album.row.short_id, by = %user.user_id, "album moved to the trash");
+    Ok(StatusCode::NO_CONTENT)
+}
+
+/// Restores an album from the trash, with the albums that went to the trash
+/// together with it.
+#[utoipa::path(
+    post,
+    path = "/api/v1/albums/{id}/restore",
+    tag = "albums",
+    params(("id" = String, Path), ("X-CSRF-Token" = String, Header)),
+    responses(
+        (status = OK, body = Album),
+        (status = NOT_FOUND, body = ErrorBody),
+        (status = FORBIDDEN, body = ErrorBody),
+        (status = CONFLICT, body = ErrorBody, description = "The parent album is in the trash too"),
+    )
+)]
+pub async fn restore_album(
+    State(state): State<AppState>,
+    CurrentUser(user): CurrentUser,
+    Path(id): Path<String>,
 ) -> Result<Json<Album>, ApiError> {
-    let opened = open_album(&state, user.as_ref(), &id, query.secret.as_deref()).await?;
-    Ok(Json(respond(&state, &opened.row, opened.can_edit).await?))
+    ShortId::parse(&id).map_err(|_| ApiError::NotFound)?;
+    let row = albums::by_short_id(&state.db, &id)
+        .await?
+        .ok_or(ApiError::NotFound)?;
+    if row.trashed_at.is_none() {
+        return Err(ApiError::NotFound);
+    }
+    let path = albums::path(&state.db, row.id).await?;
+    let effective = albums::effective_on_path(&path)
+        .remove(&row.id)
+        .expect("on its own path");
+    let actor = user.actor()?;
+    match check_album(Some(&actor), AlbumAction::Delete, &facts(&row, &effective)) {
+        Decision::Allow => {}
+        // Albums in the trash are visible only to those who may restore them.
+        _ => return Err(ApiError::NotFound),
+    }
+    if path[1..].iter().any(|p| p.trashed) {
+        return Err(ApiError::Conflict(
+            "the parent album is in the trash; restore it first".into(),
+        ));
+    }
+    albums::restore(&state.db, row.id).await?;
+    tracing::info!(album = row.short_id, by = %user.user_id, "album restored");
+    let row = albums::by_short_id(&state.db, &id)
+        .await?
+        .ok_or(ApiError::NotFound)?;
+    Ok(Json(respond(&state, &row, true).await?))
 }
 
 /// `null` in JSON sets a field to null; a missing field leaves it unchanged.

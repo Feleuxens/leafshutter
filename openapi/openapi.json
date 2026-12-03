@@ -544,13 +544,59 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Album"
+                  "$ref": "#/components/schemas/AlbumDetail"
                 }
               }
             }
           },
           "401": {
             "description": "The album needs a password",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "albums"
+        ],
+        "summary": "Moves an album and all its albums to the trash.",
+        "operationId": "trash_album",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "X-CSRF-Token",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {},
+          "403": {
             "content": {
               "application/json": {
                 "schema": {
@@ -700,6 +746,148 @@
             }
           },
           "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/albums/{id}/move": {
+      "post": {
+        "tags": [
+          "albums"
+        ],
+        "summary": "Moves an album, with everything in it, under another parent. The album's\nURL stays the same.",
+        "operationId": "move_album",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "X-CSRF-Token",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MoveAlbum"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MoveResult"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The move would create a loop",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/albums/{id}/restore": {
+      "post": {
+        "tags": [
+          "albums"
+        ],
+        "summary": "Restores an album from the trash, with the albums that went to the trash\ntogether with it.",
+        "operationId": "restore_album",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "X-CSRF-Token",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Album"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The parent album is in the trash too",
             "content": {
               "application/json": {
                 "schema": {
@@ -1133,6 +1321,37 @@
           }
         }
       },
+      "AlbumDetail": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/Album"
+          },
+          {
+            "type": "object",
+            "required": [
+              "breadcrumbs",
+              "children"
+            ],
+            "properties": {
+              "breadcrumbs": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/Crumb"
+                },
+                "description": "Ancestors the visitor may see, from the top down."
+              },
+              "children": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/Album"
+                },
+                "description": "Child albums the visitor may see listed."
+              }
+            }
+          }
+        ],
+        "description": "An album with its place in the tree."
+      },
       "ChangePassword": {
         "type": "object",
         "required": [
@@ -1144,6 +1363,26 @@
             "type": "string"
           },
           "new_password": {
+            "type": "string"
+          }
+        }
+      },
+      "Crumb": {
+        "type": "object",
+        "description": "An ancestor in the breadcrumb trail.",
+        "required": [
+          "id",
+          "slug",
+          "title"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "slug": {
+            "type": "string"
+          },
+          "title": {
             "type": "string"
           }
         }
@@ -1241,6 +1480,18 @@
           "ok"
         ]
       },
+      "MoveAlbum": {
+        "type": "object",
+        "properties": {
+          "parent": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Short ID of the new parent album, or null for the top level."
+          }
+        }
+      },
       "MoveMedia": {
         "type": "object",
         "required": [
@@ -1270,6 +1521,22 @@
           }
         }
       },
+      "MoveResult": {
+        "type": "object",
+        "required": [
+          "album",
+          "less_visible"
+        ],
+        "properties": {
+          "album": {
+            "$ref": "#/components/schemas/Album"
+          },
+          "less_visible": {
+            "type": "boolean",
+            "description": "The move made this album or one of its descendants less visible\n(stricter visibility, or reachable through another unlisted link).\nOld media URLs of the affected photos stop working."
+          }
+        }
+      },
       "NewAlbum": {
         "type": "object",
         "required": [
@@ -1285,6 +1552,13 @@
               "null"
             ],
             "description": "`YYYY-MM-DD`."
+          },
+          "parent": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Short ID of the parent album; none for a top-level album. Needs\npermission to change the parent."
           },
           "sort_order": {
             "oneOf": [

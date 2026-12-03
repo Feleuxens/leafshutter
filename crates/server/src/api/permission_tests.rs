@@ -53,6 +53,9 @@ fn album_changes() -> Option<Value> {
 fn move_media() -> Option<Value> {
     Some(json!({ "items": ["AbCdEfGhIj"] }))
 }
+fn move_top() -> Option<Value> {
+    Some(json!({ "parent": null }))
+}
 fn setting_value() -> Option<Value> {
     Some(json!({ "value": 30 }))
 }
@@ -229,6 +232,45 @@ const PRIVATE_ROUTES: &[Case] = &[
         "/api/v1/albums/AbCdEfGhIj/media/order",
         "POST",
         move_media,
+        [
+            UNAUTHORIZED,
+            S::NOT_FOUND,
+            S::NOT_FOUND,
+            S::NOT_FOUND,
+            S::NOT_FOUND,
+        ],
+    ),
+    (
+        "POST /api/v1/albums/{id}/move",
+        "/api/v1/albums/AbCdEfGhIj/move",
+        "POST",
+        move_top,
+        [
+            UNAUTHORIZED,
+            S::NOT_FOUND,
+            S::NOT_FOUND,
+            S::NOT_FOUND,
+            S::NOT_FOUND,
+        ],
+    ),
+    (
+        "DELETE /api/v1/albums/{id}",
+        "/api/v1/albums/AbCdEfGhIj",
+        "DELETE",
+        no_body,
+        [
+            UNAUTHORIZED,
+            S::NOT_FOUND,
+            S::NOT_FOUND,
+            S::NOT_FOUND,
+            S::NOT_FOUND,
+        ],
+    ),
+    (
+        "POST /api/v1/albums/{id}/restore",
+        "/api/v1/albums/AbCdEfGhIj/restore",
+        "POST",
+        no_body,
         [
             UNAUTHORIZED,
             S::NOT_FOUND,

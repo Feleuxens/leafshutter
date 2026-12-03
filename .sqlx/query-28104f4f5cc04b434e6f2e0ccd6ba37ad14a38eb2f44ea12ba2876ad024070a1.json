@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE media_items SET external_id = 'client-1' WHERE id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "28104f4f5cc04b434e6f2e0ccd6ba37ad14a38eb2f44ea12ba2876ad024070a1"
+}

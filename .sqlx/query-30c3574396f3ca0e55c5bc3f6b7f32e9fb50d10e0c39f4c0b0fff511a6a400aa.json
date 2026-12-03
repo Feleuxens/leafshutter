@@ -1,0 +1,19 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO media_items (id, album_id, owner_id, kind, short_id, media_key, original_sha256)\n         VALUES ($1, $2, $3, 'image', $4, $5, $6)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Uuid",
+        "Text",
+        "Text",
+        "Bytea"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "30c3574396f3ca0e55c5bc3f6b7f32e9fb50d10e0c39f4c0b0fff511a6a400aa"
+}

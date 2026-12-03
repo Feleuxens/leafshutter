@@ -25,3 +25,9 @@ pub async fn connect(url: &str) -> anyhow::Result<PgPool> {
         .context("cannot reach the database at DATABASE_URL")?;
     Ok(pool)
 }
+
+pub mod metadata;
+#[cfg(test)]
+mod schema_tests;
+#[cfg(test)]
+pub mod testing;

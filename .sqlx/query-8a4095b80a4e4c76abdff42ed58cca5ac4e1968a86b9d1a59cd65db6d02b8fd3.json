@@ -1,0 +1,17 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO albums (id, owner_id, parent_id, slug, title) VALUES ($1, $2, $3, $4, 'Album')",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Uuid",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "8a4095b80a4e4c76abdff42ed58cca5ac4e1968a86b9d1a59cd65db6d02b8fd3"
+}

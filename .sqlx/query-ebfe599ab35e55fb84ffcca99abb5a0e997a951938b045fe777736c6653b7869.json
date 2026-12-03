@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO users (id, username, display_name, email, role)\n             VALUES ($1, $2, 'Name', $3, 'viewer')",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "ebfe599ab35e55fb84ffcca99abb5a0e997a951938b045fe777736c6653b7869"
+}

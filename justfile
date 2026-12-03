@@ -52,7 +52,9 @@ gen:
 
 # Refresh the SQLx query data in .sqlx/ from the dev database. Run after changing a SQL query.
 prepare: _require-env db-up
-    cargo run --quiet --bin leafshutter -- migrate
+    # sqlx-cli applies the migrations, because the binary itself may not build
+    # until the query data is refreshed.
+    cargo sqlx migrate run
     SQLX_OFFLINE=false cargo sqlx prepare --workspace -- --all-targets
 
 # Format Rust and web code.

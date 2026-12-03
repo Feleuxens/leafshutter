@@ -5,6 +5,7 @@
 //! that needs a clock or randomness takes it as an argument.
 
 pub mod ids;
+pub mod metadata;
 pub mod slug;
 pub mod visibility;
 

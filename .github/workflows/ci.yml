@@ -57,7 +57,7 @@ jobs:
         env:
           SQLX_OFFLINE: "false"
         run: |
-          cargo run --quiet --bin leafshutter -- migrate
+          cargo sqlx migrate run
           cargo sqlx prepare --workspace --check -- --all-targets
 
   dependencies:

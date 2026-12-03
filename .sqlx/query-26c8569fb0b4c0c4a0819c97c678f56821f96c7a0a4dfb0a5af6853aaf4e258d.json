@@ -1,0 +1,17 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO media_files (id, item_id, role, item_version, generation, format, byte_size,\n                                  storage_target_id, storage_path)\n         VALUES ($1, $2, 'derivative', 1, 1, 'jpeg', 1000, $3, $4)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Uuid",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "26c8569fb0b4c0c4a0819c97c678f56821f96c7a0a4dfb0a5af6853aaf4e258d"
+}

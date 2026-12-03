@@ -1,0 +1,130 @@
+//! The only module that touches the `media_metadata` table.
+//!
+//! Stored metadata includes GPS positions, serial numbers and editing history.
+//! Reading it always goes through the metadata policy from crates/core, so a
+//! hidden field can't end up in a response. A test below fails if any other
+//! source file mentions the table.
+
+use leafshutter_core::metadata::{MetadataPolicy, VisibleMetadata};
+use serde_json::Value;
+use sqlx::PgExecutor;
+use sqlx::types::Json;
+use uuid::Uuid;
+
+/// Stores everything extracted from an upload, replacing earlier metadata.
+#[cfg_attr(
+    not(test),
+    expect(dead_code, reason = "used by metadata extraction (#40)")
+)]
+pub async fn store(db: impl PgExecutor<'_>, item_id: Uuid, raw: &Value) -> sqlx::Result<()> {
+    sqlx::query!(
+        "INSERT INTO media_metadata (item_id, raw) VALUES ($1, $2)
+         ON CONFLICT (item_id) DO UPDATE SET raw = excluded.raw, extracted_at = now()",
+        item_id,
+        Json(raw) as _,
+    )
+    .execute(db)
+    .await?;
+    Ok(())
+}
+
+/// The metadata of an item that the policy allows visitors to see, or `None`
+/// when nothing was extracted.
+#[cfg_attr(not(test), expect(dead_code, reason = "used by the photo view (#62)"))]
+pub async fn visible(
+    db: impl PgExecutor<'_>,
+    item_id: Uuid,
+    policy: &MetadataPolicy,
+) -> sqlx::Result<Option<VisibleMetadata>> {
+    let raw = sqlx::query_scalar!(
+        r#"SELECT raw AS "raw: Json<Value>" FROM media_metadata WHERE item_id = $1"#,
+        item_id
+    )
+    .fetch_optional(db)
+    .await?;
+    Ok(raw.map(|Json(raw)| leafshutter_core::metadata::visible_metadata(&raw, policy)))
+}
+
+#[cfg(test)]
+mod tests {
+    use std::path::{Path, PathBuf};
+
+    use leafshutter_core::metadata::MetadataField;
+    use serde_json::json;
+    use sqlx::PgPool;
+
+    use super::*;
+    use crate::db::testing::Fixture;
+
+    fn source_files(dir: &Path, out: &mut Vec<PathBuf>) {
+        for entry in std::fs::read_dir(dir).unwrap() {
+            let path = entry.unwrap().path();
+            if path.is_dir() {
+                source_files(&path, out);
+            } else if path.extension().is_some_and(|e| e == "rs") {
+                out.push(path);
+            }
+        }
+    }
+
+    #[test]
+    fn no_other_module_reads_stored_metadata() {
+        let src = Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
+        let this_file = src.join("db/metadata.rs");
+        let mut files = Vec::new();
+        source_files(&src, &mut files);
+        assert!(
+            files.len() > 5,
+            "found too few source files in {}",
+            src.display()
+        );
+        for file in files {
+            if file == this_file {
+                continue;
+            }
+            let content = std::fs::read_to_string(&file).unwrap();
+            assert!(
+                !content.contains("media_metadata"),
+                "{} mentions media_metadata; read metadata only through db::metadata",
+                file.display()
+            );
+        }
+    }
+
+    #[sqlx::test(migrations = "../../migrations")]
+    async fn stored_metadata_comes_back_filtered(db: PgPool) {
+        let fixture = Fixture::create(&db).await;
+        let raw = json!({
+            "EXIF:Model": "Canon EOS R7",
+            "Composite:GPSLatitude": 50.9375,
+            "Composite:GPSLongitude": 6.9603,
+            "EXIF:SerialNumber": "SERIAL-123",
+        });
+        store(&db, fixture.item_id, &raw).await.unwrap();
+
+        let shown = visible(&db, fixture.item_id, &MetadataPolicy::default())
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(shown.camera.as_deref(), Some("Canon EOS R7"));
+        assert_eq!(shown.gps, None);
+        assert_eq!(shown.camera_serial, None);
+
+        let with_gps = MetadataPolicy::showing([MetadataField::GpsPosition]);
+        let shown = visible(&db, fixture.item_id, &with_gps)
+            .await
+            .unwrap()
+            .unwrap();
+        assert!(shown.gps.is_some());
+        assert_eq!(shown.camera, None);
+    }
+
+    #[sqlx::test(migrations = "../../migrations")]
+    async fn items_without_metadata_return_none(db: PgPool) {
+        let fixture = Fixture::create(&db).await;
+        let result = visible(&db, fixture.item_id, &MetadataPolicy::default())
+            .await
+            .unwrap();
+        assert_eq!(result, None);
+    }
+}

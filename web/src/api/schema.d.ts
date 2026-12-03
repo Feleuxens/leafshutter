@@ -273,6 +273,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/albums/{id}/media": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The photos and videos of an album, in the album's order. Visitors see
+         *     only processed items; those who may change the album see every item that
+         *     isn't in the trash. Answers 404 when the visitor may not open the album.
+         */
+        get: operations["list_album_media"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/albums/{id}/media/order": {
         parameters: {
             query?: never;
@@ -560,9 +581,11 @@ export interface components {
             can_edit: boolean;
             /** @description Short ID of the cover photo: the chosen one, or the first in sort order. */
             cover?: string | null;
+            cover_image?: components["schemas"]["Image"] | null;
             /** Format: date-time */
             created_at: string;
             description: string;
+            effective?: components["schemas"]["VisibilityLevel"] | null;
             /** @description `YYYY-MM-DD`. */
             event_date?: string | null;
             /** Format: date-time */
@@ -573,6 +596,8 @@ export interface components {
             last_capture?: string | null;
             /** @description Username of the album's owner. */
             owner: string;
+            /** @description Short ID of the parent album; null at the top level. */
+            parent?: string | null;
             /** Format: int64 */
             photo_count: number;
             /** @description Used in page URLs: `/a/{slug}`. */
@@ -620,6 +645,20 @@ export interface components {
             /** @description Pages of albums that aren't public must not be indexed. */
             noindex: boolean;
         };
+        AlbumItem: {
+            /** Format: date-time */
+            captured_at?: string | null;
+            /** @description The uploaded file's name. Only for those who may change the album. */
+            filename?: string | null;
+            /** @description Short ID used in API paths. */
+            id: string;
+            image?: components["schemas"]["Image"] | null;
+            /** @description `image` or `video`. */
+            kind: string;
+            /** @description Derivatives exist; until then there is no image. */
+            processed: boolean;
+            title: string;
+        };
         ChangePassword: {
             current_password: string;
             new_password: string;
@@ -661,6 +700,29 @@ export interface components {
         };
         /** @enum {string} */
         HealthStatus: "ok";
+        Image: {
+            /** Format: int32 */
+            height: number;
+            /** @description ThumbHash, base64: a blurred preview shown while the image loads. */
+            placeholder?: string | null;
+            /** @description Every size and format, smallest first. */
+            sources: components["schemas"]["ImageSource"][];
+            /**
+             * Format: int32
+             * @description Pixel size of the largest derivative; gives the aspect ratio.
+             */
+            width: number;
+        };
+        ImageSource: {
+            /** @description `avif`, `webp` or `jpeg`. */
+            format: string;
+            url: string;
+            /**
+             * Format: int32
+             * @description Width in pixels.
+             */
+            width: number;
+        };
         MoveAlbum: {
             /** @description Short ID of the new parent album, or null for the top level. */
             parent?: string | null;
@@ -1531,6 +1593,47 @@ export interface operations {
             };
             /** @description The album itself isn't unlisted */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    list_album_media: {
+        parameters: {
+            query?: {
+                /** @description The secret from an unlisted link. */
+                secret?: string | null;
+            };
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AlbumItem"][];
+                };
+            };
+            /** @description The album needs a password */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };

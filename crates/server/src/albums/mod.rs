@@ -37,6 +37,7 @@ pub struct AlbumRow {
     pub owner_id: Uuid,
     pub owner_username: String,
     pub parent_id: Option<Uuid>,
+    pub parent_short_id: Option<String>,
     pub slug: String,
     pub title: String,
     pub description: String,
@@ -49,6 +50,8 @@ pub struct AlbumRow {
     pub created_at: OffsetDateTime,
     pub updated_at: OffsetDateTime,
     pub trashed_at: Option<OffsetDateTime>,
+    /// Stored by [`refresh_effective`].
+    pub effective_visibility: String,
 }
 
 macro_rules! select_albums {
@@ -56,10 +59,12 @@ macro_rules! select_albums {
         sqlx::query_as!(
             AlbumRow,
             r#"SELECT a.id, a.short_id, a.owner_id, u.username AS owner_username, a.parent_id,
-                      a.slug, a.title, a.description, a.visibility, a.secret,
-                      a.password_hash IS NOT NULL AS "has_password!", a.time_zone, a.event_date,
-                      a.sort_order, a.created_at, a.updated_at, a.trashed_at
-               FROM albums a JOIN users u ON u.id = a.owner_id "# + $where_and_order,
+                      p.short_id AS "parent_short_id?", a.slug, a.title, a.description,
+                      a.visibility, a.secret, a.password_hash IS NOT NULL AS "has_password!",
+                      a.time_zone, a.event_date, a.sort_order, a.created_at, a.updated_at,
+                      a.trashed_at, a.effective_visibility
+               FROM albums a JOIN users u ON u.id = a.owner_id
+               LEFT JOIN albums p ON p.id = a.parent_id "# + $where_and_order,
             $($arg),*
         )
     };
@@ -298,17 +303,22 @@ pub struct Stats {
     pub first_capture: Option<OffsetDateTime>,
     pub last_capture: Option<OffsetDateTime>,
     pub cover: Option<String>,
+    pub cover_image: Option<crate::media::images::Image>,
 }
 
-pub async fn stats(db: impl PgExecutor<'_>, ids: &[Uuid]) -> sqlx::Result<HashMap<Uuid, Stats>> {
+pub async fn stats(db: &PgPool, ids: &[Uuid]) -> sqlx::Result<HashMap<Uuid, Stats>> {
     let rows = sqlx::query!(
-        r#"SELECT album_id AS "album_id!", photo_count AS "photo_count!", video_count AS "video_count!",
-                  first_capture, last_capture, cover_short_id
-           FROM album_stats WHERE album_id = ANY($1)"#,
+        r#"SELECT s.album_id AS "album_id!", s.photo_count AS "photo_count!",
+                  s.video_count AS "video_count!", s.first_capture, s.last_capture,
+                  s.cover_short_id, c.id AS "cover_id?"
+           FROM album_stats s LEFT JOIN media_items c ON c.short_id = s.cover_short_id
+           WHERE s.album_id = ANY($1)"#,
         ids
     )
     .fetch_all(db)
     .await?;
+    let covers: Vec<Uuid> = rows.iter().filter_map(|r| r.cover_id).collect();
+    let mut images = crate::media::images::for_items(db, &covers).await?;
     Ok(rows
         .into_iter()
         .map(|r| {
@@ -320,6 +330,7 @@ pub async fn stats(db: impl PgExecutor<'_>, ids: &[Uuid]) -> sqlx::Result<HashMa
                     first_capture: r.first_capture,
                     last_capture: r.last_capture,
                     cover: r.cover_short_id,
+                    cover_image: r.cover_id.and_then(|id| images.remove(&id)),
                 },
             )
         })

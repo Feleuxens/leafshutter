@@ -1,0 +1,137 @@
+---
+// One album in the admin area: its photos in a grid, its child albums, and
+// the actions for it. Only for users who may change the album.
+import { dateRange } from '../../../admin/albums';
+import { READY } from '../../../admin/nav';
+import { adminApi } from '../../../admin/server';
+import { LevelBadge } from '../../../components/admin/LevelBadge';
+import { Thumb } from '../../../components/admin/Thumb';
+import { t, tCount } from '../../../i18n';
+import AdminLayout from '../../../layouts/AdminLayout.astro';
+
+const lang = Astro.locals.lang;
+const id = Astro.params.id ?? '';
+const api = adminApi(Astro);
+const [{ data: album }, { data: items = [] }] = await Promise.all([
+  api.GET('/api/v1/albums/{id}', { params: { path: { id } } }),
+  api.GET('/api/v1/albums/{id}/media', { params: { path: { id } } }),
+]);
+if (!album || !album.can_edit) {
+  return new Response(null, { status: 404 });
+}
+const levels = {
+  public: t(lang, 'level.public'),
+  unlisted: t(lang, 'level.unlisted'),
+  private: t(lang, 'level.private'),
+};
+const meta = [
+  dateRange(album, lang),
+  tCount(lang, 'count.photos', album.photo_count),
+  album.video_count > 0 ? tCount(lang, 'count.videos', album.video_count) : '',
+]
+  .filter(Boolean)
+  .join(' · ');
+const publicUrl =
+  album.effective_visibility === 'unlisted' && album.link_secret
+    ? `/a/${album.slug}~${album.link_secret}`
+    : `/a/${album.slug}`;
+---
+
+<AdminLayout title={album.title}>
+  <nav class="ls-breadcrumb" aria-label={t(lang, 'breadcrumb.label')}>
+    <ol>
+      <li>
+        <a href="/admin/albums">{t(lang, 'admin.albums.title')}</a>
+      </li>
+      {album.breadcrumbs.map((crumb) => (
+        <li>
+          <a href={`/admin/albums/${crumb.id}`}>{crumb.title}</a>
+        </li>
+      ))}
+    </ol>
+  </nav>
+  <div class="ls-admin-head">
+    <div class="ls-admin-title-row">
+      <h1 class="ls-admin-title">{album.title}</h1>
+      <LevelBadge
+        effective={album.effective_visibility}
+        own={album.visibility}
+        labels={levels}
+        inherited={t(lang, 'level.inherited')}
+      />
+    </div>
+    <div class="ls-admin-actions">
+      {READY.albumSettings && (
+        <a class="ls-button ls-button--secondary" href={`/admin/albums/${album.id}/settings`}>
+          {t(lang, 'admin.album.settings')}
+        </a>
+      )}
+      {READY.publicAlbum && album.effective_visibility !== 'private' && (
+        <a class="ls-button ls-button--secondary" href={publicUrl}>
+          {t(lang, 'admin.album.view')}
+        </a>
+      )}
+      <a class="ls-button ls-button--secondary" href={`/admin/albums/new?parent=${album.id}`}>
+        + {t(lang, 'admin.albums.new')}
+      </a>
+      {READY.upload && (
+        <a class="ls-button ls-button--primary" href={`/admin/upload?album=${album.id}`}>
+          + {t(lang, 'admin.album.upload')}
+        </a>
+      )}
+    </div>
+  </div>
+  <p class="ls-album-meta ls-admin-meta">{meta}</p>
+
+  {album.children.length > 0 && (
+    <section class="ls-admin-section">
+      <h2 class="ls-admin-subtitle">{t(lang, 'admin.album.children')}</h2>
+      <ul class="ls-album-tree" role="list">
+        {album.children.map((child) => (
+          <li>
+            <div class="ls-album-row" style="--depth: 0">
+              <Thumb image={child.cover_image} sizes="64px" />
+              <a class="ls-album-link" href={`/admin/albums/${child.id}`}>
+                <span class="ls-album-title">{child.title}</span>
+                <span class="ls-album-meta">{tCount(lang, 'count.photos', child.photo_count)}</span>
+              </a>
+              <LevelBadge
+                effective={child.effective ?? child.visibility ?? 'private'}
+                own={child.visibility}
+                labels={levels}
+                inherited={t(lang, 'level.inherited')}
+              />
+            </div>
+          </li>
+        ))}
+      </ul>
+    </section>
+  )}
+
+  <section class="ls-admin-section" aria-label={t(lang, 'admin.album.photos')}>
+    {items.length === 0 ? (
+      <p class="ls-admin-lead">{t(lang, 'admin.album.empty')}</p>
+    ) : (
+      <ul class="ls-admin-grid" role="list">
+        {items.map((item) => (
+          <li class="ls-admin-tile">
+            <Thumb
+              image={item.image}
+              sizes="(max-width: 48rem) 33vw, 180px"
+              className="ls-thumb ls-thumb--tile"
+              alt={item.title || item.filename || ''}
+            />
+            {!item.processed && (
+              <span class="ls-badge ls-badge--on-photo ls-admin-tile-state">
+                {t(lang, 'admin.album.processing')}
+              </span>
+            )}
+            {item.kind === 'video' && (
+              <span class="ls-badge ls-badge--video ls-badge--on-photo ls-admin-tile-state">▸</span>
+            )}
+          </li>
+        ))}
+      </ul>
+    )}
+  </section>
+</AdminLayout>

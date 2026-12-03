@@ -59,10 +59,6 @@ fn content_type(format: &str) -> Option<&'static str> {
 }
 
 /// The URL of a derivative.
-#[cfg_attr(
-    not(test),
-    expect(dead_code, reason = "used by the album photo list (#68)")
-)]
 pub fn url(media_key: &str, version: i32, generation: i32, size: &str, format: &str) -> String {
     format!("/media/{media_key}/{version}-{generation}/{size}.{format}")
 }

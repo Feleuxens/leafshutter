@@ -40,3 +40,13 @@ export function t(
 export function isLanguage(value: string | undefined | null): value is Language {
   return !!value && value in messages;
 }
+
+/** A counted text, from `{key}.one` or `{key}.other` by the language's rules. */
+export function tCount(
+  language: Language,
+  key: 'count.photos' | 'count.videos',
+  count: number,
+): string {
+  const form = new Intl.PluralRules(language).select(count) === 'one' ? 'one' : 'other';
+  return t(language, `${key}.${form}`, { count: new Intl.NumberFormat(language).format(count) });
+}

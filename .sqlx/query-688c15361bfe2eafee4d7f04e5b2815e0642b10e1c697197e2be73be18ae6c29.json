@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT a.id, a.short_id, a.owner_id, u.username AS owner_username, a.parent_id,\n                      a.slug, a.title, a.description, a.visibility, a.secret,\n                      a.password_hash IS NOT NULL AS \"has_password!\", a.time_zone, a.event_date,\n                      a.sort_order, a.created_at, a.updated_at, a.trashed_at\n               FROM albums a JOIN users u ON u.id = a.owner_id WHERE a.id = $1",
+  "query": "SELECT a.id, a.short_id, a.owner_id, u.username AS owner_username, a.parent_id,\n                      p.short_id AS \"parent_short_id?\", a.slug, a.title, a.description,\n                      a.visibility, a.secret, a.password_hash IS NOT NULL AS \"has_password!\",\n                      a.time_zone, a.event_date, a.sort_order, a.created_at, a.updated_at,\n                      a.trashed_at, a.effective_visibility\n               FROM albums a JOIN users u ON u.id = a.owner_id\n               LEFT JOIN albums p ON p.id = a.parent_id WHERE a.parent_id IS NULL AND a.visibility = 'public' AND a.trashed_at IS NULL\n         ORDER BY coalesce(a.event_date, a.created_at::date) DESC, a.created_at DESC, a.id",
   "describe": {
     "columns": [
       {
@@ -60,6 +60,17 @@
       },
       {
         "ordinal": 5,
+        "name": "parent_short_id?",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "albums",
+            "name": "short_id"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
         "name": "slug",
         "type_info": "Text",
         "origin": {
@@ -70,7 +81,7 @@
         }
       },
       {
-        "ordinal": 6,
+        "ordinal": 7,
         "name": "title",
         "type_info": "Text",
         "origin": {
@@ -81,7 +92,7 @@
         }
       },
       {
-        "ordinal": 7,
+        "ordinal": 8,
         "name": "description",
         "type_info": "Text",
         "origin": {
@@ -92,7 +103,7 @@
         }
       },
       {
-        "ordinal": 8,
+        "ordinal": 9,
         "name": "visibility",
         "type_info": "Text",
         "origin": {
@@ -103,7 +114,7 @@
         }
       },
       {
-        "ordinal": 9,
+        "ordinal": 10,
         "name": "secret",
         "type_info": "Text",
         "origin": {
@@ -114,13 +125,13 @@
         }
       },
       {
-        "ordinal": 10,
+        "ordinal": 11,
         "name": "has_password!",
         "type_info": "Bool",
         "origin": "Expression"
       },
       {
-        "ordinal": 11,
+        "ordinal": 12,
         "name": "time_zone",
         "type_info": "Text",
         "origin": {
@@ -131,7 +142,7 @@
         }
       },
       {
-        "ordinal": 12,
+        "ordinal": 13,
         "name": "event_date",
         "type_info": "Date",
         "origin": {
@@ -142,7 +153,7 @@
         }
       },
       {
-        "ordinal": 13,
+        "ordinal": 14,
         "name": "sort_order",
         "type_info": "Text",
         "origin": {
@@ -153,7 +164,7 @@
         }
       },
       {
-        "ordinal": 14,
+        "ordinal": 15,
         "name": "created_at",
         "type_info": "Timestamptz",
         "origin": {
@@ -164,7 +175,7 @@
         }
       },
       {
-        "ordinal": 15,
+        "ordinal": 16,
         "name": "updated_at",
         "type_info": "Timestamptz",
         "origin": {
@@ -175,7 +186,7 @@
         }
       },
       {
-        "ordinal": 16,
+        "ordinal": 17,
         "name": "trashed_at",
         "type_info": "Timestamptz",
         "origin": {
@@ -184,12 +195,21 @@
             "name": "trashed_at"
           }
         }
+      },
+      {
+        "ordinal": 18,
+        "name": "effective_visibility",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "albums",
+            "name": "effective_visibility"
+          }
+        }
       }
     ],
     "parameters": {
-      "Left": [
-        "Uuid"
-      ]
+      "Left": []
     },
     "nullable": [
       false,
@@ -201,6 +221,7 @@
       false,
       false,
       false,
+      false,
       true,
       null,
       true,
@@ -208,8 +229,9 @@
       false,
       false,
       false,
-      true
+      true,
+      false
     ]
   },
-  "hash": "19ede54c0bcaa4d20acd68a5193d1157a3c6fbbcba49735c93e3087f79e499b5"
+  "hash": "688c15361bfe2eafee4d7f04e5b2815e0642b10e1c697197e2be73be18ae6c29"
 }

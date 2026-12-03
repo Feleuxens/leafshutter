@@ -1,0 +1,64 @@
+---
+import { atLeast, isRole } from '../../../admin/nav';
+import { dateRange } from '../../../admin/albums';
+import { adminApi } from '../../../admin/server';
+import { AlbumList } from '../../../components/admin/AlbumList';
+import { t, tCount } from '../../../i18n';
+import AdminLayout from '../../../layouts/AdminLayout.astro';
+
+const lang = Astro.locals.lang;
+const user = Astro.locals.user!;
+if (!atLeast(isRole(user.role) ? user.role : 'viewer', 'editor')) {
+  return Astro.redirect('/admin', 302);
+}
+const { data: albums = [] } = await adminApi(Astro).GET('/api/v1/admin/albums');
+const rows = Object.fromEntries(
+  albums.map((album) => {
+    const parts = [
+      dateRange(album, lang) || t(lang, 'admin.albums.noDate'),
+      tCount(lang, 'count.photos', album.photo_count),
+    ];
+    if (album.video_count > 0) parts.push(tCount(lang, 'count.videos', album.video_count));
+    const owner =
+      album.owner !== user.username
+        ? t(lang, 'admin.albums.owner', { name: album.owner })
+        : undefined;
+    return [album.id, { id: album.id, meta: parts.join(' · '), owner }];
+  }),
+);
+const levels = {
+  public: t(lang, 'level.public'),
+  unlisted: t(lang, 'level.unlisted'),
+  private: t(lang, 'level.private'),
+};
+---
+
+<AdminLayout title={t(lang, 'admin.albums.title')}>
+  <div class="ls-admin-head">
+    <h1 class="ls-admin-title">{t(lang, 'admin.albums.title')}</h1>
+    <div class="ls-admin-actions">
+      <a class="ls-button ls-button--primary" href="/admin/albums/new">
+        + {t(lang, 'admin.albums.new')}
+      </a>
+    </div>
+  </div>
+  {albums.length === 0 ? (
+    <p class="ls-admin-lead">{t(lang, 'admin.albums.empty')}</p>
+  ) : (
+    <AlbumList
+      client:load
+      albums={albums}
+      rows={rows}
+      labels={{
+        filter: t(lang, 'admin.albums.filter'),
+        level: t(lang, 'admin.albums.level'),
+        all: t(lang, 'admin.albums.all'),
+        levels,
+        inherited: t(lang, 'level.inherited'),
+        expand: t(lang, 'admin.albums.expand'),
+        collapse: t(lang, 'admin.albums.collapse'),
+        noMatch: t(lang, 'admin.albums.noMatch'),
+      }}
+    />
+  )}
+</AdminLayout>

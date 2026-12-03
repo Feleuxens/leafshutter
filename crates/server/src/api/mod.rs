@@ -21,6 +21,8 @@ mod media;
 mod uploads;
 
 #[cfg(test)]
+mod album_media_tests;
+#[cfg(test)]
 pub(crate) mod album_tests;
 #[cfg(test)]
 pub(crate) mod auth_tests;
@@ -141,6 +143,7 @@ fn api_router() -> OpenApiRouter<AppState> {
         .routes(routes!(media::list_trash))
         .routes(routes!(albums::list_managed_albums))
         .routes(routes!(albums::move_media))
+        .routes(routes!(albums::list_album_media))
 }
 
 pub fn router(state: AppState) -> axum::Router {

@@ -1,0 +1,43 @@
+---
+import { atLeast, isRole } from '../../../admin/nav';
+import { adminApi, albumPaths } from '../../../admin/server';
+import { NewAlbumForm } from '../../../components/admin/NewAlbumForm';
+import { t } from '../../../i18n';
+import AdminLayout from '../../../layouts/AdminLayout.astro';
+
+const lang = Astro.locals.lang;
+const user = Astro.locals.user!;
+if (!atLeast(isRole(user.role) ? user.role : 'viewer', 'editor')) {
+  return Astro.redirect('/admin', 302);
+}
+const { data: albums = [] } = await adminApi(Astro).GET('/api/v1/admin/albums');
+const paths = albumPaths(albums);
+const parents = albums
+  .filter((a) => a.can_edit)
+  .map((a) => ({ id: a.id, label: paths.get(a.id) ?? a.title }))
+  .sort((a, b) => a.label.localeCompare(b.label, lang));
+const requested = Astro.url.searchParams.get('parent') ?? undefined;
+const parent = parents.some((p) => p.id === requested) ? requested : undefined;
+---
+
+<AdminLayout title={t(lang, 'admin.newAlbum.title')}>
+  <div class="ls-admin-head">
+    <h1 class="ls-admin-title">{t(lang, 'admin.newAlbum.title')}</h1>
+  </div>
+  <NewAlbumForm
+    client:load
+    parents={parents}
+    parent={parent}
+    labels={{
+      title: t(lang, 'admin.newAlbum.titleLabel'),
+      parent: t(lang, 'admin.newAlbum.parent'),
+      noParent: t(lang, 'admin.newAlbum.noParent'),
+      hint: t(lang, 'admin.newAlbum.hint'),
+      create: t(lang, 'admin.newAlbum.create'),
+      working: t(lang, 'admin.newAlbum.working'),
+      failed: t(lang, 'admin.newAlbum.failed'),
+      titleRequired: t(lang, 'admin.newAlbum.titleRequired'),
+      cancel: t(lang, 'admin.newAlbum.cancel'),
+    }}
+  />
+</AdminLayout>

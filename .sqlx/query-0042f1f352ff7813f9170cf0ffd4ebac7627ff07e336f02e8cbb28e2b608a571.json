@@ -1,0 +1,124 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT m.id, m.media_key, m.version, m.generation, m.placeholder,\n                  f.size AS \"size!\", f.format, f.width AS \"width!\", f.height AS \"height!\"\n           FROM media_items m\n           JOIN media_files f ON f.item_id = m.id AND f.role = 'derivative'\n                              AND f.item_version = m.version AND f.generation = m.generation\n           WHERE m.id = ANY($1) AND m.processed_at IS NOT NULL\n             AND f.size ~ '^[0-9]+$' AND f.width IS NOT NULL AND f.height IS NOT NULL\n           ORDER BY m.id, f.width, f.format",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "media_items",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "media_key",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "media_items",
+            "name": "media_key"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "version",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "media_items",
+            "name": "version"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "generation",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "media_items",
+            "name": "generation"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "placeholder",
+        "type_info": "Bytea",
+        "origin": {
+          "Table": {
+            "table": "media_items",
+            "name": "placeholder"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "size!",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "media_files",
+            "name": "size"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "format",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "media_files",
+            "name": "format"
+          }
+        }
+      },
+      {
+        "ordinal": 7,
+        "name": "width!",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "media_files",
+            "name": "width"
+          }
+        }
+      },
+      {
+        "ordinal": 8,
+        "name": "height!",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "media_files",
+            "name": "height"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "UuidArray"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      true,
+      true,
+      false,
+      true,
+      true
+    ]
+  },
+  "hash": "0042f1f352ff7813f9170cf0ffd4ebac7627ff07e336f02e8cbb28e2b608a571"
+}

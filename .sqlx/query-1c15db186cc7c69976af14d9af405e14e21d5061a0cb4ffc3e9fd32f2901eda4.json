@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT album_id AS \"album_id!\", photo_count AS \"photo_count!\", video_count AS \"video_count!\",\n                  first_capture, last_capture, cover_short_id\n           FROM album_stats WHERE album_id = ANY($1)",
+  "query": "SELECT s.album_id AS \"album_id!\", s.photo_count AS \"photo_count!\",\n                  s.video_count AS \"video_count!\", s.first_capture, s.last_capture,\n                  s.cover_short_id, c.id AS \"cover_id?\"\n           FROM album_stats s LEFT JOIN media_items c ON c.short_id = s.cover_short_id\n           WHERE s.album_id = ANY($1)",
   "describe": {
     "columns": [
       {
@@ -68,6 +68,17 @@
             "name": "cover_short_id"
           }
         }
+      },
+      {
+        "ordinal": 6,
+        "name": "cover_id?",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "media_items",
+            "name": "id"
+          }
+        }
       }
     ],
     "parameters": {
@@ -81,8 +92,9 @@
       true,
       true,
       true,
+      true,
       true
     ]
   },
-  "hash": "bd4a0fbb59dccf5d277092a894e1ed53d7a1b5f46d675f1e79aaeabf841f0395"
+  "hash": "1c15db186cc7c69976af14d9af405e14e21d5061a0cb4ffc3e9fd32f2901eda4"
 }

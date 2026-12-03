@@ -19,6 +19,8 @@ const PUBLIC_ROUTES: &[(&str, &str)] = &[
     // Visibility rules decide; tested in album_tests.rs.
     ("GET", "/api/v1/albums"),
     ("GET", "/api/v1/albums/{id}"),
+    // Same rules as the album; tested in album_media_tests.rs.
+    ("GET", "/api/v1/albums/{id}/media"),
     ("GET", "/api/v1/resolve"),
 ];
 

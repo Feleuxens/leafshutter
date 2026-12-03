@@ -108,11 +108,18 @@ pub struct Album {
     pub last_capture: Option<OffsetDateTime>,
     /// Short ID of the cover photo: the chosen one, or the first in sort order.
     pub cover: Option<String>,
+    /// The cover's derivatives, once it is processed.
+    pub cover_image: Option<crate::media::images::Image>,
+    /// Short ID of the parent album; null at the top level.
+    pub parent: Option<String>,
     /// The signed-in user may change this album.
     pub can_edit: bool,
     /// The album's own level, before its ancestors are taken into account.
     /// Only for those who may change the album.
     pub visibility: Option<VisibilityLevel>,
+    /// The level that applies, the strictest along the album path. Only for
+    /// those who may change the album.
+    pub effective: Option<VisibilityLevel>,
     #[serde(with = "time::serde::rfc3339")]
     pub created_at: OffsetDateTime,
     #[serde(with = "time::serde::rfc3339")]
@@ -135,8 +142,11 @@ pub(super) fn album_response(row: &AlbumRow, stats: Option<&Stats>, can_edit: bo
         first_capture: stats.first_capture,
         last_capture: stats.last_capture,
         cover: stats.cover,
+        cover_image: stats.cover_image,
+        parent: row.parent_short_id.clone(),
         can_edit,
         visibility: can_edit.then(|| albums::parse_visibility(&row.visibility).into()),
+        effective: can_edit.then(|| albums::parse_visibility(&row.effective_visibility).into()),
         created_at: row.created_at,
         updated_at: row.updated_at,
     }
@@ -1159,4 +1169,74 @@ pub async fn resolve(
         photo,
         redirect,
     }))
+}
+
+#[derive(Debug, Serialize, ToSchema)]
+pub struct AlbumItem {
+    /// Short ID used in API paths.
+    pub id: String,
+    /// `image` or `video`.
+    pub kind: String,
+    pub title: String,
+    /// The uploaded file's name. Only for those who may change the album.
+    pub filename: Option<String>,
+    #[serde(with = "time::serde::rfc3339::option")]
+    pub captured_at: Option<OffsetDateTime>,
+    /// Derivatives exist; until then there is no image.
+    pub processed: bool,
+    pub image: Option<crate::media::images::Image>,
+}
+
+/// The photos and videos of an album, in the album's order. Visitors see
+/// only processed items; those who may change the album see every item that
+/// isn't in the trash. Answers 404 when the visitor may not open the album.
+#[utoipa::path(
+    get,
+    path = "/api/v1/albums/{id}/media",
+    tag = "albums",
+    params(("id" = String, Path), AlbumQuery),
+    responses(
+        (status = OK, body = Vec<AlbumItem>),
+        (status = NOT_FOUND, body = ErrorBody),
+        (status = UNAUTHORIZED, body = ErrorBody, description = "The album needs a password"),
+    )
+)]
+pub async fn list_album_media(
+    State(state): State<AppState>,
+    MaybeUser(user): MaybeUser,
+    Path(id): Path<String>,
+    Query(query): Query<AlbumQuery>,
+) -> Result<Json<Vec<AlbumItem>>, ApiError> {
+    let album = open_album(&state, user.as_ref(), &id, query.secret.as_deref()).await?;
+    let rows = sqlx::query!(
+        r#"SELECT m.id, m.short_id, m.kind, m.title, m.original_filename, m.captured_at,
+                  m.processed_at IS NOT NULL AS "processed!"
+           FROM media_items m
+           WHERE m.album_id = $1 AND m.trashed_at IS NULL AND ($2 OR m.processed_at IS NOT NULL)
+           ORDER BY
+               CASE WHEN $3 = 'manual' THEN m.manual_sort_key END ASC NULLS LAST,
+               CASE WHEN $3 = 'capture_desc' THEN m.captured_at END DESC NULLS LAST,
+               CASE WHEN $3 = 'capture_desc' THEN m.original_filename END DESC,
+               m.captured_at ASC NULLS LAST, m.original_filename, m.created_at, m.id"#,
+        album.row.id,
+        album.can_edit,
+        album.row.sort_order,
+    )
+    .fetch_all(&state.db)
+    .await?;
+    let ids: Vec<Uuid> = rows.iter().map(|r| r.id).collect();
+    let mut images = crate::media::images::for_items(&state.db, &ids).await?;
+    Ok(Json(
+        rows.into_iter()
+            .map(|r| AlbumItem {
+                image: images.remove(&r.id),
+                id: r.short_id,
+                kind: r.kind,
+                title: r.title,
+                filename: album.can_edit.then_some(r.original_filename),
+                captured_at: r.captured_at,
+                processed: r.processed,
+            })
+            .collect(),
+    ))
 }

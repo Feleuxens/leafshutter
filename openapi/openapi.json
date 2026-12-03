@@ -876,6 +876,70 @@
         }
       }
     },
+    "/api/v1/albums/{id}/media": {
+      "get": {
+        "tags": [
+          "albums"
+        ],
+        "summary": "The photos and videos of an album, in the album's order. Visitors see\nonly processed items; those who may change the album see every item that\nisn't in the trash. Answers 404 when the visitor may not open the album.",
+        "operationId": "list_album_media",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "secret",
+            "in": "query",
+            "description": "The secret from an unlisted link.",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/AlbumItem"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The album needs a password",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/albums/{id}/media/order": {
       "post": {
         "tags": [
@@ -1667,12 +1731,34 @@
             ],
             "description": "Short ID of the cover photo: the chosen one, or the first in sort order."
           },
+          "cover_image": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Image",
+                "description": "The cover's derivatives, once it is processed."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "created_at": {
             "type": "string",
             "format": "date-time"
           },
           "description": {
             "type": "string"
+          },
+          "effective": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/VisibilityLevel",
+                "description": "The level that applies, the strictest along the album path. Only for\nthose who may change the album."
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "event_date": {
             "type": [
@@ -1702,6 +1788,13 @@
           "owner": {
             "type": "string",
             "description": "Username of the album's owner."
+          },
+          "parent": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Short ID of the parent album; null at the top level."
           },
           "photo_count": {
             "type": "integer",
@@ -1849,6 +1942,56 @@
         ],
         "description": "An album with its place in the tree."
       },
+      "AlbumItem": {
+        "type": "object",
+        "required": [
+          "id",
+          "kind",
+          "title",
+          "processed"
+        ],
+        "properties": {
+          "captured_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "filename": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The uploaded file's name. Only for those who may change the album."
+          },
+          "id": {
+            "type": "string",
+            "description": "Short ID used in API paths."
+          },
+          "image": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Image"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "kind": {
+            "type": "string",
+            "description": "`image` or `video`."
+          },
+          "processed": {
+            "type": "boolean",
+            "description": "Derivatives exist; until then there is no image."
+          },
+          "title": {
+            "type": "string"
+          }
+        }
+      },
       "ChangePassword": {
         "type": "object",
         "required": [
@@ -1976,6 +2119,61 @@
         "enum": [
           "ok"
         ]
+      },
+      "Image": {
+        "type": "object",
+        "required": [
+          "width",
+          "height",
+          "sources"
+        ],
+        "properties": {
+          "height": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "placeholder": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "ThumbHash, base64: a blurred preview shown while the image loads."
+          },
+          "sources": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ImageSource"
+            },
+            "description": "Every size and format, smallest first."
+          },
+          "width": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Pixel size of the largest derivative; gives the aspect ratio."
+          }
+        }
+      },
+      "ImageSource": {
+        "type": "object",
+        "required": [
+          "url",
+          "format",
+          "width"
+        ],
+        "properties": {
+          "format": {
+            "type": "string",
+            "description": "`avif`, `webp` or `jpeg`."
+          },
+          "url": {
+            "type": "string"
+          },
+          "width": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Width in pixels."
+          }
+        }
       },
       "MoveAlbum": {
         "type": "object",

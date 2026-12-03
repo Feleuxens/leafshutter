@@ -11,17 +11,21 @@ use sqlx::PgExecutor;
 use sqlx::types::Json;
 use uuid::Uuid;
 
-/// Stores everything extracted from an upload, replacing earlier metadata.
-#[cfg_attr(
-    not(test),
-    expect(dead_code, reason = "used by metadata extraction (#40)")
-)]
-pub async fn store(db: impl PgExecutor<'_>, item_id: Uuid, raw: &Value) -> sqlx::Result<()> {
+/// Stores everything extracted from an upload and the fields normalized from
+/// it, replacing earlier metadata.
+pub async fn store(
+    db: impl PgExecutor<'_>,
+    item_id: Uuid,
+    raw: &Value,
+    normalized: &leafshutter_core::metadata::Normalized,
+) -> sqlx::Result<()> {
     sqlx::query!(
-        "INSERT INTO media_metadata (item_id, raw) VALUES ($1, $2)
-         ON CONFLICT (item_id) DO UPDATE SET raw = excluded.raw, extracted_at = now()",
+        "INSERT INTO media_metadata (item_id, raw, normalized) VALUES ($1, $2, $3)
+         ON CONFLICT (item_id) DO UPDATE
+         SET raw = excluded.raw, normalized = excluded.normalized, extracted_at = now()",
         item_id,
         Json(raw) as _,
+        Json(normalized) as _,
     )
     .execute(db)
     .await?;
@@ -43,6 +47,16 @@ pub async fn visible(
     .fetch_optional(db)
     .await?;
     Ok(raw.map(|Json(raw)| leafshutter_core::metadata::visible_metadata(&raw, policy)))
+}
+
+/// The stored raw and normalized metadata, for tests that check what was
+/// kept. Never used outside tests.
+#[cfg(test)]
+pub async fn stored(db: impl PgExecutor<'_>, item_id: Uuid) -> sqlx::Result<(Value, Value)> {
+    sqlx::query_as("SELECT raw, normalized FROM media_metadata WHERE item_id = $1")
+        .bind(item_id)
+        .fetch_one(db)
+        .await
 }
 
 #[cfg(test)]
@@ -100,7 +114,14 @@ mod tests {
             "Composite:GPSLongitude": 6.9603,
             "EXIF:SerialNumber": "SERIAL-123",
         });
-        store(&db, fixture.item_id, &raw).await.unwrap();
+        store(
+            &db,
+            fixture.item_id,
+            &raw,
+            &leafshutter_core::metadata::normalize(&raw),
+        )
+        .await
+        .unwrap();
 
         let shown = visible(&db, fixture.item_id, &MetadataPolicy::default())
             .await

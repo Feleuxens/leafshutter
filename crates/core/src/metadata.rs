@@ -1,18 +1,19 @@
-//! Which photo metadata visitors see. See `docs/privacy-security.md#metadata`.
+//! Photo metadata: what is kept, what is normalized, what visitors see.
+//! See `docs/privacy-security.md#metadata`.
 //!
-//! Leafshutter keeps everything it extracts on upload, privately. What leaves
-//! the server is decided by an allowlist, [`MetadataPolicy`]. The only way to
-//! turn stored metadata into something that can be shown is
-//! [`visible_metadata`], so a field the policy hides can't reach a response by
-//! accident.
+//! Leafshutter keeps everything exiftool extracts on upload, privately.
+//! [`normalize`] turns it into named fields; what leaves the server is
+//! decided by an allowlist, [`MetadataPolicy`]. The only way to turn stored
+//! metadata into something that can be shown is [`visible_metadata`], so a
+//! field the policy hides can't reach a response by accident.
 //!
-//! Stored metadata is the JSON object written by `exiftool -json -n -G`: keys
-//! are `Group:Tag`, numbers are plain numbers.
+//! Stored metadata is the JSON object written by `exiftool -json -n -G -u`:
+//! keys are `Group:Tag`, numbers are plain numbers.
 
 use std::collections::BTreeSet;
 
-use serde::Serialize;
-use serde_json::Value;
+use serde::{Deserialize, Serialize};
+use serde_json::{Map, Value};
 
 /// A piece of metadata the site can show or hide.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize)]
@@ -107,30 +108,57 @@ pub struct VisibleMetadata {
     pub software: Option<String>,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Serialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 pub struct GpsPosition {
     pub latitude: f64,
     pub longitude: f64,
 }
 
-// exiftool keys to look for, in order of preference.
-const MAKE: &[&str] = &["EXIF:Make", "QuickTime:Make"];
-const MODEL: &[&str] = &["EXIF:Model", "QuickTime:Model"];
-const LENS: &[&str] = &[
-    "EXIF:LensModel",
-    "XMP:LensModel",
-    "XMP:Lens",
-    "Composite:LensID",
-];
-const APERTURE: &[&str] = &["EXIF:FNumber", "Composite:Aperture"];
-const EXPOSURE: &[&str] = &["EXIF:ExposureTime", "Composite:ShutterSpeed"];
-const ISO: &[&str] = &["EXIF:ISO"];
-const FOCAL_LENGTH: &[&str] = &["EXIF:FocalLength"];
-const LATITUDE: &[&str] = &["Composite:GPSLatitude", "EXIF:GPSLatitude"];
-const LONGITUDE: &[&str] = &["Composite:GPSLongitude", "EXIF:GPSLongitude"];
-const CAMERA_SERIAL: &[&str] = &["EXIF:SerialNumber", "MakerNotes:SerialNumber"];
-const LENS_SERIAL: &[&str] = &["EXIF:LensSerialNumber", "MakerNotes:LensSerialNumber"];
-const SOFTWARE: &[&str] = &["EXIF:Software", "XMP:CreatorTool"];
+/// The raw time fields, for working out the capture time.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct TimeFields {
+    /// EXIF `DateTimeOriginal`, local time: "2026:05:17 14:30:05".
+    pub exif_original: Option<String>,
+    /// EXIF `SubSecTimeOriginal`: "12" means .12 seconds.
+    pub exif_subsec: Option<String>,
+    /// EXIF `OffsetTimeOriginal`: "+02:00".
+    pub exif_offset: Option<String>,
+    /// XMP `DateCreated`, possibly with sub-seconds and an offset.
+    pub xmp_created: Option<String>,
+    /// QuickTime `CreationDate` (Apple), local time with offset.
+    pub video_creation_local: Option<String>,
+    /// QuickTime `CreateDate`, in UTC by the specification.
+    pub video_create_utc: Option<String>,
+}
+
+/// Every field Leafshutter uses from a file's metadata, under one name each,
+/// wherever the camera or editor put it.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct Normalized {
+    pub width: Option<u32>,
+    pub height: Option<u32>,
+    /// EXIF orientation, 1 to 8.
+    pub orientation: Option<u8>,
+    pub make: Option<String>,
+    pub model: Option<String>,
+    /// The lens name, normalized with [`normalize_lens`].
+    pub lens: Option<String>,
+    pub aperture: Option<f64>,
+    pub exposure_seconds: Option<f64>,
+    pub iso: Option<u32>,
+    pub focal_length_mm: Option<f64>,
+    pub time: TimeFields,
+    pub gps: Option<GpsPosition>,
+    pub camera_serial: Option<String>,
+    pub lens_serial: Option<String>,
+    pub software: Option<String>,
+    /// The ICC profile's description, such as "Display P3".
+    pub color_profile: Option<String>,
+    /// HDR markers found (gain maps and their parameters).
+    pub hdr_markers: Vec<String>,
+    pub creator: Option<String>,
+    pub copyright: Option<String>,
+}
 
 fn first<'a>(raw: &'a Value, keys: &[&str]) -> Option<&'a Value> {
     keys.iter().find_map(|key| raw.get(key))
@@ -141,6 +169,13 @@ fn text(raw: &Value, keys: &[&str]) -> Option<String> {
     let text = match value {
         Value::String(s) => s.trim().to_owned(),
         Value::Number(n) => n.to_string(),
+        // exiftool lists repeated XMP values, such as several creators.
+        Value::Array(items) => items
+            .iter()
+            .filter_map(|v| v.as_str().map(str::trim))
+            .filter(|s| !s.is_empty())
+            .collect::<Vec<_>>()
+            .join(", "),
         _ => return None,
     };
     (!text.is_empty()).then_some(text)
@@ -150,16 +185,201 @@ fn number(raw: &Value, keys: &[&str]) -> Option<f64> {
     first(raw, keys)?.as_f64().filter(|n| n.is_finite())
 }
 
-fn camera(raw: &Value) -> Option<String> {
-    let make = text(raw, MAKE);
-    let model = text(raw, MODEL);
-    match (make, model) {
+fn whole(raw: &Value, keys: &[&str]) -> Option<u64> {
+    first(raw, keys)?.as_u64()
+}
+
+/// The first value of a tag in any group, for tags that cameras and editors
+/// put in different places (serial numbers above all).
+fn in_any_group(raw: &Value, tag_matches: impl Fn(&str) -> bool) -> Option<String> {
+    let mut found: Vec<(&String, &Value)> = raw
+        .as_object()?
+        .iter()
+        .filter(|(key, _)| key.rsplit(':').next().is_some_and(&tag_matches))
+        .collect();
+    // EXIF first, then the rest in a stable order.
+    found.sort_by_key(|(key, _)| (!key.starts_with("EXIF:"), *key));
+    found.into_iter().find_map(|(_, value)| match value {
+        Value::String(s) if !s.trim().is_empty() => Some(s.trim().to_owned()),
+        Value::Number(n) => Some(n.to_string()),
+        _ => None,
+    })
+}
+
+/// Collects named fields from exiftool's output.
+pub fn normalize(raw: &Value) -> Normalized {
+    let gps = match (
+        number(raw, &["Composite:GPSLatitude"]),
+        number(raw, &["Composite:GPSLongitude"]),
+    ) {
+        (Some(latitude), Some(longitude)) => Some(GpsPosition {
+            latitude,
+            longitude,
+        }),
+        _ => None,
+    };
+    let mut hdr_markers: Vec<String> = [
+        "MakerNotes:HDRHeadroom",
+        "MakerNotes:HDRGain",
+        "XMP:HDRGainMapVersion",
+        "XMP:HDRGainMapHeadroom",
+        "XMP:HDRCapacityMax",
+        "XMP:GainMapMax",
+        "ICC_Profile:HDGainMapInfo",
+        "APP10:HDRGainCurve",
+    ]
+    .into_iter()
+    .filter(|key| raw.get(key).is_some())
+    .map(str::to_owned)
+    .collect();
+    if text(raw, &["MPF:MPImageType"]).is_some()
+        && raw
+            .get("MPF:NumberOfImages")
+            .and_then(Value::as_u64)
+            .unwrap_or(2)
+            > 1
+    {
+        hdr_markers.push("MPF:MPImage".into());
+    }
+
+    Normalized {
+        width: whole(
+            raw,
+            &[
+                "File:ImageWidth",
+                "EXIF:ExifImageWidth",
+                "QuickTime:ImageWidth",
+            ],
+        )
+        .and_then(|n| u32::try_from(n).ok()),
+        height: whole(
+            raw,
+            &[
+                "File:ImageHeight",
+                "EXIF:ExifImageHeight",
+                "QuickTime:ImageHeight",
+            ],
+        )
+        .and_then(|n| u32::try_from(n).ok()),
+        orientation: whole(raw, &["EXIF:Orientation"])
+            .and_then(|n| u8::try_from(n).ok())
+            .filter(|n| (1..=8).contains(n)),
+        make: text(raw, &["EXIF:Make", "QuickTime:Make"]),
+        model: text(raw, &["EXIF:Model", "QuickTime:Model"]),
+        lens: text(
+            raw,
+            &[
+                "EXIF:LensModel",
+                "XMP:LensModel",
+                "XMP:Lens",
+                "Composite:LensID",
+            ],
+        )
+        .map(|l| normalize_lens(&l)),
+        aperture: number(raw, &["EXIF:FNumber", "Composite:Aperture"]),
+        exposure_seconds: number(raw, &["EXIF:ExposureTime", "Composite:ShutterSpeed"]),
+        iso: whole(
+            raw,
+            &["EXIF:ISO", "EXIF:ISOSpeed", "EXIF:RecommendedExposureIndex"],
+        )
+        .and_then(|n| u32::try_from(n).ok()),
+        focal_length_mm: number(raw, &["EXIF:FocalLength"]),
+        time: TimeFields {
+            exif_original: text(raw, &["EXIF:DateTimeOriginal"]),
+            exif_subsec: text(raw, &["EXIF:SubSecTimeOriginal"]),
+            exif_offset: text(raw, &["EXIF:OffsetTimeOriginal"]),
+            xmp_created: text(raw, &["XMP:DateCreated", "XMP:DateTimeOriginal"]),
+            video_creation_local: text(raw, &["QuickTime:CreationDate"]),
+            video_create_utc: text(raw, &["QuickTime:CreateDate", "QuickTime:MediaCreateDate"]),
+        },
+        gps,
+        camera_serial: in_any_group(raw, |tag| {
+            matches!(
+                tag,
+                "SerialNumber" | "BodySerialNumber" | "InternalSerialNumber" | "CameraSerialNumber"
+            )
+        }),
+        lens_serial: in_any_group(raw, |tag| tag == "LensSerialNumber"),
+        software: text(raw, &["EXIF:Software", "XMP:CreatorTool"]),
+        color_profile: text(raw, &["ICC_Profile:ProfileDescription"]),
+        hdr_markers,
+        creator: text(raw, &["XMP:Creator", "EXIF:Artist", "IPTC:By-line"]),
+        copyright: text(
+            raw,
+            &["XMP:Rights", "EXIF:Copyright", "IPTC:CopyrightNotice"],
+        ),
+    }
+}
+
+/// One spelling per lens: "RF70-200mm F2.8 L IS USM Z" and
+/// "RF 70-200mm F2.8L IS USM Z" both become "RF 70-200mm F2.8L IS USM Z".
+pub fn normalize_lens(name: &str) -> String {
+    let words: Vec<&str> = name.split_whitespace().collect();
+    let mut out: Vec<String> = Vec::with_capacity(words.len());
+    for (i, word) in words.iter().enumerate() {
+        // "F2.8 L" → "F2.8L": a lone "L" after the aperture belongs to it.
+        if *word == "L"
+            && i > 0
+            && is_aperture(words[i - 1])
+            && let Some(last) = out.last_mut()
+        {
+            last.push('L');
+            continue;
+        }
+        // "RF70-200mm" → "RF 70-200mm": a mount prefix before the focal length.
+        if i == 0 {
+            let letters = word.chars().take_while(char::is_ascii_uppercase).count();
+            let rest = &word[letters..];
+            if (1..=4).contains(&letters)
+                && rest.starts_with(|c: char| c.is_ascii_digit())
+                && rest.contains("mm")
+            {
+                out.push(word[..letters].to_owned());
+                out.push(rest.to_owned());
+                continue;
+            }
+        }
+        out.push((*word).to_owned());
+    }
+    out.join(" ")
+}
+
+fn is_aperture(word: &str) -> bool {
+    let digits = word
+        .strip_prefix('F')
+        .or_else(|| word.strip_prefix("f/"))
+        .unwrap_or("");
+    !digits.is_empty()
+        && digits
+            .chars()
+            .all(|c| c.is_ascii_digit() || c == '.' || c == '-')
+}
+
+/// Removes what exiftool reports about the stored file rather than the
+/// photo: its path, name, permissions and file system times. The storage
+/// path must never be kept or shown.
+pub fn strip_storage_details(raw: &mut Map<String, Value>) {
+    const KEEP: &[&str] = &[
+        "File:FileType",
+        "File:MIMEType",
+        "File:ImageWidth",
+        "File:ImageHeight",
+    ];
+    raw.retain(|key, _| {
+        key != "SourceFile"
+            && !key.starts_with("ExifTool:")
+            && (!key.starts_with("File:") || KEEP.contains(&key.as_str()))
+    });
+}
+
+fn camera(n: &Normalized) -> Option<String> {
+    match (&n.make, &n.model) {
         // Many models already start with the make: "Canon EOS R7".
         (Some(make), Some(model)) if model.to_lowercase().starts_with(&make.to_lowercase()) => {
-            Some(model)
+            Some(model.clone())
         }
         (Some(make), Some(model)) => Some(format!("{make} {model}")),
-        (make, model) => make.or(model),
+        (make, model) => make.clone().or_else(|| model.clone()),
     }
 }
 
@@ -169,35 +389,19 @@ fn camera(raw: &Value) -> Option<String> {
 /// responses, tags, search and link previews.
 pub fn visible_metadata(raw: &Value, policy: &MetadataPolicy) -> VisibleMetadata {
     use MetadataField::*;
+    let n = normalize(raw);
     let shows = |field| policy.shows(field);
-
     VisibleMetadata {
-        camera: shows(Camera).then(|| camera(raw)).flatten(),
-        lens: shows(Lens).then(|| text(raw, LENS)).flatten(),
-        aperture: shows(Aperture).then(|| number(raw, APERTURE)).flatten(),
-        exposure_seconds: shows(Shutter).then(|| number(raw, EXPOSURE)).flatten(),
-        iso: shows(Iso)
-            .then(|| first(raw, ISO).and_then(Value::as_u64))
-            .flatten()
-            .and_then(|iso| u32::try_from(iso).ok()),
-        focal_length_mm: shows(FocalLength)
-            .then(|| number(raw, FOCAL_LENGTH))
-            .flatten(),
-        gps: shows(GpsPosition)
-            .then(|| {
-                Some(self::GpsPosition {
-                    latitude: number(raw, LATITUDE)?,
-                    longitude: number(raw, LONGITUDE)?,
-                })
-            })
-            .flatten(),
-        camera_serial: shows(SerialNumbers)
-            .then(|| text(raw, CAMERA_SERIAL))
-            .flatten(),
-        lens_serial: shows(SerialNumbers)
-            .then(|| text(raw, LENS_SERIAL))
-            .flatten(),
-        software: shows(Software).then(|| text(raw, SOFTWARE)).flatten(),
+        camera: shows(Camera).then(|| camera(&n)).flatten(),
+        lens: shows(Lens).then_some(n.lens).flatten(),
+        aperture: shows(Aperture).then_some(n.aperture).flatten(),
+        exposure_seconds: shows(Shutter).then_some(n.exposure_seconds).flatten(),
+        iso: shows(Iso).then_some(n.iso).flatten(),
+        focal_length_mm: shows(FocalLength).then_some(n.focal_length_mm).flatten(),
+        gps: shows(GpsPosition).then_some(n.gps).flatten(),
+        camera_serial: shows(SerialNumbers).then_some(n.camera_serial).flatten(),
+        lens_serial: shows(SerialNumbers).then_some(n.lens_serial).flatten(),
+        software: shows(Software).then_some(n.software).flatten(),
     }
 }
 
@@ -214,12 +418,12 @@ mod tests {
             "EXIF:LensModel": "RF70-200mm F2.8 L IS USM Z",
             "EXIF:FNumber": 2.8,
             "EXIF:ExposureTime": 0.004,
-            "EXIF:ISO": 400,
+            "EXIF:ISOSpeed": 400,
             "EXIF:FocalLength": 135.0,
             "Composite:GPSLatitude": 50.9375,
             "Composite:GPSLongitude": 6.9603,
             "EXIF:SerialNumber": "SERIAL-CAMERA-123",
-            "EXIF:LensSerialNumber": "SERIAL-LENS-456",
+            "XMP:LensSerialNumber": "SERIAL-LENS-456",
             "EXIF:Software": "Photomator 3.4.11",
             "MakerNotes:OwnerName": "Private Person",
             "XMP:HistoryAction": "saved"
@@ -230,7 +434,7 @@ mod tests {
     fn the_default_policy_shows_camera_and_exposure() {
         let visible = visible_metadata(&sample(), &MetadataPolicy::default());
         assert_eq!(visible.camera.as_deref(), Some("Canon EOS R7"));
-        assert_eq!(visible.lens.as_deref(), Some("RF70-200mm F2.8 L IS USM Z"));
+        assert_eq!(visible.lens.as_deref(), Some("RF 70-200mm F2.8L IS USM Z"));
         assert_eq!(visible.aperture, Some(2.8));
         assert_eq!(visible.exposure_seconds, Some(0.004));
         assert_eq!(visible.iso, Some(400));
@@ -285,7 +489,6 @@ mod tests {
                 assert_eq!(is_present, f == field, "policy {field:?}, field {f:?}");
             }
         }
-
         assert_eq!(
             visible_metadata(&raw, &MetadataPolicy::nothing()),
             VisibleMetadata::default()
@@ -309,10 +512,83 @@ mod tests {
 
     #[test]
     fn unexpected_values_are_ignored() {
-        let raw = json!({ "EXIF:FNumber": "f/2.8", "EXIF:ISO": -5, "EXIF:Make": ["x"] });
+        let raw = json!({ "EXIF:FNumber": "f/2.8", "EXIF:ISO": -5, "EXIF:Make": {"x": 1} });
         let visible = visible_metadata(&raw, &MetadataPolicy::default());
         assert_eq!(visible.aperture, None);
         assert_eq!(visible.iso, None);
         assert_eq!(visible.camera, None);
+    }
+
+    #[test]
+    fn lens_names_are_normalized() {
+        let a = normalize_lens("RF70-200mm F2.8 L IS USM Z");
+        let b = normalize_lens("RF 70-200mm F2.8L IS USM Z");
+        assert_eq!(a, b);
+        assert_eq!(a, "RF 70-200mm F2.8L IS USM Z");
+        assert_eq!(
+            normalize_lens("EF24-70mm f/2.8L II USM"),
+            "EF 24-70mm f/2.8L II USM"
+        );
+        assert_eq!(
+            normalize_lens("FE 24-70mm F2.8 GM II"),
+            "FE 24-70mm F2.8 GM II"
+        );
+        assert_eq!(
+            normalize_lens("iPhone 17 Pro back triple camera 6.765mm f/1.78"),
+            "iPhone 17 Pro back triple camera 6.765mm f/1.78"
+        );
+        assert_eq!(
+            normalize_lens("  XF16-55mmF2.8 R  LM WR "),
+            "XF 16-55mmF2.8 R LM WR"
+        );
+    }
+
+    #[test]
+    fn serial_numbers_are_found_in_every_group() {
+        let raw =
+            json!({ "XMP:LensSerialNumber": "L-1", "MakerNotes:InternalSerialNumber": "C-2" });
+        let n = normalize(&raw);
+        assert_eq!(n.lens_serial.as_deref(), Some("L-1"));
+        assert_eq!(n.camera_serial.as_deref(), Some("C-2"));
+        let exif_first = json!({ "MakerNotes:SerialNumber": "M", "EXIF:SerialNumber": "E" });
+        assert_eq!(normalize(&exif_first).camera_serial.as_deref(), Some("E"));
+    }
+
+    #[test]
+    fn normalized_fields_from_a_phone_and_an_editor() {
+        let raw = json!({
+            "File:ImageWidth": 5712, "File:ImageHeight": 4284, "EXIF:Orientation": 6,
+            "EXIF:ISO": 50, "ICC_Profile:ProfileDescription": "Display P3",
+            "MakerNotes:HDRHeadroom": 0.99, "XMP:HDRGainMapVersion": "0.2.0.0",
+            "MPF:MPImageType": 0, "MPF:NumberOfImages": 2,
+            "XMP:Creator": ["Anna Schmidt"], "XMP:Rights": "© 2026 Anna Schmidt",
+            "EXIF:DateTimeOriginal": "2026:05:17 14:30:05", "EXIF:SubSecTimeOriginal": "12",
+            "EXIF:OffsetTimeOriginal": "+02:00", "XMP:DateCreated": "2026:05:17 14:30:05"
+        });
+        let n = normalize(&raw);
+        assert_eq!(
+            (n.width, n.height, n.orientation, n.iso),
+            (Some(5712), Some(4284), Some(6), Some(50))
+        );
+        assert_eq!(n.color_profile.as_deref(), Some("Display P3"));
+        assert!(n.hdr_markers.contains(&"MakerNotes:HDRHeadroom".to_owned()));
+        assert!(n.hdr_markers.contains(&"MPF:MPImage".to_owned()));
+        assert_eq!(n.creator.as_deref(), Some("Anna Schmidt"));
+        assert_eq!(n.copyright.as_deref(), Some("© 2026 Anna Schmidt"));
+        assert_eq!(n.time.exif_offset.as_deref(), Some("+02:00"));
+        assert_eq!(n.time.xmp_created.as_deref(), Some("2026:05:17 14:30:05"));
+    }
+
+    #[test]
+    fn storage_details_are_removed() {
+        let mut raw = json!({
+            "SourceFile": "/data/media/3f/9a1c.jpeg", "File:Directory": "/data/media/3f",
+            "File:FileName": "9a1c.jpeg", "File:FileModifyDate": "2026:12:03", "File:FilePermissions": 644,
+            "File:FileType": "JPEG", "File:ImageWidth": 100, "ExifTool:ExifToolVersion": 13.55,
+            "EXIF:Make": "Canon"
+        });
+        strip_storage_details(raw.as_object_mut().unwrap());
+        let keys: Vec<&String> = raw.as_object().unwrap().keys().collect();
+        assert_eq!(keys, ["EXIF:Make", "File:FileType", "File:ImageWidth"]);
     }
 }

@@ -16,12 +16,10 @@ pub async fn run(serve: &config::Serve) -> anyhow::Result<()> {
         crate::settings::Settings::new(db, cipher),
         crate::auth::Auth::new(passwords, serve.trusted_proxies.clone()),
         crate::uploads::UploadConfig {
-            dir: serve.upload_dir.upload_dir.clone(),
+            dir: std::path::absolute(&serve.upload_dir.upload_dir)?,
             hook_secret: serve.hook_secret.clone().filter(|s| !s.is_empty()),
         },
-        crate::storage::Storage {
-            root: serve.media_dir.media_dir.clone(),
-        },
+        crate::storage::Storage::new(&serve.media_dir.media_dir)?,
     );
     if state.uploads.hook_secret.is_none() {
         tracing::warn!("LEAFSHUTTER_HOOK_SECRET is not set; uploads are refused");

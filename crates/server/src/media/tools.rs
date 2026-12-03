@@ -1,9 +1,5 @@
 //! Running `vips` and `exiftool` on untrusted files, always through the
 //! sandbox subcommand and with a time limit.
-#![cfg_attr(
-    not(test),
-    expect(dead_code, reason = "used by media processing (#40)")
-)]
 
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
@@ -216,4 +212,4 @@ fn path_arg(path: &Path) -> String {
 }
 
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;

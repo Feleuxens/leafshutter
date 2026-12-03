@@ -19,6 +19,14 @@ pub struct Storage {
 }
 
 impl Storage {
+    /// Storage under `root`, made absolute: tools run in their own working
+    /// directory, where a relative path would point elsewhere.
+    pub fn new(root: &Path) -> io::Result<Self> {
+        Ok(Self {
+            root: std::path::absolute(root)?,
+        })
+    }
+
     /// A new random relative path, like `3f/9a1c…e2.jpeg`: 128 random bits in
     /// lower-case hex, so names never differ only in case.
     pub fn random_path(extension: &str) -> String {
@@ -89,6 +97,13 @@ mod tests {
             a.chars()
                 .all(|c| c.is_ascii_hexdigit() || c == '/' || c == '.' || c.is_ascii_lowercase())
         );
+    }
+
+    #[test]
+    fn a_relative_root_becomes_absolute() {
+        let storage = Storage::new(Path::new(".data/media")).unwrap();
+        assert!(storage.root.is_absolute());
+        assert!(storage.path("ab/cd.jpeg").unwrap().is_absolute());
     }
 
     #[test]

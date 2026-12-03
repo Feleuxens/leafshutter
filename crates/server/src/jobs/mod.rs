@@ -38,10 +38,6 @@ impl Default for KindConfig {
 }
 
 /// What a running job gets.
-#[cfg_attr(
-    not(test),
-    expect(dead_code, reason = "used once the first job kind exists (#39)")
-)]
 pub struct JobContext {
     pub id: Uuid,
     pub payload: Value,
@@ -52,11 +48,18 @@ pub struct JobContext {
 }
 
 impl JobContext {
+    #[cfg(test)]
+    pub fn for_tests(db: PgPool, payload: Value) -> Self {
+        Self {
+            id: Uuid::nil(),
+            payload,
+            attempt: 1,
+            db,
+            worker: Arc::from("test"),
+        }
+    }
+
     /// Reports how far the job is, from 0 to 1, for the admin area.
-    #[cfg_attr(
-        not(test),
-        expect(dead_code, reason = "used once the first job kind exists (#39)")
-    )]
     pub async fn set_progress(&self, progress: f32) -> sqlx::Result<()> {
         queue::set_progress(&self.db, self.id, &self.worker, progress).await
     }
@@ -77,10 +80,6 @@ impl Registry {
     }
 
     /// Registers the handler for one kind of job.
-    #[cfg_attr(
-        not(test),
-        expect(dead_code, reason = "used once the first job kind exists (#39)")
-    )]
     pub fn register<F, Fut>(&mut self, kind: &'static str, config: KindConfig, handler: F)
     where
         F: Fn(JobContext) -> Fut + Send + Sync + 'static,
@@ -104,10 +103,18 @@ impl Registry {
         }
     }
 
-    /// Every job kind Leafshutter has. Kinds are added by the features that
-    /// need them (image processing, video encoding, purging, archives).
-    pub fn standard() -> Self {
-        Self::new()
+    /// Every job kind Leafshutter has.
+    pub fn standard(media: Arc<crate::media::process::MediaContext>) -> Self {
+        let mut registry = Self::new();
+        registry.register(
+            crate::uploads::accept::PROCESS_MEDIA,
+            KindConfig {
+                concurrency: 2,
+                max_attempts: 3,
+            },
+            move |ctx| crate::media::process::process(ctx, Arc::clone(&media)),
+        );
+        registry
     }
 }
 

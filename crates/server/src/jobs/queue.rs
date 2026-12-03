@@ -124,10 +124,6 @@ pub async fn renew_lease(
     Ok(result.rows_affected() == 1)
 }
 
-#[cfg_attr(
-    not(test),
-    expect(dead_code, reason = "used once the first job kind exists (#39)")
-)]
 pub async fn set_progress(
     db: impl PgExecutor<'_>,
     id: Uuid,

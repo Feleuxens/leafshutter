@@ -8,7 +8,7 @@ use super::*;
 
 /// The built `leafshutter` binary provides the sandbox. `just test-rust`
 /// builds it before the tests.
-fn limits() -> Limits {
+pub(crate) fn limits() -> Limits {
     let target = std::env::var_os("CARGO_TARGET_DIR")
         .map(PathBuf::from)
         .unwrap_or_else(|| Path::new(env!("CARGO_MANIFEST_DIR")).join("../../target"));
@@ -27,7 +27,7 @@ fn limits() -> Limits {
 }
 
 /// A small JPEG made by vips, outside the sandbox (it is trusted input).
-fn make_jpeg(dir: &Path) -> PathBuf {
+pub(crate) fn make_jpeg(dir: &Path) -> PathBuf {
     let path = dir.join("photo.jpg");
     let status = std::process::Command::new("vips")
         .args(["gaussnoise", path.to_str().unwrap(), "640", "480"])

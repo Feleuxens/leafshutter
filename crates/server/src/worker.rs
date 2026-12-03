@@ -9,7 +9,16 @@ pub async fn run(args: &config::Worker) -> anyhow::Result<()> {
     let cipher = args.secret_key.cipher()?;
     tracing::info!(key_id = cipher.key_id(), "secret key loaded");
     let db = crate::db::connect(&args.database.database_url).await?;
-    let mut registry = Registry::standard();
+    let media = crate::media::process::MediaContext {
+        storage: crate::storage::Storage::new(&args.media_dir.media_dir)?,
+        limits: crate::media::tools::Limits {
+            timeout: std::time::Duration::from_secs(args.tools.timeout_seconds),
+            memory_mib: args.tools.memory_mib,
+            max_pixels: args.tools.max_pixels,
+            ..crate::media::tools::Limits::default()
+        },
+    };
+    let mut registry = Registry::standard(std::sync::Arc::new(media));
     registry.set_concurrency(&args.concurrency.0);
 
     let shutdown = CancellationToken::new();

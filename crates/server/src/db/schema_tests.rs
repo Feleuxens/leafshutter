@@ -62,9 +62,15 @@ async fn deleting_an_album_removes_its_children_items_files_and_metadata(db: PgP
     let child_item = new_item(&db, child, fixture.user_id).await;
     add_file(&db, fixture.item_id, "ab/cdef1234").await.unwrap();
     add_file(&db, child_item, "cd/ef567890").await.unwrap();
-    crate::db::metadata::store(&db, fixture.item_id, &json!({"EXIF:Model": "X"}))
-        .await
-        .unwrap();
+    let raw = json!({"EXIF:Model": "X"});
+    crate::db::metadata::store(
+        &db,
+        fixture.item_id,
+        &raw,
+        &leafshutter_core::metadata::normalize(&raw),
+    )
+    .await
+    .unwrap();
 
     sqlx::query!("DELETE FROM albums WHERE id = $1", fixture.album_id)
         .execute(&db)

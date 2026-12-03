@@ -172,10 +172,39 @@ pub struct Worker {
     #[arg(long, env = "LEAFSHUTTER_WORKER_CONCURRENCY", default_value = "")]
     pub concurrency: Concurrency,
 
+    #[command(flatten)]
+    pub tools: ToolLimits,
+
     /// Seconds running jobs may take to finish after a stop signal before they
     /// are cancelled and returned to the queue.
     #[arg(long, env = "LEAFSHUTTER_WORKER_SHUTDOWN_GRACE", default_value = "30", value_parser = parse_seconds)]
     pub shutdown_grace: Seconds,
+}
+
+/// Limits for every run of vips and exiftool on an uploaded file.
+#[derive(Args)]
+pub struct ToolLimits {
+    /// Seconds a tool may run.
+    #[arg(
+        long = "tool-timeout",
+        env = "LEAFSHUTTER_TOOL_TIMEOUT",
+        default_value_t = 120
+    )]
+    pub timeout_seconds: u64,
+    /// Memory (address space) a tool may use, in MiB. Enforced on Linux.
+    #[arg(
+        long = "tool-memory-mib",
+        env = "LEAFSHUTTER_TOOL_MEMORY_MIB",
+        default_value_t = 2048
+    )]
+    pub memory_mib: u64,
+    /// Largest image accepted, in pixels, checked before decoding.
+    #[arg(
+        long = "max-pixels",
+        env = "LEAFSHUTTER_MAX_PIXELS",
+        default_value_t = 200_000_000
+    )]
+    pub max_pixels: u64,
 }
 
 #[derive(Debug, Clone, Copy)]

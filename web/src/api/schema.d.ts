@@ -472,6 +472,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/uploads/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * What happened to an upload, by its tus upload ID (the last part of the
+         *     upload URL). Kept for 24 hours; only the uploader may ask.
+         */
+        get: operations["upload_result"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -712,6 +732,25 @@ export interface components {
          * @enum {string}
          */
         SortOrder: "capture_asc" | "capture_desc" | "manual";
+        /** @description What happened to an uploaded file. */
+        UploadResult: {
+            /** @description The new item's short ID. */
+            item: string;
+            /** @description The item's page: `/a/{slug}/{item}`. */
+            link: string;
+            /** @enum {string} */
+            status: "accepted";
+        } | {
+            item: string;
+            link: string;
+            message: string;
+            /** @enum {string} */
+            status: "duplicate";
+        } | {
+            reason: string;
+            /** @enum {string} */
+            status: "rejected";
+        };
         /** @description The signed-in user. */
         UserInfo: {
             display_name: string;
@@ -1819,6 +1858,37 @@ export interface operations {
                     "application/json": components["schemas"]["Resolved"];
                 };
             };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    upload_result: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The tus upload ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UploadResult"];
+                };
+            };
+            /** @description Unknown, expired, someone else's, or not finished yet */
             404: {
                 headers: {
                     [name: string]: unknown;

@@ -1448,6 +1448,47 @@
           }
         }
       }
+    },
+    "/api/v1/uploads/{id}": {
+      "get": {
+        "tags": [
+          "uploads"
+        ],
+        "summary": "What happened to an upload, by its tus upload ID (the last part of the\nupload URL). Kept for 24 hours; only the uploader may ask.",
+        "operationId": "upload_result",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "The tus upload ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UploadResult"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Unknown, expired, someone else's, or not finished yet",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -2146,6 +2187,82 @@
           "capture_desc",
           "manual"
         ]
+      },
+      "UploadResult": {
+        "oneOf": [
+          {
+            "type": "object",
+            "description": "The file is now a photo or video; processing follows.",
+            "required": [
+              "item",
+              "link",
+              "status"
+            ],
+            "properties": {
+              "item": {
+                "type": "string",
+                "description": "The new item's short ID."
+              },
+              "link": {
+                "type": "string",
+                "description": "The item's page: `/a/{slug}/{item}`."
+              },
+              "status": {
+                "type": "string",
+                "enum": [
+                  "accepted"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "The album already has this file, or the client's external ID is\nalready used. Nothing new was created.",
+            "required": [
+              "item",
+              "link",
+              "message",
+              "status"
+            ],
+            "properties": {
+              "item": {
+                "type": "string"
+              },
+              "link": {
+                "type": "string"
+              },
+              "message": {
+                "type": "string"
+              },
+              "status": {
+                "type": "string",
+                "enum": [
+                  "duplicate"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "The file isn't accepted.",
+            "required": [
+              "reason",
+              "status"
+            ],
+            "properties": {
+              "reason": {
+                "type": "string"
+              },
+              "status": {
+                "type": "string",
+                "enum": [
+                  "rejected"
+                ]
+              }
+            }
+          }
+        ],
+        "description": "What happened to an uploaded file."
       },
       "UserInfo": {
         "type": "object",

@@ -31,6 +31,13 @@ pub struct UploadDir {
     pub upload_dir: std::path::PathBuf,
 }
 
+/// Where originals and derivatives are stored (the local storage target).
+#[derive(Args)]
+pub struct MediaDir {
+    #[arg(long, env = "LEAFSHUTTER_MEDIA_DIR", default_value = "/data/media")]
+    pub media_dir: std::path::PathBuf,
+}
+
 /// The key that encrypts secret settings.
 #[derive(Args)]
 pub struct SecretKey {
@@ -79,6 +86,9 @@ pub struct Serve {
 
     #[command(flatten)]
     pub argon2: Argon2,
+
+    #[command(flatten)]
+    pub media_dir: MediaDir,
 
     #[command(flatten)]
     pub upload_dir: UploadDir,
@@ -147,6 +157,9 @@ pub struct Argon2 {
 pub struct Worker {
     #[command(flatten)]
     pub database: Database,
+
+    #[command(flatten)]
+    pub media_dir: MediaDir,
 
     #[command(flatten)]
     pub upload_dir: UploadDir,

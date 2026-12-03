@@ -7,6 +7,7 @@
 pub mod accounts;
 pub mod capture;
 pub mod ids;
+pub mod media_type;
 pub mod metadata;
 pub mod permissions;
 pub mod slug;

@@ -15,6 +15,7 @@ mod redirects;
 mod serve;
 mod settings;
 mod shutdown;
+mod storage;
 mod telemetry;
 mod uploads;
 mod worker;

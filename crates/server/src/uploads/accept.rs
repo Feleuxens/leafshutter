@@ -1,16 +1,334 @@
 //! Accepting finished uploads (#32).
+//!
+//! tusd calls the pre-finish hook once all bytes have arrived. The server
+//! reads only the first bytes to recognise the type and hashes the file; it
+//! never decodes it. Decoding happens in the worker's sandbox, through the
+//! `process_media` job queued here.
 
+use std::io::Read;
+use std::path::Path;
+
+use leafshutter_core::ids::{Secret, ShortId};
+use leafshutter_core::media_type::{self, Kind, MediaType, Rejection};
+use serde::{Deserialize, Serialize};
+use serde_json::json;
+use sha2::{Digest, Sha256};
+use time::OffsetDateTime;
+use utoipa::ToSchema;
+use uuid::Uuid;
+
+use super::UploadOptions;
 use super::hooks::{HookRequest, HookResponse};
 use crate::api::AppState;
+use crate::jobs::queue::{self, NewJob};
+use crate::settings::{MAX_IMAGE_MEGABYTES, MAX_VIDEO_MEGABYTES};
+use crate::storage::{LOCAL_TARGET, Storage};
 
-/// Called by tusd once all bytes have arrived. Accepting files comes with
-/// the next issue; until then a finished upload is answered as not handled.
-pub async fn pre_finish(_state: &AppState, _request: &HookRequest) -> anyhow::Result<HookResponse> {
-    Ok(HookResponse {
-        http_response: Some(HookResponse::respond(
-            501,
-            &serde_json::json!({ "error": "not_implemented", "message": "uploads are received but not yet accepted" }),
-        )),
+/// What happened to an uploaded file.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, ToSchema)]
+#[serde(tag = "status", rename_all = "snake_case")]
+pub enum UploadResult {
+    /// The file is now a photo or video; processing follows.
+    Accepted {
+        /// The new item's short ID.
+        item: String,
+        /// The item's page: `/a/{slug}/{item}`.
+        link: String,
+    },
+    /// The album already has this file, or the client's external ID is
+    /// already used. Nothing new was created.
+    Duplicate {
+        item: String,
+        link: String,
+        message: String,
+    },
+    /// The file isn't accepted.
+    Rejected { reason: String },
+}
+
+pub const PROCESS_MEDIA: &str = "process_media";
+
+struct Upload {
+    id: Uuid,
+    album_id: Uuid,
+    filename: String,
+    options: sqlx::types::Json<UploadOptions>,
+    result: Option<sqlx::types::Json<UploadResult>>,
+}
+
+pub async fn pre_finish(state: &AppState, request: &HookRequest) -> anyhow::Result<HookResponse> {
+    let tus_id = &request.event.upload.id;
+    let upload = sqlx::query_as!(
+        Upload,
+        r#"SELECT id, album_id, filename, options AS "options: _", result AS "result: _"
+           FROM uploads WHERE tus_id = $1"#,
+        tus_id
+    )
+    .fetch_optional(&state.db)
+    .await?;
+    let Some(upload) = upload else {
+        // Not created through our pre-create hook, or already removed.
+        return Ok(respond(&UploadResult::Rejected {
+            reason: "this upload is unknown or expired; upload the file again".into(),
+        }));
+    };
+    // tusd may call again after a timeout; answer with the first result.
+    if let Some(result) = upload.result {
+        return Ok(respond(&result.0));
+    }
+
+    let path = state.uploads.dir.join(tus_id);
+    let result = accept(state, &upload, &path).await?;
+    sqlx::query!(
+        "UPDATE uploads SET finished_at = now(), result = $2 WHERE id = $1",
+        upload.id,
+        sqlx::types::Json(&result) as _,
+    )
+    .execute(&state.db)
+    .await?;
+    tracing::info!(upload = tus_id, ?result, "upload handled");
+    Ok(respond(&result))
+}
+
+fn respond(result: &UploadResult) -> HookResponse {
+    HookResponse {
+        http_response: Some(HookResponse::respond(200, result)),
         ..HookResponse::default()
-    })
+    }
+}
+
+fn rejected(reason: impl Into<String>) -> UploadResult {
+    UploadResult::Rejected {
+        reason: reason.into(),
+    }
+}
+
+/// The first bytes of the file and its SHA-256, read without decoding.
+fn inspect(path: &Path) -> std::io::Result<(Vec<u8>, [u8; 32], u64)> {
+    let mut file = std::fs::File::open(path)?;
+    let mut hasher = Sha256::new();
+    let mut head = Vec::with_capacity(media_type::SNIFF_BYTES);
+    let mut buffer = vec![0u8; 1 << 20];
+    let mut size = 0u64;
+    loop {
+        let n = file.read(&mut buffer)?;
+        if n == 0 {
+            break;
+        }
+        if head.len() < media_type::SNIFF_BYTES {
+            let take = (media_type::SNIFF_BYTES - head.len()).min(n);
+            head.extend_from_slice(&buffer[..take]);
+        }
+        hasher.update(&buffer[..n]);
+        size += n as u64;
+    }
+    Ok((head, hasher.finalize().into(), size))
+}
+
+async fn accept(state: &AppState, upload: &Upload, path: &Path) -> anyhow::Result<UploadResult> {
+    let owned = path.to_owned();
+    let (head, sha256, size) = tokio::task::spawn_blocking(move || inspect(&owned)).await??;
+
+    let media_type: MediaType = match media_type::sniff(&head) {
+        Ok(t) => t,
+        Err(rejection) => {
+            return Ok(rejected(format!(
+                "{}: {}",
+                upload.filename,
+                rejection_message(&rejection)
+            )));
+        }
+    };
+    let limit_mb = match media_type.kind() {
+        Kind::Image => state.settings.get(&MAX_IMAGE_MEGABYTES).await?,
+        Kind::Video => state.settings.get(&MAX_VIDEO_MEGABYTES).await?,
+    };
+    if size > u64::from(limit_mb) * 1024 * 1024 {
+        return Ok(rejected(format!(
+            "{} is larger than the limit of {limit_mb} MB",
+            upload.filename
+        )));
+    }
+
+    let album = sqlx::query!(
+        "SELECT owner_id, slug FROM albums WHERE id = $1 AND trashed_at IS NULL",
+        upload.album_id
+    )
+    .fetch_optional(&state.db)
+    .await?;
+    let Some(album) = album else {
+        return Ok(rejected("the album was deleted while uploading"));
+    };
+    let link = |item: &str| format!("/a/{}/{item}", album.slug);
+    let options = &upload.options.0;
+
+    // A repeated upload from the same client finds the existing item.
+    if let Some(external_id) = &options.external_id
+        && let Some(existing) = find_external(state, album.owner_id, external_id).await?
+    {
+        return Ok(UploadResult::Duplicate {
+            link: format!("/a/{}/{}", existing.1, existing.0),
+            item: existing.0,
+            message: "this file was uploaded before with the same ID".into(),
+        });
+    }
+    if !options.add_duplicates {
+        let same = sqlx::query_scalar!(
+            "SELECT short_id FROM media_items
+             WHERE album_id = $1 AND original_sha256 = $2 AND trashed_at IS NULL
+             ORDER BY created_at LIMIT 1",
+            upload.album_id,
+            &sha256[..],
+        )
+        .fetch_optional(&state.db)
+        .await?;
+        if let Some(item) = same {
+            return Ok(UploadResult::Duplicate {
+                link: link(&item),
+                item,
+                message: format!(
+                    "{} is identical to a file already in this album",
+                    upload.filename
+                ),
+            });
+        }
+    }
+
+    // Into storage under a random path, then into the database. If the
+    // database step fails, the stored copy goes again.
+    let storage_path = Storage::random_path(media_type.name());
+    let (storage, source, target) = (state.storage.clone(), path.to_owned(), storage_path.clone());
+    tokio::task::spawn_blocking(move || storage.put(&source, &target)).await??;
+    match create_item(
+        state,
+        upload,
+        media_type,
+        sha256,
+        size,
+        &storage_path,
+        album.owner_id,
+    )
+    .await
+    {
+        Ok(Created::New(item)) => Ok(UploadResult::Accepted {
+            link: link(&item),
+            item,
+        }),
+        Ok(Created::Existing((item, slug))) => {
+            state.storage.delete(&storage_path)?;
+            Ok(UploadResult::Duplicate {
+                link: format!("/a/{slug}/{item}"),
+                item,
+                message: "this file was uploaded before with the same ID".into(),
+            })
+        }
+        Err(e) => {
+            if let Err(cleanup) = state.storage.delete(&storage_path) {
+                tracing::warn!(path = storage_path, error = %cleanup, "cannot remove a stored file");
+            }
+            Err(e)
+        }
+    }
+}
+
+fn rejection_message(rejection: &Rejection) -> String {
+    rejection.message()
+}
+
+async fn find_external(
+    state: &AppState,
+    owner: Uuid,
+    external_id: &str,
+) -> sqlx::Result<Option<(String, String)>> {
+    let row = sqlx::query!(
+        "SELECT m.short_id, a.slug FROM media_items m JOIN albums a ON a.id = m.album_id
+         WHERE m.owner_id = $1 AND m.external_id = $2",
+        owner,
+        external_id
+    )
+    .fetch_optional(&state.db)
+    .await?;
+    Ok(row.map(|r| (r.short_id, r.slug)))
+}
+
+enum Created {
+    New(String),
+    /// Another upload with the same external ID won the race.
+    Existing((String, String)),
+}
+
+#[allow(clippy::too_many_arguments)]
+async fn create_item(
+    state: &AppState,
+    upload: &Upload,
+    media_type: MediaType,
+    sha256: [u8; 32],
+    size: u64,
+    storage_path: &str,
+    owner: Uuid,
+) -> anyhow::Result<Created> {
+    let options = &upload.options.0;
+    let (short_id, media_key) = {
+        let mut rng = rand::rng();
+        (ShortId::generate(&mut rng), Secret::generate(&mut rng))
+    };
+    let item_id = crate::db::new_id();
+    let kind = match media_type.kind() {
+        Kind::Image => "image",
+        Kind::Video => "video",
+    };
+    let modified = options
+        .last_modified_ms
+        .and_then(|ms| OffsetDateTime::from_unix_timestamp_nanos(i128::from(ms) * 1_000_000).ok());
+
+    let mut tx = state.db.begin().await?;
+    let inserted = sqlx::query!(
+        "INSERT INTO media_items (id, album_id, owner_id, kind, short_id, media_key, original_sha256,
+                                  original_filename, file_modified_at, upload_time_zone, external_id)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)",
+        item_id,
+        upload.album_id,
+        owner,
+        kind,
+        short_id.as_str(),
+        media_key.expose(),
+        &sha256[..],
+        upload.filename,
+        modified,
+        options.time_zone,
+        options.external_id,
+    )
+    .execute(&mut *tx)
+    .await;
+    if let Err(sqlx::Error::Database(e)) = &inserted
+        && e.constraint() == Some("media_items_external_id_key")
+    {
+        drop(tx);
+        let external = options.external_id.as_deref().unwrap_or_default();
+        let existing = find_external(state, owner, external)
+            .await?
+            .ok_or_else(|| anyhow::anyhow!("lost the race"))?;
+        return Ok(Created::Existing(existing));
+    }
+    inserted?;
+    sqlx::query!(
+        "INSERT INTO media_files (id, item_id, role, item_version, generation, format, byte_size,
+                                  storage_target_id, storage_path)
+         VALUES ($1, $2, 'original', 1, 1, $3, $4, $5, $6)",
+        crate::db::new_id(),
+        item_id,
+        media_type.name(),
+        i64::try_from(size)?,
+        LOCAL_TARGET,
+        storage_path,
+    )
+    .execute(&mut *tx)
+    .await?;
+    queue::enqueue(
+        &mut *tx,
+        &NewJob::new(PROCESS_MEDIA, json!({ "item": item_id })),
+    )
+    .await?;
+    tx.commit().await?;
+    Ok(Created::New(short_id.as_str().to_owned()))
 }

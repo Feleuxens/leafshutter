@@ -11,7 +11,7 @@ use crate::api::AppState;
 use crate::api::album_tests::User;
 
 /// Calls the hook the way tusd does. `headers` are the browser's.
-async fn hook(
+pub(super) async fn hook(
     state: &AppState,
     secret: &str,
     kind: &str,
@@ -39,7 +39,7 @@ async fn hook(
 }
 
 /// The headers a signed-in browser sends with its upload.
-async fn browser_headers(user: &mut User) -> Value {
+pub(super) async fn browser_headers(user: &mut User) -> Value {
     let token = user.browser.csrf().await;
     let cookie = user
         .browser

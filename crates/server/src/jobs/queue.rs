@@ -21,10 +21,6 @@ fn interval(duration: Duration) -> PgInterval {
 
 /// A job to add to the queue.
 #[derive(Debug, Clone)]
-#[cfg_attr(
-    not(test),
-    expect(dead_code, reason = "used once the first job kind exists (#39)")
-)]
 pub struct NewJob {
     pub kind: &'static str,
     pub payload: Value,
@@ -32,10 +28,6 @@ pub struct NewJob {
 }
 
 impl NewJob {
-    #[cfg_attr(
-        not(test),
-        expect(dead_code, reason = "used once the first job kind exists (#39)")
-    )]
     pub fn new(kind: &'static str, payload: Value) -> Self {
         Self {
             kind,
@@ -46,10 +38,6 @@ impl NewJob {
 }
 
 /// Adds a job. Returns its ID.
-#[cfg_attr(
-    not(test),
-    expect(dead_code, reason = "used once the first job kind exists (#39)")
-)]
 pub async fn enqueue(db: impl PgExecutor<'_>, job: &NewJob) -> sqlx::Result<Uuid> {
     let id = new_id();
     sqlx::query!(

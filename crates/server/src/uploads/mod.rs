@@ -323,4 +323,6 @@ pub async fn remove_stale(db: &PgPool, dir: &Path) -> anyhow::Result<u64> {
 pub mod accept;
 
 #[cfg(test)]
+mod accept_tests;
+#[cfg(test)]
 mod tests;

@@ -1,0 +1,29 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT result AS \"result!: sqlx::types::Json<UploadResult>\" FROM uploads\n           WHERE tus_id = $1 AND user_id = $2 AND result IS NOT NULL",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "result!: sqlx::types::Json<UploadResult>",
+        "type_info": "Jsonb",
+        "origin": {
+          "Table": {
+            "table": "uploads",
+            "name": "result"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      true
+    ]
+  },
+  "hash": "70da3a4e082fdeccb4bf1770c19d509755cd58d090700f99cb82bee39c5aacb0"
+}

@@ -329,6 +329,19 @@ const PRIVATE_ROUTES: &[Case] = &[
             S::NOT_FOUND,
         ],
     ),
+    (
+        "GET /api/v1/uploads/{id}",
+        "/api/v1/uploads/AbCdEfGhIjKlMnOpQrStUv",
+        "GET",
+        no_body,
+        [
+            UNAUTHORIZED,
+            S::NOT_FOUND,
+            S::NOT_FOUND,
+            S::NOT_FOUND,
+            S::NOT_FOUND,
+        ],
+    ),
 ];
 
 const ROLES: [Option<&str>; 5] = [

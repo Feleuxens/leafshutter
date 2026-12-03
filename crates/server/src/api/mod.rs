@@ -17,6 +17,7 @@ pub(crate) mod albums;
 mod auth;
 pub mod error;
 mod health;
+mod uploads;
 
 #[cfg(test)]
 pub(crate) mod album_tests;
@@ -35,6 +36,7 @@ pub struct AppState {
     pub settings: Settings,
     pub auth: Arc<Auth>,
     pub uploads: Arc<crate::uploads::UploadConfig>,
+    pub storage: Arc<crate::storage::Storage>,
     /// Set once an owner exists; it never goes back.
     pub owner_known: Arc<AtomicBool>,
 }
@@ -45,12 +47,14 @@ impl AppState {
         settings: Settings,
         auth: Auth,
         uploads: crate::uploads::UploadConfig,
+        storage: crate::storage::Storage,
     ) -> Self {
         Self {
             db,
             settings,
             auth: Arc::new(auth),
             uploads: Arc::new(uploads),
+            storage: Arc::new(storage),
             owner_known: Arc::new(AtomicBool::new(false)),
         }
     }
@@ -81,6 +85,9 @@ impl AppState {
             crate::uploads::UploadConfig {
                 dir: std::env::temp_dir().join("leafshutter-test-uploads"),
                 hook_secret: Some("test-hook-secret".into()),
+            },
+            crate::storage::Storage {
+                root: std::env::temp_dir().join("leafshutter-test-media"),
             },
         )
     }
@@ -127,6 +134,7 @@ fn api_router() -> OpenApiRouter<AppState> {
         .routes(routes!(albums::renew_link))
         .routes(routes!(albums::resolve))
         .routes(routes!(admin::list_redirects, admin::delete_redirect))
+        .routes(routes!(uploads::upload_result))
         .routes(routes!(albums::list_managed_albums))
         .routes(routes!(albums::move_media))
 }

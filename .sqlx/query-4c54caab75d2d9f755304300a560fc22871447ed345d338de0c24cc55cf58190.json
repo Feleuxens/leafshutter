@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "DELETE FROM media_files WHERE item_id = $1 AND role = 'derivative' AND generation = $2",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Int4"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "4c54caab75d2d9f755304300a560fc22871447ed345d338de0c24cc55cf58190"
+}

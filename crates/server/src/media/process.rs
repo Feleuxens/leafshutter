@@ -1,9 +1,9 @@
 //! The `process_media` job: everything the worker does with a new upload.
 //!
 //! Every step that opens the file runs a tool in the sandbox. The steps so
-//! far: check the pixel limit and that the image decodes, read all metadata
-//! with exiftool, keep it privately, and fill in what follows from it.
-//! Derivatives (#41) come later.
+//! so far: check the pixel limit and that the image decodes, read all
+//! metadata with exiftool, keep it privately, fill in what follows from it,
+//! and make the SDR derivatives. HDR derivatives (#42) and videos come later.
 
 use std::path::Path;
 use std::sync::Arc;
@@ -29,6 +29,8 @@ pub struct MediaContext {
 struct Item {
     kind: String,
     storage_path: String,
+    version: i32,
+    generation: i32,
 }
 
 pub async fn process(ctx: JobContext, media: Arc<MediaContext>) -> anyhow::Result<()> {
@@ -40,7 +42,7 @@ pub async fn process(ctx: JobContext, media: Arc<MediaContext>) -> anyhow::Resul
         .parse()?;
     let item = sqlx::query_as!(
         Item,
-        "SELECT m.kind, f.storage_path FROM media_items m
+        "SELECT m.kind, f.storage_path, m.version, m.generation FROM media_items m
          JOIN media_files f ON f.item_id = m.id AND f.role = 'original' AND f.item_version = m.version
          WHERE m.id = $1",
         item_id
@@ -69,6 +71,33 @@ pub async fn process(ctx: JobContext, media: Arc<MediaContext>) -> anyhow::Resul
     let normalized = normalize(&raw);
     save(&ctx, item_id, &raw, &normalized, dimensions).await?;
     set_capture_time(&ctx, &media, item_id, &normalized).await?;
+
+    if let Some((width, height)) = dimensions {
+        let plan = super::derivatives::Plan::from_settings(&media.settings).await?;
+        let long_edge = u32::try_from(width.max(height)).unwrap_or(u32::MAX);
+        super::derivatives::generate(
+            &ctx.db,
+            &media.storage,
+            &media.limits,
+            &plan,
+            item_id,
+            item.version,
+            item.generation,
+            &input,
+            workdir.path(),
+            long_edge,
+            super::derivatives::colour_for(normalized.color_profile.as_deref()),
+        )
+        .await?;
+    }
+
+    // Only now is the item complete.
+    sqlx::query!(
+        "UPDATE media_items SET processed_at = now() WHERE id = $1",
+        item_id
+    )
+    .execute(&ctx.db)
+    .await?;
     ctx.set_progress(1.0).await?;
     Ok(())
 }
@@ -133,7 +162,7 @@ async fn save(
         "UPDATE media_items SET
              copyright_creator = coalesce(copyright_creator, $2),
              copyright_notice = coalesce(copyright_notice, $3),
-             processed_at = now(), updated_at = now()
+             updated_at = now()
          WHERE id = $1",
         item_id,
         normalized.creator,

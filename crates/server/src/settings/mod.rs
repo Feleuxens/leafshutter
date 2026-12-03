@@ -163,8 +163,78 @@ pub const TRASH_RETENTION_DAYS: Setting<u32> = Setting {
     check: |&v| whole_number_between(1, 365, v),
 };
 
+/// Sizes of the derivatives, as pixels on the long edge.
+pub const DERIVATIVE_SIZES: Setting<Vec<u32>> = Setting {
+    key: "media.derivative_sizes",
+    description: "Sizes of the web versions of each photo, in pixels on the long edge",
+    default: || vec![400, 800, 1600, 2400, 3200],
+    check: |sizes| {
+        if sizes.is_empty() || sizes.len() > 10 {
+            return Err("list 1 to 10 sizes".into());
+        }
+        if sizes.iter().any(|&s| !(64..=8192).contains(&s)) {
+            return Err("each size must be between 64 and 8192 pixels".into());
+        }
+        Ok(())
+    },
+};
+
+/// Formats of the derivatives, each in every size.
+pub const DERIVATIVE_FORMATS: Setting<Vec<String>> = Setting {
+    key: "media.derivative_formats",
+    description: "Formats of the web versions: avif, webp and jpeg (jpeg is always made as fallback)",
+    default: || vec!["avif".into(), "webp".into(), "jpeg".into()],
+    check: |formats| {
+        if formats
+            .iter()
+            .all(|f| matches!(f.as_str(), "avif" | "webp" | "jpeg"))
+            && !formats.is_empty()
+        {
+            Ok(())
+        } else {
+            Err("use avif, webp and jpeg only".into())
+        }
+    },
+};
+
+/// Encoder quality per format, 1–100.
+pub const QUALITY_AVIF: Setting<u32> = Setting {
+    key: "media.quality_avif",
+    description: "AVIF quality, 1 to 100",
+    default: || 55,
+    check: |&v| whole_number_between(1, 100, v),
+};
+
+pub const QUALITY_WEBP: Setting<u32> = Setting {
+    key: "media.quality_webp",
+    description: "WebP quality, 1 to 100",
+    default: || 80,
+    check: |&v| whole_number_between(1, 100, v),
+};
+
+pub const QUALITY_JPEG: Setting<u32> = Setting {
+    key: "media.quality_jpeg",
+    description: "JPEG quality, 1 to 100",
+    default: || 82,
+    check: |&v| whole_number_between(1, 100, v),
+};
+
+/// The size of the preview for link previews and search engines.
+pub const PREVIEW_SIZE: Setting<u32> = Setting {
+    key: "media.preview_size",
+    description: "Size of the preview image for link previews and search engines, in pixels on the long edge",
+    default: || 800,
+    check: |&v| whole_number_between(200, 2400, v),
+};
+
 /// Every setting an admin can edit.
 pub static ALL: &[&dyn Definition] = &[
+    &DERIVATIVE_SIZES,
+    &DERIVATIVE_FORMATS,
+    &QUALITY_AVIF,
+    &QUALITY_WEBP,
+    &QUALITY_JPEG,
+    &PREVIEW_SIZE,
     &SITE_TIME_ZONE,
     &TRASH_RETENTION_DAYS,
     &SESSION_IDLE_MINUTES,

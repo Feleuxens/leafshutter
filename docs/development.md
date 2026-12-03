@@ -16,7 +16,8 @@ database. You also know which checks to run before you commit.
 - **[just](https://just.systems)** to run the development tasks.
 - **vips** and **exiftool**, which the worker runs on uploaded files. On
   macOS: `brew install vips exiftool`. On Debian or Ubuntu:
-  `sudo apt install libvips-tools libimage-exiftool-perl`.
+  `sudo apt install libvips-tools libimage-exiftool-perl libheif-plugin-aomenc libheif-plugin-libde265`
+  (the two plugins add AVIF output and HEIC input).
 - **sqlx-cli** and **cargo-deny**, for the database query check and the
   dependency check:
 

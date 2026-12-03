@@ -143,7 +143,7 @@ pub(super) fn album_response(row: &AlbumRow, stats: Option<&Stats>, can_edit: bo
 }
 
 /// An album the request may see, with what the rules decided about it.
-pub(super) struct Opened {
+pub(crate) struct Opened {
     pub row: AlbumRow,
     pub path: Vec<PathRow>,
     pub effective: Effective<Uuid>,
@@ -215,7 +215,7 @@ pub(super) async fn open_album(
 
 /// Loads an album for a change: 404 unless the user may know it exists, 403
 /// unless they may make the change.
-pub(super) async fn album_for(
+pub(crate) async fn album_for(
     state: &AppState,
     user: &SessionUser,
     short_id: &str,
@@ -280,8 +280,8 @@ fn parse_date(value: &str) -> Result<Date, ApiError> {
         .map_err(|_| ApiError::Invalid("event_date: use the format YYYY-MM-DD".into()))
 }
 
-async fn check_time_zone(state: &AppState, zone: &str) -> Result<(), ApiError> {
-    if albums::is_time_zone(&state.db, zone).await? {
+async fn check_time_zone(_state: &AppState, zone: &str) -> Result<(), ApiError> {
+    if leafshutter_core::capture::is_time_zone(zone) {
         Ok(())
     } else {
         Err(ApiError::Invalid(format!(

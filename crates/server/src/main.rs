@@ -16,6 +16,7 @@ mod serve;
 mod settings;
 mod shutdown;
 mod telemetry;
+mod uploads;
 mod worker;
 
 /// Leafshutter, a self-hosted photo portfolio.

@@ -33,7 +33,8 @@ database. You also know which checks to run before you commit.
    just setup
    ```
 
-   You should see `Created .env with a new secret key.` The file holds your
+   You should see `Created .env with a new secret key.` and
+   `Installed tusd v2.10.4 at .data/bin/tusd.` The `.env` file holds your
    local settings; each variable is explained in `.env.example`. The defaults
    work as they are.
 
@@ -83,10 +84,16 @@ development data is kept.
 | Worker (`leafshutter worker`) | no port | `just dev` |
 | PostgreSQL 17 | `127.0.0.1:54329` | `just dev` or `just db-up` |
 | PostgreSQL 17 for tests | `127.0.0.1:54330` | `just test` |
+| tusd (uploads) | `127.0.0.1:1080` | `just dev` |
 
-In development, the web app forwards `/api` and `/media` to the API server, so
-the browser talks to one address, as it does behind a reverse proxy in
-production. The databases listen on ports 54329 and 54330 instead of 5432, so
+In development, the web app forwards `/api` and `/media` to the API server and
+`/upload` to tusd, so the browser talks to one address, as it does behind a
+reverse proxy in production.
+
+tusd runs as a program on your computer, not in Docker: its file locking
+doesn't work in folders that Docker shares from macOS. `just setup` downloads
+the version pinned in the `justfile` and checks it against
+`deploy/tusd.sha256`. Uploads land in `.data/uploads`, which Git ignores. The databases listen on ports 54329 and 54330 instead of 5432, so
 they don't collide with another PostgreSQL on your computer.
 
 The test database is separate from your development data. Each integration

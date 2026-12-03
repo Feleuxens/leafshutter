@@ -13,15 +13,15 @@ use crate::auth::Auth;
 use crate::settings::Settings;
 
 mod admin;
-mod albums;
+pub(crate) mod albums;
 mod auth;
 pub mod error;
 mod health;
 
 #[cfg(test)]
-mod album_tests;
+pub(crate) mod album_tests;
 #[cfg(test)]
-mod auth_tests;
+pub(crate) mod auth_tests;
 #[cfg(test)]
 mod permission_tests;
 #[cfg(test)]
@@ -34,16 +34,23 @@ pub struct AppState {
     pub db: PgPool,
     pub settings: Settings,
     pub auth: Arc<Auth>,
+    pub uploads: Arc<crate::uploads::UploadConfig>,
     /// Set once an owner exists; it never goes back.
     pub owner_known: Arc<AtomicBool>,
 }
 
 impl AppState {
-    pub fn new(db: PgPool, settings: Settings, auth: Auth) -> Self {
+    pub fn new(
+        db: PgPool,
+        settings: Settings,
+        auth: Auth,
+        uploads: crate::uploads::UploadConfig,
+    ) -> Self {
         Self {
             db,
             settings,
             auth: Arc::new(auth),
+            uploads: Arc::new(uploads),
             owner_known: Arc::new(AtomicBool::new(false)),
         }
     }
@@ -71,6 +78,10 @@ impl AppState {
                 crate::auth::password::for_tests(),
                 crate::auth::client_ip::TrustedProxies::default(),
             ),
+            crate::uploads::UploadConfig {
+                dir: std::env::temp_dir().join("leafshutter-test-uploads"),
+                hook_secret: Some("test-hook-secret".into()),
+            },
         )
     }
 }
@@ -123,6 +134,11 @@ fn api_router() -> OpenApiRouter<AppState> {
 pub fn router(state: AppState) -> axum::Router {
     let (router, _) = api_router().split_for_parts();
     router
+        // tusd's hook: authenticated by a shared secret, not part of the API.
+        .route(
+            "/api/internal/tusd",
+            axum::routing::post(crate::uploads::hook),
+        )
         .layer(axum::middleware::from_fn_with_state(
             state.clone(),
             crate::auth::require_csrf,

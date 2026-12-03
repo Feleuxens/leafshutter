@@ -179,7 +179,9 @@ impl FromRequestParts<AppState> for ClientIp {
 
 /// Rejects state-changing requests without a valid CSRF token.
 pub async fn require_csrf(State(state): State<AppState>, request: Request, next: Next) -> Response {
-    if request.method().is_safe() {
+    // tusd's hook calls carry a shared secret instead; they don't come from
+    // a browser.
+    if request.method().is_safe() || request.uri().path().starts_with("/api/internal/") {
         return next.run(request).await;
     }
     let jar = CookieJar::from_headers(request.headers());

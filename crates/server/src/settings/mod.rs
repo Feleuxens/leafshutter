@@ -122,8 +122,29 @@ pub const SESSION_LIFETIME_DAYS: Setting<u32> = Setting {
     check: |&v| whole_number_between(1, 365, v),
 };
 
+/// The largest image file accepted for upload.
+pub const MAX_IMAGE_MEGABYTES: Setting<u32> = Setting {
+    key: "uploads.max_image_megabytes",
+    description: "Largest image file accepted for upload, in megabytes",
+    default: 200,
+    check: |&v| whole_number_between(1, 10_000, v),
+};
+
+/// The largest video file accepted for upload.
+pub const MAX_VIDEO_MEGABYTES: Setting<u32> = Setting {
+    key: "uploads.max_video_megabytes",
+    description: "Largest video file accepted for upload, in megabytes",
+    default: 10_240,
+    check: |&v| whole_number_between(1, 1_000_000, v),
+};
+
 /// Every setting an admin can edit.
-pub static ALL: &[&dyn Definition] = &[&SESSION_IDLE_MINUTES, &SESSION_LIFETIME_DAYS];
+pub static ALL: &[&dyn Definition] = &[
+    &SESSION_IDLE_MINUTES,
+    &SESSION_LIFETIME_DAYS,
+    &MAX_IMAGE_MEGABYTES,
+    &MAX_VIDEO_MEGABYTES,
+];
 
 /// A secret value read from the store. `Debug` hides it.
 #[cfg_attr(

@@ -405,16 +405,6 @@ pub async fn create(db: &PgPool, album: &NewAlbum<'_>) -> sqlx::Result<AlbumRow>
     ))
 }
 
-/// Whether PostgreSQL knows this IANA time zone name.
-pub async fn is_time_zone(db: impl PgExecutor<'_>, name: &str) -> sqlx::Result<bool> {
-    sqlx::query_scalar!(
-        r#"SELECT EXISTS (SELECT 1 FROM pg_timezone_names WHERE name = $1) AS "exists!""#,
-        name
-    )
-    .fetch_one(db)
-    .await
-}
-
 /// Public top-level albums for the overview, newest event first. Lists that
 /// cross albums contain public albums only, whoever is looking.
 pub async fn public_top_level(db: impl PgExecutor<'_>) -> sqlx::Result<Vec<AlbumRow>> {

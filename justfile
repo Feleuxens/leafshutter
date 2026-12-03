@@ -8,6 +8,11 @@ compose := if `docker compose version >/dev/null 2>&1 && echo plugin || echo sta
 dev_db := compose + " -f deploy/compose.dev.yaml"
 test_db := compose + " -f deploy/compose.test.yaml"
 
+# tusd receives uploads. In development it runs natively, next to the server:
+# its file locking doesn't work on folders Docker shares from macOS.
+tusd_version := "v2.10.4"
+tusd := ".data/bin/tusd"
+
 # List the tasks.
 default:
     @just --list
@@ -18,22 +23,34 @@ setup:
     set -euo pipefail
     if [ ! -f .env ]; then
         key="$(openssl rand -base64 32)"
-        sed "s|^LEAFSHUTTER_SECRET_KEY=.*|LEAFSHUTTER_SECRET_KEY=${key}|" .env.example > .env
+        hook="$(openssl rand -hex 32)"
+        sed -e "s|^LEAFSHUTTER_SECRET_KEY=.*|LEAFSHUTTER_SECRET_KEY=${key}|" \
+            -e "s|^LEAFSHUTTER_HOOK_SECRET=.*|LEAFSHUTTER_HOOK_SECRET=${hook}|" .env.example > .env
         echo "Created .env with a new secret key."
     fi
+    mkdir -p .data/uploads .data/media
     npm --prefix web ci
+    just _tusd
 
 # Start the dev database, apply migrations, then run server, worker and web. Ctrl-C stops all.
 dev: _require-env db-up
     #!/usr/bin/env bash
     set -euo pipefail
+    mkdir -p .data/uploads .data/media
     [ -d web/node_modules ] || npm --prefix web ci
     cargo build --bin leafshutter
     ./target/debug/leafshutter migrate
     trap 'kill $(jobs -p) 2>/dev/null || true' EXIT
     trap 'exit 0' INT TERM
+    [ -x {{tusd}} ] || just _tusd
     ./target/debug/leafshutter serve &
     ./target/debug/leafshutter worker &
+    {{tusd}} -host 127.0.0.1 -port 1080 -base-path /upload/ -behind-proxy \
+        -upload-dir .data/uploads -disable-download -disable-cors \
+        -show-greeting=false -expose-metrics=false \
+        -hooks-http "http://127.0.0.1:8080/api/internal/tusd?secret=${LEAFSHUTTER_HOOK_SECRET}" \
+        -hooks-enabled-events pre-create,pre-finish,post-finish,post-terminate \
+        -hooks-http-timeout 300s -hooks-http-size-limit 65536 &
     # --ignore-lock keeps Astro in the foreground even when it detects a coding
     # agent, so Ctrl-C stops it together with the rest.
     npm --prefix web run dev -- --ignore-lock &
@@ -43,6 +60,34 @@ dev: _require-env db-up
 create-owner: _require-env db-up
     cargo run --quiet --bin leafshutter -- migrate
     cargo run --quiet --bin leafshutter -- create-owner
+
+# Download tusd for this machine, checked against deploy/tusd.sha256.
+_tusd:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    case "$(uname -s)-$(uname -m)" in
+        Darwin-arm64) asset=tusd_darwin_arm64.zip ;;
+        Darwin-x86_64) asset=tusd_darwin_amd64.zip ;;
+        Linux-x86_64) asset=tusd_linux_amd64.tar.gz ;;
+        Linux-aarch64) asset=tusd_linux_arm64.tar.gz ;;
+        *) echo "error: no tusd download for $(uname -s)-$(uname -m)" >&2; exit 1 ;;
+    esac
+    expected="$(grep " ${asset}$" deploy/tusd.sha256 | cut -d' ' -f1)"
+    tmp="$(mktemp -d)"
+    trap 'rm -rf "$tmp"' EXIT
+    curl -fsSL -o "$tmp/$asset" "https://github.com/tus/tusd/releases/download/{{tusd_version}}/$asset"
+    actual="$(shasum -a 256 "$tmp/$asset" | cut -d' ' -f1)"
+    if [ "$actual" != "$expected" ]; then
+        echo "error: $asset has checksum $actual, expected $expected" >&2
+        exit 1
+    fi
+    case "$asset" in
+        *.zip) unzip -q -o "$tmp/$asset" -d "$tmp" ;;
+        *) tar -xzf "$tmp/$asset" -C "$tmp" ;;
+    esac
+    mkdir -p "$(dirname {{tusd}})"
+    install -m 755 "$(find "$tmp" -type f -name tusd | head -1)" {{tusd}}
+    echo "Installed tusd {{tusd_version}} at {{tusd}}."
 
 # Start the dev database and wait until it accepts connections.
 db-up:

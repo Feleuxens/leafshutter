@@ -26,7 +26,34 @@ pub async fn run(args: &config::Worker) -> anyhow::Result<()> {
         ..WorkerConfig::default()
     };
     tracing::info!(version = leafshutter_core::VERSION, "starting worker");
+    let maintenance = tokio::spawn(maintenance(
+        db.clone(),
+        args.upload_dir.upload_dir.clone(),
+        shutdown.clone(),
+    ));
     jobs::run(db.clone(), registry, config, shutdown).await?;
+    maintenance.await?;
     db.close().await;
     Ok(())
+}
+
+/// Regular housekeeping while the worker runs: removes uploads that never
+/// finished.
+async fn maintenance(
+    db: sqlx::PgPool,
+    upload_dir: std::path::PathBuf,
+    shutdown: CancellationToken,
+) {
+    let mut ticks = tokio::time::interval(std::time::Duration::from_secs(15 * 60));
+    loop {
+        tokio::select! {
+            () = shutdown.cancelled() => return,
+            _ = ticks.tick() => {}
+        }
+        match crate::uploads::remove_stale(&db, &upload_dir).await {
+            Ok(0) => {}
+            Ok(removed) => tracing::info!(removed, "removed stale uploads"),
+            Err(error) => tracing::warn!("cannot remove stale uploads: {error:#}"),
+        }
+    }
 }

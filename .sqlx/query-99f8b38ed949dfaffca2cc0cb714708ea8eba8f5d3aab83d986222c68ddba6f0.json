@@ -1,0 +1,28 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "DELETE FROM uploads WHERE created_at < now() - make_interval(secs => $1) RETURNING tus_id",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "tus_id",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "uploads",
+            "name": "tus_id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Float8"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "99f8b38ed949dfaffca2cc0cb714708ea8eba8f5d3aab83d986222c68ddba6f0"
+}

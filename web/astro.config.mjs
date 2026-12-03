@@ -3,9 +3,11 @@ import { defineConfig, envField } from 'astro/config';
 import node from '@astrojs/node';
 import react from '@astrojs/react';
 
-// In development, forward API and media requests to the Rust server, so the
+// In development, forward API and media requests to the Rust server and
+// uploads to tusd, so the
 // browser sees one origin, as it will behind the reverse proxy in production.
 const apiUrl = process.env.LEAFSHUTTER_API_URL ?? 'http://127.0.0.1:8080';
+const tusdUrl = process.env.LEAFSHUTTER_TUSD_URL ?? 'http://127.0.0.1:1080';
 
 export default defineConfig({
   // Every page is rendered per request, because access is checked per request.
@@ -28,6 +30,7 @@ export default defineConfig({
       proxy: {
         '/api': apiUrl,
         '/media': apiUrl,
+        '/upload': tusdUrl,
       },
     },
   },

@@ -25,6 +25,9 @@ rustc-ice-*.txt
 
 test-files/
 
+# Uploads and media of the development instance
+.data/
+
 AGENTS.md
 CLAUDE.md
 .DS_STORE

@@ -23,6 +23,14 @@ pub struct Database {
     pub database_url: String,
 }
 
+/// Where tusd stores incoming uploads. Shared between tusd, the server and
+/// the worker.
+#[derive(Args)]
+pub struct UploadDir {
+    #[arg(long, env = "LEAFSHUTTER_UPLOAD_DIR", default_value = "/data/uploads")]
+    pub upload_dir: std::path::PathBuf,
+}
+
 /// The key that encrypts secret settings.
 #[derive(Args)]
 pub struct SecretKey {
@@ -71,6 +79,15 @@ pub struct Serve {
 
     #[command(flatten)]
     pub argon2: Argon2,
+
+    #[command(flatten)]
+    pub upload_dir: UploadDir,
+
+    /// The secret tusd sends with every hook call (in the hook URL). Uploads
+    /// are refused while it isn't set. Generate one with
+    /// `openssl rand -hex 32`.
+    #[arg(long, env = "LEAFSHUTTER_HOOK_SECRET", hide_env_values = true)]
+    pub hook_secret: Option<String>,
 }
 
 #[derive(Args)]
@@ -130,6 +147,9 @@ pub struct Argon2 {
 pub struct Worker {
     #[command(flatten)]
     pub database: Database,
+
+    #[command(flatten)]
+    pub upload_dir: UploadDir,
 
     #[command(flatten)]
     pub secret_key: SecretKey,

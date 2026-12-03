@@ -19,6 +19,7 @@ const PUBLIC_ROUTES: &[(&str, &str)] = &[
     // Visibility rules decide; tested in album_tests.rs.
     ("GET", "/api/v1/albums"),
     ("GET", "/api/v1/albums/{id}"),
+    ("GET", "/api/v1/resolve"),
 ];
 
 use StatusCode as S;
@@ -304,6 +305,26 @@ const PRIVATE_ROUTES: &[Case] = &[
             UNAUTHORIZED,
             S::NOT_FOUND,
             S::NOT_FOUND,
+            S::NOT_FOUND,
+            S::NOT_FOUND,
+        ],
+    ),
+    (
+        "GET /api/v1/admin/redirects",
+        "/api/v1/admin/redirects",
+        "GET",
+        no_body,
+        [UNAUTHORIZED, FORBIDDEN, FORBIDDEN, S::OK, S::OK],
+    ),
+    (
+        "DELETE /api/v1/admin/redirects",
+        "/api/v1/admin/redirects?path=/a/none",
+        "DELETE",
+        no_body,
+        [
+            UNAUTHORIZED,
+            FORBIDDEN,
+            FORBIDDEN,
             S::NOT_FOUND,
             S::NOT_FOUND,
         ],

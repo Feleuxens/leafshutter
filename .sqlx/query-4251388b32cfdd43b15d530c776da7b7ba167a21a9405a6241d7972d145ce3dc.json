@@ -1,0 +1,98 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT r.old_path, r.target_kind, a.short_id AS \"album_short_id?\", a.slug AS \"album_slug?\",\n                  a.title AS \"album_title?\", r.created_at, r.last_used_at\n           FROM redirects r LEFT JOIN albums a ON a.id = r.album_id\n           ORDER BY r.last_used_at ASC NULLS FIRST, r.created_at, r.old_path",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "old_path",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "redirects",
+            "name": "old_path"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "target_kind",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "redirects",
+            "name": "target_kind"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "album_short_id?",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "albums",
+            "name": "short_id"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "album_slug?",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "albums",
+            "name": "slug"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "album_title?",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "albums",
+            "name": "title"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "created_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "redirects",
+            "name": "created_at"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "last_used_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "redirects",
+            "name": "last_used_at"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      true
+    ]
+  },
+  "hash": "4251388b32cfdd43b15d530c776da7b7ba167a21a9405a6241d7972d145ce3dc"
+}

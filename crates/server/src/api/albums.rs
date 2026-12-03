@@ -256,6 +256,25 @@ fn check_description(description: &str) -> Result<(), ApiError> {
     Ok(())
 }
 
+/// Checks a slug someone typed in: valid, and not used by another album or
+/// by a redirect to another album.
+async fn check_new_slug(state: &AppState, slug: &str, album: Uuid) -> Result<String, ApiError> {
+    let slug = leafshutter_core::slug::Slug::parse(slug)
+        .map_err(|e| ApiError::Invalid(format!("slug: {e}")))?;
+    if albums::by_slug(&state.db, slug.as_str()).await?.is_some() {
+        return Err(ApiError::Conflict(
+            "slug: another album uses this slug".into(),
+        ));
+    }
+    let redirect = crate::redirects::album_for_slug(&state.db, slug.as_str()).await?;
+    if redirect.is_some_and(|target| target != album) {
+        return Err(ApiError::Conflict(
+            "slug: an old link to another album uses this slug; delete that redirect first".into(),
+        ));
+    }
+    Ok(slug.as_str().to_owned())
+}
+
 fn parse_date(value: &str) -> Result<Date, ApiError> {
     Date::parse(value, DATE_FORMAT)
         .map_err(|_| ApiError::Invalid("event_date: use the format YYYY-MM-DD".into()))
@@ -633,6 +652,8 @@ where
 #[derive(Debug, Default, Deserialize, ToSchema)]
 pub struct AlbumChanges {
     pub title: Option<String>,
+    /// A new URL slug. The old URL keeps working and redirects here.
+    pub slug: Option<String>,
     pub description: Option<String>,
     /// IANA time zone name, or null for the site default.
     #[serde(default, deserialize_with = "present")]
@@ -699,6 +720,26 @@ pub async fn update_album(
         None => None,
     };
 
+    let new_slug = match &changes.slug {
+        Some(slug) if *slug != album.slug => Some(check_new_slug(&state, slug, album.id).await?),
+        _ => None,
+    };
+
+    let mut tx = state.db.begin().await?;
+    if let Some(slug) = &new_slug {
+        // Taking back a former slug of this album removes its redirect.
+        crate::redirects::remove_album_slug(&mut *tx, slug).await?;
+        sqlx::query!("UPDATE albums SET slug = $2 WHERE id = $1", album.id, slug)
+            .execute(&mut *tx)
+            .await?;
+        crate::redirects::add_album(&mut tx, &album.slug, album.id).await?;
+        tracing::info!(
+            album = album.short_id,
+            from = album.slug,
+            to = slug,
+            "slug changed"
+        );
+    }
     sqlx::query!(
         "UPDATE albums SET
              title = coalesce($2, title),
@@ -720,8 +761,9 @@ pub async fn update_album(
         cover.is_some(),
         cover.flatten(),
     )
-    .execute(&state.db)
+    .execute(&mut *tx)
     .await?;
+    tx.commit().await?;
     let row = albums::by_short_id(&state.db, &id)
         .await?
         .ok_or(ApiError::NotFound)?;
@@ -987,5 +1029,95 @@ pub async fn renew_link(
     tracing::info!(album = album.row.short_id, by = %user.user_id, renewed, "unlisted link renewed");
     Ok(Json(NewLink {
         link_secret: secret,
+    }))
+}
+
+#[derive(Debug, Deserialize, IntoParams)]
+pub struct ResolveQuery {
+    /// The slug from the page URL (`/a/{slug}`).
+    pub slug: String,
+    /// The photo's short ID, for photo pages (`/a/{slug}/{photo}`).
+    pub photo: Option<String>,
+    /// The secret from an unlisted link.
+    pub secret: Option<String>,
+}
+
+/// Where a page URL points now.
+#[derive(Debug, Serialize, ToSchema)]
+pub struct Resolved {
+    /// The album's short ID.
+    pub album: String,
+    /// The album's current slug.
+    pub slug: String,
+    /// The photo's short ID, when one was asked for.
+    pub photo: Option<String>,
+    /// The URL is outdated: answer with a permanent redirect (301) to the
+    /// current slug (and the photo's current album).
+    pub redirect: bool,
+}
+
+/// Finds the album (and photo) behind a page URL, following redirects from
+/// old slugs. Answers 404 unless the visitor may open the target, so a
+/// redirect never reveals a non-public album.
+#[utoipa::path(
+    get,
+    path = "/api/v1/resolve",
+    tag = "albums",
+    params(ResolveQuery),
+    responses((status = OK, body = Resolved), (status = NOT_FOUND, body = ErrorBody))
+)]
+pub async fn resolve(
+    State(state): State<AppState>,
+    MaybeUser(user): MaybeUser,
+    Query(query): Query<ResolveQuery>,
+) -> Result<Json<Resolved>, ApiError> {
+    let secret = query.secret.as_deref();
+    let (album, mut redirect) = match albums::by_slug(&state.db, &query.slug).await? {
+        Some(row) => (row, false),
+        None => {
+            let id = crate::redirects::album_for_slug(&state.db, &query.slug)
+                .await?
+                .ok_or(ApiError::NotFound)?;
+            (
+                albums::by_id(&state.db, id)
+                    .await?
+                    .ok_or(ApiError::NotFound)?,
+                true,
+            )
+        }
+    };
+    // The same rules as opening the album directly.
+    let opened = open_album(&state, user.as_ref(), &album.short_id, secret).await?;
+    if redirect {
+        crate::redirects::mark_used(&state.db, &query.slug).await?;
+    }
+
+    let mut target = opened.row;
+    let photo = match &query.photo {
+        None => None,
+        Some(photo) => {
+            let item = sqlx::query!(
+                "SELECT m.short_id, a.short_id AS album_short_id FROM media_items m
+                 JOIN albums a ON a.id = m.album_id
+                 WHERE m.short_id = $1 AND m.trashed_at IS NULL",
+                photo
+            )
+            .fetch_optional(&state.db)
+            .await?
+            .ok_or(ApiError::NotFound)?;
+            if item.album_short_id != target.short_id {
+                // The photo moved: follow it, if the visitor may see it there.
+                let moved = open_album(&state, user.as_ref(), &item.album_short_id, secret).await?;
+                target = moved.row;
+                redirect = true;
+            }
+            Some(item.short_id)
+        }
+    };
+    Ok(Json(Resolved {
+        album: target.short_id,
+        slug: target.slug,
+        photo,
+        redirect,
     }))
 }

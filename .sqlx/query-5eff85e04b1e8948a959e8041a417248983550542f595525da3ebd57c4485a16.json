@@ -1,0 +1,28 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT album_id AS \"album_id!\" FROM redirects WHERE old_path = $1 AND target_kind = 'album'",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "album_id!",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "redirects",
+            "name": "album_id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text"
+      ]
+    },
+    "nullable": [
+      true
+    ]
+  },
+  "hash": "5eff85e04b1e8948a959e8041a417248983550542f595525da3ebd57c4485a16"
+}

@@ -99,16 +99,19 @@ pub enum InstanceAction {
     ManageSettings,
     /// Background jobs: list, retry and discard failed ones.
     ManageJobs,
+    /// Redirects from old URLs: list and delete.
+    ManageRedirects,
     TransferOwnership,
 }
 
 impl InstanceAction {
-    pub const ALL: [Self; 6] = [
+    pub const ALL: [Self; 7] = [
         Self::ManageOwnAccount,
         Self::CreateAlbum,
         Self::ManageUsers,
         Self::ManageSettings,
         Self::ManageJobs,
+        Self::ManageRedirects,
         Self::TransferOwnership,
     ];
 }
@@ -121,7 +124,7 @@ pub fn check_instance<U>(actor: Option<&Actor<U>>, action: InstanceAction) -> De
     let allowed = match action {
         ManageOwnAccount => true,
         CreateAlbum => actor.role >= Role::Editor,
-        ManageUsers | ManageSettings | ManageJobs => actor.role.is_admin(),
+        ManageUsers | ManageSettings | ManageJobs | ManageRedirects => actor.role.is_admin(),
         TransferOwnership => actor.role == Role::Owner,
     };
     if allowed {
@@ -225,6 +228,7 @@ mod tests {
             (ManageUsers, Forbidden, Forbidden, Allow, Allow),
             (ManageSettings, Forbidden, Forbidden, Allow, Allow),
             (ManageJobs, Forbidden, Forbidden, Allow, Allow),
+            (ManageRedirects, Forbidden, Forbidden, Allow, Allow),
             (TransferOwnership, Forbidden, Forbidden, Forbidden, Allow),
         ];
         assert_eq!(

@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE redirects SET last_used_at = now() WHERE old_path = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "2c4d704c600985fda3855862742bb5532174e8d5038ff83d0b722a21a7f19602"
+}

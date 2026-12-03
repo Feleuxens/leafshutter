@@ -284,6 +284,85 @@
         }
       }
     },
+    "/api/v1/admin/redirects": {
+      "get": {
+        "tags": [
+          "admin"
+        ],
+        "summary": "Every redirect, least recently used first.",
+        "operationId": "list_redirects",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Redirect"
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "admin"
+        ],
+        "summary": "Deletes a redirect. The old URL then answers 404.",
+        "operationId": "delete_redirect",
+        "parameters": [
+          {
+            "name": "path",
+            "in": "query",
+            "description": "The old path to stop redirecting, for example `/a/old-slug`.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "X-CSRF-Token",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {},
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/admin/settings": {
       "get": {
         "tags": [
@@ -1305,6 +1384,70 @@
           }
         }
       }
+    },
+    "/api/v1/resolve": {
+      "get": {
+        "tags": [
+          "albums"
+        ],
+        "summary": "Finds the album (and photo) behind a page URL, following redirects from\nold slugs. Answers 404 unless the visitor may open the target, so a\nredirect never reveals a non-public album.",
+        "operationId": "resolve",
+        "parameters": [
+          {
+            "name": "slug",
+            "in": "query",
+            "description": "The slug from the page URL (`/a/{slug}`).",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "photo",
+            "in": "query",
+            "description": "The photo's short ID, for photo pages (`/a/{slug}/{photo}`).",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          {
+            "name": "secret",
+            "in": "query",
+            "description": "The secret from an unlisted link.",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Resolved"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -1438,6 +1581,13 @@
               "null"
             ],
             "description": "`YYYY-MM-DD`, or null for none."
+          },
+          "slug": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "A new URL slug. The old URL keeps working and redirects here."
           },
           "sort_order": {
             "oneOf": [
@@ -1770,6 +1920,86 @@
           "ready",
           "unavailable"
         ]
+      },
+      "Redirect": {
+        "type": "object",
+        "description": "A redirect from an old URL.",
+        "required": [
+          "path",
+          "target_kind",
+          "created_at"
+        ],
+        "properties": {
+          "album": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The target album's short ID, current slug and title."
+          },
+          "album_slug": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "album_title": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "last_used_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "Last time a visitor followed it; null if never."
+          },
+          "path": {
+            "type": "string",
+            "description": "The old path, for example `/a/old-slug`."
+          },
+          "target_kind": {
+            "type": "string",
+            "description": "What it points to: `album`."
+          }
+        }
+      },
+      "Resolved": {
+        "type": "object",
+        "description": "Where a page URL points now.",
+        "required": [
+          "album",
+          "slug",
+          "redirect"
+        ],
+        "properties": {
+          "album": {
+            "type": "string",
+            "description": "The album's short ID."
+          },
+          "photo": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The photo's short ID, when one was asked for."
+          },
+          "redirect": {
+            "type": "boolean",
+            "description": "The URL is outdated: answer with a permanent redirect (301) to the\ncurrent slug (and the photo's current album)."
+          },
+          "slug": {
+            "type": "string",
+            "description": "The album's current slug."
+          }
+        }
       },
       "SessionEntry": {
         "type": "object",

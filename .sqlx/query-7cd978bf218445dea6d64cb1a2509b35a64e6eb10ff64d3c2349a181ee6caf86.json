@@ -1,0 +1,23 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT slug AS \"slug!\" FROM albums WHERE slug = $1 OR slug LIKE $1 || '-%'\n           UNION\n           SELECT substr(old_path, 4) FROM redirects\n           WHERE old_path = '/a/' || $1 OR old_path LIKE '/a/' || $1 || '-%'",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "slug!",
+        "type_info": "Text",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "7cd978bf218445dea6d64cb1a2509b35a64e6eb10ff64d3c2349a181ee6caf86"
+}

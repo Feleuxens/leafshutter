@@ -10,6 +10,7 @@ mod db;
 mod jobs;
 mod migrate;
 mod owner;
+mod redirects;
 mod serve;
 mod settings;
 mod shutdown;

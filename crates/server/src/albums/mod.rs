@@ -65,6 +65,18 @@ macro_rules! select_albums {
     };
 }
 
+pub async fn by_slug(db: impl PgExecutor<'_>, slug: &str) -> sqlx::Result<Option<AlbumRow>> {
+    select_albums!("WHERE a.slug = $1", slug)
+        .fetch_optional(db)
+        .await
+}
+
+pub async fn by_id(db: impl PgExecutor<'_>, id: Uuid) -> sqlx::Result<Option<AlbumRow>> {
+    select_albums!("WHERE a.id = $1", id)
+        .fetch_optional(db)
+        .await
+}
+
 pub async fn by_short_id(
     db: impl PgExecutor<'_>,
     short_id: &str,
@@ -323,8 +335,13 @@ pub async fn unique_slug(db: impl PgExecutor<'_>, title: &str) -> sqlx::Result<S
         .get(..72)
         .map_or(base.as_str(), |b| b.trim_end_matches('-'))
         .to_owned();
+    // Slugs of other albums and old slugs that still redirect are both taken,
+    // so a new album never hides someone's old link.
     let taken: Vec<String> = sqlx::query_scalar!(
-        "SELECT slug FROM albums WHERE slug = $1 OR slug LIKE $1 || '-%'",
+        r#"SELECT slug AS "slug!" FROM albums WHERE slug = $1 OR slug LIKE $1 || '-%'
+           UNION
+           SELECT substr(old_path, 4) FROM redirects
+           WHERE old_path = '/a/' || $1 OR old_path LIKE '/a/' || $1 || '-%'"#,
         base
     )
     .fetch_all(db)

@@ -126,6 +126,24 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/redirects": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Every redirect, least recently used first. */
+        get: operations["list_redirects"];
+        put?: never;
+        post?: never;
+        /** Deletes a redirect. The old URL then answers 404. */
+        delete: operations["delete_redirect"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/settings": {
         parameters: {
             query?: never;
@@ -433,6 +451,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/resolve": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Finds the album (and photo) behind a page URL, following redirects from
+         *     old slugs. Answers 404 unless the visitor may open the target, so a
+         *     redirect never reveals a non-public album.
+         */
+        get: operations["resolve"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -477,6 +516,8 @@ export interface components {
             description?: string | null;
             /** @description `YYYY-MM-DD`, or null for none. */
             event_date?: string | null;
+            /** @description A new URL slug. The old URL keeps working and redirects here. */
+            slug?: string | null;
             sort_order?: components["schemas"]["SortOrder"] | null;
             /** @description IANA time zone name, or null for the site default. */
             time_zone?: string | null;
@@ -588,6 +629,38 @@ export interface components {
         };
         /** @enum {string} */
         ReadinessStatus: "ready" | "unavailable";
+        /** @description A redirect from an old URL. */
+        Redirect: {
+            /** @description The target album's short ID, current slug and title. */
+            album?: string | null;
+            album_slug?: string | null;
+            album_title?: string | null;
+            /** Format: date-time */
+            created_at: string;
+            /**
+             * Format: date-time
+             * @description Last time a visitor followed it; null if never.
+             */
+            last_used_at?: string | null;
+            /** @description The old path, for example `/a/old-slug`. */
+            path: string;
+            /** @description What it points to: `album`. */
+            target_kind: string;
+        };
+        /** @description Where a page URL points now. */
+        Resolved: {
+            /** @description The album's short ID. */
+            album: string;
+            /** @description The photo's short ID, when one was asked for. */
+            photo?: string | null;
+            /**
+             * @description The URL is outdated: answer with a permanent redirect (301) to the
+             *     current slug (and the photo's current album).
+             */
+            redirect: boolean;
+            /** @description The album's current slug. */
+            slug: string;
+        };
         /** @description One of the user's active sessions. */
         SessionEntry: {
             /** @description This is the session making the request. */
@@ -888,6 +961,71 @@ export interface operations {
             };
             /** @description No active admin with this username */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    list_redirects: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Redirect"][];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    delete_redirect: {
+        parameters: {
+            query: {
+                /** @description The old path to stop redirecting, for example `/a/old-slug`. */
+                path: string;
+            };
+            header: {
+                "X-CSRF-Token": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -1648,6 +1786,40 @@ export interface operations {
                 content?: never;
             };
             401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    resolve: {
+        parameters: {
+            query: {
+                /** @description The slug from the page URL (`/a/{slug}`). */
+                slug: string;
+                /** @description The photo's short ID, for photo pages (`/a/{slug}/{photo}`). */
+                photo?: string | null;
+                /** @description The secret from an unlisted link. */
+                secret?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Resolved"];
+                };
+            };
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };

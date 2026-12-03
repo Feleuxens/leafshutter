@@ -238,3 +238,77 @@ pub async fn hand_over_ownership(
         Err(crate::owner::HandOverError::Database(e)) => Err(e.into()),
     }
 }
+
+/// A redirect from an old URL.
+#[derive(Debug, Serialize, ToSchema)]
+pub struct Redirect {
+    /// The old path, for example `/a/old-slug`.
+    pub path: String,
+    /// What it points to: `album`.
+    pub target_kind: String,
+    /// The target album's short ID, current slug and title.
+    pub album: Option<String>,
+    pub album_slug: Option<String>,
+    pub album_title: Option<String>,
+    #[serde(with = "time::serde::rfc3339")]
+    pub created_at: OffsetDateTime,
+    /// Last time a visitor followed it; null if never.
+    #[serde(with = "time::serde::rfc3339::option")]
+    pub last_used_at: Option<OffsetDateTime>,
+}
+
+/// Every redirect, least recently used first.
+#[utoipa::path(
+    get,
+    path = "/api/v1/admin/redirects",
+    tag = "admin",
+    responses((status = OK, body = Vec<Redirect>), (status = FORBIDDEN, body = ErrorBody))
+)]
+pub async fn list_redirects(
+    State(state): State<AppState>,
+    CurrentUser(user): CurrentUser,
+) -> Result<Json<Vec<Redirect>>, ApiError> {
+    user.permit(InstanceAction::ManageRedirects)?;
+    let rows = crate::redirects::list(&state.db).await?;
+    Ok(Json(
+        rows.into_iter()
+            .map(|r| Redirect {
+                path: r.old_path,
+                target_kind: r.target_kind,
+                album: r.album_short_id,
+                album_slug: r.album_slug,
+                album_title: r.album_title,
+                created_at: r.created_at,
+                last_used_at: r.last_used_at,
+            })
+            .collect(),
+    ))
+}
+
+#[derive(Debug, Deserialize, utoipa::IntoParams)]
+pub struct RedirectQuery {
+    /// The old path to stop redirecting, for example `/a/old-slug`.
+    pub path: String,
+}
+
+/// Deletes a redirect. The old URL then answers 404.
+#[utoipa::path(
+    delete,
+    path = "/api/v1/admin/redirects",
+    tag = "admin",
+    params(RedirectQuery, ("X-CSRF-Token" = String, Header)),
+    responses((status = NO_CONTENT), (status = NOT_FOUND, body = ErrorBody), (status = FORBIDDEN, body = ErrorBody))
+)]
+pub async fn delete_redirect(
+    State(state): State<AppState>,
+    CurrentUser(user): CurrentUser,
+    axum::extract::Query(query): axum::extract::Query<RedirectQuery>,
+) -> Result<StatusCode, ApiError> {
+    user.permit(InstanceAction::ManageRedirects)?;
+    if crate::redirects::delete(&state.db, &query.path).await? {
+        tracing::info!(path = query.path, by = %user.user_id, "redirect deleted");
+        Ok(StatusCode::NO_CONTENT)
+    } else {
+        Err(ApiError::NotFound)
+    }
+}

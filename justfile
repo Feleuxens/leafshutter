@@ -39,6 +39,11 @@ dev: _require-env db-up
     npm --prefix web run dev -- --ignore-lock &
     wait
 
+# Create the owner account in the dev database. Asks for name, username, email and password.
+create-owner: _require-env db-up
+    cargo run --quiet --bin leafshutter -- migrate
+    cargo run --quiet --bin leafshutter -- create-owner
+
 # Start the dev database and wait until it accepts connections.
 db-up:
     {{dev_db}} up -d --wait

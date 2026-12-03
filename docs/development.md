@@ -44,8 +44,8 @@ database. You also know which checks to run before you commit.
    takes a few minutes. When it's ready, the output contains
    `server listening`, `worker started` and the web app's address.
 
-3. Open <http://localhost:4321>. You should see **Leafshutter** and
-   **API: ok**.
+3. Open <http://localhost:4321>. On a new database you should see **Set up
+   Leafshutter**: every page shows this until an owner account exists.
 
 4. Check that the server reaches the database:
 
@@ -54,6 +54,17 @@ database. You also know which checks to run before you commit.
    ```
 
    You should see `{"status":"ready"}`.
+
+5. Create your owner account. Until it exists, every page shows the setup
+   instructions instead. In a second terminal, run:
+
+   ```sh
+   just create-owner
+   ```
+
+   Answer the questions for name, username, email address and password. You
+   should see `Created the owner account …`. Reload the page in your browser.
+   You should now see **Leafshutter** and **API: ok**.
 
 To stop everything, press Ctrl-C in the terminal running `just dev`. The
 database keeps running in the background, so the next start is faster. To stop
@@ -86,6 +97,7 @@ Run `just` to list every task.
 | Command | What it does |
 |---|---|
 | `just dev` | Starts the database, applies migrations, then runs the server, worker and web app |
+| `just create-owner` | Creates the owner account in the dev database |
 | `just gen` | Regenerates the OpenAPI schema and the web app's API types |
 | `just prepare` | Refreshes the SQLx query data in `.sqlx/` |
 | `just fmt` | Formats Rust and web code |

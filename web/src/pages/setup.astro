@@ -23,7 +23,7 @@ Astro.response.headers.set('Retry-After', '60');
       <p>{t(lang, 'setup.step')}</p>
       <pre><code>docker compose exec server leafshutter create-owner</code></pre>
       <p>{t(lang, 'setup.dev')}</p>
-      <pre><code>cargo run --bin leafshutter -- create-owner</code></pre>
+      <pre><code>just create-owner</code></pre>
       <p>{t(lang, 'setup.after')}</p>
     </main>
   </body>

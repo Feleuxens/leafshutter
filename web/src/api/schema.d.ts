@@ -182,6 +182,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/trash": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * What is in the trash: the signed-in user's albums and photos, or
+         *     everyone's for admins. Albums inside a trashed album are listed with it,
+         *     not separately.
+         */
+        get: operations["list_trash"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/albums": {
         parameters: {
             query?: never;
@@ -217,7 +238,10 @@ export interface paths {
         get: operations["get_album"];
         put?: never;
         post?: never;
-        /** Moves an album and all its albums to the trash. */
+        /**
+         * Moves an album and all its albums to the trash, or deletes it
+         *     permanently with everything in it.
+         */
         delete: operations["trash_album"];
         options?: never;
         head?: never;
@@ -445,6 +469,40 @@ export interface paths {
         put?: never;
         /** Ends the current session. */
         post: operations["sign_out"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/media/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Moves a photo or video to the trash, or deletes it permanently. */
+        delete: operations["delete_item"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/media/{id}/restore": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Restores a photo or video from the trash to its album. */
+        post: operations["restore_item"];
         delete?: never;
         options?: never;
         head?: never;
@@ -732,6 +790,27 @@ export interface components {
          * @enum {string}
          */
         SortOrder: "capture_asc" | "capture_desc" | "manual";
+        /** @description Something in the trash. */
+        TrashEntry: {
+            /** @description For photos: the album they come back to. */
+            album?: string | null;
+            /**
+             * @description Short ID: restore with `POST /api/v1/albums/{id}/restore` or
+             *     `POST /api/v1/media/{id}/restore`.
+             */
+            id: string;
+            /** @description `album`, `image` or `video`. */
+            kind: string;
+            /** @description The album's title, or the photo's file name. */
+            name: string;
+            /**
+             * Format: date-time
+             * @description When it will be deleted for good.
+             */
+            purge_at: string;
+            /** Format: date-time */
+            trashed_at: string;
+        };
         /** @description What happened to an uploaded file. */
         UploadResult: {
             /** @description The new item's short ID. */
@@ -1189,6 +1268,33 @@ export interface operations {
             };
         };
     };
+    list_trash: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TrashEntry"][];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
     list_public_albums: {
         parameters: {
             query?: never;
@@ -1292,7 +1398,13 @@ export interface operations {
     };
     trash_album: {
         parameters: {
-            query?: never;
+            query?: {
+                /**
+                 * @description Skip the trash and delete at once, with every stored file. This can't
+                 *     be undone.
+                 */
+                permanently?: boolean;
+            };
             header: {
                 "X-CSRF-Token": string;
             };
@@ -1825,6 +1937,86 @@ export interface operations {
                 content?: never;
             };
             401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    delete_item: {
+        parameters: {
+            query?: {
+                /**
+                 * @description Skip the trash and delete at once, with every stored file. This can't
+                 *     be undone.
+                 */
+                permanently?: boolean;
+            };
+            header: {
+                "X-CSRF-Token": string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    restore_item: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-CSRF-Token": string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };

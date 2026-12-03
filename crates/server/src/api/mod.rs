@@ -17,6 +17,7 @@ pub(crate) mod albums;
 mod auth;
 pub mod error;
 mod health;
+mod media;
 mod uploads;
 
 #[cfg(test)]
@@ -135,6 +136,9 @@ fn api_router() -> OpenApiRouter<AppState> {
         .routes(routes!(albums::resolve))
         .routes(routes!(admin::list_redirects, admin::delete_redirect))
         .routes(routes!(uploads::upload_result))
+        .routes(routes!(media::delete_item))
+        .routes(routes!(media::restore_item))
+        .routes(routes!(media::list_trash))
         .routes(routes!(albums::list_managed_albums))
         .routes(routes!(albums::move_media))
 }

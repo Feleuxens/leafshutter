@@ -1,0 +1,28 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT a.id FROM albums a LEFT JOIN albums p ON p.id = a.parent_id\n         WHERE a.trashed_at < now() - make_interval(days => $1)\n           AND (p.id IS NULL OR p.trashed_at IS NULL OR p.trashed_at <> a.trashed_at)\n         ORDER BY a.trashed_at",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "albums",
+            "name": "id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int4"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "f3f09ee975209c3c1ff852802ec3d606ae0f8bf65626b9a208248b52aced1000"
+}

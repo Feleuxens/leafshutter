@@ -342,6 +342,39 @@ const PRIVATE_ROUTES: &[Case] = &[
             S::NOT_FOUND,
         ],
     ),
+    (
+        "DELETE /api/v1/media/{id}",
+        "/api/v1/media/AbCdEfGhIj",
+        "DELETE",
+        no_body,
+        [
+            UNAUTHORIZED,
+            S::NOT_FOUND,
+            S::NOT_FOUND,
+            S::NOT_FOUND,
+            S::NOT_FOUND,
+        ],
+    ),
+    (
+        "POST /api/v1/media/{id}/restore",
+        "/api/v1/media/AbCdEfGhIj/restore",
+        "POST",
+        no_body,
+        [
+            UNAUTHORIZED,
+            S::NOT_FOUND,
+            S::NOT_FOUND,
+            S::NOT_FOUND,
+            S::NOT_FOUND,
+        ],
+    ),
+    (
+        "GET /api/v1/admin/trash",
+        "/api/v1/admin/trash",
+        "GET",
+        no_body,
+        [UNAUTHORIZED, FORBIDDEN, S::OK, S::OK, S::OK],
+    ),
 ];
 
 const ROLES: [Option<&str>; 5] = [

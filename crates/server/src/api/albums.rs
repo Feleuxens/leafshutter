@@ -571,23 +571,58 @@ pub async fn move_album(
     }))
 }
 
-/// Moves an album and all its albums to the trash.
+/// Moves an album and all its albums to the trash, or deletes it
+/// permanently with everything in it.
 #[utoipa::path(
     delete,
     path = "/api/v1/albums/{id}",
     tag = "albums",
-    params(("id" = String, Path), ("X-CSRF-Token" = String, Header)),
+    params(("id" = String, Path), super::media::DeleteQuery, ("X-CSRF-Token" = String, Header)),
     responses((status = NO_CONTENT), (status = NOT_FOUND, body = ErrorBody), (status = FORBIDDEN, body = ErrorBody))
 )]
 pub async fn trash_album(
     State(state): State<AppState>,
     CurrentUser(user): CurrentUser,
     Path(id): Path<String>,
+    Query(query): Query<super::media::DeleteQuery>,
 ) -> Result<StatusCode, ApiError> {
+    if query.permanently {
+        // Also from the trash: the album may be in it already.
+        let row = trashed_or_live(&state, &user, &id).await?;
+        crate::trash::purge_album(&state.db, &state.storage, row.id).await?;
+        tracing::info!(album = id, by = %user.user_id, "album deleted permanently");
+        return Ok(StatusCode::NO_CONTENT);
+    }
     let album = album_for(&state, &user, &id, AlbumAction::Delete).await?;
     albums::trash(&state.db, album.row.id).await?;
     tracing::info!(album = album.row.short_id, by = %user.user_id, "album moved to the trash");
     Ok(StatusCode::NO_CONTENT)
+}
+
+/// An album, in the trash or not, that the user may delete. Albums in the
+/// trash exist only for those who may delete them.
+async fn trashed_or_live(
+    state: &AppState,
+    user: &SessionUser,
+    short_id: &str,
+) -> Result<AlbumRow, ApiError> {
+    ShortId::parse(short_id).map_err(|_| ApiError::NotFound)?;
+    let row = albums::by_short_id(&state.db, short_id)
+        .await?
+        .ok_or(ApiError::NotFound)?;
+    let path = albums::path(&state.db, row.id).await?;
+    let effective = albums::effective_on_path(&path)
+        .remove(&row.id)
+        .expect("on its own path");
+    match check_album(
+        Some(&user.actor()?),
+        AlbumAction::Delete,
+        &facts(&row, &effective),
+    ) {
+        Decision::Allow => Ok(row),
+        _ if path.iter().any(|p| p.trashed) => Err(ApiError::NotFound),
+        denied => Err(denied.into()),
+    }
 }
 
 /// Restores an album from the trash, with the albums that went to the trash

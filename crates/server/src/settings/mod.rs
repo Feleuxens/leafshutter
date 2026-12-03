@@ -155,9 +155,18 @@ pub const SITE_TIME_ZONE: Setting<String> = Setting {
     },
 };
 
+/// How long deleted albums and photos stay in the trash.
+pub const TRASH_RETENTION_DAYS: Setting<u32> = Setting {
+    key: "trash.retention_days",
+    description: "Days deleted albums and photos stay in the trash before they are deleted for good",
+    default: || 30,
+    check: |&v| whole_number_between(1, 365, v),
+};
+
 /// Every setting an admin can edit.
 pub static ALL: &[&dyn Definition] = &[
     &SITE_TIME_ZONE,
+    &TRASH_RETENTION_DAYS,
     &SESSION_IDLE_MINUTES,
     &SESSION_LIFETIME_DAYS,
     &MAX_IMAGE_MEGABYTES,

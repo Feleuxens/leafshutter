@@ -17,6 +17,7 @@ mod settings;
 mod shutdown;
 mod storage;
 mod telemetry;
+mod trash;
 mod uploads;
 mod worker;
 

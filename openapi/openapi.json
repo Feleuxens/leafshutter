@@ -510,6 +510,38 @@
         }
       }
     },
+    "/api/v1/admin/trash": {
+      "get": {
+        "tags": [
+          "media"
+        ],
+        "summary": "What is in the trash: the signed-in user's albums and photos, or\neveryone's for admins. Albums inside a trashed album are listed with it,\nnot separately.",
+        "operationId": "list_trash",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/TrashEntry"
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/albums": {
       "get": {
         "tags": [
@@ -653,7 +685,7 @@
         "tags": [
           "albums"
         ],
-        "summary": "Moves an album and all its albums to the trash.",
+        "summary": "Moves an album and all its albums to the trash, or deletes it\npermanently with everything in it.",
         "operationId": "trash_album",
         "parameters": [
           {
@@ -662,6 +694,15 @@
             "required": true,
             "schema": {
               "type": "string"
+            }
+          },
+          {
+            "name": "permanently",
+            "in": "query",
+            "description": "Skip the trash and delete at once, with every stored file. This can't\nbe undone.",
+            "required": false,
+            "schema": {
+              "type": "boolean"
             }
           },
           {
@@ -1374,6 +1415,111 @@
         "responses": {
           "204": {},
           "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/media/{id}": {
+      "delete": {
+        "tags": [
+          "media"
+        ],
+        "summary": "Moves a photo or video to the trash, or deletes it permanently.",
+        "operationId": "delete_item",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "permanently",
+            "in": "query",
+            "description": "Skip the trash and delete at once, with every stored file. This can't\nbe undone.",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "name": "X-CSRF-Token",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {},
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/media/{id}/restore": {
+      "post": {
+        "tags": [
+          "media"
+        ],
+        "summary": "Restores a photo or video from the trash to its album.",
+        "operationId": "restore_item",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "X-CSRF-Token",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {},
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
             "content": {
               "application/json": {
                 "schema": {
@@ -2187,6 +2333,47 @@
           "capture_desc",
           "manual"
         ]
+      },
+      "TrashEntry": {
+        "type": "object",
+        "description": "Something in the trash.",
+        "required": [
+          "kind",
+          "id",
+          "name",
+          "trashed_at",
+          "purge_at"
+        ],
+        "properties": {
+          "album": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "For photos: the album they come back to."
+          },
+          "id": {
+            "type": "string",
+            "description": "Short ID: restore with `POST /api/v1/albums/{id}/restore` or\n`POST /api/v1/media/{id}/restore`."
+          },
+          "kind": {
+            "type": "string",
+            "description": "`album`, `image` or `video`."
+          },
+          "name": {
+            "type": "string",
+            "description": "The album's title, or the photo's file name."
+          },
+          "purge_at": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When it will be deleted for good."
+          },
+          "trashed_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
       },
       "UploadResult": {
         "oneOf": [

@@ -19,7 +19,7 @@ pub async fn run(args: &config::Worker) -> anyhow::Result<()> {
             ..crate::media::tools::Limits::default()
         },
     };
-    let mut registry = Registry::standard(std::sync::Arc::new(media));
+    let mut registry = Registry::standard(std::sync::Arc::new(media.clone()));
     registry.set_concurrency(&args.concurrency.0);
 
     let shutdown = CancellationToken::new();
@@ -39,6 +39,7 @@ pub async fn run(args: &config::Worker) -> anyhow::Result<()> {
     let maintenance = tokio::spawn(maintenance(
         db.clone(),
         args.upload_dir.upload_dir.clone(),
+        media.clone(),
         shutdown.clone(),
     ));
     jobs::run(db.clone(), registry, config, shutdown).await?;
@@ -48,10 +49,11 @@ pub async fn run(args: &config::Worker) -> anyhow::Result<()> {
 }
 
 /// Regular housekeeping while the worker runs: removes uploads that never
-/// finished.
+/// finished, and purges the trash after its retention period.
 async fn maintenance(
     db: sqlx::PgPool,
     upload_dir: std::path::PathBuf,
+    media: crate::media::process::MediaContext,
     shutdown: CancellationToken,
 ) {
     let mut ticks = tokio::time::interval(std::time::Duration::from_secs(15 * 60));
@@ -64,6 +66,22 @@ async fn maintenance(
             Ok(0) => {}
             Ok(removed) => tracing::info!(removed, "removed stale uploads"),
             Err(error) => tracing::warn!("cannot remove stale uploads: {error:#}"),
+        }
+        let retention = match media
+            .settings
+            .get(&crate::settings::TRASH_RETENTION_DAYS)
+            .await
+        {
+            Ok(days) => days,
+            Err(error) => {
+                tracing::warn!("cannot read the trash retention: {error:#}");
+                continue;
+            }
+        };
+        match crate::trash::purge_expired(&db, &media.storage, retention).await {
+            Ok(0) => {}
+            Ok(purged) => tracing::info!(purged, "purged expired items from the trash"),
+            Err(error) => tracing::warn!("cannot purge the trash: {error:#}"),
         }
     }
 }

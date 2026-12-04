@@ -42,7 +42,14 @@ export function applyPreview(info: SiteInfo, preview: Preview): SiteInfo {
   }
   const layout = { ...info.layout };
   const l = preview.layout ?? {};
-  for (const key of ['banner', 'tile_titles', 'grid_gap', 'pagination', 'color_mode'] as const) {
+  for (const key of [
+    'banner',
+    'tile_titles',
+    'grid_gap',
+    'photo_layout',
+    'pagination',
+    'color_mode',
+  ] as const) {
     if (typeof l[key] === 'string') layout[key] = l[key];
   }
   if (typeof l.banner_album === 'string' || l.banner_album === null)

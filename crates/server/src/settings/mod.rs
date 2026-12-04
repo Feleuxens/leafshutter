@@ -521,6 +521,9 @@ pub struct Layout {
     pub tile_titles: String,
     /// Space between photos and tiles: `tight` or `airy`.
     pub grid_gap: String,
+    /// Photos on album pages: `rows` of equal height (justified) or
+    /// `masonry` columns.
+    pub photo_layout: String,
     /// More albums and photos: `endless` scrolling or `pages`.
     pub pagination: String,
     /// The category filter on the overview.
@@ -536,6 +539,7 @@ impl Default for Layout {
             banner_album: None,
             tile_titles: "over".into(),
             grid_gap: "tight".into(),
+            photo_layout: "rows".into(),
             pagination: "endless".into(),
             category_filter: true,
             color_mode: "system".into(),
@@ -553,12 +557,13 @@ fn one_of(field: &str, value: &str, allowed: &[&str]) -> Result<(), String> {
 
 pub const SITE_LAYOUT: Setting<Layout> = Setting {
     key: "site.layout",
-    description: "Banner, tile titles, grid gap, pagination, category filter and colour mode",
+    description: "Banner, tile titles, grid gap, photo layout, pagination, category filter and colour mode",
     default: Layout::default,
     check: |layout| {
         one_of("banner", &layout.banner, &["newest", "album", "off"])?;
         one_of("tile_titles", &layout.tile_titles, &["over", "below"])?;
         one_of("grid_gap", &layout.grid_gap, &["tight", "airy"])?;
+        one_of("photo_layout", &layout.photo_layout, &["rows", "masonry"])?;
         one_of("pagination", &layout.pagination, &["endless", "pages"])?;
         one_of(
             "color_mode",

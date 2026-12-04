@@ -536,7 +536,7 @@ async fn layout_options_are_checked(db: PgPool) {
     assert_eq!(
         site(&f).await["layout"],
         json!({ "banner": "newest", "banner_album": null, "tile_titles": "over", "grid_gap": "tight",
-                "pagination": "endless", "category_filter": true, "color_mode": "system" })
+                "photo_layout": "rows", "pagination": "endless", "category_filter": true, "color_mode": "system" })
     );
     let set = |value: serde_json::Value| ("site.layout", value);
     for (key, value) in [
@@ -545,6 +545,7 @@ async fn layout_options_are_checked(db: PgPool) {
         set(json!({ "banner": "album", "banner_album": "../etc" })),
         set(json!({ "tile_titles": "inside" })),
         set(json!({ "grid_gap": "huge" })),
+        set(json!({ "photo_layout": "carousel" })),
         set(json!({ "pagination": "infinite" })),
         set(json!({ "color_mode": "sepia" })),
     ] {
@@ -558,7 +559,7 @@ async fn layout_options_are_checked(db: PgPool) {
         assert_eq!(reply.status, StatusCode::UNPROCESSABLE_ENTITY, "{value}");
     }
     let good = json!({ "banner": "album", "banner_album": "AbCdEfGhIj", "tile_titles": "below", "grid_gap": "airy",
-                       "pagination": "pages", "category_filter": false, "color_mode": "dark" });
+                       "photo_layout": "masonry", "pagination": "pages", "category_filter": false, "color_mode": "dark" });
     let reply = owner
         .call(
             Method::PUT,

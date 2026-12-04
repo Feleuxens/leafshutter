@@ -1204,6 +1204,12 @@ export interface components {
              */
             pagination: string;
             /**
+             * @description Photos on album pages: `rows` of equal height (justified) or
+             *     `masonry` columns.
+             * @default rows
+             */
+            photo_layout: string;
+            /**
              * @description Album titles on tiles: `over` the photo or `below` it.
              * @default over
              */

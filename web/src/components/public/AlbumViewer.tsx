@@ -22,6 +22,8 @@ interface Props {
   base: string;
   lang: Language;
   endless?: boolean;
+  /** Masonry columns instead of justified rows. */
+  masonry?: boolean;
 }
 
 interface Open {

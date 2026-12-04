@@ -87,8 +87,9 @@ in both modes.
 - Breadcrumb, title, metadata line (date, place, counts), description.
 - Actions: optional call-to-action button, album download (ZIP, when the album
   allows downloads), share.
-- Photos in a **masonry** grid that keeps each photo's aspect ratio. Badges for
-  HDR and for videos (with duration).
+- Photos in **justified rows** of equal height, or in a **masonry** grid (a
+  layout option); both keep each photo's aspect ratio. Badges for HDR and for
+  videos (with duration).
 
 ### Photo view
 

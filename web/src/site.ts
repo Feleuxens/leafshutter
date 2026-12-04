@@ -58,6 +58,7 @@ export const DEFAULT_SITE: SiteInfo = {
     banner_album: null,
     tile_titles: 'over',
     grid_gap: 'tight',
+    photo_layout: 'rows',
     pagination: 'endless',
     category_filter: true,
     color_mode: 'system',

@@ -244,6 +244,10 @@ export function AppearanceSettings({ lang, initial, uploaded: initialUploaded, a
               {choice('grid_gap', ['tight', 'airy'])}
             </div>
             <div className="ls-field">
+              <span className="ls-field-label">{tr('layout.photo_layout')}</span>
+              {choice('photo_layout', ['rows', 'masonry'])}
+            </div>
+            <div className="ls-field">
               <span className="ls-field-label">{tr('layout.pagination')}</span>
               {choice('pagination', ['endless', 'pages'])}
             </div>

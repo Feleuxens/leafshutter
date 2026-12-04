@@ -140,6 +140,7 @@ const meta = albumMeta(album, lang);
         base={here}
         lang={lang}
         endless={endless}
+        masonry={info.layout.photo_layout === 'masonry'}
       />
     ) : (
       children.length === 0 && <p class="ls-empty-line">{t(lang, 'album.empty')}</p>

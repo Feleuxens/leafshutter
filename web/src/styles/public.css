@@ -229,6 +229,72 @@
   flex: 1000000 1 0;
 }
 
+/* Masonry (layout option): columns of equal width; a grid row is a hundredth
+   of a column's width, so each photo spans 100 / aspect-ratio rows. Places
+   come from lib/masonry.ts as --c/--r/--s per column count. The vertical gap
+   is taken from the bottom of each photo, so photos lose a few pixels of
+   height there. */
+.ls-photo-masonry {
+  container-type: inline-size;
+}
+
+.ls-photo-grid[data-layout='masonry'] {
+  --cols: 2;
+  display: grid;
+  grid-template-columns: repeat(var(--cols), minmax(0, 1fr));
+  grid-auto-rows: calc((100cqw - (var(--cols) - 1) * var(--gap-grid)) / var(--cols) / 100);
+  column-gap: var(--gap-grid);
+  row-gap: 0;
+}
+
+.ls-photo-grid[data-layout='masonry']::after {
+  content: none;
+}
+
+.ls-photo-grid[data-layout='masonry'] > li {
+  --c: var(--c2);
+  --r: var(--r2);
+  --s: var(--s2);
+  grid-column: var(--c);
+  grid-row: var(--r) / span var(--s);
+  padding-block-end: var(--gap-grid);
+  min-height: 0;
+}
+
+@container (min-width: 40rem) {
+  .ls-photo-grid[data-layout='masonry'] {
+    --cols: 3;
+  }
+
+  .ls-photo-grid[data-layout='masonry'] > li {
+    --c: var(--c3);
+    --r: var(--r3);
+    --s: var(--s3);
+  }
+}
+
+@container (min-width: 64rem) {
+  .ls-photo-grid[data-layout='masonry'] {
+    --cols: 4;
+  }
+
+  .ls-photo-grid[data-layout='masonry'] > li {
+    --c: var(--c4);
+    --r: var(--r4);
+    --s: var(--s4);
+  }
+}
+
+.ls-photo-grid[data-layout='masonry'] .ls-photo-tile {
+  height: 100%;
+}
+
+.ls-photo-grid[data-layout='masonry'] .ls-photo-tile .ls-picture {
+  /* The picture fills the tile; the inline aspect ratio would add height. */
+  aspect-ratio: auto !important;
+  height: 100%;
+}
+
 .ls-photo-tile {
   position: relative;
   display: block;

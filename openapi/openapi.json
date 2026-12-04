@@ -3778,6 +3778,11 @@
             "description": "More albums and photos: `endless` scrolling or `pages`.",
             "default": "endless"
           },
+          "photo_layout": {
+            "type": "string",
+            "description": "Photos on album pages: `rows` of equal height (justified) or\n`masonry` columns.",
+            "default": "rows"
+          },
           "tile_titles": {
             "type": "string",
             "description": "Album titles on tiles: `over` the photo or `below` it.",

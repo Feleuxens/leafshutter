@@ -116,6 +116,7 @@ has `aria-current="page"`, the selected filter chip `aria-current="true"` or
 | `.ls-album-grid`, `.ls-album-tile`, `.ls-album-tile-title` | Square album tiles |
 | `.ls-album-head`, `.ls-album-description`, `.ls-album-actions` | The album page's title area |
 | `.ls-photo-grid`, `.ls-photo-tile` | The album's photos in justified rows; `--row` sets the row height |
+| `.ls-photo-masonry`, `.ls-photo-grid[data-layout='masonry']` | The album's photos in masonry columns (layout option **Photos in albums**); `--cols` is the column count |
 | `.ls-picture` | A photo with its blurred placeholder behind it |
 | `.ls-load-more` | The line that loads more albums or photos |
 | `.ls-empty` | The message on an empty start page and on 404 pages |

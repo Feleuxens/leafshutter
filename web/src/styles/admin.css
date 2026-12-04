@@ -1125,3 +1125,60 @@ button.ls-album-toggle:hover:not(:disabled) {
     grid-template-columns: minmax(0, 1fr);
   }
 }
+
+.ls-layout-options {
+  display: grid;
+  gap: var(--space-4);
+}
+
+.ls-segmented {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+}
+
+.ls-segmented label {
+  cursor: pointer;
+}
+
+.ls-segmented input {
+  position: absolute;
+  opacity: 0;
+}
+
+.ls-segmented span {
+  display: inline-flex;
+  align-items: center;
+  min-height: 2.25rem;
+  padding: 0 var(--space-3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-pill);
+  font-size: var(--text-sm);
+}
+
+.ls-segmented input:checked + span {
+  border-color: var(--accent-select);
+  background: color-mix(in srgb, var(--accent-select) 10%, transparent);
+}
+
+.ls-segmented input:focus-visible + span {
+  outline: 2px solid var(--accent-select);
+  outline-offset: 2px;
+}
+
+.ls-layout-options select {
+  max-width: 24rem;
+  margin-top: var(--space-2);
+}
+
+.ls-check {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+  font-size: var(--text-sm);
+}
+
+.ls-check span {
+  display: grid;
+  gap: 2px;
+}

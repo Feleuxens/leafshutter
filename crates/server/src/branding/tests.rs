@@ -544,3 +544,53 @@ async fn theme_settings_are_checked(db: PgPool) {
     assert_eq!(theme["custom_palette"]["light"]["bg"], "#fafafa");
     assert_eq!(theme["fonts"]["heading"], "fraunces");
 }
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn layout_options_are_checked(db: PgPool) {
+    let f = fixture(&db);
+    let mut owner = User::new(&f.state, "olga", "owner").await;
+    assert_eq!(
+        site(&f).await["layout"],
+        json!({ "banner": "newest", "banner_album": null, "tile_titles": "over", "grid_gap": "tight",
+                "pagination": "endless", "category_filter": true, "color_mode": "system" })
+    );
+    let set = |value: serde_json::Value| ("site.layout", value);
+    for (key, value) in [
+        set(json!({ "banner": "random" })),
+        set(json!({ "banner": "album" })),
+        set(json!({ "banner": "album", "banner_album": "../etc" })),
+        set(json!({ "tile_titles": "inside" })),
+        set(json!({ "grid_gap": "huge" })),
+        set(json!({ "pagination": "infinite" })),
+        set(json!({ "color_mode": "sepia" })),
+    ] {
+        let reply = owner
+            .call(
+                Method::PUT,
+                &format!("/api/v1/admin/settings/{key}"),
+                Some(json!({ "value": value })),
+            )
+            .await;
+        assert_eq!(reply.status, StatusCode::UNPROCESSABLE_ENTITY, "{value}");
+    }
+    let good = json!({ "banner": "album", "banner_album": "AbCdEfGhIj", "tile_titles": "below", "grid_gap": "airy",
+                       "pagination": "pages", "category_filter": false, "color_mode": "dark" });
+    let reply = owner
+        .call(
+            Method::PUT,
+            "/api/v1/admin/settings/site.layout",
+            Some(json!({ "value": good })),
+        )
+        .await;
+    assert!(reply.status.is_success(), "{}", reply.body);
+    assert_eq!(site(&f).await["layout"], good);
+    // Missing fields keep their defaults.
+    owner
+        .call(
+            Method::PUT,
+            "/api/v1/admin/settings/site.layout",
+            Some(json!({ "value": { "grid_gap": "airy" } })),
+        )
+        .await;
+    assert_eq!(site(&f).await["layout"]["banner"], "newest");
+}

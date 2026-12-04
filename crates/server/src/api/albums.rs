@@ -843,13 +843,19 @@ pub async fn update_album(
     path = "/api/v1/albums",
     tag = "albums",
     params(PageQuery),
-    responses((status = OK, body = Vec<Album>))
+    responses((status = OK, body = Vec<Album>, headers(("x-total-count" = i64, description = "All public top-level albums, for page numbers"))))
 )]
 pub async fn list_public_albums(
     State(state): State<AppState>,
     MaybeUser(user): MaybeUser,
     Query(page): Query<PageQuery>,
-) -> Result<Json<Vec<Album>>, ApiError> {
+) -> Result<([(&'static str, String); 1], Json<Vec<Album>>), ApiError> {
+    let total = sqlx::query_scalar!(
+        r#"SELECT count(*) AS "count!" FROM albums
+           WHERE parent_id IS NULL AND visibility = 'public' AND trashed_at IS NULL"#
+    )
+    .fetch_one(&state.db)
+    .await?;
     let rows = albums::public_top_level(&state.db, page.page()).await?;
     let actor = user.as_ref().map(SessionUser::actor).transpose()?;
     // Top-level public albums are effectively public.
@@ -858,10 +864,11 @@ pub async fn list_public_albums(
         secret_of: None,
         passwords: Vec::new(),
     };
-    list_response(&state, rows, |row| {
+    let list = list_response(&state, rows, |row| {
         check_album(actor.as_ref(), AlbumAction::Edit, &facts(row, &public)) == Decision::Allow
     })
-    .await
+    .await?;
+    Ok(([("x-total-count", total.to_string())], list))
 }
 
 /// The albums the signed-in user manages: their own, or every album for
@@ -1219,7 +1226,7 @@ pub struct AlbumItem {
     tag = "albums",
     params(("id" = String, Path), AlbumQuery, PageQuery),
     responses(
-        (status = OK, body = Vec<AlbumItem>),
+        (status = OK, body = Vec<AlbumItem>, headers(("x-total-count" = i64, description = "All items the visitor sees, for page numbers"))),
         (status = NOT_FOUND, body = ErrorBody),
         (status = UNAUTHORIZED, body = ErrorBody, description = "The album needs a password"),
     )
@@ -1230,9 +1237,17 @@ pub async fn list_album_media(
     Path(id): Path<String>,
     Query(query): Query<AlbumQuery>,
     Query(page): Query<PageQuery>,
-) -> Result<Json<Vec<AlbumItem>>, ApiError> {
+) -> Result<([(&'static str, String); 1], Json<Vec<AlbumItem>>), ApiError> {
     let page = page.page();
     let album = open_album(&state, user.as_ref(), &id, query.secret.as_deref()).await?;
+    let total = sqlx::query_scalar!(
+        r#"SELECT count(*) AS "count!" FROM media_items
+           WHERE album_id = $1 AND trashed_at IS NULL AND ($2 OR processed_at IS NOT NULL)"#,
+        album.row.id,
+        album.can_edit,
+    )
+    .fetch_one(&state.db)
+    .await?;
     let rows = sqlx::query!(
         r#"SELECT m.id, m.short_id, m.kind, m.title, m.original_filename, m.captured_at,
                   m.processed_at IS NOT NULL AS "processed!",
@@ -1256,18 +1271,21 @@ pub async fn list_album_media(
     .await?;
     let ids: Vec<Uuid> = rows.iter().map(|r| r.id).collect();
     let mut images = crate::media::images::for_items(&state.db, &ids).await?;
-    Ok(Json(
-        rows.into_iter()
-            .map(|r| AlbumItem {
-                image: images.remove(&r.id),
-                id: r.short_id,
-                kind: r.kind,
-                title: r.title,
-                filename: album.can_edit.then_some(r.original_filename),
-                captured_at: r.captured_at,
-                processed: r.processed,
-                color_space: r.color_space.filter(|_| album.can_edit),
-            })
-            .collect(),
+    Ok((
+        [("x-total-count", total.to_string())],
+        Json(
+            rows.into_iter()
+                .map(|r| AlbumItem {
+                    image: images.remove(&r.id),
+                    id: r.short_id,
+                    kind: r.kind,
+                    title: r.title,
+                    filename: album.can_edit.then_some(r.original_filename),
+                    captured_at: r.captured_at,
+                    processed: r.processed,
+                    color_space: r.color_space.filter(|_| album.can_edit),
+                })
+                .collect(),
+        ),
     ))
 }

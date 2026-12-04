@@ -1,7 +1,7 @@
 ---
 // Every shared component on one page, for checking the theme in both colour
 // modes. Development only: the production build answers 404.
-import type { Site } from '../site';
+import { DEFAULT_SITE, type Site } from '../site';
 import BaseLayout from '../layouts/BaseLayout.astro';
 import Badge from '../components/ui/Badge.astro';
 import Breadcrumb from '../components/ui/Breadcrumb.astro';
@@ -44,6 +44,7 @@ const example: Site = {
   ],
   copyright: '© 2026 Example Studio',
   themeCss: '',
+  layout: DEFAULT_SITE.layout,
   intro: { label: '', heading: '', text: '' },
 };
 ---

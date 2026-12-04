@@ -4,6 +4,7 @@
 // the API; anything else is a 404, the same as an album that doesn't exist.
 import { AlbumTile } from '../../../components/public/AlbumTile';
 import { AlbumViewer } from '../../../components/public/AlbumViewer';
+import Pager from '../../../components/public/Pager.astro';
 import { ShareButton } from '../../../components/public/ShareButton';
 import SiteFooter from '../../../components/ui/SiteFooter.astro';
 import SiteHeader from '../../../components/ui/SiteHeader.astro';
@@ -11,6 +12,7 @@ import { t } from '../../../i18n';
 import BaseLayout from '../../../layouts/BaseLayout.astro';
 import { albumMeta } from '../../../lib/format';
 import { parseAlbumParam } from '../../../lib/route';
+import { pageFrom } from '../../../lib/pages';
 import { pagesFrom, visitorApi } from '../../../lib/visitor';
 import { albumUrl } from '../../../site';
 
@@ -27,22 +29,33 @@ if (!resolved) return Astro.rewrite('/404');
 const here = albumUrl(resolved.slug, param.secret);
 if (resolved.redirect) return Astro.redirect(here + Astro.url.search, 301);
 
-const pages = pagesFrom(Astro.url);
-const [{ data: album }, { data: items }] = await Promise.all([
+// Endless scrolling loads `pages` pages at once; page numbers load one.
+const endless = info.layout.pagination !== 'pages';
+const pages = endless ? pagesFrom(Astro.url) : 1;
+const page = endless ? 1 : pageFrom(Astro.url);
+const offset = endless ? 0 : (page - 1) * PAGE;
+const limit = (endless ? pages * PAGE : PAGE) + 1;
+const [{ data: album }, { data: items, response }] = await Promise.all([
   api.GET('/api/v1/albums/{id}', {
     params: { path: { id: resolved.album }, query: { secret: param.secret } },
   }),
   api.GET('/api/v1/albums/{id}/media', {
     params: {
       path: { id: resolved.album },
-      query: { secret: param.secret, offset: 0, limit: pages * PAGE + 1 },
+      query: { secret: param.secret, offset, limit },
     },
   }),
 ]);
 if (!album || !items) return Astro.rewrite('/404');
 if (album.noindex) Astro.response.headers.set('x-robots-tag', 'noindex');
 
-const shown = items.slice(0, pages * PAGE);
+const shown = items.slice(0, limit - 1);
+const total = Number.parseInt(response.headers.get('x-total-count') ?? '0', 10);
+const lastPage = Math.max(1, Math.ceil(total / PAGE));
+if (!endless && page > lastPage) {
+  return Astro.redirect(lastPage === 1 ? here : `${here}?page=${lastPage}`, 302);
+}
+const titles = info.layout.tile_titles === 'below' ? 'below' : 'over';
 const children = album.children;
 const meta = albumMeta(album, lang);
 ---
@@ -90,6 +103,7 @@ const meta = albumMeta(album, lang);
                 href={albumUrl(child.slug, param.secret)}
                 meta={albumMeta(child, lang, false).join(' · ')}
                 sizes="(max-width: 40rem) 50vw, (max-width: 64rem) 33vw, 20vw"
+                titles={titles}
               />
             </li>
           ))}
@@ -106,14 +120,16 @@ const meta = albumMeta(album, lang);
         items={shown}
         pageSize={PAGE}
         pages={pages}
-        hasMore={items.length > shown.length}
-        total={album.photo_count + album.video_count}
+        hasMore={endless && items.length > shown.length}
+        total={total}
         base={here}
         lang={lang}
+        endless={endless}
       />
     ) : (
       children.length === 0 && <p class="ls-empty-line">{t(lang, 'album.empty')}</p>
     )}
+    {!endless && <Pager current={page} last={lastPage} base={here} />}
   </main>
   <SiteFooter site={info} />
 </BaseLayout>

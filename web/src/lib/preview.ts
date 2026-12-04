@@ -3,7 +3,7 @@
 // applied (middleware.ts); everyone else sees the saved site.
 import type { SiteInfo } from '../site';
 
-export type Preview = { theme?: Partial<SiteInfo['theme']> };
+export type Preview = { theme?: Partial<SiteInfo['theme']>; layout?: Partial<SiteInfo['layout']> };
 
 export function encodePreview(preview: Preview): string {
   const bytes = new TextEncoder().encode(JSON.stringify(preview));
@@ -40,5 +40,13 @@ export function applyPreview(info: SiteInfo, preview: Preview): SiteInfo {
   if (t.fonts && typeof t.fonts.heading === 'string' && typeof t.fonts.text === 'string') {
     theme.fonts = { heading: t.fonts.heading, text: t.fonts.text };
   }
-  return { ...info, theme };
+  const layout = { ...info.layout };
+  const l = preview.layout ?? {};
+  for (const key of ['banner', 'tile_titles', 'grid_gap', 'pagination', 'color_mode'] as const) {
+    if (typeof l[key] === 'string') layout[key] = l[key];
+  }
+  if (typeof l.banner_album === 'string' || l.banner_album === null)
+    layout.banner_album = l.banner_album;
+  if (typeof l.category_filter === 'boolean') layout.category_filter = l.category_filter;
+  return { ...info, theme, layout };
 }

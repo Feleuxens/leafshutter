@@ -205,4 +205,17 @@ async fn lists_come_in_pages(db: PgPool) {
     let path = format!("/api/v1/albums/{}/media", albums[0]);
     let page = ids(&visitor.get(&format!("{path}?offset=1&limit=3")).await.body);
     assert_eq!(page, items[1..4]);
+
+    // Totals for page numbers: what this visitor can see, not just the page.
+    let reply = visitor.get("/api/v1/albums?limit=2").await;
+    assert_eq!(reply.headers["x-total-count"], "5");
+    add_item(&db, &albums[0], "image", None).await; // not processed yet
+    assert_eq!(
+        visitor.get(&format!("{path}?limit=2")).await.headers["x-total-count"],
+        "5"
+    );
+    assert_eq!(
+        anna.get(&format!("{path}?limit=2")).await.headers["x-total-count"],
+        "6"
+    );
 }

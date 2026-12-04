@@ -878,6 +878,45 @@ export interface components {
             /** @description Plain text with line breaks; addresses become links. */
             text?: string;
         };
+        /** @description How the public pages are laid out. The defaults are the Darkroom design. */
+        Layout: {
+            /**
+             * @description The overview's banner: `newest`, `album` (the one in `banner_album`)
+             *     or `off`.
+             * @default newest
+             */
+            banner: string;
+            /**
+             * @description Short ID of the album for `banner: album`.
+             * @default null
+             */
+            banner_album: string | null;
+            /**
+             * @description The category filter on the overview.
+             * @default true
+             */
+            category_filter: boolean;
+            /**
+             * @description `system` (follow the visitor's setting), `dark` or `light`.
+             * @default system
+             */
+            color_mode: string;
+            /**
+             * @description Space between photos and tiles: `tight` or `airy`.
+             * @default tight
+             */
+            grid_gap: string;
+            /**
+             * @description More albums and photos: `endless` scrolling or `pages`.
+             * @default endless
+             */
+            pagination: string;
+            /**
+             * @description Album titles on tiles: `over` the photo or `below` it.
+             * @default over
+             */
+            tile_titles: string;
+        };
         MoveAlbum: {
             /** @description Short ID of the new parent album, or null for the top level. */
             parent?: string | null;
@@ -1077,6 +1116,8 @@ export interface components {
             };
             /** @description The default language: `en` or `de`. */
             language: string;
+            /** @description Banner, tiles, grid, pagination and colour mode. */
+            layout: components["schemas"]["Layout"];
             legal_notice_url: string;
             logo?: components["schemas"]["SiteLogo"] | null;
             name: string;
@@ -1856,6 +1897,8 @@ export interface operations {
         responses: {
             200: {
                 headers: {
+                    /** @description All public top-level albums, for page numbers */
+                    "x-total-count"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -2108,6 +2151,8 @@ export interface operations {
         responses: {
             200: {
                 headers: {
+                    /** @description All items the visitor sees, for page numbers */
+                    "x-total-count"?: number;
                     [name: string]: unknown;
                 };
                 content: {

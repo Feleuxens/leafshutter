@@ -1,10 +1,10 @@
 ---
-// The start page: public top-level albums, newest first. The newest is the
-// banner; the rest are square tiles with endless scrolling.
-import { apiForVisitor } from '../api/client';
-import { LEAFSHUTTER_API_URL } from 'astro:env/server';
+// The start page: public top-level albums, newest first. The banner shows
+// the newest album, a chosen one, or nothing; the rest are square tiles,
+// with endless scrolling or page numbers (Settings → Appearance).
 import { AlbumGrid } from '../components/public/AlbumGrid';
 import Intro from '../components/public/Intro.astro';
+import Pager from '../components/public/Pager.astro';
 import { Picture } from '../components/ui/Picture';
 import SiteFooter from '../components/ui/SiteFooter.astro';
 import SiteHeader from '../components/ui/SiteHeader.astro';
@@ -12,76 +12,61 @@ import { atLeast, isRole } from '../admin/nav';
 import { t, tCount } from '../i18n';
 import BaseLayout from '../layouts/BaseLayout.astro';
 import { albumDate } from '../lib/format';
+import { pageFrom } from '../lib/pages';
+import { visitorApi } from '../lib/visitor';
 import { albumUrl } from '../site';
+import type { Album } from '../admin/albums';
 
 const PAGE = 20;
 const lang = Astro.locals.lang;
 const info = Astro.locals.site;
-const pages = Math.min(
-  Math.max(Number.parseInt(Astro.url.searchParams.get('page') ?? '1', 10) || 1, 1),
-  50,
-);
-let address: string | undefined;
-try {
-  address = Astro.clientAddress;
-} catch {
-  // Prerendering.
+const layout = info.layout;
+const endless = layout.pagination !== 'pages';
+const page = pageFrom(Astro.url, endless ? 50 : 10_000);
+const api = visitorApi(Astro);
+
+// The banner. A chosen album shows only while visitors may see it listed.
+let banner: Album | undefined;
+let skip = 0;
+if (layout.banner === 'newest') {
+  const { data } = await api.GET('/api/v1/albums', { params: { query: { offset: 0, limit: 1 } } });
+  banner = data?.[0];
+  skip = banner ? 1 : 0;
+} else if (layout.banner === 'album' && layout.banner_album) {
+  const { data } = await api.GET('/api/v1/albums/{id}', {
+    params: { path: { id: layout.banner_album } },
+  });
+  banner = data && data.effective_visibility === 'public' ? data : undefined;
 }
-const api = apiForVisitor(Astro.request, address, LEAFSHUTTER_API_URL);
-// The banner, then `pages` pages of tiles, plus one to know whether more exist.
-const { data: albums, error } = await api.GET('/api/v1/albums', {
-  params: { query: { offset: 0, limit: 1 + pages * PAGE + 1 } },
-});
+
+// The tiles: endless loads `page` pages at once (Back returns to the same
+// place); page numbers load just that page.
+const offset = skip + (endless ? 0 : (page - 1) * PAGE);
+const limit = (endless ? page * PAGE : PAGE) + 1;
+const {
+  data: albums,
+  error,
+  response,
+} = await api.GET('/api/v1/albums', { params: { query: { offset, limit } } });
 if (error || !albums) {
   return new Response(null, { status: 503 });
 }
-const [newest, ...rest] = albums;
-const tiles = rest.slice(0, pages * PAGE);
-const hasMore = rest.length > pages * PAGE;
+const tiles = albums.slice(0, limit - 1);
+const hasMore = albums.length >= limit;
+const total = Number.parseInt(response.headers.get('x-total-count') ?? '0', 10) - skip;
+const lastPage = Math.max(1, Math.ceil(total / PAGE));
+if (!endless && page > lastPage)
+  return Astro.redirect(lastPage === 1 ? '/' : `/?page=${lastPage}`, 302);
+const showBanner = banner && (endless || page === 1);
 const user = Astro.locals.user;
 const canCreate = user && atLeast(isRole(user.role) ? user.role : 'viewer', 'editor');
+const empty = !banner && tiles.length === 0;
 ---
 
 <BaseLayout title={info.name}>
   <SiteHeader site={info} />
   <main class="ls-page ls-overview" id="main">
-    {newest ? (
-      <>
-        <a class="ls-banner" href={albumUrl(newest.slug)}>
-          <Picture
-            image={newest.cover_image}
-            sizes="(max-width: 90rem) 100vw, 90rem"
-            alt=""
-            eager
-            className="ls-banner-cover"
-          />
-          <span class="ls-on-photo ls-banner-text">
-            <span class="ls-meta ls-meta--on-photo">
-              {[t(lang, 'overview.newest'), albumDate(newest, lang)].filter(Boolean).join(' · ')}
-            </span>
-            <span class="ls-banner-title">{newest.title}</span>
-            <span class="ls-button ls-button--on-photo ls-banner-button">
-              {t(lang, 'overview.view', {
-                photos: tCount(lang, 'count.photos', newest.photo_count),
-              })}
-            </span>
-          </span>
-        </a>
-        <Intro intro={info.intro} />
-        <h1 class="ls-visually-hidden">{info.name}</h1>
-        {tiles.length > 0 && (
-          <AlbumGrid
-            client:visible
-            albums={tiles}
-            skip={1}
-            pageSize={PAGE}
-            pages={pages}
-            hasMore={hasMore}
-            lang={lang}
-          />
-        )}
-      </>
-    ) : (
+    {empty ? (
       <section class="ls-empty">
         <h1 class="ls-page-title">{info.name}</h1>
         <p>{t(lang, 'overview.empty')}</p>
@@ -91,6 +76,53 @@ const canCreate = user && atLeast(isRole(user.role) ? user.role : 'viewer', 'edi
           </a>
         )}
       </section>
+    ) : (
+      <>
+        {showBanner && banner && (
+          <a class="ls-banner" href={albumUrl(banner.slug)}>
+            <Picture
+              image={banner.cover_image}
+              sizes="(max-width: 90rem) 100vw, 90rem"
+              alt=""
+              eager
+              className="ls-banner-cover"
+            />
+            <span class="ls-on-photo ls-banner-text">
+              <span class="ls-meta ls-meta--on-photo">
+                {[
+                  layout.banner === 'newest' ? t(lang, 'overview.newest') : '',
+                  albumDate(banner, lang),
+                ]
+                  .filter(Boolean)
+                  .join(' · ')}
+              </span>
+              <span class="ls-banner-title">{banner.title}</span>
+              <span class="ls-button ls-button--on-photo ls-banner-button">
+                {t(lang, 'overview.view', {
+                  photos: tCount(lang, 'count.photos', banner.photo_count),
+                })}
+              </span>
+            </span>
+          </a>
+        )}
+        {(endless || page === 1) && <Intro intro={info.intro} />}
+        <h1 class="ls-visually-hidden">{info.name}</h1>
+        {/* The category filter (layout.category_filter) appears here once categories exist. */}
+        {tiles.length > 0 && (
+          <AlbumGrid
+            client:visible
+            albums={tiles}
+            skip={skip}
+            pageSize={PAGE}
+            pages={endless ? page : 1}
+            hasMore={endless && hasMore}
+            lang={lang}
+            titles={layout.tile_titles === 'below' ? 'below' : 'over'}
+            endless={endless}
+          />
+        )}
+        {!endless && <Pager current={page} last={lastPage} base="/" />}
+      </>
     )}
   </main>
   <SiteFooter site={info} />

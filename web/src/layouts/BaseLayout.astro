@@ -15,17 +15,25 @@ const { title, bodyClass } = Astro.props;
 // The uploaded favicon in its sizes, or the bundled one.
 const icons = Astro.locals.site?.icons ?? {};
 const themeStyle = Astro.locals.site?.themeCss ?? '';
+// A forced colour mode, or none to follow the visitor's system.
+const mode = Astro.locals.site?.colorMode;
 ---
 
 <!doctype html>
-<html lang={Astro.locals.lang}>
+<html lang={Astro.locals.lang} data-mode={mode}>
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <meta name="robots" content="noindex, nofollow" />
-    <meta name="color-scheme" content="light dark" />
-    <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#0d0d0e" />
-    <meta name="theme-color" media="(prefers-color-scheme: light)" content="#f6f6f4" />
+    <meta name="color-scheme" content={mode ?? 'light dark'} />
+    {mode ? (
+      <meta name="theme-color" content={mode === 'dark' ? '#0d0d0e' : '#f6f6f4'} />
+    ) : (
+      <>
+        <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#0d0d0e" />
+        <meta name="theme-color" media="(prefers-color-scheme: light)" content="#f6f6f4" />
+      </>
+    )}
     {icons['32'] ? (
       <>
         <link rel="icon" type="image/png" sizes="32x32" href={icons['32']} />

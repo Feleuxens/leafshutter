@@ -21,6 +21,7 @@ interface Props {
   total: number;
   base: string;
   lang: Language;
+  endless?: boolean;
 }
 
 interface Open {

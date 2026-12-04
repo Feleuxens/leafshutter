@@ -5,6 +5,7 @@
 import { useEffect, useMemo, useState, type ChangeEvent, type FormEvent } from 'react';
 
 import { browserApi, csrfHeader } from '../../api/browser';
+import type { components } from '../../api/schema';
 import { t, type Language, type MessageKey } from '../../i18n';
 import { encodePreview } from '../../lib/preview';
 import {
@@ -19,24 +20,28 @@ import {
 } from '../../lib/theme';
 
 type Fonts = Theme['fonts'];
+type Layout = components['schemas']['Layout'];
 type Uploaded = Theme['uploaded_fonts'][number];
 
 export interface AppearanceValues {
   palette: string;
   custom: { light: Record<string, string>; dark: Record<string, string> };
   fonts: Fonts;
+  layout: Layout;
 }
 
 interface Props {
   lang: Language;
   initial: AppearanceValues;
   uploaded: Uploaded[];
+  /** Public albums, for the banner. */
+  albums: { id: string; title: string }[];
 }
 
 const STORAGE = 'ls-appearance-settings';
 type Mode = 'light' | 'dark';
 
-export function AppearanceSettings({ lang, initial, uploaded: initialUploaded }: Props) {
+export function AppearanceSettings({ lang, initial, uploaded: initialUploaded, albums }: Props) {
   const tr = (key: MessageKey, values?: Record<string, string>) => t(lang, key, values);
   const [saved, setSaved] = useState(initial);
   const [values, setValues] = useState<AppearanceValues>(() => {
@@ -85,6 +90,7 @@ export function AppearanceSettings({ lang, initial, uploaded: initialUploaded }:
   // The preview reloads shortly after the last change.
   const previewQuery = encodePreview({
     theme: { palette: values.palette, custom_palette: values.custom, fonts: values.fonts },
+    layout: values.layout,
   });
   const [previewSrc, setPreviewSrc] = useState(`/?preview=${previewQuery}`);
   useEffect(() => {
@@ -132,6 +138,8 @@ export function AppearanceSettings({ lang, initial, uploaded: initialUploaded }:
       changes.push(['theme.custom_palette', values.custom]);
     if (JSON.stringify(values.fonts) !== JSON.stringify(saved.fonts))
       changes.push(['theme.fonts', values.fonts]);
+    if (JSON.stringify(values.layout) !== JSON.stringify(saved.layout))
+      changes.push(['site.layout', values.layout]);
     for (const [key, value] of changes) {
       const { response, error } = await browserApi()
         .PUT('/api/v1/admin/settings/{key}', {
@@ -203,6 +211,27 @@ export function AppearanceSettings({ lang, initial, uploaded: initialUploaded }:
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [uploaded, lang],
   );
+  const setLayout = (change: Partial<Layout>) =>
+    setValues((v) => ({ ...v, layout: { ...v.layout, ...change } }));
+  const choice = <K extends keyof Layout>(key: K, options: string[]) => (
+    <div
+      className="ls-segmented"
+      role="radiogroup"
+      aria-label={tr(`layout.${String(key)}` as MessageKey)}
+    >
+      {options.map((option) => (
+        <label key={option}>
+          <input
+            type="radio"
+            name={String(key)}
+            checked={values.layout[key] === option}
+            onChange={() => setLayout({ [key]: option } as Partial<Layout>)}
+          />
+          <span>{tr(`layout.${String(key)}.${option}` as MessageKey)}</span>
+        </label>
+      ))}
+    </div>
+  );
   const inUse = new Set([
     saved.fonts.heading,
     saved.fonts.text,
@@ -213,6 +242,57 @@ export function AppearanceSettings({ lang, initial, uploaded: initialUploaded }:
   return (
     <div className="ls-appearance">
       <form className="ls-settings" onSubmit={(e) => void save(e)} noValidate>
+        <section className="ls-card ls-settings-card">
+          <h2>{tr('layout.title')}</h2>
+          <div className="ls-layout-options">
+            <div className="ls-field">
+              <span className="ls-field-label">{tr('layout.color_mode')}</span>
+              {choice('color_mode', ['system', 'light', 'dark'])}
+            </div>
+            <div className="ls-field">
+              <span className="ls-field-label">{tr('layout.banner')}</span>
+              {choice('banner', ['newest', 'album', 'off'])}
+              {values.layout.banner === 'album' && (
+                <select
+                  aria-label={tr('layout.bannerAlbum')}
+                  value={values.layout.banner_album ?? ''}
+                  onChange={(e) => setLayout({ banner_album: e.target.value || null })}
+                >
+                  <option value="">{tr('layout.bannerAlbum')}</option>
+                  {albums.map((a) => (
+                    <option key={a.id} value={a.id}>
+                      {a.title}
+                    </option>
+                  ))}
+                </select>
+              )}
+            </div>
+            <div className="ls-field">
+              <span className="ls-field-label">{tr('layout.tile_titles')}</span>
+              {choice('tile_titles', ['over', 'below'])}
+            </div>
+            <div className="ls-field">
+              <span className="ls-field-label">{tr('layout.grid_gap')}</span>
+              {choice('grid_gap', ['tight', 'airy'])}
+            </div>
+            <div className="ls-field">
+              <span className="ls-field-label">{tr('layout.pagination')}</span>
+              {choice('pagination', ['endless', 'pages'])}
+            </div>
+            <label className="ls-check">
+              <input
+                type="checkbox"
+                checked={values.layout.category_filter}
+                onChange={(e) => setLayout({ category_filter: e.target.checked })}
+              />
+              <span>
+                {tr('layout.category_filter')}
+                <small className="ls-field-hint">{tr('layout.categoryHint')}</small>
+              </span>
+            </label>
+          </div>
+        </section>
+
         <section className="ls-card ls-settings-card">
           <h2>{tr('appearance.palette')}</h2>
           <div

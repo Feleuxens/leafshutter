@@ -27,6 +27,8 @@ interface Props {
   onOpen?: (item: Item, index: number, items: Item[]) => void;
   /** Lets the photo view load more photos while browsing. */
   exposeLoader?: (load: () => Promise<Item[]>) => void;
+  /** Endless scrolling; with page numbers, the page shows a pager instead. */
+  endless?: boolean;
 }
 
 /** Row heights in CSS pixels, matching `--row` in public.css. */
@@ -51,6 +53,7 @@ export function PhotoGrid({
   lang,
   onOpen,
   exposeLoader,
+  endless = true,
 }: Props) {
   const [items, setItems] = useState(initial);
   const [pages, setPages] = useState(initialPages);
@@ -65,7 +68,7 @@ export function PhotoGrid({
 
   async function loadMore(): Promise<Item[]> {
     const current = state.current;
-    if (current.loading || !current.hasMore) return current.items;
+    if (!endless || current.loading || !current.hasMore) return current.items;
     setLoading(true);
     state.current.loading = true;
     const { data } = await browserApi()
@@ -98,7 +101,7 @@ export function PhotoGrid({
 
   useEffect(() => {
     const target = sentinel.current;
-    if (!target || !hasMore || loading) return;
+    if (!target || !endless || !hasMore || loading) return;
     const observer = new IntersectionObserver(
       (entries) => {
         if (entries.some((e) => e.isIntersecting)) void loadMore();
@@ -147,7 +150,7 @@ export function PhotoGrid({
           );
         })}
       </ul>
-      {hasMore && (
+      {endless && hasMore && (
         <p className="ls-load-more" aria-live="polite">
           <a
             ref={sentinel}

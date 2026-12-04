@@ -866,6 +866,15 @@
         ],
         "responses": {
           "200": {
+            "headers": {
+              "x-total-count": {
+                "schema": {
+                  "type": "integer",
+                  "format": "int64"
+                },
+                "description": "All public top-level albums, for page numbers"
+              }
+            },
             "content": {
               "application/json": {
                 "schema": {
@@ -1250,6 +1259,15 @@
         ],
         "responses": {
           "200": {
+            "headers": {
+              "x-total-count": {
+                "schema": {
+                  "type": "integer",
+                  "format": "int64"
+                },
+                "description": "All items the visitor sees, for page numbers"
+              }
+            },
             "content": {
               "application/json": {
                 "schema": {
@@ -2715,6 +2733,50 @@
           }
         }
       },
+      "Layout": {
+        "type": "object",
+        "description": "How the public pages are laid out. The defaults are the Darkroom design.",
+        "properties": {
+          "banner": {
+            "type": "string",
+            "description": "The overview's banner: `newest`, `album` (the one in `banner_album`)\nor `off`.",
+            "default": "newest"
+          },
+          "banner_album": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Short ID of the album for `banner: album`.",
+            "default": null
+          },
+          "category_filter": {
+            "type": "boolean",
+            "description": "The category filter on the overview.",
+            "default": true
+          },
+          "color_mode": {
+            "type": "string",
+            "description": "`system` (follow the visitor's setting), `dark` or `light`.",
+            "default": "system"
+          },
+          "grid_gap": {
+            "type": "string",
+            "description": "Space between photos and tiles: `tight` or `airy`.",
+            "default": "tight"
+          },
+          "pagination": {
+            "type": "string",
+            "description": "More albums and photos: `endless` scrolling or `pages`.",
+            "default": "endless"
+          },
+          "tile_titles": {
+            "type": "string",
+            "description": "Album titles on tiles: `over` the photo or `below` it.",
+            "default": "over"
+          }
+        }
+      },
       "MoveAlbum": {
         "type": "object",
         "properties": {
@@ -3250,7 +3312,8 @@
           "footer_links",
           "legal_notice_url",
           "privacy_url",
-          "theme"
+          "theme",
+          "layout"
         ],
         "properties": {
           "copyright_notice": {
@@ -3298,6 +3361,10 @@
           "language": {
             "type": "string",
             "description": "The default language: `en` or `de`."
+          },
+          "layout": {
+            "$ref": "#/components/schemas/Layout",
+            "description": "Banner, tiles, grid, pagination and colour mode."
           },
           "legal_notice_url": {
             "type": "string"

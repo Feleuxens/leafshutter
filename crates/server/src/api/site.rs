@@ -46,6 +46,8 @@ pub struct SiteInfo {
     pub privacy_url: String,
     /// Palette and fonts.
     pub theme: SiteTheme,
+    /// Banner, tiles, grid, pagination and colour mode.
+    pub layout: settings::Layout,
 }
 
 /// The site's name, logo, icons, texts and links, for every page. Changes
@@ -75,6 +77,7 @@ pub async fn site_info(State(state): State<AppState>) -> Result<Json<SiteInfo>, 
         legal_notice_url: s.get(&settings::LEGAL_NOTICE_URL).await?,
         privacy_url: s.get(&settings::PRIVACY_URL).await?,
         theme: theme(&state).await?,
+        layout: s.get(&settings::SITE_LAYOUT).await?,
     }))
 }
 

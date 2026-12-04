@@ -1,0 +1,48 @@
+---
+// Page numbers, for the "pages" layout (instead of endless scrolling).
+import { t } from '../../i18n';
+import { pageLinks } from '../../lib/pages';
+
+interface Props {
+  current: number;
+  last: number;
+  base: string;
+}
+
+const { current, last, base } = Astro.props;
+const lang = Astro.locals.lang;
+const href = (page: number) => (page === 1 ? base : `${base}?page=${page}`);
+const links = pageLinks(current, last);
+---
+
+{links.length > 0 && (
+  <nav class="ls-pager" aria-label={t(lang, 'pager.label')}>
+    {current > 1 ? (
+      <a class="ls-pager-step" href={href(current - 1)} rel="prev">
+        ← {t(lang, 'pager.previous')}
+      </a>
+    ) : (
+      <span class="ls-pager-step" aria-hidden="true" />
+    )}
+    <ol>
+      {links.map((link) =>
+        'gap' in link ? (
+          <li aria-hidden="true">…</li>
+        ) : (
+          <li>
+            <a href={href(link.page)} aria-current={link.page === current ? 'page' : undefined}>
+              {link.page}
+            </a>
+          </li>
+        ),
+      )}
+    </ol>
+    {current < last ? (
+      <a class="ls-pager-step" href={href(current + 1)} rel="next">
+        {t(lang, 'pager.next')} →
+      </a>
+    ) : (
+      <span class="ls-pager-step" aria-hidden="true" />
+    )}
+  </nav>
+)}

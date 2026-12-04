@@ -26,8 +26,11 @@ export interface Site {
   copyright: string;
   intro: { label: string; heading: string; text: string };
   privacyUrl?: string;
-  /** Palette and fonts as CSS; empty for the defaults. */
+  /** Palette, fonts and grid gap as CSS; empty for the defaults. */
   themeCss: string;
+  layout: SiteInfo['layout'];
+  /** Forced colour mode, or undefined to follow the visitor's system. */
+  colorMode?: 'light' | 'dark';
 }
 
 /** What a fresh instance shows, and what pages use if the API is down. */
@@ -50,7 +53,19 @@ export const DEFAULT_SITE: SiteInfo = {
     fonts: { heading: 'inter', text: 'inter' },
     uploaded_fonts: [],
   },
+  layout: {
+    banner: 'newest',
+    banner_album: null,
+    tile_titles: 'over',
+    grid_gap: 'tight',
+    pagination: 'endless',
+    category_filter: true,
+    color_mode: 'system',
+  },
 };
+
+/** The airy grid gap; tight is tokens.css's default. */
+const AIRY_GAP = ':root:root{--gap-grid:14px}';
 
 export function isExternal(href: string): boolean {
   return /^https?:\/\//i.test(href);
@@ -119,7 +134,14 @@ export function siteFor(info: SiteInfo, lang: Language): Site {
     copyright: info.copyright_notice.trim() || `© ${new Date().getFullYear()} ${info.name}`,
     intro,
     privacyUrl: info.privacy_url.trim() || undefined,
-    themeCss: themeCss(info.theme),
+    themeCss: [themeCss(info.theme), info.layout.grid_gap === 'airy' ? AIRY_GAP : '']
+      .filter(Boolean)
+      .join('\n'),
+    layout: info.layout,
+    colorMode:
+      info.layout.color_mode === 'light' || info.layout.color_mode === 'dark'
+        ? info.layout.color_mode
+        : undefined,
   };
 }
 

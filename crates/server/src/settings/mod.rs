@@ -498,8 +498,74 @@ pub const THEME_FONTS: Setting<ThemeFonts> = Setting {
     },
 };
 
+/// How the public pages are laid out. The defaults are the Darkroom design.
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize, utoipa::ToSchema)]
+#[serde(default)]
+pub struct Layout {
+    /// The overview's banner: `newest`, `album` (the one in `banner_album`)
+    /// or `off`.
+    pub banner: String,
+    /// Short ID of the album for `banner: album`.
+    pub banner_album: Option<String>,
+    /// Album titles on tiles: `over` the photo or `below` it.
+    pub tile_titles: String,
+    /// Space between photos and tiles: `tight` or `airy`.
+    pub grid_gap: String,
+    /// More albums and photos: `endless` scrolling or `pages`.
+    pub pagination: String,
+    /// The category filter on the overview.
+    pub category_filter: bool,
+    /// `system` (follow the visitor's setting), `dark` or `light`.
+    pub color_mode: String,
+}
+
+impl Default for Layout {
+    fn default() -> Self {
+        Self {
+            banner: "newest".into(),
+            banner_album: None,
+            tile_titles: "over".into(),
+            grid_gap: "tight".into(),
+            pagination: "endless".into(),
+            category_filter: true,
+            color_mode: "system".into(),
+        }
+    }
+}
+
+fn one_of(field: &str, value: &str, allowed: &[&str]) -> Result<(), String> {
+    if allowed.contains(&value) {
+        Ok(())
+    } else {
+        Err(format!("{field}: use one of {}", allowed.join(", ")))
+    }
+}
+
+pub const SITE_LAYOUT: Setting<Layout> = Setting {
+    key: "site.layout",
+    description: "Banner, tile titles, grid gap, pagination, category filter and colour mode",
+    default: Layout::default,
+    check: |layout| {
+        one_of("banner", &layout.banner, &["newest", "album", "off"])?;
+        one_of("tile_titles", &layout.tile_titles, &["over", "below"])?;
+        one_of("grid_gap", &layout.grid_gap, &["tight", "airy"])?;
+        one_of("pagination", &layout.pagination, &["endless", "pages"])?;
+        one_of(
+            "color_mode",
+            &layout.color_mode,
+            &["system", "dark", "light"],
+        )?;
+        match (&*layout.banner, &layout.banner_album) {
+            ("album", Some(id)) if leafshutter_core::ids::ShortId::parse(id).is_ok() => Ok(()),
+            ("album", _) => Err("choose the album for the banner".into()),
+            _ => Ok(()),
+        }
+    },
+};
+
 /// Every setting an admin can edit.
 pub static ALL: &[&dyn Definition] = &[
+    &SITE_LAYOUT,
     &THEME_PALETTE,
     &THEME_CUSTOM_PALETTE,
     &THEME_FONTS,

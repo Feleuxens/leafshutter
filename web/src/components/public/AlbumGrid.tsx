@@ -19,6 +19,9 @@ interface Props {
   pages: number;
   hasMore: boolean;
   lang: Language;
+  titles?: 'over' | 'below';
+  /** Endless scrolling; with page numbers, the page shows a pager instead. */
+  endless?: boolean;
 }
 
 const SIZES = '(max-width: 40rem) 50vw, (max-width: 64rem) 33vw, 20vw';
@@ -30,6 +33,8 @@ export function AlbumGrid({
   pages: initialPages,
   hasMore: initialMore,
   lang,
+  titles = 'over',
+  endless = true,
 }: Props) {
   const [albums, setAlbums] = useState(initial);
   const [pages, setPages] = useState(initialPages);
@@ -40,7 +45,7 @@ export function AlbumGrid({
 
   useEffect(() => {
     const target = sentinel.current;
-    if (!target || !hasMore || loading || failed) return;
+    if (!target || !endless || !hasMore || loading || failed) return;
     const observer = new IntersectionObserver(
       (entries) => {
         if (entries.some((e) => e.isIntersecting)) void loadMore();
@@ -84,11 +89,12 @@ export function AlbumGrid({
               meta={albumMeta(album, lang, false).join(' · ')}
               sizes={SIZES}
               eager={i < 5}
+              titles={titles}
             />
           </li>
         ))}
       </ul>
-      {hasMore && (
+      {endless && hasMore && (
         <p className="ls-load-more" aria-live="polite">
           <a
             ref={sentinel}

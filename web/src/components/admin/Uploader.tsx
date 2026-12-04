@@ -27,6 +27,7 @@ import {
   type Entry,
   type Status,
 } from '../../admin/upload';
+import { useLeaveWarning } from '../../admin/draft';
 import { browserApi, csrf, csrfHeader } from '../../api/browser';
 import type { components } from '../../api/schema';
 import { t, type Language, type MessageKey } from '../../i18n';
@@ -349,16 +350,7 @@ export function Uploader({ lang, albums: initialAlbums, album: initialAlbum }: P
   }, [add]);
 
   // Leaving while files are still being sent loses them: ask first.
-  useEffect(() => {
-    if (!summary.busy) return;
-    const onLeave = (event: BeforeUnloadEvent) => {
-      event.preventDefault();
-      // Older Safari shows the prompt only with returnValue set.
-      event.returnValue = '';
-    };
-    window.addEventListener('beforeunload', onLeave);
-    return () => window.removeEventListener('beforeunload', onLeave);
-  }, [summary.busy]);
+  useLeaveWarning(summary.busy);
 
   // --- Processing ------------------------------------------------------------
 

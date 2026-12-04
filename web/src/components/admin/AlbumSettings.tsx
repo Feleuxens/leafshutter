@@ -1,9 +1,10 @@
 // Album settings: visibility first, because it decides who sees the album,
 // then content and order. Unsaved changes survive switching tabs and
 // reloading (session storage), and leaving with unsaved changes asks first.
-import { useEffect, useMemo, useState, type FormEvent } from 'react';
+import { useMemo, useState, type FormEvent } from 'react';
 
 import type { Level } from '../../admin/albums';
+import { useDraft } from '../../admin/draft';
 import { browserApi, csrfHeader } from '../../api/browser';
 import { t, type Language, type MessageKey } from '../../i18n';
 
@@ -53,43 +54,16 @@ export function AlbumSettings({
   contents,
 }: Props) {
   const tr = (key: MessageKey, values?: Record<string, string>) => t(lang, key, values);
-  const storageKey = `ls-album-settings-${album}`;
-  const [saved, setSaved] = useState(initial);
   // Changes kept from an earlier visit in this tab, if the album hasn't
   // changed elsewhere since. Rendered in the browser only (client:only).
-  const [values, setValues] = useState<SettingsValues>(() => {
-    try {
-      const stored = sessionStorage.getItem(storageKey);
-      if (stored) {
-        const draft = JSON.parse(stored) as { base: SettingsValues; values: SettingsValues };
-        if (JSON.stringify(draft.base) === JSON.stringify(initial)) return draft.values;
-      }
-    } catch {
-      // Unreadable draft: start from the saved values.
-    }
-    return initial;
-  });
+  const { values, setValues, saved, dirty, commit } = useDraft(
+    `ls-album-settings-${album}`,
+    initial,
+  );
   const [secret, setSecret] = useState(initialSecret);
   const [status, setStatus] = useState<{ kind: 'ok' | 'error'; text: string }>();
   const [busy, setBusy] = useState(false);
   const [copied, setCopied] = useState(false);
-
-  const dirty = useMemo(() => JSON.stringify(values) !== JSON.stringify(saved), [values, saved]);
-
-  useEffect(() => {
-    if (dirty) sessionStorage.setItem(storageKey, JSON.stringify({ base: saved, values }));
-    else sessionStorage.removeItem(storageKey);
-  }, [dirty, saved, storageKey, values]);
-
-  useEffect(() => {
-    if (!dirty) return;
-    const onLeave = (event: BeforeUnloadEvent) => {
-      event.preventDefault();
-      event.returnValue = '';
-    };
-    window.addEventListener('beforeunload', onLeave);
-    return () => window.removeEventListener('beforeunload', onLeave);
-  }, [dirty]);
 
   const set = <K extends keyof SettingsValues>(key: K, value: SettingsValues[K]) =>
     setValues((v) => ({ ...v, [key]: value }));
@@ -141,8 +115,7 @@ export function AlbumSettings({
         if (error) throw new Error(error.message);
         setSecret(data.link_secret ?? null);
       }
-      sessionStorage.removeItem(storageKey);
-      setSaved(values);
+      commit();
       setStatus({ kind: 'ok', text: tr('settings.saved') });
       // Effective level, breadcrumbs and links follow from the server.
       window.setTimeout(() => window.location.reload(), 600);
@@ -197,8 +170,7 @@ export function AlbumSettings({
       })
       .catch(() => ({ response: undefined }));
     if (response?.ok) {
-      sessionStorage.removeItem(storageKey);
-      setSaved(values);
+      commit();
       window.location.assign('/admin/albums');
     } else {
       setStatus({ kind: 'error', text: tr('settings.failed') });

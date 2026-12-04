@@ -5,7 +5,8 @@
 // survive switching tabs and reloading, and leaving with them asks first.
 import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 
-import { browserApi, csrfHeader } from '../../api/browser';
+import { useDraft } from '../../admin/draft';
+import { browserApi, csrfHeader, sendFile } from '../../api/browser';
 import type { components } from '../../api/schema';
 import { messages, t, type Language, type MessageKey } from '../../i18n';
 
@@ -47,19 +48,7 @@ export function SiteSettings({
   origin,
 }: Props) {
   const tr = (key: MessageKey, values?: Record<string, string>) => t(lang, key, values);
-  const [saved, setSaved] = useState(initial);
-  const [values, setValues] = useState<SiteValues>(() => {
-    try {
-      const stored = sessionStorage.getItem(STORAGE);
-      if (stored) {
-        const draft = JSON.parse(stored) as { base: SiteValues; values: SiteValues };
-        if (JSON.stringify(draft.base) === JSON.stringify(initial)) return draft.values;
-      }
-    } catch {
-      // Unreadable draft: start from the saved values.
-    }
-    return initial;
-  });
+  const { values, setValues, saved, setSaved } = useDraft(STORAGE, initial);
   const [status, setStatus] = useState<{ kind: 'ok' | 'error'; text: string }>();
   const [busy, setBusy] = useState(false);
   const [site, setSite] = useState(initialSite);
@@ -74,21 +63,6 @@ export function SiteSettings({
     [values, saved],
   );
   const dirty = changed.length > 0;
-
-  useEffect(() => {
-    if (dirty) sessionStorage.setItem(STORAGE, JSON.stringify({ base: saved, values }));
-    else sessionStorage.removeItem(STORAGE);
-  }, [dirty, saved, values]);
-
-  useEffect(() => {
-    if (!dirty) return;
-    const onLeave = (event: BeforeUnloadEvent) => {
-      event.preventDefault();
-      event.returnValue = '';
-    };
-    window.addEventListener('beforeunload', onLeave);
-    return () => window.removeEventListener('beforeunload', onLeave);
-  }, [dirty]);
 
   const set = <K extends Key>(key: K, value: SiteValues[K]) =>
     setValues((v) => ({ ...v, [key]: value }));
@@ -116,7 +90,6 @@ export function SiteSettings({
       }
       setSaved((s) => ({ ...s, [key]: values[key] }));
     }
-    sessionStorage.removeItem(STORAGE);
     setStatus({ kind: 'ok', text: tr('site.saved') });
     setBusy(false);
   }
@@ -144,17 +117,9 @@ export function SiteSettings({
 
   async function upload(kind: 'logo' | 'favicon', file: File) {
     setStatus(undefined);
-    const response = await fetch(`/api/v1/admin/branding/${kind}`, {
-      method: 'PUT',
-      headers: {
-        'X-CSRF-Token': (await csrfHeader())['X-CSRF-Token'],
-        'Content-Type': 'application/octet-stream',
-      },
-      body: file,
-    }).catch(() => undefined);
-    if (!response?.ok) {
-      const body = await response?.json().catch(() => undefined);
-      setStatus({ kind: 'error', text: body?.message ?? tr('site.uploadFailed') });
+    const sent = await sendFile('PUT', `/api/v1/admin/branding/${kind}`, file);
+    if (!sent.ok) {
+      setStatus({ kind: 'error', text: sent.message ?? tr('site.uploadFailed') });
       return;
     }
     setAssets((list) => [

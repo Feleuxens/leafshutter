@@ -29,3 +29,23 @@ export async function csrfHeader(): Promise<{ 'X-CSRF-Token': string }> {
 export function setCsrf(token: string | undefined): void {
   csrfToken = token;
 }
+
+/**
+ * Sends a file as the raw request body (uploads the typed client doesn't
+ * model). Resolves with the parsed answer; `message` is the API's error text.
+ */
+export async function sendFile(
+  method: 'PUT' | 'POST',
+  path: string,
+  file: Blob,
+  contentType = 'application/octet-stream',
+): Promise<{ ok: boolean; body?: unknown; message?: string }> {
+  const response = await fetch(path, {
+    method,
+    headers: { ...(await csrfHeader()), 'Content-Type': contentType },
+    body: file,
+  }).catch(() => undefined);
+  const body: unknown = await response?.json().catch(() => undefined);
+  const message = (body as { message?: string } | undefined)?.message;
+  return { ok: !!response?.ok, body, message };
+}

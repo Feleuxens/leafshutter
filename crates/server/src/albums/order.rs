@@ -56,13 +56,8 @@ pub async fn move_items(
     let mut current: Vec<Item> = sqlx::query_as!(
         Item,
         r#"SELECT m.id, m.short_id, m.manual_sort_key AS key
-           FROM media_items m JOIN albums a ON a.id = m.album_id
-           WHERE m.album_id = $1 AND m.trashed_at IS NULL
-           ORDER BY
-               CASE WHEN a.sort_order = 'manual' THEN m.manual_sort_key END ASC NULLS LAST,
-               CASE WHEN a.sort_order = 'capture_desc' THEN m.captured_at END DESC NULLS LAST,
-               CASE WHEN a.sort_order = 'capture_desc' THEN m.original_filename END DESC,
-               m.captured_at ASC NULLS LAST, m.original_filename, m.created_at, m.id"#,
+           FROM media_items m JOIN media_item_order o ON o.item_id = m.id AND o.album_id = $1
+           ORDER BY o.position"#,
         album
     )
     .fetch_all(&mut *tx)

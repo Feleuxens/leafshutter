@@ -4,7 +4,8 @@
 // asks first.
 import { useEffect, useMemo, useState, type ChangeEvent, type FormEvent } from 'react';
 
-import { browserApi, csrfHeader } from '../../api/browser';
+import { useDraft } from '../../admin/draft';
+import { browserApi, csrfHeader, sendFile } from '../../api/browser';
 import type { components } from '../../api/schema';
 import { t, type Language, type MessageKey } from '../../i18n';
 import { encodePreview } from '../../lib/preview';
@@ -43,39 +44,12 @@ type Mode = 'light' | 'dark';
 
 export function AppearanceSettings({ lang, initial, uploaded: initialUploaded, albums }: Props) {
   const tr = (key: MessageKey, values?: Record<string, string>) => t(lang, key, values);
-  const [saved, setSaved] = useState(initial);
-  const [values, setValues] = useState<AppearanceValues>(() => {
-    try {
-      const stored = sessionStorage.getItem(STORAGE);
-      if (stored) {
-        const draft = JSON.parse(stored) as { base: AppearanceValues; values: AppearanceValues };
-        if (JSON.stringify(draft.base) === JSON.stringify(initial)) return draft.values;
-      }
-    } catch {
-      // Unreadable draft: start from the saved values.
-    }
-    return initial;
-  });
+  const { values, setValues, saved, dirty, commit } = useDraft(STORAGE, initial);
   const [uploaded, setUploaded] = useState(initialUploaded);
   const [status, setStatus] = useState<{ kind: 'ok' | 'error'; text: string }>();
   const [busy, setBusy] = useState(false);
   const [fontName, setFontName] = useState('');
   const [fontFile, setFontFile] = useState<File>();
-
-  const dirty = JSON.stringify(values) !== JSON.stringify(saved);
-  useEffect(() => {
-    if (dirty) sessionStorage.setItem(STORAGE, JSON.stringify({ base: saved, values }));
-    else sessionStorage.removeItem(STORAGE);
-  }, [dirty, saved, values]);
-  useEffect(() => {
-    if (!dirty) return;
-    const onLeave = (event: BeforeUnloadEvent) => {
-      event.preventDefault();
-      event.returnValue = '';
-    };
-    window.addEventListener('beforeunload', onLeave);
-    return () => window.removeEventListener('beforeunload', onLeave);
-  }, [dirty]);
 
   const theme: Theme = {
     palette: values.palette,
@@ -153,8 +127,7 @@ export function AppearanceSettings({ lang, initial, uploaded: initialUploaded, a
         return;
       }
     }
-    sessionStorage.removeItem(STORAGE);
-    setSaved(values);
+    commit();
     setStatus({ kind: 'ok', text: tr('site.saved') });
     setBusy(false);
   }
@@ -164,26 +137,21 @@ export function AppearanceSettings({ lang, initial, uploaded: initialUploaded, a
       setStatus({ kind: 'error', text: tr('appearance.fontNeeds') });
       return;
     }
-    const response = await fetch(
+    const sent = await sendFile(
+      'POST',
       `/api/v1/admin/fonts?name=${encodeURIComponent(fontName.trim())}`,
-      {
-        method: 'POST',
-        headers: {
-          'X-CSRF-Token': (await csrfHeader())['X-CSRF-Token'],
-          'Content-Type': 'font/woff2',
-        },
-        body: fontFile,
-      },
-    ).catch(() => undefined);
-    const body = await response?.json().catch(() => undefined);
-    if (!response?.ok) {
-      setStatus({ kind: 'error', text: body?.message ?? tr('appearance.fontFailed') });
+      fontFile,
+      'font/woff2',
+    );
+    if (!sent.ok) {
+      setStatus({ kind: 'error', text: sent.message ?? tr('appearance.fontFailed') });
       return;
     }
-    setUploaded((list) => [...list, body as Uploaded]);
+    const font = sent.body as Uploaded;
+    setUploaded((list) => [...list, font]);
     setFontName('');
     setFontFile(undefined);
-    setStatus({ kind: 'ok', text: tr('appearance.fontAdded', { name: (body as Uploaded).name }) });
+    setStatus({ kind: 'ok', text: tr('appearance.fontAdded', { name: font.name }) });
   }
 
   async function deleteFont(font: Uploaded) {

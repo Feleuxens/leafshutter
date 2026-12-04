@@ -1,4 +1,5 @@
-// The API client for server-rendered public pages, acting as the visitor.
+// The API client for server-rendered pages, acting as the visitor (signed in
+// or not): the API decides what they may see.
 import type { AstroGlobal } from 'astro';
 import { LEAFSHUTTER_API_URL } from 'astro:env/server';
 
@@ -9,7 +10,7 @@ export function visitorApi(astro: AstroGlobal): ApiClient {
   try {
     address = astro.clientAddress;
   } catch {
-    // Prerendering.
+    // Not available when prerendering.
   }
   return apiForVisitor(astro.request, address, LEAFSHUTTER_API_URL, fetch, astro.locals.requestId);
 }

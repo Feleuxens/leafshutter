@@ -114,16 +114,11 @@ pub async fn get_photo(
     // The album's order, as the grid shows it to this visitor.
     let order: Vec<(Uuid, String)> = sqlx::query!(
         r#"SELECT m.id, m.short_id
-           FROM media_items m
-           WHERE m.album_id = $1 AND m.trashed_at IS NULL AND ($2 OR m.processed_at IS NOT NULL)
-           ORDER BY
-               CASE WHEN $3 = 'manual' THEN m.manual_sort_key END ASC NULLS LAST,
-               CASE WHEN $3 = 'capture_desc' THEN m.captured_at END DESC NULLS LAST,
-               CASE WHEN $3 = 'capture_desc' THEN m.original_filename END DESC,
-               m.captured_at ASC NULLS LAST, m.original_filename, m.created_at, m.id"#,
+           FROM media_items m JOIN media_item_order o ON o.item_id = m.id AND o.album_id = $1
+           WHERE m.album_id = $1 AND ($2 OR m.processed_at IS NOT NULL)
+           ORDER BY o.position"#,
         album.row.id,
         album.can_edit,
-        album.row.sort_order,
     )
     .fetch_all(&state.db)
     .await?

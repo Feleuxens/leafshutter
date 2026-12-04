@@ -1,20 +1,8 @@
 // Server-side helpers for admin pages.
-import type { AstroGlobal } from 'astro';
-import { LEAFSHUTTER_API_URL } from 'astro:env/server';
-
-import { apiForVisitor, type ApiClient } from '../api/client';
 import type { Album } from './albums';
 
-/** An API client that acts as the signed-in visitor. */
-export function adminApi(astro: AstroGlobal): ApiClient {
-  let address: string | undefined;
-  try {
-    address = astro.clientAddress;
-  } catch {
-    // Not available when prerendering.
-  }
-  return apiForVisitor(astro.request, address, LEAFSHUTTER_API_URL, fetch, astro.locals.requestId);
-}
+/** The API client for admin pages: acts as the signed-in visitor. */
+export { visitorApi as adminApi } from '../lib/visitor';
 
 /** "Parent / Child / Grandchild" for every album, from the flat list. */
 export function albumPaths(albums: Album[]): Map<string, string> {

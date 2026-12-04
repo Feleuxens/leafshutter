@@ -3,7 +3,7 @@
 // on its own; the worker re-encodes it and removes its metadata.
 import { useEffect, useState, type FormEvent } from 'react';
 
-import { browserApi, csrfHeader } from '../../api/browser';
+import { browserApi, csrfHeader, sendFile } from '../../api/browser';
 import type { components } from '../../api/schema';
 import { t, type Language, type MessageKey } from '../../i18n';
 
@@ -70,17 +70,9 @@ export function ProfileSettings({ lang, initial }: Props) {
 
   async function upload(file: File) {
     setStatus(undefined);
-    const response = await fetch('/api/v1/profile/avatar', {
-      method: 'PUT',
-      headers: {
-        'X-CSRF-Token': (await csrfHeader())['X-CSRF-Token'],
-        'Content-Type': 'application/octet-stream',
-      },
-      body: file,
-    }).catch(() => undefined);
-    if (!response?.ok) {
-      const body = await response?.json().catch(() => undefined);
-      setStatus({ kind: 'error', text: body?.message ?? tr('site.uploadFailed') });
+    const sent = await sendFile('PUT', '/api/v1/profile/avatar', file);
+    if (!sent.ok) {
+      setStatus({ kind: 'error', text: sent.message ?? tr('site.uploadFailed') });
       return;
     }
     setProfile((p) => ({ ...p, avatar_processing: true, avatar_error: null }));

@@ -5,6 +5,7 @@ use clap::{Parser, Subcommand};
 mod albums;
 mod api;
 mod auth;
+mod branding;
 mod config;
 mod db;
 mod jobs;
@@ -46,6 +47,12 @@ enum Command {
     /// worker; not for direct use.
     #[command(hide = true)]
     Sandbox(media::sandbox::SandboxArgs),
+    /// Cleans an SVG logo; run by the worker inside the sandbox.
+    #[command(hide = true)]
+    SvgClean {
+        input: std::path::PathBuf,
+        output: std::path::PathBuf,
+    },
     /// Print the OpenAPI schema as JSON. Used by `just gen`.
     #[command(hide = true)]
     Openapi,
@@ -60,6 +67,13 @@ fn main() -> ExitCode {
     let cli = Cli::parse();
     // The sandbox restricts this process and then becomes the tool; it must
     // not start the async runtime or logging first.
+    if let Command::SvgClean { input, output } = &cli.command {
+        if let Err(error) = branding::svg_clean_command(input, output) {
+            eprintln!("{error:#}");
+            return ExitCode::FAILURE;
+        }
+        return ExitCode::SUCCESS;
+    }
     if let Command::Sandbox(args) = &cli.command {
         if let Err(error) = media::sandbox::run(args) {
             eprintln!("{error:#}");
@@ -79,7 +93,7 @@ fn main() -> ExitCode {
             Command::Migrate(database) => migrate::run(&database).await,
             Command::CreateOwner(args) => owner::run_command(&args).await,
             Command::Openapi => print_openapi(),
-            Command::Sandbox(_) => unreachable!("handled above"),
+            Command::Sandbox(_) | Command::SvgClean { .. } => unreachable!("handled above"),
         }
     });
 

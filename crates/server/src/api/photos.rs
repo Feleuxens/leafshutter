@@ -179,7 +179,17 @@ pub async fn get_photo(
         metadata: metadata.into(),
         copyright: Copyright {
             creator: row.copyright_creator,
-            notice: row.copyright_notice,
+            notice: match row.copyright_notice.filter(|n| !n.trim().is_empty()) {
+                Some(notice) => Some(notice),
+                // The site's notice is the fallback for photos without one.
+                None => Some(
+                    state
+                        .settings
+                        .get(&crate::settings::COPYRIGHT_NOTICE)
+                        .await?,
+                )
+                .filter(|n| !n.trim().is_empty()),
+            },
             usage_terms: row.copyright_usage_terms,
         },
         image,

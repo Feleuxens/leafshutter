@@ -12,6 +12,8 @@ interface Props {
 }
 
 const { title, bodyClass } = Astro.props;
+// The uploaded favicon in its sizes, or the bundled one.
+const icons = Astro.locals.site?.icons ?? {};
 ---
 
 <!doctype html>
@@ -23,8 +25,18 @@ const { title, bodyClass } = Astro.props;
     <meta name="color-scheme" content="light dark" />
     <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#0d0d0e" />
     <meta name="theme-color" media="(prefers-color-scheme: light)" content="#f6f6f4" />
-    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
-    <link rel="icon" href="/favicon.ico" sizes="32x32" />
+    {icons['32'] ? (
+      <>
+        <link rel="icon" type="image/png" sizes="32x32" href={icons['32']} />
+        {icons['192'] && <link rel="icon" type="image/png" sizes="192x192" href={icons['192']} />}
+        {icons['180'] && <link rel="apple-touch-icon" href={icons['180']} />}
+      </>
+    ) : (
+      <>
+        <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+        <link rel="icon" href="/favicon.ico" sizes="32x32" />
+      </>
+    )}
     <title>{title}</title>
   </head>
   <body class={bodyClass}>

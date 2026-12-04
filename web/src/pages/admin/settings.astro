@@ -1,0 +1,50 @@
+---
+// Site settings: identity, logo and favicon, intro, links, legal links.
+// Admins only.
+import { atLeast, isRole } from '../../admin/nav';
+import { adminApi } from '../../admin/server';
+import { SiteSettings, type SiteValues } from '../../components/admin/SiteSettings';
+import { t } from '../../i18n';
+import AdminLayout from '../../layouts/AdminLayout.astro';
+import { DEFAULT_SITE } from '../../site';
+
+const lang = Astro.locals.lang;
+const user = Astro.locals.user!;
+if (!atLeast(isRole(user.role) ? user.role : 'viewer', 'admin')) {
+  return Astro.redirect('/admin', 302);
+}
+const api = adminApi(Astro);
+const [{ data: settings = [] }, { data: site = DEFAULT_SITE }, { data: assets = [] }] =
+  await Promise.all([
+    api.GET('/api/v1/admin/settings'),
+    api.GET('/api/v1/site'),
+    api.GET('/api/v1/admin/branding'),
+  ]);
+const value = (key: string) => settings.find((s) => s.key === key)?.value;
+const initial: SiteValues = {
+  'site.name': (value('site.name') as string) ?? 'Leafshutter',
+  'site.subtitle': (value('site.subtitle') as string) ?? '',
+  'site.language': (value('site.language') as string) ?? 'en',
+  'site.copyright_notice': (value('site.copyright_notice') as string) ?? '',
+  'site.copyright_url': (value('site.copyright_url') as string) ?? '',
+  'site.intro': (value('site.intro') as SiteValues['site.intro']) ?? {},
+  'site.header_links': (value('site.header_links') as SiteValues['site.header_links']) ?? [],
+  'site.footer_links': (value('site.footer_links') as SiteValues['site.footer_links']) ?? [],
+  'site.legal_notice_url': (value('site.legal_notice_url') as string) ?? '',
+  'site.privacy_url': (value('site.privacy_url') as string) ?? '',
+};
+---
+
+<AdminLayout title={t(lang, 'site.title')}>
+  <div class="ls-admin-head">
+    <h1 class="ls-admin-title">{t(lang, 'site.title')}</h1>
+  </div>
+  <SiteSettings
+    client:only="react"
+    lang={lang}
+    initial={initial}
+    site={site}
+    assets={assets}
+    origin={Astro.url.origin}
+  />
+</AdminLayout>

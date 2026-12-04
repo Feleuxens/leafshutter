@@ -1,0 +1,40 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "DELETE FROM site_assets WHERE kind = $1\n           RETURNING upload_path, files AS \"files: sqlx::types::Json<BTreeMap<String, String>>\"",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "upload_path",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "site_assets",
+            "name": "upload_path"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "files: sqlx::types::Json<BTreeMap<String, String>>",
+        "type_info": "Jsonb",
+        "origin": {
+          "Table": {
+            "table": "site_assets",
+            "name": "files"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text"
+      ]
+    },
+    "nullable": [
+      true,
+      false
+    ]
+  },
+  "hash": "17f2585a9e6294482ef6d36b0d1593d3c6d3f5f587ad5328098814780eb60ab8"
+}

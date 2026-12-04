@@ -94,6 +94,150 @@
         }
       }
     },
+    "/api/v1/admin/branding": {
+      "get": {
+        "tags": [
+          "site"
+        ],
+        "summary": "The state of the uploaded logo and favicon.",
+        "operationId": "branding_status",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/BrandingAsset"
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/branding/{kind}": {
+      "put": {
+        "tags": [
+          "site"
+        ],
+        "summary": "Uploads a new logo (PNG, WebP or SVG) or favicon (PNG or WebP), at most\n5 MB, as the raw request body. The worker processes it; until then the\nold one stays.",
+        "operationId": "upload_branding",
+        "parameters": [
+          {
+            "name": "kind",
+            "in": "path",
+            "description": "`logo` or `favicon`",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "X-CSRF-Token",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/octet-stream": {
+              "schema": {
+                "type": "array",
+                "items": {
+                  "type": "integer",
+                  "format": "int32",
+                  "minimum": 0
+                }
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {},
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Not a file type the asset accepts",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "site"
+        ],
+        "summary": "Removes the logo or favicon; the site goes back to its default.",
+        "operationId": "remove_branding",
+        "parameters": [
+          {
+            "name": "kind",
+            "in": "path",
+            "description": "`logo` or `favicon`",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "X-CSRF-Token",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {},
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/admin/jobs/failed": {
       "get": {
         "tags": [
@@ -1786,6 +1930,26 @@
         }
       }
     },
+    "/api/v1/site": {
+      "get": {
+        "tags": [
+          "site"
+        ],
+        "summary": "The site's name, logo, icons, texts and links, for every page. Changes\ntake effect on the next page view.",
+        "operationId": "site_info",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SiteInfo"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/uploads/{id}": {
       "get": {
         "tags": [
@@ -2126,6 +2290,30 @@
           }
         }
       },
+      "BrandingAsset": {
+        "type": "object",
+        "required": [
+          "kind",
+          "status"
+        ],
+        "properties": {
+          "error": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Why processing failed."
+          },
+          "kind": {
+            "type": "string",
+            "description": "`logo` or `favicon`."
+          },
+          "status": {
+            "type": "string",
+            "description": "`processing`, `ready` or `failed`."
+          }
+        }
+      },
       "ChangePassword": {
         "type": "object",
         "required": [
@@ -2339,6 +2527,22 @@
             "type": "integer",
             "format": "int32",
             "description": "Width in pixels."
+          }
+        }
+      },
+      "Intro": {
+        "type": "object",
+        "description": "The overview's intro in one language.",
+        "properties": {
+          "heading": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          },
+          "text": {
+            "type": "string",
+            "description": "Plain text with line breaks; addresses become links."
           }
         }
       },
@@ -2860,6 +3064,141 @@
           },
           "password": {
             "type": "string"
+          }
+        }
+      },
+      "SiteInfo": {
+        "type": "object",
+        "required": [
+          "name",
+          "subtitle",
+          "language",
+          "icons",
+          "copyright_notice",
+          "copyright_url",
+          "intro",
+          "header_links",
+          "footer_links",
+          "legal_notice_url",
+          "privacy_url"
+        ],
+        "properties": {
+          "copyright_notice": {
+            "type": "string",
+            "description": "The footer's copyright line, and the fallback for photos without one."
+          },
+          "copyright_url": {
+            "type": "string",
+            "description": "Where downloaded files point for licensing; empty means the site."
+          },
+          "footer_links": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SiteLink"
+            }
+          },
+          "header_links": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SiteLink"
+            }
+          },
+          "icons": {
+            "type": "object",
+            "description": "Favicon and touch icons by size in pixels; empty for the default icon.",
+            "additionalProperties": {
+              "type": "string"
+            },
+            "propertyNames": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
+            }
+          },
+          "intro": {
+            "type": "object",
+            "description": "The start page's intro per language.",
+            "additionalProperties": {
+              "$ref": "#/components/schemas/Intro"
+            },
+            "propertyNames": {
+              "type": "string"
+            }
+          },
+          "language": {
+            "type": "string",
+            "description": "The default language: `en` or `de`."
+          },
+          "legal_notice_url": {
+            "type": "string"
+          },
+          "logo": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/SiteLogo",
+                "description": "An uploaded logo; without one, the name is the logo."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "name": {
+            "type": "string"
+          },
+          "privacy_url": {
+            "type": "string"
+          },
+          "subtitle": {
+            "type": "string"
+          }
+        }
+      },
+      "SiteLink": {
+        "type": "object",
+        "description": "A link in the header or footer, labelled per language.",
+        "required": [
+          "url",
+          "labels"
+        ],
+        "properties": {
+          "labels": {
+            "type": "object",
+            "description": "The label per language, for example `{\"en\": \"Blog\", \"de\": \"Blog\"}`.",
+            "additionalProperties": {
+              "type": "string"
+            },
+            "propertyNames": {
+              "type": "string"
+            }
+          },
+          "url": {
+            "type": "string"
+          }
+        }
+      },
+      "SiteLogo": {
+        "type": "object",
+        "required": [
+          "url"
+        ],
+        "properties": {
+          "height": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32"
+          },
+          "url": {
+            "type": "string"
+          },
+          "width": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32"
           }
         }
       },

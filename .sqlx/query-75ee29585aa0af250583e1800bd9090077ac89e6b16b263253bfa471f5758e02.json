@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO site_assets (kind, status, upload_path) VALUES ($1, 'processing', $2)\n         ON CONFLICT (kind) DO UPDATE SET status = 'processing', upload_path = $2, error = NULL, updated_at = now()",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "75ee29585aa0af250583e1800bd9090077ac89e6b16b263253bfa471f5758e02"
+}

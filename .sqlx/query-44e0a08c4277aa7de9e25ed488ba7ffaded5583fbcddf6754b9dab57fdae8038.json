@@ -1,0 +1,52 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT upload_path, files AS \"files: _\", version FROM site_assets WHERE kind = $1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "upload_path",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "site_assets",
+            "name": "upload_path"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "files: _",
+        "type_info": "Jsonb",
+        "origin": {
+          "Table": {
+            "table": "site_assets",
+            "name": "files"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "version",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "site_assets",
+            "name": "version"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text"
+      ]
+    },
+    "nullable": [
+      true,
+      false,
+      false
+    ]
+  },
+  "hash": "44e0a08c4277aa7de9e25ed488ba7ffaded5583fbcddf6754b9dab57fdae8038"
+}

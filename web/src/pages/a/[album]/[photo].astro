@@ -5,10 +5,10 @@ import { PhotoView } from '../../../components/public/PhotoView';
 import BaseLayout from '../../../layouts/BaseLayout.astro';
 import { parseAlbumParam } from '../../../lib/route';
 import { visitorApi } from '../../../lib/visitor';
-import { albumUrl, photoUrl, site } from '../../../site';
+import { albumUrl, photoUrl } from '../../../site';
 
 const lang = Astro.locals.lang;
-const info = site();
+const info = Astro.locals.site;
 const param = parseAlbumParam(Astro.params.album);
 const photoId = Astro.params.photo ?? '';
 if (!param || !/^[0-9A-Za-z]{10}$/.test(photoId)) return Astro.rewrite('/404');

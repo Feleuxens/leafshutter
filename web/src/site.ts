@@ -1,28 +1,115 @@
-// The site's identity and links. They come from the branding settings
-// (#76, #78) once those exist; until then, these defaults.
+// The site's identity, texts and links, from GET /api/v1/site (the branding
+// settings), shaped for one visitor's language. Changes show on the next
+// page view.
+import type { components } from './api/schema';
+import { isLanguage, t, type Language } from './i18n';
+
+export type SiteInfo = components['schemas']['SiteInfo'];
+type ApiLink = components['schemas']['SiteLink'];
+
 export interface SiteLink {
   label: string;
   href: string;
+  /** Points to another site: opens in a new tab. */
+  external: boolean;
 }
 
 export interface Site {
   name: string;
-  logo?: string;
+  subtitle: string;
+  logo?: { url: string; width?: number | null; height?: number | null };
+  /** Icon URLs by size; empty for the bundled icon. */
+  icons: Record<string, string>;
   navLinks: SiteLink[];
   footerLinks: SiteLink[];
   copyright: string;
-  /** Optional intro above the album grid (#77); hidden when empty. */
   intro: { label: string; heading: string; text: string };
+  privacyUrl?: string;
 }
 
-export function site(): Site {
-  const name = 'Leafshutter';
+/** What a fresh instance shows, and what pages use if the API is down. */
+export const DEFAULT_SITE: SiteInfo = {
+  name: 'Leafshutter',
+  subtitle: '',
+  language: 'en',
+  logo: null,
+  icons: {},
+  copyright_notice: '',
+  copyright_url: '',
+  intro: {},
+  header_links: [],
+  footer_links: [],
+  legal_notice_url: '',
+  privacy_url: '',
+};
+
+export function isExternal(href: string): boolean {
+  return /^https?:\/\//i.test(href);
+}
+
+/** A label in the visitor's language, else the site's, else any. */
+function label(labels: Record<string, string>, lang: Language, fallback: string): string {
+  const pick = (l: string) => labels[l]?.trim();
+  return (
+    pick(lang) ||
+    pick(fallback) ||
+    Object.values(labels)
+      .find((v) => v.trim())
+      ?.trim() ||
+    ''
+  );
+}
+
+function links(list: ApiLink[], lang: Language, fallback: string): SiteLink[] {
+  return list
+    .map((l) => ({
+      label: label(l.labels, lang, fallback),
+      href: l.url.trim(),
+      external: isExternal(l.url.trim()),
+    }))
+    .filter((l) => l.label && l.href);
+}
+
+export function siteFor(info: SiteInfo, lang: Language): Site {
+  const fallback = isLanguage(info.language) ? info.language : 'en';
+  const footer = links(info.footer_links, lang, fallback);
+  // Legal links appear on every page when set; never otherwise.
+  if (info.legal_notice_url.trim()) {
+    footer.push({
+      label: t(lang, 'footer.legal'),
+      href: info.legal_notice_url.trim(),
+      external: isExternal(info.legal_notice_url),
+    });
+  }
+  if (info.privacy_url.trim()) {
+    footer.push({
+      label: t(lang, 'footer.privacy'),
+      href: info.privacy_url.trim(),
+      external: isExternal(info.privacy_url),
+    });
+  }
+  const pickIntro = (l: string) => {
+    const intro = info.intro[l];
+    const filled = {
+      label: intro?.label?.trim() ?? '',
+      heading: intro?.heading?.trim() ?? '',
+      text: intro?.text?.trim() ?? '',
+    };
+    return filled.label || filled.heading || filled.text ? filled : undefined;
+  };
+  const intro = pickIntro(lang) ?? pickIntro(fallback) ?? { label: '', heading: '', text: '' };
   return {
-    name,
-    navLinks: [],
-    footerLinks: [],
-    copyright: `© ${new Date().getFullYear()} ${name}`,
-    intro: { label: '', heading: '', text: '' },
+    name: info.name,
+    subtitle: info.subtitle,
+    logo: info.logo ?? undefined,
+    icons: Object.fromEntries(
+      Object.entries(info.icons).filter((e): e is [string, string] => typeof e[1] === 'string'),
+    ),
+    navLinks: links(info.header_links, lang, fallback),
+    footerLinks: footer,
+    copyright: info.copyright_notice.trim() || `© ${new Date().getFullYear()} ${info.name}`,
+    intro,
+    privacyUrl: info.privacy_url.trim() || undefined,
   };
 }
 

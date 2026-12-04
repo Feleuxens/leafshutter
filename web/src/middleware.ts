@@ -6,6 +6,7 @@ import { LEAFSHUTTER_API_URL } from 'astro:env/server';
 import { apiForVisitor } from './api/client';
 import { safeNext } from './admin/nav';
 import { isLanguage, pickLanguage } from './i18n';
+import { DEFAULT_SITE, siteFor, type SiteInfo } from './site';
 
 const SETUP_PATH = '/setup';
 const SIGN_IN_PATH = '/admin/sign-in';
@@ -21,10 +22,13 @@ export const onRequest = defineMiddleware(async (context, next) => {
   let setupRequired = false;
   let siteLanguage: string | undefined;
   context.locals.user = null;
+  let siteInfo: SiteInfo = DEFAULT_SITE;
   try {
-    const { data } = await api.GET('/api/v1/auth/session', {
-      signal: AbortSignal.timeout(2000),
-    });
+    const [{ data }, site] = await Promise.all([
+      api.GET('/api/v1/auth/session', { signal: AbortSignal.timeout(2000) }),
+      api.GET('/api/v1/site', { signal: AbortSignal.timeout(2000) }),
+    ]);
+    if (site.data) siteInfo = site.data;
     setupRequired = data?.setup_required ?? false;
     siteLanguage = data?.site_language;
     context.locals.user = data?.user ?? null;
@@ -35,6 +39,7 @@ export const onRequest = defineMiddleware(async (context, next) => {
     context.request.headers.get('accept-language'),
     isLanguage(siteLanguage) ? siteLanguage : 'en',
   );
+  context.locals.site = siteFor(siteInfo, context.locals.lang);
 
   const onSetupPage = context.url.pathname === SETUP_PATH;
   if (setupRequired && !onSetupPage) {

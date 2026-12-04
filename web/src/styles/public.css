@@ -508,3 +508,38 @@
     display: none;
   }
 }
+
+/* --- Site identity ---------------------------------------------------------- */
+
+.ls-site-name {
+  display: inline-flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.ls-site-logo {
+  display: block;
+  width: auto;
+  max-width: min(16rem, 60vw);
+  height: 2rem;
+  object-fit: contain;
+  object-position: left center;
+}
+
+.ls-site-subtitle {
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+  font-weight: 400;
+  letter-spacing: var(--tracking-meta);
+  text-transform: uppercase;
+  color: var(--text-muted);
+}
+
+.ls-intro-label {
+  text-transform: uppercase;
+  letter-spacing: var(--tracking-meta);
+}
+
+.ls-intro-text a {
+  color: var(--text);
+}

@@ -1,0 +1,41 @@
+---
+// The start page's intro: a label, a heading and a paragraph from the
+// settings. Hidden when all three are empty.
+import { richText } from '../../lib/richtext';
+import type { Site } from '../../site';
+
+interface Props {
+  intro: Site['intro'];
+}
+
+const { intro } = Astro.props;
+const label = intro.label.trim();
+const heading = intro.heading.trim();
+const text = intro.text.trim();
+---
+
+{(label || heading || text) && (
+  <section class="ls-intro">
+    {label && <p class="ls-meta ls-intro-label">{label}</p>}
+    {heading && <h2 class="ls-intro-heading">{heading}</h2>}
+    {text && (
+      <p class="ls-intro-text">
+        {richText(text).map((piece) =>
+          'br' in piece ? (
+            <br />
+          ) : 'href' in piece ? (
+            piece.external ? (
+              <a href={piece.href} target="_blank" rel="noopener">
+                {piece.text}
+              </a>
+            ) : (
+              <a href={piece.href}>{piece.text}</a>
+            )
+          ) : (
+            piece.text
+          ),
+        )}
+      </p>
+    )}
+  </section>
+)}

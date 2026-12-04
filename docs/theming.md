@@ -99,8 +99,34 @@ has `aria-current="page"`, the selected filter chip `aria-current="true"` or
 `aria-pressed="true"`, and disabled buttons `disabled` or
 `aria-disabled="true"`.
 
-Page-specific classes (album grid, album tile, photo view) are added here as
-those pages are built.
+### Site identity
+
+| Class | Element |
+|---|---|
+| `.ls-site-logo` | The uploaded logo in the header |
+| `.ls-site-subtitle` | The line under the site name |
+| `.ls-intro`, `.ls-intro-label`, `.ls-intro-heading`, `.ls-intro-text` | The start page's intro |
+
+### Start page and album page
+
+| Class | Element |
+|---|---|
+| `.ls-banner`, `.ls-banner-title`, `.ls-banner-button` | The newest album, large |
+| `.ls-album-grid`, `.ls-album-tile`, `.ls-album-tile-title` | Square album tiles |
+| `.ls-album-head`, `.ls-album-description`, `.ls-album-actions` | The album page's title area |
+| `.ls-photo-grid`, `.ls-photo-tile` | The album's photos in justified rows; `--row` sets the row height |
+| `.ls-picture` | A photo with its blurred placeholder behind it |
+| `.ls-load-more` | The line that loads more albums or photos |
+| `.ls-empty` | The message on an empty start page and on 404 pages |
+
+### Photo view
+
+| Class | Element |
+|---|---|
+| `.ls-photo-overlay` | The photo opened over the album |
+| `.ls-photo-view`, `.ls-photo-stage`, `.ls-photo-frame` | The layout: photo area and frame |
+| `.ls-photo-bar`, `.ls-photo-position`, `.ls-photo-arrow` | Close, position and arrows |
+| `.ls-photo-info`, `.ls-photo-title`, `.ls-photo-meta`, `.ls-photo-copyright` | The info panel; on phones a bottom sheet |
 
 ## Example
 

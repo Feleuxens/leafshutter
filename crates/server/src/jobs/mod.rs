@@ -112,7 +112,18 @@ impl Registry {
                 concurrency: 2,
                 max_attempts: 3,
             },
-            move |ctx| crate::media::process::process(ctx, Arc::clone(&media)),
+            {
+                let media = Arc::clone(&media);
+                move |ctx| crate::media::process::process(ctx, Arc::clone(&media))
+            },
+        );
+        registry.register(
+            crate::branding::PROCESS_BRANDING,
+            KindConfig {
+                concurrency: 1,
+                max_attempts: 3,
+            },
+            move |ctx| crate::branding::process(ctx, Arc::clone(&media)),
         );
         registry
     }

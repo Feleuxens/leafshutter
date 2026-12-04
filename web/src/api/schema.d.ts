@@ -58,6 +58,45 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/branding": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The state of the uploaded logo and favicon. */
+        get: operations["branding_status"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/branding/{kind}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Uploads a new logo (PNG, WebP or SVG) or favicon (PNG or WebP), at most
+         *     5 MB, as the raw request body. The worker processes it; until then the
+         *     old one stays.
+         */
+        put: operations["upload_branding"];
+        post?: never;
+        /** Removes the logo or favicon; the site goes back to its default. */
+        delete: operations["remove_branding"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/jobs/failed": {
         parameters: {
             query?: never;
@@ -572,6 +611,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/site": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The site's name, logo, icons, texts and links, for every page. Changes
+         *     take effect on the next page view.
+         */
+        get: operations["site_info"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/uploads/{id}": {
         parameters: {
             query?: never;
@@ -685,6 +744,14 @@ export interface components {
             processed: boolean;
             title: string;
         };
+        BrandingAsset: {
+            /** @description Why processing failed. */
+            error?: string | null;
+            /** @description `logo` or `favicon`. */
+            kind: string;
+            /** @description `processing`, `ready` or `failed`. */
+            status: string;
+        };
         ChangePassword: {
             current_password: string;
             new_password: string;
@@ -757,6 +824,13 @@ export interface components {
              * @description Width in pixels.
              */
             width: number;
+        };
+        /** @description The overview's intro in one language. */
+        Intro: {
+            heading?: string;
+            label?: string;
+            /** @description Plain text with line breaks; addresses become links. */
+            text?: string;
         };
         MoveAlbum: {
             /** @description Short ID of the new parent album, or null for the top level. */
@@ -940,6 +1014,44 @@ export interface components {
             login: string;
             password: string;
         };
+        SiteInfo: {
+            /** @description The footer's copyright line, and the fallback for photos without one. */
+            copyright_notice: string;
+            /** @description Where downloaded files point for licensing; empty means the site. */
+            copyright_url: string;
+            footer_links: components["schemas"]["SiteLink"][];
+            header_links: components["schemas"]["SiteLink"][];
+            /** @description Favicon and touch icons by size in pixels; empty for the default icon. */
+            icons: {
+                [key: string]: string;
+            };
+            /** @description The start page's intro per language. */
+            intro: {
+                [key: string]: components["schemas"]["Intro"];
+            };
+            /** @description The default language: `en` or `de`. */
+            language: string;
+            legal_notice_url: string;
+            logo?: components["schemas"]["SiteLogo"] | null;
+            name: string;
+            privacy_url: string;
+            subtitle: string;
+        };
+        /** @description A link in the header or footer, labelled per language. */
+        SiteLink: {
+            /** @description The label per language, for example `{"en": "Blog", "de": "Blog"}`. */
+            labels: {
+                [key: string]: string;
+            };
+            url: string;
+        };
+        SiteLogo: {
+            /** Format: int32 */
+            height?: number | null;
+            url: string;
+            /** Format: int32 */
+            width?: number | null;
+        };
         /**
          * @description How an album sorts its photos and videos.
          * @enum {string}
@@ -1083,6 +1195,114 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["Album"][];
                 };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    branding_status: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BrandingAsset"][];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    upload_branding: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-CSRF-Token": string;
+            };
+            path: {
+                /** @description `logo` or `favicon` */
+                kind: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/octet-stream": number[];
+            };
+        };
+        responses: {
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not a file type the asset accepts */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    remove_branding: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-CSRF-Token": string;
+            };
+            path: {
+                /** @description `logo` or `favicon` */
+                kind: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             403: {
                 headers: {
@@ -2303,6 +2523,25 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    site_info: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SiteInfo"];
                 };
             };
         };

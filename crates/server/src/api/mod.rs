@@ -19,6 +19,7 @@ pub mod error;
 mod health;
 mod media;
 mod photos;
+mod site;
 mod uploads;
 
 #[cfg(test)]
@@ -146,6 +147,9 @@ fn api_router() -> OpenApiRouter<AppState> {
         .routes(routes!(albums::move_media))
         .routes(routes!(albums::list_album_media))
         .routes(routes!(photos::get_photo))
+        .routes(routes!(site::site_info))
+        .routes(routes!(site::branding_status))
+        .routes(routes!(site::upload_branding, site::remove_branding))
 }
 
 pub fn router(state: AppState) -> axum::Router {
@@ -155,6 +159,11 @@ pub fn router(state: AppState) -> axum::Router {
         .route(
             "/api/internal/tusd",
             axum::routing::post(crate::uploads::hook),
+        )
+        // The site's logo and icons, public.
+        .route(
+            "/media/site/{file}",
+            axum::routing::get(crate::branding::serve),
         )
         // Media files: access-checked derivatives, not part of the JSON API.
         .route(

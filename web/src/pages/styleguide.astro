@@ -1,6 +1,7 @@
 ---
 // Every shared component on one page, for checking the theme in both colour
 // modes. Development only: the production build answers 404.
+import type { Site } from '../site';
 import BaseLayout from '../layouts/BaseLayout.astro';
 import Badge from '../components/ui/Badge.astro';
 import Breadcrumb from '../components/ui/Breadcrumb.astro';
@@ -26,17 +27,28 @@ const colours = [
   'badge-hdr',
   'danger',
 ];
+
+// A made-up site, to show the components with content.
+const example: Site = {
+  name: 'Example Studio',
+  subtitle: '',
+  icons: {},
+  navLinks: [
+    { label: 'Albums', href: '/styleguide', external: false },
+    { label: 'Categories', href: '/styleguide#categories', external: false },
+  ],
+  footerLinks: [
+    { label: 'Legal notice', href: '/styleguide#legal', external: false },
+    { label: 'Privacy', href: '/styleguide#privacy', external: false },
+    { label: 'Request removal of a photo', href: '/styleguide#removal', external: false },
+  ],
+  copyright: '© 2026 Example Studio',
+  intro: { label: '', heading: '', text: '' },
+};
 ---
 
 <BaseLayout title="Styleguide · Leafshutter">
-  <SiteHeader
-    name="Example Studio"
-    links={[
-      { label: 'Albums', href: '/styleguide', current: true },
-      { label: 'Categories', href: '/styleguide' },
-    ]}
-    searchHref="/styleguide"
-  />
+  <SiteHeader site={example} current="/styleguide" searchHref="/styleguide" />
   <main class="ls-page sg">
     <section>
       <Breadcrumb
@@ -149,14 +161,7 @@ const colours = [
       </label>
     </section>
   </main>
-  <SiteFooter
-    copyright="© 2026 Example Studio"
-    links={[
-      { label: 'Legal notice', href: '/styleguide' },
-      { label: 'Privacy', href: '/styleguide' },
-      { label: 'Request removal of a photo', href: '/styleguide' },
-    ]}
-  />
+  <SiteFooter site={example} />
 </BaseLayout>
 
 <style>

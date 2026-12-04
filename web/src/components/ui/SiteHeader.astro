@@ -1,59 +1,75 @@
 ---
-// The site's header: name or logo, navigation, search. Everything shown
-// comes from the instance's settings; nothing personal is built in. On
-// narrow screens the links move into a menu (a native disclosure, no script).
+// The site's header: name or logo, optional subtitle, the operator's links.
+// Everything shown comes from the branding settings; nothing personal is
+// built in. On narrow screens the links move into a menu (a native
+// disclosure, no script).
 import { t } from '../../i18n';
+import type { Site } from '../../site';
 import Icon from './Icon.astro';
 
 interface Props {
-  name: string;
-  logo?: string;
-  links?: { label: string; href: string; current?: boolean }[];
+  site: Site;
+  /** Marks the current page's link. */
+  current?: string;
   searchHref?: string;
 }
 
-const { name, logo, links = [], searchHref } = Astro.props;
+const { site, current, searchHref } = Astro.props;
 const lang = Astro.locals.lang;
+const links = site.navLinks;
+const external = (href: string, isExternal: boolean) =>
+  isExternal
+    ? { target: '_blank', rel: 'noopener' }
+    : { 'aria-current': href === current ? ('page' as const) : undefined };
 ---
 
 <header class="ls-page ls-header">
   <a class="ls-site-name" href="/">
-    {logo ? <img src={logo} alt={name} /> : name}
+    {site.logo ? (
+      <img
+        class="ls-site-logo"
+        src={site.logo.url}
+        alt={site.name}
+        width={site.logo.width ?? undefined}
+        height={site.logo.height ?? undefined}
+      />
+    ) : (
+      site.name
+    )}
+    {site.subtitle && <span class="ls-site-subtitle">{site.subtitle}</span>}
   </a>
-  <nav class="ls-nav" aria-label={t(lang, 'nav.label')}>
-    <div class="ls-nav-links">
-      {links.map((link) => (
-        <a class="ls-nav-link" href={link.href} aria-current={link.current ? 'page' : undefined}>
-          {link.label}
+  {(links.length > 0 || searchHref) && (
+    <nav class="ls-nav" aria-label={t(lang, 'nav.label')}>
+      <div class="ls-nav-links">
+        {links.map((link) => (
+          <a class="ls-nav-link" href={link.href} {...external(link.href, link.external)}>
+            {link.label}
+          </a>
+        ))}
+      </div>
+      {searchHref && (
+        <a
+          class="ls-button ls-button--icon ls-nav-search"
+          href={searchHref}
+          aria-label={t(lang, 'nav.search')}
+        >
+          <Icon name="search" />
         </a>
-      ))}
-    </div>
-    {searchHref && (
-      <a
-        class="ls-button ls-button--icon ls-nav-search"
-        href={searchHref}
-        aria-label={t(lang, 'nav.search')}
-      >
-        <Icon name="search" />
-      </a>
-    )}
-    {links.length > 0 && (
-      <details class="ls-menu">
-        <summary class="ls-button ls-button--icon" aria-label={t(lang, 'nav.menu')}>
-          <Icon name="menu" />
-        </summary>
-        <div class="ls-menu-panel">
-          {links.map((link) => (
-            <a
-              class="ls-menu-link"
-              href={link.href}
-              aria-current={link.current ? 'page' : undefined}
-            >
-              {link.label}
-            </a>
-          ))}
-        </div>
-      </details>
-    )}
-  </nav>
+      )}
+      {links.length > 0 && (
+        <details class="ls-menu">
+          <summary class="ls-button ls-button--icon" aria-label={t(lang, 'nav.menu')}>
+            <Icon name="menu" />
+          </summary>
+          <div class="ls-menu-panel">
+            {links.map((link) => (
+              <a class="ls-menu-link" href={link.href} {...external(link.href, link.external)}>
+                {link.label}
+              </a>
+            ))}
+          </div>
+        </details>
+      )}
+    </nav>
+  )}
 </header>

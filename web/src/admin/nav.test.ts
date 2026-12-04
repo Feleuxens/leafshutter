@@ -8,6 +8,8 @@ describe('admin navigation', () => {
     expect(hrefs('viewer')).toEqual(['/admin']);
     expect(hrefs('editor')).toEqual(['/admin', '/admin/albums', '/admin/upload']);
     expect(hrefs('admin')).toEqual(hrefs('owner'));
+    expect(hrefs('admin')).toContain('/admin/settings');
+    expect(hrefs('editor')).not.toContain('/admin/settings');
     expect(hrefs('admin')).not.toContain('/admin/users'); // not built yet
   });
 

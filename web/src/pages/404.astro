@@ -5,15 +5,14 @@ import SiteFooter from '../components/ui/SiteFooter.astro';
 import SiteHeader from '../components/ui/SiteHeader.astro';
 import { t } from '../i18n';
 import BaseLayout from '../layouts/BaseLayout.astro';
-import { site } from '../site';
 
 const lang = Astro.locals.lang;
-const info = site();
+const info = Astro.locals.site;
 Astro.response.status = 404;
 ---
 
 <BaseLayout title={`${t(lang, 'notFound.title')} · ${info.name}`}>
-  <SiteHeader name={info.name} logo={info.logo} links={info.navLinks} />
+  <SiteHeader site={info} />
   <main class="ls-page ls-empty" id="main">
     <h1 class="ls-page-title">{t(lang, 'notFound.title')}</h1>
     <p>{t(lang, 'notFound.text')}</p>
@@ -21,5 +20,5 @@ Astro.response.status = 404;
       {t(lang, 'notFound.home')}
     </a>
   </main>
-  <SiteFooter copyright={info.copyright} links={info.footerLinks} />
+  <SiteFooter site={info} />
 </BaseLayout>

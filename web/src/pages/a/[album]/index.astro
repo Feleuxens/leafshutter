@@ -12,11 +12,11 @@ import BaseLayout from '../../../layouts/BaseLayout.astro';
 import { albumMeta } from '../../../lib/format';
 import { parseAlbumParam } from '../../../lib/route';
 import { pagesFrom, visitorApi } from '../../../lib/visitor';
-import { albumUrl, site } from '../../../site';
+import { albumUrl } from '../../../site';
 
 const PAGE = 48;
 const lang = Astro.locals.lang;
-const info = site();
+const info = Astro.locals.site;
 const param = parseAlbumParam(Astro.params.album);
 if (!param) return Astro.rewrite('/404');
 const api = visitorApi(Astro);
@@ -48,7 +48,7 @@ const meta = albumMeta(album, lang);
 ---
 
 <BaseLayout title={`${album.title} · ${info.name}`}>
-  <SiteHeader name={info.name} logo={info.logo} links={info.navLinks} />
+  <SiteHeader site={info} />
   <main class="ls-page ls-album" id="main">
     <header class="ls-album-head">
       <nav class="ls-breadcrumb" aria-label={t(lang, 'breadcrumb.label')}>
@@ -115,5 +115,5 @@ const meta = albumMeta(album, lang);
       children.length === 0 && <p class="ls-empty-line">{t(lang, 'album.empty')}</p>
     )}
   </main>
-  <SiteFooter copyright={info.copyright} links={info.footerLinks} />
+  <SiteFooter site={info} />
 </BaseLayout>

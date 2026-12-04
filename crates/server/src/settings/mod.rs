@@ -241,9 +241,177 @@ pub const SITE_LANGUAGE: Setting<String> = Setting {
     },
 };
 
+/// Languages the interface has. Per-language settings (intro, link
+/// labels) accept these keys; a new language gets its fields automatically.
+pub const LANGUAGES: &[&str] = &["en", "de"];
+
+fn text_up_to(max: usize, value: &str) -> Result<(), String> {
+    if value.chars().count() > max {
+        return Err(format!("use at most {max} characters"));
+    }
+    if value
+        .chars()
+        .any(|c| c.is_control() && c != '\n' && c != '\t')
+    {
+        return Err("remove control characters".into());
+    }
+    Ok(())
+}
+
+/// A link target: an `http(s)` address, or a path on this site.
+pub fn check_url(url: &str) -> Result<(), String> {
+    let url = url.trim();
+    if url.is_empty() {
+        return Ok(());
+    }
+    if url.len() > 2000 {
+        return Err("the address is too long".into());
+    }
+    let lower = url.to_ascii_lowercase();
+    let web = lower.starts_with("https://") || lower.starts_with("http://");
+    let local = url.starts_with('/') && !url.starts_with("//");
+    if !(web || local) || url.chars().any(char::is_whitespace) {
+        return Err("use an address starting with https://, or a path starting with /".into());
+    }
+    Ok(())
+}
+
+pub const SITE_NAME: Setting<String> = Setting {
+    key: "site.name",
+    description: "The site's name, in the header, the browser tab and the footer",
+    default: || "Leafshutter".to_owned(),
+    check: |name| {
+        if name.trim().is_empty() {
+            return Err("enter a name".into());
+        }
+        text_up_to(100, name)
+    },
+};
+
+pub const SITE_SUBTITLE: Setting<String> = Setting {
+    key: "site.subtitle",
+    description: "An optional line under the site's name",
+    default: String::new,
+    check: |text| text_up_to(200, text),
+};
+
+pub const COPYRIGHT_NOTICE: Setting<String> = Setting {
+    key: "site.copyright_notice",
+    description: "Copyright notice for the footer and for photos without their own, for example \"© 2026 Example Studio\"",
+    default: String::new,
+    check: |text| text_up_to(300, text),
+};
+
+pub const COPYRIGHT_URL: Setting<String> = Setting {
+    key: "site.copyright_url",
+    description: "Where downloaded files point for licensing; empty for the site's address",
+    default: String::new,
+    check: |url| check_url(url),
+};
+
+/// The overview's intro in one language.
+#[derive(
+    Debug, Clone, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize, utoipa::ToSchema,
+)]
+pub struct Intro {
+    #[serde(default)]
+    pub label: String,
+    #[serde(default)]
+    pub heading: String,
+    /// Plain text with line breaks; addresses become links.
+    #[serde(default)]
+    pub text: String,
+}
+
+pub const SITE_INTRO: Setting<std::collections::BTreeMap<String, Intro>> = Setting {
+    key: "site.intro",
+    description: "Text above the albums on the start page, per language: label, heading and paragraph",
+    default: std::collections::BTreeMap::new,
+    check: |intros| {
+        for (language, intro) in intros {
+            if !LANGUAGES.contains(&language.as_str()) {
+                return Err(format!("{language} is not a language the site has"));
+            }
+            text_up_to(60, &intro.label)?;
+            text_up_to(160, &intro.heading)?;
+            text_up_to(2000, &intro.text)?;
+        }
+        Ok(())
+    },
+};
+
+/// A link in the header or footer, labelled per language.
+#[derive(
+    Debug, Clone, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize, utoipa::ToSchema,
+)]
+pub struct SiteLink {
+    pub url: String,
+    /// The label per language, for example `{"en": "Blog", "de": "Blog"}`.
+    pub labels: std::collections::BTreeMap<String, String>,
+}
+
+fn check_links(links: &[SiteLink]) -> Result<(), String> {
+    if links.len() > 12 {
+        return Err("use at most 12 links".into());
+    }
+    for link in links {
+        if link.url.trim().is_empty() {
+            return Err("every link needs an address".into());
+        }
+        check_url(&link.url)?;
+        if link.labels.values().all(|l| l.trim().is_empty()) {
+            return Err(format!("the link to {} needs a label", link.url));
+        }
+        for (language, label) in &link.labels {
+            if !LANGUAGES.contains(&language.as_str()) {
+                return Err(format!("{language} is not a language the site has"));
+            }
+            text_up_to(60, label)?;
+        }
+    }
+    Ok(())
+}
+
+pub const HEADER_LINKS: Setting<Vec<SiteLink>> = Setting {
+    key: "site.header_links",
+    description: "Links in the header, in order",
+    default: Vec::new,
+    check: |links| check_links(links),
+};
+
+pub const FOOTER_LINKS: Setting<Vec<SiteLink>> = Setting {
+    key: "site.footer_links",
+    description: "Links in the footer, in order",
+    default: Vec::new,
+    check: |links| check_links(links),
+};
+
+pub const LEGAL_NOTICE_URL: Setting<String> = Setting {
+    key: "site.legal_notice_url",
+    description: "Address of your legal notice (Impressum); shown in the footer of every page when set",
+    default: String::new,
+    check: |url| check_url(url),
+};
+
+pub const PRIVACY_URL: Setting<String> = Setting {
+    key: "site.privacy_url",
+    description: "Address of your privacy policy; shown in the footer of every page when set",
+    default: String::new,
+    check: |url| check_url(url),
+};
+
 /// Every setting an admin can edit.
 pub static ALL: &[&dyn Definition] = &[
+    &SITE_NAME,
+    &SITE_SUBTITLE,
     &SITE_LANGUAGE,
+    &COPYRIGHT_NOTICE,
+    &COPYRIGHT_URL,
+    &SITE_INTRO,
+    &HEADER_LINKS,
+    &FOOTER_LINKS,
+    &LEGAL_NOTICE_URL,
+    &PRIVACY_URL,
     &DERIVATIVE_SIZES,
     &DERIVATIVE_FORMATS,
     &QUALITY_AVIF,

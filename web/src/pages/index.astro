@@ -4,6 +4,7 @@
 import { apiForVisitor } from '../api/client';
 import { LEAFSHUTTER_API_URL } from 'astro:env/server';
 import { AlbumGrid } from '../components/public/AlbumGrid';
+import Intro from '../components/public/Intro.astro';
 import { Picture } from '../components/ui/Picture';
 import SiteFooter from '../components/ui/SiteFooter.astro';
 import SiteHeader from '../components/ui/SiteHeader.astro';
@@ -11,11 +12,11 @@ import { atLeast, isRole } from '../admin/nav';
 import { t, tCount } from '../i18n';
 import BaseLayout from '../layouts/BaseLayout.astro';
 import { albumDate } from '../lib/format';
-import { albumUrl, site } from '../site';
+import { albumUrl } from '../site';
 
 const PAGE = 20;
 const lang = Astro.locals.lang;
-const info = site();
+const info = Astro.locals.site;
 const pages = Math.min(
   Math.max(Number.parseInt(Astro.url.searchParams.get('page') ?? '1', 10) || 1, 1),
   50,
@@ -39,11 +40,10 @@ const tiles = rest.slice(0, pages * PAGE);
 const hasMore = rest.length > pages * PAGE;
 const user = Astro.locals.user;
 const canCreate = user && atLeast(isRole(user.role) ? user.role : 'viewer', 'editor');
-const intro = info.intro;
 ---
 
 <BaseLayout title={info.name}>
-  <SiteHeader name={info.name} logo={info.logo} links={info.navLinks} />
+  <SiteHeader site={info} />
   <main class="ls-page ls-overview" id="main">
     {newest ? (
       <>
@@ -67,13 +67,7 @@ const intro = info.intro;
             </span>
           </span>
         </a>
-        {(intro.label || intro.heading || intro.text) && (
-          <section class="ls-intro">
-            {intro.label && <p class="ls-meta">{intro.label}</p>}
-            {intro.heading && <h2>{intro.heading}</h2>}
-            {intro.text && <p>{intro.text}</p>}
-          </section>
-        )}
+        <Intro intro={info.intro} />
         <h1 class="ls-visually-hidden">{info.name}</h1>
         {tiles.length > 0 && (
           <AlbumGrid
@@ -99,5 +93,5 @@ const intro = info.intro;
       </section>
     )}
   </main>
-  <SiteFooter copyright={info.copyright} links={info.footerLinks} />
+  <SiteFooter site={info} />
 </BaseLayout>

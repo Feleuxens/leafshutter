@@ -1,0 +1,28 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT upload_path FROM site_assets WHERE kind = $1 FOR UPDATE",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "upload_path",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "site_assets",
+            "name": "upload_path"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text"
+      ]
+    },
+    "nullable": [
+      true
+    ]
+  },
+  "hash": "6894120484472b158343a02594a2b60a84dc136939c56b6dd3ad4225e7d48463"
+}

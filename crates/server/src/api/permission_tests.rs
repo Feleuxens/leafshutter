@@ -24,6 +24,8 @@ const PUBLIC_ROUTES: &[(&str, &str)] = &[
     // Same rules as the album; tested in photos/tests.rs.
     ("GET", "/api/v1/albums/{id}/media/{item}"),
     ("GET", "/api/v1/resolve"),
+    // The site's name, texts and links, for every page.
+    ("GET", "/api/v1/site"),
 ];
 
 use StatusCode as S;
@@ -156,6 +158,40 @@ const PRIVATE_ROUTES: &[Case] = &[
             FORBIDDEN,
             S::NOT_FOUND,
             S::NOT_FOUND,
+        ],
+    ),
+    (
+        "GET /api/v1/admin/branding",
+        "/api/v1/admin/branding",
+        "GET",
+        no_body,
+        [UNAUTHORIZED, FORBIDDEN, FORBIDDEN, S::OK, S::OK],
+    ),
+    (
+        // An empty body: admins get past the permission check to the file check.
+        "PUT /api/v1/admin/branding/{kind}",
+        "/api/v1/admin/branding/logo",
+        "PUT",
+        no_body,
+        [
+            UNAUTHORIZED,
+            FORBIDDEN,
+            FORBIDDEN,
+            S::UNPROCESSABLE_ENTITY,
+            S::UNPROCESSABLE_ENTITY,
+        ],
+    ),
+    (
+        "DELETE /api/v1/admin/branding/{kind}",
+        "/api/v1/admin/branding/logo",
+        "DELETE",
+        no_body,
+        [
+            UNAUTHORIZED,
+            FORBIDDEN,
+            FORBIDDEN,
+            S::NO_CONTENT,
+            S::NO_CONTENT,
         ],
     ),
     (

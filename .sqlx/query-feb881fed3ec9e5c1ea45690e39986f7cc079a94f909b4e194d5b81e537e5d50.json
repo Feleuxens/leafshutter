@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE site_assets SET status = 'failed', upload_path = NULL, error = $2, updated_at = now()\n                 WHERE kind = $1 AND upload_path = $3",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Text",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "feb881fed3ec9e5c1ea45690e39986f7cc079a94f909b4e194d5b81e537e5d50"
+}

@@ -1,0 +1,44 @@
+import { describe, expect, it } from 'vitest';
+
+import { DEFAULT_SITE, siteFor, type SiteInfo } from './site';
+
+describe('site view', () => {
+  it('shows nothing personal on a fresh site', () => {
+    const s = siteFor(DEFAULT_SITE, 'de');
+    expect(s.name).toBe('Leafshutter');
+    expect(s.navLinks).toEqual([]);
+    expect(s.footerLinks).toEqual([]);
+    expect(s.copyright).toBe(`© ${new Date().getFullYear()} Leafshutter`);
+    expect(s.intro).toEqual({ label: '', heading: '', text: '' });
+  });
+
+  it('picks labels and intro in the visitor’s language, then the default', () => {
+    const info: SiteInfo = {
+      ...DEFAULT_SITE,
+      language: 'de',
+      header_links: [
+        { url: 'https://example.org', labels: { en: 'Home', de: 'Start' } },
+        { url: '/a/news', labels: { de: 'Neues' } as Record<string, string> },
+        { url: '/x', labels: {} as Record<string, string> },
+      ],
+      intro: {
+        de: { label: 'Fotografie', heading: '', text: '' },
+        en: { label: '', heading: '', text: ' ' },
+      },
+    };
+    const en = siteFor(info, 'en');
+    expect(en.navLinks).toEqual([
+      { label: 'Home', href: 'https://example.org', external: true },
+      { label: 'Neues', href: '/a/news', external: false },
+    ]);
+    expect(en.intro.label).toBe('Fotografie');
+  });
+
+  it('adds legal links only when set', () => {
+    const s = siteFor({ ...DEFAULT_SITE, privacy_url: 'https://example.org/privacy' }, 'en');
+    expect(s.footerLinks).toEqual([
+      { label: 'Privacy policy', href: 'https://example.org/privacy', external: true },
+    ]);
+    expect(s.privacyUrl).toBe('https://example.org/privacy');
+  });
+});

@@ -1,22 +1,30 @@
 ---
-// The footer: the copyright line and the operator's links (legal notice,
-// privacy policy, removal requests). Without settings it stays empty.
+// The footer: the copyright line and the operator's links, including the
+// legal notice and privacy policy when they are set. Without settings it
+// shows only "© year site name".
+import type { Site } from '../../site';
+
 interface Props {
-  copyright?: string;
-  links?: { label: string; href: string }[];
+  site: Site;
 }
 
-const { copyright, links = [] } = Astro.props;
+const { site } = Astro.props;
 ---
 
 <footer class="ls-footer">
   <div class="ls-page ls-footer-inner">
-    <span>{copyright}</span>
-    {links.length > 0 && (
+    <span>{site.copyright}</span>
+    {site.footerLinks.length > 0 && (
       <nav class="ls-footer-links">
-        {links.map((link) => (
-          <a href={link.href}>{link.label}</a>
-        ))}
+        {site.footerLinks.map((link) =>
+          link.external ? (
+            <a href={link.href} target="_blank" rel="noopener">
+              {link.label}
+            </a>
+          ) : (
+            <a href={link.href}>{link.label}</a>
+          ),
+        )}
       </nav>
     )}
   </div>

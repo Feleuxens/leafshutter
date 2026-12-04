@@ -1,11 +1,19 @@
 ---
+// The overview: counts, processing and failed jobs (admins), and recently
+// changed albums. Viewers get a short welcome only.
 import { atLeast, isRole } from '../../admin/nav';
+import { adminApi } from '../../admin/server';
+import { Overview } from '../../components/admin/Overview';
 import { t } from '../../i18n';
 import AdminLayout from '../../layouts/AdminLayout.astro';
 
 const lang = Astro.locals.lang;
 const user = Astro.locals.user!;
 const role = isRole(user.role) ? user.role : 'viewer';
+const editor = atLeast(role, 'editor');
+const { data: overview } = editor
+  ? await adminApi(Astro).GET('/api/v1/admin/overview')
+  : { data: undefined };
 ---
 
 <AdminLayout title={t(lang, 'admin.overview.title')}>
@@ -14,6 +22,7 @@ const role = isRole(user.role) ? user.role : 'viewer';
   </div>
   <p class="ls-admin-lead">
     {t(lang, 'admin.overview.welcome', { name: user.display_name })}{' '}
-    {t(lang, atLeast(role, 'editor') ? 'admin.overview.editor' : 'admin.overview.viewer')}
+    {t(lang, editor ? 'admin.overview.editor' : 'admin.overview.viewer')}
   </p>
+  {overview && <Overview client:load lang={lang} initial={overview} />}
 </AdminLayout>

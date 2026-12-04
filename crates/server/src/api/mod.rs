@@ -18,6 +18,7 @@ mod auth;
 pub mod error;
 mod health;
 mod media;
+mod overview;
 mod photos;
 mod profile;
 mod request_id;
@@ -126,6 +127,7 @@ fn api_router() -> OpenApiRouter<AppState> {
         .routes(routes!(auth::end_session))
         .routes(routes!(auth::end_other_sessions))
         .routes(routes!(auth::change_password))
+        .routes(routes!(overview::overview))
         .routes(routes!(admin::failed_jobs))
         .routes(routes!(admin::retry_job))
         .routes(routes!(admin::discard_job))

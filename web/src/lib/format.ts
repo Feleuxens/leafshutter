@@ -28,3 +28,21 @@ export function albumMeta(album: Album, lang: Language, withVideos = true): stri
     parts.push(tCount(lang, 'count.videos', album.video_count));
   return parts.filter(Boolean);
 }
+
+/** A byte count for people: "0 B", "820 KB", "3.4 GB" (decimal units, as
+ * operating systems show disk sizes). */
+export function formatBytes(bytes: number, lang: Language): string {
+  const units = ['byte', 'kilobyte', 'megabyte', 'gigabyte', 'terabyte'] as const;
+  let value = Math.max(0, bytes);
+  let unit = 0;
+  while (value >= 1000 && unit < units.length - 1) {
+    value /= 1000;
+    unit += 1;
+  }
+  return new Intl.NumberFormat(lang, {
+    style: 'unit',
+    unit: units[unit],
+    unitDisplay: 'short',
+    maximumFractionDigits: unit === 0 || value >= 100 ? 0 : 1,
+  }).format(value);
+}

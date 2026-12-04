@@ -655,6 +655,45 @@
         }
       }
     },
+    "/api/v1/admin/overview": {
+      "get": {
+        "tags": [
+          "admin"
+        ],
+        "summary": "Counts, background jobs and recently changed albums for the overview.",
+        "operationId": "overview",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Overview"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Viewers have no overview",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/admin/ownership": {
       "post": {
         "tags": [
@@ -3741,6 +3780,118 @@
           }
         }
       },
+      "JobEntry": {
+        "type": "object",
+        "required": [
+          "id",
+          "kind",
+          "attempts",
+          "at"
+        ],
+        "properties": {
+          "at": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When it was queued, started, or failed."
+          },
+          "attempts": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "error": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The error of the last attempt."
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "item": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/JobItem",
+                "description": "The photo or video the job is about, if any."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "kind": {
+            "type": "string",
+            "description": "For example `process_media`."
+          },
+          "progress": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "float",
+            "description": "0 to 1 while running, if the job reports it."
+          }
+        }
+      },
+      "JobItem": {
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "album"
+        ],
+        "properties": {
+          "album": {
+            "type": "string",
+            "description": "Short ID of its album."
+          },
+          "id": {
+            "type": "string",
+            "description": "Short ID of the photo."
+          },
+          "name": {
+            "type": "string",
+            "description": "Its title, else its file name."
+          }
+        }
+      },
+      "Jobs": {
+        "type": "object",
+        "required": [
+          "running",
+          "waiting",
+          "next",
+          "failed"
+        ],
+        "properties": {
+          "failed": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/JobEntry"
+            },
+            "description": "Out of attempts, newest first."
+          },
+          "next": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/JobEntry"
+            }
+          },
+          "running": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/JobEntry"
+            },
+            "description": "Running now, with progress."
+          },
+          "waiting": {
+            "type": "integer",
+            "format": "int64",
+            "description": "How many wait to run, and the next of them."
+          }
+        }
+      },
       "Layout": {
         "type": "object",
         "description": "How the public pages are laid out. The defaults are the Darkroom design.",
@@ -4014,6 +4165,55 @@
         "properties": {
           "password": {
             "type": "string"
+          }
+        }
+      },
+      "Overview": {
+        "type": "object",
+        "description": "What the overview shows.",
+        "required": [
+          "albums",
+          "photos",
+          "videos",
+          "storage_bytes",
+          "recent_albums"
+        ],
+        "properties": {
+          "albums": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Albums, photos and videos not in the trash: all of them for admins,\nthe user's own for editors."
+          },
+          "jobs": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Jobs",
+                "description": "Background jobs; only for admins."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "photos": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "recent_albums": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RecentAlbum"
+            },
+            "description": "The most recently changed albums the user may change."
+          },
+          "storage_bytes": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Bytes used by the originals and every file made from them."
+          },
+          "videos": {
+            "type": "integer",
+            "format": "int64"
           }
         }
       },
@@ -4339,6 +4539,33 @@
           "ready",
           "unavailable"
         ]
+      },
+      "RecentAlbum": {
+        "type": "object",
+        "required": [
+          "id",
+          "title",
+          "visibility",
+          "changed_at"
+        ],
+        "properties": {
+          "changed_at": {
+            "type": "string",
+            "format": "date-time",
+            "description": "The album's last change or newest photo, whichever is later."
+          },
+          "id": {
+            "type": "string",
+            "description": "Short ID."
+          },
+          "title": {
+            "type": "string"
+          },
+          "visibility": {
+            "type": "string",
+            "description": "`public`, `unlisted` or `private` (its own setting)."
+          }
+        }
       },
       "Redirect": {
         "type": "object",

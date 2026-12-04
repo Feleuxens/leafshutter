@@ -856,19 +856,35 @@ pub async fn list_public_albums(
     )
     .fetch_one(&state.db)
     .await?;
-    let rows = albums::public_top_level(&state.db, page.page()).await?;
-    let actor = user.as_ref().map(SessionUser::actor).transpose()?;
+    let list = public_album_list(&state, user.as_ref(), None, Some(page.page())).await?;
+    Ok(([("x-total-count", total.to_string())], Json(list)))
+}
+
+/// Public top-level albums, of one owner if given: the homepage and profile
+/// pages. Never anything unlisted or private.
+pub(super) async fn public_album_list(
+    state: &AppState,
+    visitor: Option<&SessionUser>,
+    owner: Option<Uuid>,
+    page: Option<albums::Page>,
+) -> Result<Vec<Album>, ApiError> {
+    let page = page.unwrap_or(albums::Page {
+        offset: 0,
+        limit: None,
+    });
+    let rows = albums::public_top_level(&state.db, owner, page).await?;
+    let actor = visitor.map(SessionUser::actor).transpose()?;
     // Top-level public albums are effectively public.
     let public = Effective {
         visibility: leafshutter_core::visibility::Visibility::Public,
         secret_of: None,
         passwords: Vec::new(),
     };
-    let list = list_response(&state, rows, |row| {
+    let Json(list) = list_response(state, rows, |row| {
         check_album(actor.as_ref(), AlbumAction::Edit, &facts(row, &public)) == Decision::Allow
     })
     .await?;
-    Ok(([("x-total-count", total.to_string())], list))
+    Ok(list)
 }
 
 /// The albums the signed-in user manages: their own, or every album for

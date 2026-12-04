@@ -19,6 +19,7 @@ pub mod error;
 mod health;
 mod media;
 mod photos;
+mod profile;
 mod request_id;
 mod site;
 mod uploads;
@@ -148,6 +149,9 @@ fn api_router() -> OpenApiRouter<AppState> {
         .routes(routes!(media::edit_batch))
         .routes(routes!(media::restore_item))
         .routes(routes!(media::list_trash))
+        .routes(routes!(profile::own_profile, profile::change_profile))
+        .routes(routes!(profile::upload_avatar, profile::remove_avatar))
+        .routes(routes!(profile::public_profile))
         .routes(routes!(users::list_users))
         .routes(routes!(users::change_user))
         .routes(routes!(users::reset_link))
@@ -186,6 +190,11 @@ pub fn router(state: AppState) -> axum::Router {
         .route(
             "/media/site/{file}",
             axum::routing::get(crate::branding::serve),
+        )
+        // Avatars, public by their random path.
+        .route(
+            "/media/avatars/{dir}/{file}",
+            axum::routing::get(crate::avatars::serve),
         )
         // Media files: access-checked derivatives, not part of the JSON API.
         .route(

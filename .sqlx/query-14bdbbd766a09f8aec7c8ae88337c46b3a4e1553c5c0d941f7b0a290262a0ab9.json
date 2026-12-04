@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT a.id, a.short_id, a.owner_id, u.username AS owner_username, a.parent_id,\n                      p.short_id AS \"parent_short_id?\", a.slug, a.title, a.description,\n                      a.visibility, a.secret, a.password_hash IS NOT NULL AS \"has_password!\",\n                      a.time_zone, a.event_date, a.sort_order, a.created_at, a.updated_at,\n                      a.trashed_at, a.effective_visibility\n               FROM albums a JOIN users u ON u.id = a.owner_id\n               LEFT JOIN albums p ON p.id = a.parent_id WHERE a.parent_id IS NULL AND a.visibility = 'public' AND a.trashed_at IS NULL\n         ORDER BY coalesce(a.event_date, a.created_at::date) DESC, a.created_at DESC, a.id\n         OFFSET $1 LIMIT $2",
+  "query": "SELECT a.id, a.short_id, a.owner_id, u.username AS owner_username, a.parent_id,\n                      p.short_id AS \"parent_short_id?\", a.slug, a.title, a.description,\n                      a.visibility, a.secret, a.password_hash IS NOT NULL AS \"has_password!\",\n                      a.time_zone, a.event_date, a.sort_order, a.created_at, a.updated_at,\n                      a.trashed_at, a.effective_visibility\n               FROM albums a JOIN users u ON u.id = a.owner_id\n               LEFT JOIN albums p ON p.id = a.parent_id WHERE a.parent_id IS NULL AND a.visibility = 'public' AND a.trashed_at IS NULL\n           AND ($3::uuid IS NULL OR a.owner_id = $3)\n         ORDER BY coalesce(a.event_date, a.created_at::date) DESC, a.created_at DESC, a.id\n         OFFSET $1 LIMIT $2",
   "describe": {
     "columns": [
       {
@@ -211,7 +211,8 @@
     "parameters": {
       "Left": [
         "Int8",
-        "Int8"
+        "Int8",
+        "Uuid"
       ]
     },
     "nullable": [
@@ -236,5 +237,5 @@
       false
     ]
   },
-  "hash": "2f53df6c2a420441adfc92e0a70f7dca12e7bf6bec5418bf1f6bc65eaaa5a357"
+  "hash": "14bdbbd766a09f8aec7c8ae88337c46b3a4e1553c5c0d941f7b0a290262a0ab9"
 }

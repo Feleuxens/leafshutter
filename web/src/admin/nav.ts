@@ -21,6 +21,7 @@ export const NAV: readonly NavItem[] = [
   { href: '/admin/users', label: 'admin.nav.users', minimum: 'admin', ready: true },
   { href: '/admin/trash', label: 'admin.nav.trash', minimum: 'editor', ready: true },
   { href: '/admin/settings', label: 'admin.nav.settings', minimum: 'admin', ready: true },
+  { href: '/admin/profile', label: 'admin.nav.profile', minimum: 'viewer', ready: true },
 ];
 
 /** Screens that other screens link to, once they exist. */

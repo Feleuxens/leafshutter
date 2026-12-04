@@ -1,0 +1,21 @@
+---
+// The signed-in user's profile. Every role.
+import { adminApi } from '../../admin/server';
+import { ProfileSettings } from '../../components/admin/ProfileSettings';
+import { t } from '../../i18n';
+import AdminLayout from '../../layouts/AdminLayout.astro';
+
+const lang = Astro.locals.lang;
+const { data: profile } = await adminApi(Astro).GET('/api/v1/profile');
+if (!profile) return Astro.redirect('/admin', 302);
+---
+
+<AdminLayout title={t(lang, 'admin.nav.profile')}>
+  <div class="ls-admin-head">
+    <h1 class="ls-admin-title">{t(lang, 'admin.nav.profile')}</h1>
+  </div>
+  <p class="ls-admin-lead">
+    {t(lang, 'profile.lead')} <a href={`/u/${profile.username}`}>{t(lang, 'profile.view')}</a>
+  </p>
+  <ProfileSettings client:load lang={lang} initial={profile} />
+</AdminLayout>

@@ -55,28 +55,12 @@ fn png(dir: &Path, width: u32, height: u32) -> Vec<u8> {
     std::fs::read(path).unwrap()
 }
 
-async fn put(f: &Fixture, user: &mut User, kind: &str, bytes: Vec<u8>) -> StatusCode {
-    let csrf = user.browser.csrf().await;
-    let cookie = user
-        .browser
-        .cookies
-        .iter()
-        .map(|(k, v)| format!("{k}={v}"))
-        .collect::<Vec<_>>()
-        .join("; ");
-    let request = Request::builder()
-        .method(Method::PUT)
-        .uri(format!("/api/v1/admin/branding/{kind}"))
-        .header(header::COOKIE, cookie)
-        .header("x-csrf-token", csrf)
-        .header(header::CONTENT_TYPE, "application/octet-stream")
-        .body(Body::from(bytes))
-        .unwrap();
-    crate::api::router(f.state.clone())
-        .oneshot(request)
+async fn put(user: &mut User, kind: &str, bytes: Vec<u8>) -> StatusCode {
+    let path = format!("/api/v1/admin/branding/{kind}");
+    user.browser
+        .send_bytes(Method::PUT, &path, bytes)
         .await
-        .unwrap()
-        .status()
+        .status
 }
 
 async fn run_job(f: &Fixture, kind: &str) {
@@ -131,7 +115,7 @@ async fn favicons_come_in_every_size(db: PgPool) {
     let mut owner = User::new(&f.state, "olga", "owner").await;
     let dir = tempfile::tempdir().unwrap();
     assert_eq!(
-        put(&f, &mut owner, "favicon", png(dir.path(), 600, 400)).await,
+        put(&mut owner, "favicon", png(dir.path(), 600, 400)).await,
         StatusCode::ACCEPTED
     );
     run_job(&f, "favicon").await;
@@ -162,7 +146,7 @@ async fn favicons_come_in_every_size(db: PgPool) {
     // A new upload replaces the files; the old ones are gone.
     let old = icons["32"].as_str().unwrap().to_owned();
     assert_eq!(
-        put(&f, &mut owner, "favicon", png(dir.path(), 512, 512)).await,
+        put(&mut owner, "favicon", png(dir.path(), 512, 512)).await,
         StatusCode::ACCEPTED
     );
     run_job(&f, "favicon").await;
@@ -177,7 +161,7 @@ async fn logos_are_reencoded_or_cleaned(db: PgPool) {
     let dir = tempfile::tempdir().unwrap();
 
     assert_eq!(
-        put(&f, &mut owner, "logo", png(dir.path(), 2400, 600)).await,
+        put(&mut owner, "logo", png(dir.path(), 2400, 600)).await,
         StatusCode::ACCEPTED
     );
     run_job(&f, "logo").await;
@@ -191,7 +175,7 @@ async fn logos_are_reencoded_or_cleaned(db: PgPool) {
 
     let svg = br##"<?xml version="1.0"?><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10" onload="alert(1)"><script>alert(2)</script><rect width="10" height="10" fill="#123"/></svg>"##;
     assert_eq!(
-        put(&f, &mut owner, "logo", svg.to_vec()).await,
+        put(&mut owner, "logo", svg.to_vec()).await,
         StatusCode::ACCEPTED
     );
     run_job(&f, "logo").await;
@@ -230,24 +214,24 @@ async fn bad_uploads_are_refused_or_reported(db: PgPool) {
     let dir = tempfile::tempdir().unwrap();
 
     assert_eq!(
-        put(&f, &mut editor, "logo", png(dir.path(), 100, 100)).await,
+        put(&mut editor, "logo", png(dir.path(), 100, 100)).await,
         StatusCode::FORBIDDEN
     );
     assert_eq!(
-        put(&f, &mut owner, "logo", b"GIF89a....".to_vec()).await,
+        put(&mut owner, "logo", b"GIF89a....".to_vec()).await,
         StatusCode::UNPROCESSABLE_ENTITY
     );
     let svg = b"<svg xmlns='http://www.w3.org/2000/svg'/>".to_vec();
     assert_eq!(
-        put(&f, &mut owner, "favicon", svg).await,
+        put(&mut owner, "favicon", svg).await,
         StatusCode::UNPROCESSABLE_ENTITY
     );
     assert_eq!(
-        put(&f, &mut owner, "logo", vec![0; MAX_UPLOAD + 1]).await,
+        put(&mut owner, "logo", vec![0; MAX_UPLOAD + 1]).await,
         StatusCode::PAYLOAD_TOO_LARGE
     );
     assert_eq!(
-        put(&f, &mut owner, "other", png(dir.path(), 10, 10)).await,
+        put(&mut owner, "other", png(dir.path(), 10, 10)).await,
         StatusCode::NOT_FOUND
     );
 
@@ -255,7 +239,7 @@ async fn bad_uploads_are_refused_or_reported(db: PgPool) {
     let mut broken = png(dir.path(), 100, 100);
     broken.truncate(60);
     assert_eq!(
-        put(&f, &mut owner, "favicon", broken).await,
+        put(&mut owner, "favicon", broken).await,
         StatusCode::ACCEPTED
     );
     run_job(&f, "favicon").await;
@@ -268,7 +252,7 @@ async fn bad_uploads_are_refused_or_reported(db: PgPool) {
     // An SVG with a DOCTYPE fails in the cleaner.
     let doctype = br#"<?xml version="1.0"?><!DOCTYPE svg [<!ENTITY a "x">]><svg xmlns="http://www.w3.org/2000/svg">&a;</svg>"#;
     assert_eq!(
-        put(&f, &mut owner, "logo", doctype.to_vec()).await,
+        put(&mut owner, "logo", doctype.to_vec()).await,
         StatusCode::ACCEPTED
     );
     run_job(&f, "logo").await;

@@ -5,8 +5,14 @@ import { currentItem, navFor, safeNext } from './nav';
 describe('admin navigation', () => {
   it('shows each role only what it may use', () => {
     const hrefs = (role: Parameters<typeof navFor>[0]) => navFor(role).map((i) => i.href);
-    expect(hrefs('viewer')).toEqual(['/admin']);
-    expect(hrefs('editor')).toEqual(['/admin', '/admin/albums', '/admin/upload', '/admin/trash']);
+    expect(hrefs('viewer')).toEqual(['/admin', '/admin/profile']);
+    expect(hrefs('editor')).toEqual([
+      '/admin',
+      '/admin/albums',
+      '/admin/upload',
+      '/admin/trash',
+      '/admin/profile',
+    ]);
     expect(hrefs('admin')).toEqual(hrefs('owner'));
     expect(hrefs('admin')).toContain('/admin/settings');
     expect(hrefs('editor')).not.toContain('/admin/settings');

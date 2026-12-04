@@ -31,6 +31,8 @@ const PUBLIC_ROUTES: &[(&str, &str)] = &[
     ("POST", "/api/v1/invites/{token}"),
     ("GET", "/api/v1/password-resets/{token}"),
     ("POST", "/api/v1/password-resets/{token}"),
+    // Public albums decide; tested in profile/tests.rs.
+    ("GET", "/api/v1/users/{username}"),
 ];
 
 use StatusCode as S;
@@ -489,7 +491,49 @@ const PRIVATE_ROUTES: &[Case] = &[
         "GET",
         no_body,
         [UNAUTHORIZED, FORBIDDEN, S::OK, S::OK, S::OK],
-    ), // Users and invites: admins and the owner.
+    ),
+    // The user's own profile: every role.
+    (
+        "GET /api/v1/profile",
+        "/api/v1/profile",
+        "GET",
+        no_body,
+        [UNAUTHORIZED, S::OK, S::OK, S::OK, S::OK],
+    ),
+    (
+        "PATCH /api/v1/profile",
+        "/api/v1/profile",
+        "PATCH",
+        empty_object,
+        [UNAUTHORIZED, S::OK, S::OK, S::OK, S::OK],
+    ),
+    (
+        "PUT /api/v1/profile/avatar",
+        "/api/v1/profile/avatar",
+        "PUT",
+        no_body,
+        [
+            UNAUTHORIZED,
+            S::UNPROCESSABLE_ENTITY,
+            S::UNPROCESSABLE_ENTITY,
+            S::UNPROCESSABLE_ENTITY,
+            S::UNPROCESSABLE_ENTITY,
+        ],
+    ),
+    (
+        "DELETE /api/v1/profile/avatar",
+        "/api/v1/profile/avatar",
+        "DELETE",
+        no_body,
+        [
+            UNAUTHORIZED,
+            S::NO_CONTENT,
+            S::NO_CONTENT,
+            S::NO_CONTENT,
+            S::NO_CONTENT,
+        ],
+    ),
+    // Users and invites: admins and the owner.
     (
         "GET /api/v1/admin/users",
         "/api/v1/admin/users",

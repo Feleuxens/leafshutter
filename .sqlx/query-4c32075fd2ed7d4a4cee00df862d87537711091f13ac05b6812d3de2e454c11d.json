@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE users SET avatar_storage_path = $2, avatar_upload_path = NULL, avatar_error = NULL,\n                avatar_storage_target = (SELECT id FROM storage_targets ORDER BY created_at, id LIMIT 1)\n         WHERE id = $1 AND avatar_upload_path = $3",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "4c32075fd2ed7d4a4cee00df862d87537711091f13ac05b6812d3de2e454c11d"
+}

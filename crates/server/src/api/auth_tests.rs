@@ -53,6 +53,24 @@ impl Browser {
         body: Option<Value>,
         csrf: Option<&str>,
     ) -> Reply {
+        let body = body.map(|b| ("application/json", Body::from(b.to_string())));
+        self.request(method, path, body, csrf).await
+    }
+
+    /// Sends a raw request body (an upload), with the CSRF token.
+    pub async fn send_bytes(&mut self, method: Method, path: &str, bytes: Vec<u8>) -> Reply {
+        let csrf = self.csrf().await;
+        let body = Some(("application/octet-stream", Body::from(bytes)));
+        self.request(method, path, body, Some(&csrf)).await
+    }
+
+    async fn request(
+        &mut self,
+        method: Method,
+        path: &str,
+        body: Option<(&str, Body)>,
+        csrf: Option<&str>,
+    ) -> Reply {
         let mut request = Request::builder()
             .method(method)
             .uri(path)
@@ -70,9 +88,9 @@ impl Browser {
             request = request.header("x-csrf-token", token);
         }
         let request = match body {
-            Some(body) => request
-                .header(header::CONTENT_TYPE, "application/json")
-                .body(Body::from(body.to_string())),
+            Some((content_type, body)) => request
+                .header(header::CONTENT_TYPE, content_type)
+                .body(body),
             None => request.body(Body::empty()),
         }
         .unwrap();

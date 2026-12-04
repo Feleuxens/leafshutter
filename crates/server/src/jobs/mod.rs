@@ -118,6 +118,17 @@ impl Registry {
             },
         );
         registry.register(
+            crate::avatars::PROCESS_AVATAR,
+            KindConfig {
+                concurrency: 1,
+                max_attempts: 3,
+            },
+            {
+                let media = Arc::clone(&media);
+                move |ctx| crate::avatars::process(ctx, Arc::clone(&media))
+            },
+        );
+        registry.register(
             crate::branding::PROCESS_BRANDING,
             KindConfig {
                 concurrency: 1,

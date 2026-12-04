@@ -1,5 +1,5 @@
-//! Old URLs that keep working. A redirect points at an album, not at another
-//! path, so following one never leads to a second redirect.
+//! Old URLs that keep working. A redirect points at an album or a user, not
+//! at another path, so following one never leads to a second redirect.
 
 use sqlx::{PgConnection, PgExecutor};
 use time::OffsetDateTime;
@@ -7,6 +7,56 @@ use uuid::Uuid;
 
 pub fn album_path(slug: &str) -> String {
     format!("/a/{slug}")
+}
+
+pub fn user_path(username: &str) -> String {
+    format!("/u/{}", username.to_lowercase())
+}
+
+/// Remembers that `old_username` now means `user`.
+pub async fn add_user(db: &mut PgConnection, old_username: &str, user: Uuid) -> sqlx::Result<()> {
+    sqlx::query!(
+        "INSERT INTO redirects (id, old_path, target_kind, user_id) VALUES ($1, $2, 'user', $3)
+         ON CONFLICT (old_path) DO UPDATE
+         SET target_kind = 'user', user_id = excluded.user_id, album_id = NULL, created_at = now(), last_used_at = NULL",
+        crate::db::new_id(),
+        user_path(old_username),
+        user,
+    )
+    .execute(db)
+    .await?;
+    Ok(())
+}
+
+/// The user an old username redirects to.
+pub async fn user_for_name(db: impl PgExecutor<'_>, username: &str) -> sqlx::Result<Option<Uuid>> {
+    sqlx::query_scalar!(
+        r#"SELECT user_id AS "user_id!" FROM redirects WHERE old_path = $1 AND target_kind = 'user'"#,
+        user_path(username)
+    )
+    .fetch_optional(db)
+    .await
+}
+
+pub async fn mark_user_name_used(db: impl PgExecutor<'_>, username: &str) -> sqlx::Result<()> {
+    sqlx::query!(
+        "UPDATE redirects SET last_used_at = now() WHERE old_path = $1",
+        user_path(username)
+    )
+    .execute(db)
+    .await?;
+    Ok(())
+}
+
+/// Frees an old username, when someone takes it as their own.
+pub async fn remove_user_name(db: impl PgExecutor<'_>, username: &str) -> sqlx::Result<()> {
+    sqlx::query!(
+        "DELETE FROM redirects WHERE old_path = $1 AND target_kind = 'user'",
+        user_path(username)
+    )
+    .execute(db)
+    .await?;
+    Ok(())
 }
 
 /// Remembers that `old_slug` now means `album`. Replaces any earlier redirect
@@ -61,6 +111,7 @@ pub struct RedirectRow {
     pub album_short_id: Option<String>,
     pub album_slug: Option<String>,
     pub album_title: Option<String>,
+    pub username: Option<String>,
     pub created_at: OffsetDateTime,
     pub last_used_at: Option<OffsetDateTime>,
 }
@@ -70,8 +121,8 @@ pub async fn list(db: impl PgExecutor<'_>) -> sqlx::Result<Vec<RedirectRow>> {
     sqlx::query_as!(
         RedirectRow,
         r#"SELECT r.old_path, r.target_kind, a.short_id AS "album_short_id?", a.slug AS "album_slug?",
-                  a.title AS "album_title?", r.created_at, r.last_used_at
-           FROM redirects r LEFT JOIN albums a ON a.id = r.album_id
+                  a.title AS "album_title?", u.username AS "username?", r.created_at, r.last_used_at
+           FROM redirects r LEFT JOIN albums a ON a.id = r.album_id LEFT JOIN users u ON u.id = r.user_id
            ORDER BY r.last_used_at ASC NULLS FIRST, r.created_at, r.old_path"#
     )
     .fetch_all(db)

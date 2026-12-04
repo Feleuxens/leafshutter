@@ -120,6 +120,13 @@ has `aria-current="page"`, the selected filter chip `aria-current="true"` or
 | `.ls-load-more` | The line that loads more albums or photos |
 | `.ls-empty` | The message on an empty start page and on 404 pages |
 
+### Profile page
+
+| Class | Element |
+|---|---|
+| `.ls-profile`, `.ls-profile-head`, `.ls-profile-text`, `.ls-profile-bio`, `.ls-profile-link` | A person's profile page at `/u/{username}` |
+| `.ls-avatar`, `.ls-avatar--large` | A profile picture, or the name's first letter without one |
+
 ### Photo view
 
 | Class | Element |

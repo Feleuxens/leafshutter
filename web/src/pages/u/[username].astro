@@ -1,0 +1,76 @@
+---
+// A public profile: name, avatar, bio, website and the user's public
+// albums. Only users with at least one public album have one; everyone else
+// is a 404. The email address is never part of it. Old usernames redirect.
+import { AlbumTile } from '../../components/public/AlbumTile';
+import SiteFooter from '../../components/ui/SiteFooter.astro';
+import SiteHeader from '../../components/ui/SiteHeader.astro';
+import { t } from '../../i18n';
+import BaseLayout from '../../layouts/BaseLayout.astro';
+import { albumMeta } from '../../lib/format';
+import { summary } from '../../lib/share';
+import { visitorApi } from '../../lib/visitor';
+import { albumUrl } from '../../site';
+
+const lang = Astro.locals.lang;
+const info = Astro.locals.site;
+const { data: profile } = await visitorApi(Astro).GET('/api/v1/users/{username}', {
+  params: { path: { username: Astro.params.username ?? '' } },
+});
+if (!profile) return Astro.rewrite('/404');
+const here = `/u/${profile.username}`;
+if (profile.redirect) return Astro.redirect(here, 301);
+const titles = info.layout.tile_titles === 'below' ? 'below' : 'over';
+const share = {
+  title: profile.display_name,
+  description: summary(profile.bio) || t(lang, 'profile.albumsBy', { name: profile.display_name }),
+  path: here,
+  // Avatars are 512-pixel square WebP files.
+  image: profile.avatar
+    ? { url: profile.avatar, format: 'webp', width: 512, size: 'avatar', hdr: false }
+    : undefined,
+};
+---
+
+<BaseLayout title={`${profile.display_name} · ${info.name}`} canonical={here} share={share}>
+  <SiteHeader site={info} />
+  <main class="ls-page ls-profile" id="main">
+    <header class="ls-profile-head">
+      <div class="ls-avatar ls-avatar--large" aria-hidden="true">
+        {profile.avatar ? (
+          <img src={profile.avatar} alt="" width="96" height="96" />
+        ) : (
+          <span>{profile.display_name.slice(0, 1).toUpperCase()}</span>
+        )}
+      </div>
+      <div class="ls-profile-text">
+        <h1 class="ls-page-title">{profile.display_name}</h1>
+        {profile.bio && <p class="ls-profile-bio">{profile.bio}</p>}
+        {profile.website && (
+          <p class="ls-profile-link">
+            <a href={profile.website} rel="nofollow ugc noopener noreferrer me">
+              {profile.website.replace(/^https?:\/\//, '').replace(/\/$/, '')}
+            </a>
+          </p>
+        )}
+      </div>
+    </header>
+    <section aria-label={t(lang, 'profile.albums')}>
+      <ul class="ls-album-grid" role="list">
+        {profile.albums.map((album, i) => (
+          <li>
+            <AlbumTile
+              album={album}
+              href={albumUrl(album.slug)}
+              meta={albumMeta(album, lang, false).join(' · ')}
+              sizes="(max-width: 40rem) 50vw, (max-width: 64rem) 33vw, 20vw"
+              eager={i < 5}
+              titles={titles}
+            />
+          </li>
+        ))}
+      </ul>
+    </section>
+  </main>
+  <SiteFooter site={info} />
+</BaseLayout>

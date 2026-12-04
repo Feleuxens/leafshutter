@@ -5,6 +5,7 @@ use clap::{Parser, Subcommand};
 mod albums;
 mod api;
 mod auth;
+mod avatars;
 mod branding;
 mod config;
 mod db;

@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE users SET avatar_upload_path = NULL, avatar_error = $2\n             WHERE id = $1 AND avatar_upload_path = $3",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "cf1371b3a82a1b23e8ba85953e2ab6fc0e033dd74bcb1f5ad2b8347c7214a3e6"
+}

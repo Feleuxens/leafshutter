@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT r.old_path, r.target_kind, a.short_id AS \"album_short_id?\", a.slug AS \"album_slug?\",\n                  a.title AS \"album_title?\", r.created_at, r.last_used_at\n           FROM redirects r LEFT JOIN albums a ON a.id = r.album_id\n           ORDER BY r.last_used_at ASC NULLS FIRST, r.created_at, r.old_path",
+  "query": "SELECT r.old_path, r.target_kind, a.short_id AS \"album_short_id?\", a.slug AS \"album_slug?\",\n                  a.title AS \"album_title?\", u.username AS \"username?\", r.created_at, r.last_used_at\n           FROM redirects r LEFT JOIN albums a ON a.id = r.album_id LEFT JOIN users u ON u.id = r.user_id\n           ORDER BY r.last_used_at ASC NULLS FIRST, r.created_at, r.old_path",
   "describe": {
     "columns": [
       {
@@ -60,6 +60,17 @@
       },
       {
         "ordinal": 5,
+        "name": "username?",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "users",
+            "name": "username"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
         "name": "created_at",
         "type_info": "Timestamptz",
         "origin": {
@@ -70,7 +81,7 @@
         }
       },
       {
-        "ordinal": 6,
+        "ordinal": 7,
         "name": "last_used_at",
         "type_info": "Timestamptz",
         "origin": {
@@ -91,8 +102,9 @@
       false,
       false,
       false,
+      false,
       true
     ]
   },
-  "hash": "4251388b32cfdd43b15d530c776da7b7ba167a21a9405a6241d7972d145ce3dc"
+  "hash": "26001d93e901754c9d93ace5aff1b8078c998820af48828f7c5f08e63cac3921"
 }

@@ -835,6 +835,45 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/profile": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The signed-in user's own profile. */
+        get: operations["own_profile"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Changes the signed-in user's profile. Only the fields given change. */
+        patch: operations["change_profile"];
+        trace?: never;
+    };
+    "/api/v1/profile/avatar": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Uploads a new avatar, up to 10 MB, as the raw request body. The worker
+         *     re-encodes it and removes its metadata; until then the old one stays.
+         */
+        put: operations["upload_avatar"];
+        post?: never;
+        /** Removes the avatar. */
+        delete: operations["remove_avatar"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/resolve": {
         parameters: {
             query?: never;
@@ -888,6 +927,26 @@ export interface paths {
          *     upload URL). Kept for 24 hours; only the uploader may ask.
          */
         get: operations["upload_result"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/users/{username}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * A public profile: users with at least one public album. Everyone else,
+         *     and deactivated users, answer 404. Never includes the email address.
+         */
+        get: operations["public_profile"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1278,6 +1337,42 @@ export interface components {
             longitude?: number | null;
             software?: string | null;
         };
+        Profile: {
+            /** @description The processed avatar, if any. */
+            avatar?: string | null;
+            /** @description Why the last avatar upload couldn't be used. */
+            avatar_error?: string | null;
+            /** @description An uploaded avatar is waiting for the worker. */
+            avatar_processing: boolean;
+            bio: string;
+            display_name: string;
+            email: string;
+            username: string;
+            website?: string | null;
+        };
+        ProfileChanges: {
+            /** @description Up to 500 characters. */
+            bio?: string | null;
+            current_password?: string | null;
+            display_name?: string | null;
+            /** @description Needs `current_password`. */
+            email?: string | null;
+            /** @description The old profile address redirects to the new one. */
+            username?: string | null;
+            /** @description An `https://` or `http://` address, or empty to remove it. */
+            website?: string | null;
+        };
+        PublicProfile: {
+            /** @description Public albums only. */
+            albums: components["schemas"]["Album"][];
+            avatar?: string | null;
+            bio: string;
+            display_name: string;
+            /** @description Set when the address used an old username: go to this one. */
+            redirect: boolean;
+            username: string;
+            website?: string | null;
+        };
         Readiness: {
             status: components["schemas"]["ReadinessStatus"];
         };
@@ -1298,8 +1393,10 @@ export interface components {
             last_used_at?: string | null;
             /** @description The old path, for example `/a/old-slug`. */
             path: string;
-            /** @description What it points to: `album`. */
+            /** @description What it points to: `album` or `user`. */
             target_kind: string;
+            /** @description The target user's current username. */
+            username?: string | null;
         };
         /** @description Where a page URL points now. */
         Resolved: {
@@ -3548,6 +3645,151 @@ export interface operations {
             };
         };
     };
+    own_profile: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Profile"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    change_profile: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-CSRF-Token": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ProfileChanges"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Profile"];
+                };
+            };
+            /** @description Changing the email needs the current password */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description The username or email is taken */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    upload_avatar: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-CSRF-Token": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/octet-stream": number[];
+            };
+        };
+        responses: {
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not an image */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    remove_avatar: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-CSRF-Token": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     resolve: {
         parameters: {
             query: {
@@ -3622,6 +3864,35 @@ export interface operations {
                 };
             };
             /** @description Unknown, expired, someone else's, or not finished yet */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    public_profile: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                username: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PublicProfile"];
+                };
+            };
             404: {
                 headers: {
                     [name: string]: unknown;

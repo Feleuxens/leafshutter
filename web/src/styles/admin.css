@@ -1470,3 +1470,30 @@ button.ls-album-toggle:hover:not(:disabled) {
   font-size: var(--text-sm);
   overflow-wrap: anywhere;
 }
+
+/* --- Profile settings -------------------------------------------------------------- */
+
+.ls-avatar-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+}
+
+.ls-avatar-actions {
+  display: grid;
+  justify-items: start;
+  gap: var(--space-2);
+}
+
+.ls-avatar-actions label.ls-button {
+  cursor: pointer;
+}
+
+.ls-avatar-actions label.ls-button:focus-within {
+  outline: 2px solid var(--accent-select);
+  outline-offset: 2px;
+}
+
+.ls-profile-settings .ls-form {
+  max-width: 36rem;
+}

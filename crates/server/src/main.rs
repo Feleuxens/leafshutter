@@ -24,6 +24,7 @@ mod telemetry;
 mod trash;
 mod uploads;
 mod worker;
+mod worker_limits;
 
 /// Leafshutter, a self-hosted photo portfolio.
 #[derive(Parser)]

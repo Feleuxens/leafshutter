@@ -171,7 +171,7 @@ export function AlbumSettings({
       .catch(() => ({ response: undefined }));
     if (response?.ok) {
       commit();
-      window.location.assign('/admin/albums');
+      window.location.assign('/settings/albums');
     } else {
       setStatus({ kind: 'error', text: tr('settings.failed') });
     }

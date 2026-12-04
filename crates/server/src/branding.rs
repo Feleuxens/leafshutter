@@ -211,7 +211,7 @@ async fn convert(
 ) -> anyhow::Result<Made> {
     let head = std::fs::read(input)?;
     let upload = recognize(kind, &head[..head.len().min(8192)]).map_err(anyhow::Error::msg)?;
-    let limits = &media.limits;
+    let limits = &media.limits.get();
     let s = |p: &Path| p.display().to_string();
     if upload == Upload::Svg {
         let out = workdir.join("logo.svg");

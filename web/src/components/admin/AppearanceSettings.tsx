@@ -254,6 +254,17 @@ export function AppearanceSettings({ lang, initial, uploaded: initialUploaded, a
             <label className="ls-check">
               <input
                 type="checkbox"
+                checked={values.layout.profile_menu}
+                onChange={(e) => setLayout({ profile_menu: e.target.checked })}
+              />
+              <span>
+                {tr('layout.profile_menu')}
+                <small className="ls-field-hint">{tr('layout.profileHint')}</small>
+              </span>
+            </label>
+            <label className="ls-check">
+              <input
+                type="checkbox"
                 checked={values.layout.category_filter}
                 onChange={(e) => setLayout({ category_filter: e.target.checked })}
               />

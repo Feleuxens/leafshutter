@@ -26,8 +26,7 @@ const intro = t(lang, 'account.inviteIntro', {
   <main class="ls-signin">
     <div class="ls-signin-panel">
       <a class="ls-admin-brand" href="/">
-        {t(lang, 'admin.brand')}
-        <span class="ls-admin-badge">{t(lang, 'admin.badge')}</span>
+        {Astro.locals.site.name}
       </a>
       <h1>{t(lang, 'account.inviteTitle')}</h1>
       {link.state === 'open' ? (

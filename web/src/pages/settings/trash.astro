@@ -9,7 +9,7 @@ import AdminLayout from '../../layouts/AdminLayout.astro';
 const lang = Astro.locals.lang;
 const user = Astro.locals.user!;
 if (!atLeast(isRole(user.role) ? user.role : 'viewer', 'editor')) {
-  return Astro.redirect('/admin', 302);
+  return Astro.redirect('/settings', 302);
 }
 const { data: entries = [] } = await adminApi(Astro).GET('/api/v1/admin/trash');
 ---

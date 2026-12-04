@@ -161,6 +161,13 @@ const PRIVATE_ROUTES: &[Case] = &[
     ),
     // Admin area: admins and the owner only.
     (
+        "GET /api/v1/admin/server",
+        "/api/v1/admin/server",
+        "GET",
+        no_body,
+        [UNAUTHORIZED, FORBIDDEN, FORBIDDEN, S::OK, S::OK],
+    ),
+    (
         "GET /api/v1/admin/email",
         "/api/v1/admin/email",
         "GET",

@@ -23,7 +23,8 @@ use crate::storage::Storage;
 #[derive(Clone)]
 pub struct MediaContext {
     pub storage: Storage,
-    pub limits: Limits,
+    /// Tool limits; the worker updates them when the settings change.
+    pub limits: super::tools::LiveLimits,
     pub settings: crate::settings::Settings,
     /// `LEAFSHUTTER_PUBLIC_URL`: the default copyright URL.
     pub public_url: Option<String>,
@@ -61,23 +62,25 @@ pub async fn process(ctx: JobContext, media: Arc<MediaContext>) -> anyhow::Resul
     let workdir = tempfile::Builder::new()
         .prefix("leafshutter-job-")
         .tempdir()?;
+    // The limits as they are when the job starts.
+    let limits = media.limits.get();
 
     let mut dimensions = None;
     if item.kind == "image" {
-        dimensions = Some(tools::check_pixels(&media.limits, &input, workdir.path()).await?);
+        dimensions = Some(tools::check_pixels(&limits, &input, workdir.path()).await?);
         ctx.set_progress(0.2).await?;
-        tools::check_decodes(&media.limits, &input, workdir.path()).await?;
+        tools::check_decodes(&limits, &input, workdir.path()).await?;
     }
     ctx.set_progress(0.5).await?;
 
-    let raw = read_metadata(&media.limits, &input, workdir.path()).await?;
+    let raw = read_metadata(&limits, &input, workdir.path()).await?;
     let normalized = normalize(&raw);
     save(&ctx, item_id, &raw, &normalized, dimensions).await?;
     set_capture_time(&ctx, &media, item_id, &normalized).await?;
 
     if let Some((width, height)) = dimensions {
         // A broken or unusual gain map costs the HDR version, not the photo.
-        let hdr = match super::hdr::prepare(&media.limits, &input, workdir.path(), &raw).await {
+        let hdr = match super::hdr::prepare(&limits, &input, workdir.path(), &raw).await {
             Ok(hdr) => hdr,
             Err(error) => {
                 tracing::warn!(item = %item_id, "HDR data skipped: {error:#}");
@@ -114,7 +117,7 @@ pub async fn process(ctx: JobContext, media: Arc<MediaContext>) -> anyhow::Resul
         super::derivatives::generate(
             &ctx.db,
             &media.storage,
-            &media.limits,
+            &limits,
             &plan,
             item_id,
             item.version,

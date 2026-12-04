@@ -1,10 +1,10 @@
 // Runs before every page. Until an owner account exists, every page shows the
-// setup instructions instead. Admin pages need a signed-in user.
+// setup instructions instead. Settings pages need a signed-in user.
 import { defineMiddleware } from 'astro:middleware';
 import { LEAFSHUTTER_API_URL } from 'astro:env/server';
 
 import { apiForVisitor } from './api/client';
-import { safeNext } from './admin/nav';
+import { isRole, safeNext, settingsHome } from './admin/nav';
 import { isLanguage, pickLanguage } from './i18n';
 import { applyPreview, decodePreview } from './lib/preview';
 import { DEFAULT_SITE, siteFor, type SiteInfo } from './site';
@@ -43,7 +43,7 @@ function secure(response: Response): Response {
   }
   return response;
 }
-const SIGN_IN_PATH = '/admin/sign-in';
+const LOGIN_PATH = '/login';
 
 export const onRequest = defineMiddleware(async (context, next) => {
   // Health checks don't depend on the API.
@@ -97,13 +97,17 @@ export const onRequest = defineMiddleware(async (context, next) => {
   }
 
   const path = context.url.pathname;
-  const inAdmin = path === '/admin' || path.startsWith('/admin/');
-  if (inAdmin && path !== SIGN_IN_PATH && !context.locals.user) {
+  const inAdmin = path === '/settings' || path.startsWith('/settings/');
+  if (inAdmin && !context.locals.user) {
     const back = encodeURIComponent(path + context.url.search);
-    return context.redirect(`${SIGN_IN_PATH}?next=${back}`, 302);
+    return context.redirect(`${LOGIN_PATH}?next=${back}`, 302);
   }
-  if (path === SIGN_IN_PATH && context.locals.user) {
+  if (path === LOGIN_PATH && context.locals.user) {
     return context.redirect(safeNext(context.url.searchParams.get('next')), 302);
+  }
+  if ((path === '/settings' || path === '/settings/') && context.locals.user) {
+    const role = context.locals.user.role;
+    return context.redirect(settingsHome(isRole(role) ? role : 'viewer'), 302);
   }
   let response: Response;
   try {
@@ -128,6 +132,11 @@ export const onRequest = defineMiddleware(async (context, next) => {
     return secure(
       new Response(page.body, { status: context.locals.errorStatus, headers: page.headers }),
     );
+  }
+  // A logged-in visitor's page shows their name and picture: never for a
+  // shared cache between them and the site.
+  if (context.locals.user && !inAdmin) {
+    response.headers.set('cache-control', 'private');
   }
   if (inAdmin || (preview && admin)) {
     // Never indexed, whatever the search engine settings say.

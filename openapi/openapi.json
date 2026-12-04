@@ -922,6 +922,35 @@
         }
       }
     },
+    "/api/v1/admin/server": {
+      "get": {
+        "tags": [
+          "admin"
+        ],
+        "summary": "What the server runs with.",
+        "operationId": "server_info",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ServerInfo"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/admin/settings": {
       "get": {
         "tags": [
@@ -4137,10 +4166,42 @@
             "description": "Photos on album pages: `rows` of equal height (justified) or\n`masonry` columns.",
             "default": "rows"
           },
+          "profile_menu": {
+            "type": "boolean",
+            "description": "The profile circle at the top right, for visitors who aren't logged\nin. Logged-in users always see theirs.",
+            "default": true
+          },
           "tile_titles": {
             "type": "string",
             "description": "Album titles on tiles: `over` the photo or `below` it.",
             "default": "over"
+          }
+        }
+      },
+      "LimitValue": {
+        "type": "object",
+        "description": "One value as the worker uses it.",
+        "required": [
+          "value",
+          "default"
+        ],
+        "properties": {
+          "default": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "env": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The environment variable that fixes the value, when it is set."
+          },
+          "value": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
           }
         }
       },
@@ -4905,6 +4966,49 @@
           }
         }
       },
+      "ServerInfo": {
+        "type": "object",
+        "required": [
+          "version",
+          "storage_bytes",
+          "workers",
+          "limits",
+          "from_worker"
+        ],
+        "properties": {
+          "from_worker": {
+            "type": "boolean",
+            "description": "`limits` comes from a running worker (and so knows which values the\nenvironment fixes)."
+          },
+          "limits": {
+            "$ref": "#/components/schemas/WorkerLimits",
+            "description": "The limits the newest running worker uses. Without a running worker:\nthe settings and defaults, which apply when one starts."
+          },
+          "public_url": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "`LEAFSHUTTER_PUBLIC_URL`, or none."
+          },
+          "storage_bytes": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Bytes used by originals and everything made from them."
+          },
+          "version": {
+            "type": "string",
+            "description": "Leafshutter's version."
+          },
+          "workers": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/WorkerEntry"
+            },
+            "description": "Workers that reported in the last day, newest first."
+          }
+        }
+      },
       "SessionEntry": {
         "type": "object",
         "description": "One of the user's active sessions.",
@@ -5566,6 +5670,13 @@
           "role"
         ],
         "properties": {
+          "avatar": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "URL of the user's profile picture, if they set one."
+          },
           "display_name": {
             "type": "string"
           },
@@ -5611,6 +5722,68 @@
               "null"
             ],
             "description": "The secret for sharing links, when the album is now unlisted."
+          }
+        }
+      },
+      "WorkerEntry": {
+        "type": "object",
+        "required": [
+          "id",
+          "version",
+          "started_at",
+          "seen_at",
+          "running"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "Host name and process ID."
+          },
+          "running": {
+            "type": "boolean",
+            "description": "Reported within the last 90 seconds."
+          },
+          "seen_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "started_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "version": {
+            "type": "string"
+          }
+        }
+      },
+      "WorkerLimits": {
+        "type": "object",
+        "description": "Everything the worker reports.",
+        "required": [
+          "concurrency",
+          "tool_timeout_seconds",
+          "tool_memory_mib",
+          "max_megapixels"
+        ],
+        "properties": {
+          "concurrency": {
+            "type": "object",
+            "description": "Parallel jobs, by job kind.",
+            "additionalProperties": {
+              "$ref": "#/components/schemas/LimitValue"
+            },
+            "propertyNames": {
+              "type": "string"
+            }
+          },
+          "max_megapixels": {
+            "$ref": "#/components/schemas/LimitValue"
+          },
+          "tool_memory_mib": {
+            "$ref": "#/components/schemas/LimitValue"
+          },
+          "tool_timeout_seconds": {
+            "$ref": "#/components/schemas/LimitValue"
           }
         }
       }

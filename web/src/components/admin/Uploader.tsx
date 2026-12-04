@@ -116,7 +116,7 @@ export function Uploader({ lang, albums: initialAlbums, album: initialAlbum }: P
                   ...e,
                   status: 'duplicate',
                   item: result.item,
-                  link: READY.publicAlbum ? result.link : `/admin/albums/${e.album}`,
+                  link: READY.publicAlbum ? result.link : `/settings/albums/${e.album}`,
                   message: result.message,
                 }
               : e,

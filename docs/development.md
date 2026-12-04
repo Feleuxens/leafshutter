@@ -77,9 +77,10 @@ database. You also know which checks to run before you commit.
    should see `Created the owner account …`. Reload the page in your browser.
    You should now see **Leafshutter** and **No albums are public yet.**
 
-6. Open <http://localhost:4321/admin> and sign in with that username or email
-   address and password. You should see the **Overview**. Under **Albums**,
-   choose **New album**; under **Upload**, drop photos onto the page. Each
+6. Open <http://localhost:4321/login> and log in with that username or email
+   address and password. You should see the start page again, with your
+   profile picture at the top right. Its menu leads to **Settings**: under
+   **Albums**, choose **New album**; under **Upload**, drop photos onto the page. Each
    file's status changes to **Done** once the worker has made its sizes.
 
 To stop everything, press Ctrl-C in the terminal running `just dev`. The

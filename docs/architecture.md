@@ -39,7 +39,7 @@ upload fails. The development server's proxy does the same.
 |---|---|
 | **server** (`leafshutter serve`) | HTTP API, authentication, access decisions, media delivery, upload hooks |
 | **worker** (`leafshutter worker`) | Background jobs: image and video processing, metadata extraction, imports, exports, cleanup |
-| **web** | Astro app with TypeScript. Renders public pages and the admin area on the server; interactive parts are React islands |
+| **web** | Astro app with TypeScript. Renders the public pages and the settings area (`/settings`) on the server; interactive parts are React islands |
 | **PostgreSQL** | All data except media files, plus the job queue and full-text search |
 | **tusd** | Receives resumable uploads and notifies the server through hooks |
 
@@ -146,11 +146,17 @@ SDR image, so they are tone-mapped, not clipped. `crates/server/src/media/hdr.rs
 describes the details; the approach comes from the prototype in
 `scripts/hdr-prototype/`.
 
+Each worker reads its limits (parallel jobs per kind, time and memory per tool
+run, largest image) at start and every half minute: from an environment
+variable when one is set, otherwise from the settings. It reports what it uses
+in the `workers` table, which the **Settings → Server** section shows, so a
+changed limit applies without a restart.
+
 Job kinds include: process image, process video, regenerate derivatives, purge
 media, send email, build album archive, export user data, import from
 Chevereto.
 
-Email goes through the operator's SMTP server, set up in the admin area. A
+Email goes through the operator's SMTP server, set up under **Settings → Email**. A
 request that sends email (an invite, "Forgot password") only queues an
 encrypted `send_email` job; the worker delivers it, with retries, so a slow
 mail server never holds up a request. The test email in the settings is the

@@ -48,11 +48,11 @@ const publicUrl =
   <nav class="ls-breadcrumb" aria-label={t(lang, 'breadcrumb.label')}>
     <ol>
       <li>
-        <a href="/admin/albums">{t(lang, 'admin.albums.title')}</a>
+        <a href="/settings/albums">{t(lang, 'admin.albums.title')}</a>
       </li>
       {album.breadcrumbs.map((crumb) => (
         <li>
-          <a href={`/admin/albums/${crumb.id}`}>{crumb.title}</a>
+          <a href={`/settings/albums/${crumb.id}`}>{crumb.title}</a>
         </li>
       ))}
     </ol>
@@ -69,7 +69,7 @@ const publicUrl =
     </div>
     <div class="ls-admin-actions">
       {READY.albumSettings && (
-        <a class="ls-button ls-button--secondary" href={`/admin/albums/${album.id}/settings`}>
+        <a class="ls-button ls-button--secondary" href={`/settings/albums/${album.id}/settings`}>
           {t(lang, 'admin.album.settings')}
         </a>
       )}
@@ -78,11 +78,11 @@ const publicUrl =
           {t(lang, 'admin.album.view')}
         </a>
       )}
-      <a class="ls-button ls-button--secondary" href={`/admin/albums/new?parent=${album.id}`}>
+      <a class="ls-button ls-button--secondary" href={`/settings/albums/new?parent=${album.id}`}>
         + {t(lang, 'admin.albums.new')}
       </a>
       {READY.upload && (
-        <a class="ls-button ls-button--primary" href={`/admin/upload?album=${album.id}`}>
+        <a class="ls-button ls-button--primary" href={`/settings/upload?album=${album.id}`}>
           + {t(lang, 'admin.album.upload')}
         </a>
       )}
@@ -98,7 +98,7 @@ const publicUrl =
           <li>
             <div class="ls-album-row" style="--depth: 0">
               <Thumb image={child.cover_image} sizes="64px" />
-              <a class="ls-album-link" href={`/admin/albums/${child.id}`}>
+              <a class="ls-album-link" href={`/settings/albums/${child.id}`}>
                 <span class="ls-album-title">{child.title}</span>
                 <span class="ls-album-meta">{tCount(lang, 'count.photos', child.photo_count)}</span>
               </a>

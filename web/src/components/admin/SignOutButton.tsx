@@ -1,4 +1,4 @@
-// Ends the session and returns to the sign-in page.
+// Ends the session and returns to the start page.
 import { useState } from 'react';
 
 import { browserApi, csrfHeader, setCsrf } from '../../api/browser';
@@ -11,7 +11,7 @@ export function SignOutButton({ label }: { label: string }) {
       await browserApi().POST('/api/v1/auth/sign-out', { params: { header: await csrfHeader() } });
     } finally {
       setCsrf(undefined);
-      window.location.assign('/admin/sign-in');
+      window.location.assign('/');
     }
   }
   return (

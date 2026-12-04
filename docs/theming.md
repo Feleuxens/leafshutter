@@ -115,6 +115,8 @@ has `aria-current="page"`, the selected filter chip `aria-current="true"` or
 | `.ls-banner`, `.ls-banner-title`, `.ls-banner-button` | The newest album, large |
 | `.ls-album-grid`, `.ls-album-tile`, `.ls-album-tile-title` | Square album tiles |
 | `.ls-album-head`, `.ls-album-description`, `.ls-album-actions` | The album page's title area |
+| `.ls-header-end` | The right end of the header: links, search and the profile circle |
+| `.ls-profile`, `.ls-profile-button`, `.ls-profile-menu` | The profile circle and its menu |
 | `.ls-photo-grid`, `.ls-photo-tile` | The album's photos in justified rows; `--row` sets the row height |
 | `.ls-photo-masonry`, `.ls-photo-grid[data-layout='masonry']` | The album's photos in masonry columns (layout option **Photos in albums**); `--cols` is the column count |
 | `.ls-picture` | A photo with its blurred placeholder behind it |

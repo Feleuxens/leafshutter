@@ -44,7 +44,7 @@ export function NewAlbumForm({ parents, parent, labels }: Props) {
         body: { title, parent: chosen || null },
       });
       if (data) {
-        window.location.assign(`/admin/albums/${data.id}`);
+        window.location.assign(`/settings/albums/${data.id}`);
         return;
       }
       setError(labels.failed);
@@ -85,7 +85,7 @@ export function NewAlbumForm({ parents, parent, labels }: Props) {
         <button className="ls-button ls-button--primary" type="submit" disabled={busy}>
           {busy ? labels.working : labels.create}
         </button>
-        <a className="ls-button ls-button--secondary" href="/admin/albums">
+        <a className="ls-button ls-button--secondary" href="/settings/albums">
           {labels.cancel}
         </a>
       </div>

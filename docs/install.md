@@ -41,7 +41,7 @@ copyright address unless you set another in the site settings.
 
 Keep a copy of `.env` with your backups. Without `LEAFSHUTTER_SECRET_KEY`,
 secret settings stored in the database can't be read; you would have to enter
-them again in the admin area.
+them again under **Settings**.
 
 ## 3. Start Leafshutter
 
@@ -88,17 +88,17 @@ docker compose exec server leafshutter create-owner
 
 Answer the questions for name, username, email address and password. You
 should see `Created the owner account …`. Reload the page: it now shows your
-(still empty) gallery. Sign in at `https://photos.example.com/admin`.
+(still empty) gallery. Log in at `https://photos.example.com/login`.
 
 ## Send email (optional)
 
 At the end of this step, Leafshutter sends invites and links for forgotten
-passwords by email. Without it, everything works too: the admin area shows
+passwords by email. Without it, everything works too: the settings pages show
 these links, and you pass them on yourself.
 
 1. Make sure `LEAFSHUTTER_PUBLIC_URL` is set in `.env` (step 2). Links in
    emails point there.
-2. In the admin area, open **Settings → Email**. Enter your mail server's
+2. Open **Settings → Email**. Enter your mail server's
    **Server**, **Port**, **Encryption**, **User name** and **Password**, and
    the **Sender** address your mail server allows, for example
    `Photos <photos@example.com>`. Choose **Save**.
@@ -111,7 +111,7 @@ can go straight to an email address.
 
 ## Set a password from the command line
 
-If nobody can sign in anymore, for example because you forgot the owner's
+If nobody can log in anymore, for example because you forgot the owner's
 password and email isn't set up, set a new one from the server:
 
 ```sh
@@ -119,7 +119,7 @@ docker compose exec server leafshutter reset-password your-username
 ```
 
 Enter the new password twice. You should see `Set a new password for …`.
-Every session of the account ends, so sign in again with the new password.
+Every session of the account ends, so log in again with the new password.
 
 ## Update
 

@@ -7,6 +7,7 @@ import { AlbumViewer } from '../../../components/public/AlbumViewer';
 import Pager from '../../../components/public/Pager.astro';
 import { ShareButton } from '../../../components/public/ShareButton';
 import SiteFooter from '../../../components/ui/SiteFooter.astro';
+import Icon from '../../../components/ui/Icon.astro';
 import SiteHeader from '../../../components/ui/SiteHeader.astro';
 import { t } from '../../../i18n';
 import BaseLayout from '../../../layouts/BaseLayout.astro';
@@ -97,6 +98,16 @@ const meta = albumMeta(album, lang);
         {album.description && <p class="ls-album-description">{album.description}</p>}
         <div class="ls-album-actions">
           {/* The call-to-action and album download buttons (v1) go here. */}
+          {album.can_edit && (
+            <a
+              class="ls-button ls-button--secondary ls-button--icon"
+              href={`/settings/albums/${album.id}`}
+              aria-label={t(lang, 'profile.editAlbum')}
+              title={t(lang, 'profile.editAlbum')}
+            >
+              <Icon name="settings" />
+            </a>
+          )}
           <ShareButton
             client:idle
             title={album.title}

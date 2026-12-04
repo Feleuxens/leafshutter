@@ -26,7 +26,7 @@ fn fixture(db: &PgPool) -> Fixture {
     state.storage = Arc::new(Storage::new(dir.path()).unwrap());
     let media = Arc::new(MediaContext {
         storage: Storage::new(dir.path()).unwrap(),
-        limits: limits(),
+        limits: crate::media::tools::LiveLimits::new(limits()),
         settings: state.settings.clone(),
         public_url: None,
     });
@@ -537,7 +537,7 @@ async fn layout_options_are_checked(db: PgPool) {
     assert_eq!(
         site(&f).await["layout"],
         json!({ "banner": "newest", "banner_album": null, "tile_titles": "over", "grid_gap": "tight",
-                "photo_layout": "rows", "pagination": "endless", "category_filter": true, "color_mode": "system" })
+                "photo_layout": "rows", "pagination": "endless", "category_filter": true, "profile_menu": true, "color_mode": "system" })
     );
     let set = |value: serde_json::Value| ("site.layout", value);
     for (key, value) in [
@@ -560,7 +560,7 @@ async fn layout_options_are_checked(db: PgPool) {
         assert_eq!(reply.status, StatusCode::UNPROCESSABLE_ENTITY, "{value}");
     }
     let good = json!({ "banner": "album", "banner_album": "AbCdEfGhIj", "tile_titles": "below", "grid_gap": "airy",
-                       "photo_layout": "masonry", "pagination": "pages", "category_filter": false, "color_mode": "dark" });
+                       "photo_layout": "masonry", "pagination": "pages", "category_filter": false, "profile_menu": false, "color_mode": "dark" });
     let reply = owner
         .call(
             Method::PUT,

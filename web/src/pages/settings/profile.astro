@@ -7,7 +7,7 @@ import AdminLayout from '../../layouts/AdminLayout.astro';
 
 const lang = Astro.locals.lang;
 const { data: profile } = await adminApi(Astro).GET('/api/v1/profile');
-if (!profile) return Astro.redirect('/admin', 302);
+if (!profile) return Astro.redirect('/settings', 302);
 ---
 
 <AdminLayout title={t(lang, 'admin.nav.profile')}>

@@ -60,7 +60,7 @@ fn fixture(db: &PgPool) -> Fixture {
         storage: Storage {
             root: dir.path().join("media"),
         },
-        limits: limits(),
+        limits: crate::media::tools::LiveLimits::new(limits()),
         settings: crate::settings::Settings::new(
             db.clone(),
             crate::settings::cipher::test_cipher(),

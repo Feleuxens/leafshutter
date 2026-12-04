@@ -51,6 +51,17 @@
   gap: 2px;
 }
 
+/* "Administration": the heading over the admin sections. */
+.ls-admin-nav-group {
+  margin: var(--space-4) 0 var(--space-1);
+  padding-inline: var(--space-3);
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+  letter-spacing: var(--tracking-meta);
+  text-transform: uppercase;
+  color: var(--text-muted);
+}
+
 .ls-admin-nav-link,
 .ls-admin-signout {
   display: flex;
@@ -87,12 +98,17 @@
   height: 0.9em;
 }
 
-.ls-admin-site-link {
-  margin-top: var(--space-3);
+.ls-admin-sidebar-end {
+  margin-top: auto;
+  display: grid;
+  gap: var(--space-3);
+}
+
+.ls-admin-sidebar-end .ls-admin-nav-group {
+  margin-top: 0;
 }
 
 .ls-admin-account {
-  margin-top: auto;
   display: grid;
   gap: var(--space-1);
   padding-top: var(--space-4);
@@ -1566,4 +1582,22 @@ button.ls-album-toggle:hover:not(:disabled) {
   flex-wrap: wrap;
   justify-content: space-between;
   gap: var(--space-1) var(--space-3);
+}
+
+/* --- Server -------------------------------------------------------------------- */
+
+.ls-server-facts {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: var(--space-2) var(--space-4);
+  margin: 0;
+}
+
+.ls-server-facts dt {
+  color: var(--text-muted);
+}
+
+.ls-server-facts dd {
+  margin: 0;
+  overflow-wrap: anywhere;
 }

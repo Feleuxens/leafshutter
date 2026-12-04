@@ -61,6 +61,7 @@ export const DEFAULT_SITE: SiteInfo = {
     photo_layout: 'rows',
     pagination: 'endless',
     category_filter: true,
+    profile_menu: true,
     color_mode: 'system',
   },
 };

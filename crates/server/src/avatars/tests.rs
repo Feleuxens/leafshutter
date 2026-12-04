@@ -17,7 +17,7 @@ async fn avatars_are_square_and_lose_their_metadata(db: PgPool) {
     state.storage = Arc::new(Storage::new(dir.path()).unwrap());
     let media = Arc::new(MediaContext {
         storage: Storage::new(dir.path()).unwrap(),
-        limits: limits(),
+        limits: crate::media::tools::LiveLimits::new(limits()),
         settings: state.settings.clone(),
         public_url: None,
     });

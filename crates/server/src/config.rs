@@ -205,8 +205,9 @@ pub struct Worker {
     #[command(flatten)]
     pub secret_key: SecretKey,
 
-    /// Parallel jobs per kind, for example `process_image=4,process_video=1`.
-    /// Kinds not listed keep their default.
+    /// Parallel jobs per kind, for example `process_media=4,send_email=1`.
+    /// Kinds listed here are fixed; the others are settings under
+    /// Settings → Server.
     #[arg(long, env = "LEAFSHUTTER_WORKER_CONCURRENCY", default_value = "")]
     pub concurrency: Concurrency,
 
@@ -242,27 +243,18 @@ pub struct Healthcheck {
 /// Limits for every run of vips and exiftool on an uploaded file.
 #[derive(Args)]
 pub struct ToolLimits {
-    /// Seconds a tool may run.
-    #[arg(
-        long = "tool-timeout",
-        env = "LEAFSHUTTER_TOOL_TIMEOUT",
-        default_value_t = 120
-    )]
-    pub timeout_seconds: u64,
+    /// Seconds a tool may run. When set, it fixes the value; otherwise it is
+    /// a setting under Settings → Server (default 120).
+    #[arg(long = "tool-timeout", env = "LEAFSHUTTER_TOOL_TIMEOUT")]
+    pub timeout_seconds: Option<u64>,
     /// Memory (address space) a tool may use, in MiB. Enforced on Linux.
-    #[arg(
-        long = "tool-memory-mib",
-        env = "LEAFSHUTTER_TOOL_MEMORY_MIB",
-        default_value_t = 2048
-    )]
-    pub memory_mib: u64,
-    /// Largest image accepted, in pixels, checked before decoding.
-    #[arg(
-        long = "max-pixels",
-        env = "LEAFSHUTTER_MAX_PIXELS",
-        default_value_t = 200_000_000
-    )]
-    pub max_pixels: u64,
+    /// When set, it fixes the value; otherwise a setting (default 2048).
+    #[arg(long = "tool-memory-mib", env = "LEAFSHUTTER_TOOL_MEMORY_MIB")]
+    pub memory_mib: Option<u64>,
+    /// Largest image accepted, in pixels, checked before decoding. When set,
+    /// it fixes the value; otherwise a setting (default 200 megapixels).
+    #[arg(long = "max-pixels", env = "LEAFSHUTTER_MAX_PIXELS")]
+    pub max_pixels: Option<u64>,
 }
 
 #[derive(Debug, Clone, Copy)]

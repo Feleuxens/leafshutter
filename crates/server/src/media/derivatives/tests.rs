@@ -112,7 +112,7 @@ fn fixture(db: &PgPool) -> Fixture {
     let dir = tempfile::tempdir().unwrap();
     let media = Arc::new(MediaContext {
         storage: Storage::new(&dir.path().join("media")).unwrap(),
-        limits: limits(),
+        limits: crate::media::tools::LiveLimits::new(limits()),
         settings: crate::settings::Settings::new(
             db.clone(),
             crate::settings::cipher::test_cipher(),

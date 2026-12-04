@@ -80,7 +80,7 @@ export function AlbumList({ albums, rows, labels }: Props) {
                 <span className="ls-album-toggle" aria-hidden="true" />
               )}
               <Thumb image={album.cover_image} sizes="64px" />
-              <a className="ls-album-link" href={`/admin/albums/${album.id}`}>
+              <a className="ls-album-link" href={`/settings/albums/${album.id}`}>
                 <span className="ls-album-title">{album.title}</span>
                 <span className="ls-album-meta">
                   {row?.meta}

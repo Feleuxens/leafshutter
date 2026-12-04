@@ -1,18 +1,17 @@
 ---
 // Site settings: identity, logo and favicon, intro, links, legal links, HDR.
 // Admins only.
-import { atLeast, isRole } from '../../../admin/nav';
-import { adminApi } from '../../../admin/server';
-import { SiteSettings, type SiteValues } from '../../../components/admin/SiteSettings';
-import { t } from '../../../i18n';
-import AdminLayout from '../../../layouts/AdminLayout.astro';
-import SettingsTabs from '../../../components/admin/SettingsTabs.astro';
-import { DEFAULT_SITE } from '../../../site';
+import { atLeast, isRole } from '../../admin/nav';
+import { adminApi } from '../../admin/server';
+import { SiteSettings, type SiteValues } from '../../components/admin/SiteSettings';
+import { t } from '../../i18n';
+import AdminLayout from '../../layouts/AdminLayout.astro';
+import { DEFAULT_SITE } from '../../site';
 
 const lang = Astro.locals.lang;
 const user = Astro.locals.user!;
 if (!atLeast(isRole(user.role) ? user.role : 'viewer', 'admin')) {
-  return Astro.redirect('/admin', 302);
+  return Astro.redirect('/settings', 302);
 }
 const api = adminApi(Astro);
 const [{ data: settings = [] }, { data: site = DEFAULT_SITE }, { data: assets = [] }] =
@@ -37,11 +36,10 @@ const initial: SiteValues = {
 };
 ---
 
-<AdminLayout title={t(lang, 'site.title')}>
+<AdminLayout title={t(lang, 'admin.nav.site')}>
   <div class="ls-admin-head">
-    <h1 class="ls-admin-title">{t(lang, 'site.title')}</h1>
+    <h1 class="ls-admin-title">{t(lang, 'admin.nav.site')}</h1>
   </div>
-  <SettingsTabs />
   <SiteSettings
     client:only="react"
     lang={lang}

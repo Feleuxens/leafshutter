@@ -55,5 +55,6 @@ export function applyPreview(info: SiteInfo, preview: Preview): SiteInfo {
   if (typeof l.banner_album === 'string' || l.banner_album === null)
     layout.banner_album = l.banner_album;
   if (typeof l.category_filter === 'boolean') layout.category_filter = l.category_filter;
+  if (typeof l.profile_menu === 'boolean') layout.profile_menu = l.profile_menu;
   return { ...info, theme, layout };
 }

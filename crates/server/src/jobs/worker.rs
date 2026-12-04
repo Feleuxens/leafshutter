@@ -1,9 +1,9 @@
 use std::collections::HashMap;
 use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::Duration;
 
 use sqlx::PgPool;
-use tokio::sync::Semaphore;
 use tokio::task::JoinSet;
 use tokio_util::sync::CancellationToken;
 
@@ -42,20 +42,24 @@ pub async fn run(
     shutdown: CancellationToken,
 ) -> anyhow::Result<()> {
     let worker: Arc<str> = format!("{}-{}", std::process::id(), crate::db::new_id()).into();
-    let slots: HashMap<&'static str, Arc<Semaphore>> = registry
+    // Running jobs per kind, compared with the kind's limit on every pass:
+    // a changed limit applies to the next job without a restart.
+    let running_per_kind: HashMap<&'static str, Arc<AtomicUsize>> = registry
         .kinds
-        .iter()
-        .map(|(&kind, (config, _))| (kind, Arc::new(Semaphore::new(config.concurrency))))
+        .keys()
+        .map(|&kind| (kind, Arc::new(AtomicUsize::new(0))))
         .collect();
     let mut running = JoinSet::new();
-    tracing::info!(%worker, kinds = ?slots.keys().collect::<Vec<_>>(), "worker started");
+    tracing::info!(%worker, kinds = ?running_per_kind.keys().collect::<Vec<_>>(), "worker started");
 
     while !shutdown.is_cancelled() {
         while running.try_join_next().is_some() {}
 
-        let free: Vec<String> = slots
+        let free: Vec<String> = running_per_kind
             .iter()
-            .filter(|(_, slot)| slot.available_permits() > 0)
+            .filter(|(kind, count)| {
+                count.load(Ordering::Relaxed) < registry.limit(kind).unwrap_or(1)
+            })
             .map(|(&kind, _)| kind.to_owned())
             .collect();
 
@@ -91,9 +95,8 @@ pub async fn run(
             continue;
         }
 
-        let permit = Arc::clone(&slots[job.kind.as_str()])
-            .try_acquire_owned()
-            .expect("a slot was free when the job was claimed");
+        let count = Arc::clone(&running_per_kind[job.kind.as_str()]);
+        count.fetch_add(1, Ordering::Relaxed);
         let ctx = JobContext {
             id: job.id,
             payload: job.payload,
@@ -113,7 +116,7 @@ pub async fn run(
                 handler,
             )
             .await;
-            drop(permit);
+            count.fetch_sub(1, Ordering::Relaxed);
         });
     }
 

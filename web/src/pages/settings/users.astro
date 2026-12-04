@@ -9,7 +9,7 @@ import AdminLayout from '../../layouts/AdminLayout.astro';
 const lang = Astro.locals.lang;
 const user = Astro.locals.user!;
 const role = isRole(user.role) ? user.role : 'viewer';
-if (!atLeast(role, 'admin')) return Astro.redirect('/admin', 302);
+if (!atLeast(role, 'admin')) return Astro.redirect('/settings', 302);
 const api = adminApi(Astro);
 const [{ data: users = [] }, { data: invites = [] }, { data: email }] = await Promise.all([
   api.GET('/api/v1/admin/users'),

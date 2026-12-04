@@ -9,7 +9,7 @@ import AdminLayout from '../../../layouts/AdminLayout.astro';
 const lang = Astro.locals.lang;
 const user = Astro.locals.user!;
 if (!atLeast(isRole(user.role) ? user.role : 'viewer', 'editor')) {
-  return Astro.redirect('/admin', 302);
+  return Astro.redirect('/settings', 302);
 }
 const { data: albums = [] } = await adminApi(Astro).GET('/api/v1/admin/albums');
 const rows = Object.fromEntries(
@@ -37,7 +37,7 @@ const levels = {
   <div class="ls-admin-head">
     <h1 class="ls-admin-title">{t(lang, 'admin.albums.title')}</h1>
     <div class="ls-admin-actions">
-      <a class="ls-button ls-button--primary" href="/admin/albums/new">
+      <a class="ls-button ls-button--primary" href="/settings/albums/new">
         + {t(lang, 'admin.albums.new')}
       </a>
     </div>

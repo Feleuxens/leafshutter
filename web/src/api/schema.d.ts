@@ -310,6 +310,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/server": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** What the server runs with. */
+        get: operations["server_info"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/settings": {
         parameters: {
             query?: never;
@@ -1343,10 +1360,25 @@ export interface components {
              */
             photo_layout: string;
             /**
+             * @description The profile circle at the top right, for visitors who aren't logged
+             *     in. Logged-in users always see theirs.
+             * @default true
+             */
+            profile_menu: boolean;
+            /**
              * @description Album titles on tiles: `over` the photo or `below` it.
              * @default over
              */
             tile_titles: string;
+        };
+        /** @description One value as the worker uses it. */
+        LimitValue: {
+            /** Format: int64 */
+            default: number;
+            /** @description The environment variable that fixes the value, when it is set. */
+            env?: string | null;
+            /** Format: int64 */
+            value: number;
         };
         /** @description What a link is good for. */
         LinkState: {
@@ -1615,6 +1647,29 @@ export interface components {
              */
             path: string;
         };
+        ServerInfo: {
+            /**
+             * @description `limits` comes from a running worker (and so knows which values the
+             *     environment fixes).
+             */
+            from_worker: boolean;
+            /**
+             * @description The limits the newest running worker uses. Without a running worker:
+             *     the settings and defaults, which apply when one starts.
+             */
+            limits: components["schemas"]["WorkerLimits"];
+            /** @description `LEAFSHUTTER_PUBLIC_URL`, or none. */
+            public_url?: string | null;
+            /**
+             * Format: int64
+             * @description Bytes used by originals and everything made from them.
+             */
+            storage_bytes: number;
+            /** @description Leafshutter's version. */
+            version: string;
+            /** @description Workers that reported in the last day, newest first. */
+            workers: components["schemas"]["WorkerEntry"][];
+        };
         /** @description One of the user's active sessions. */
         SessionEntry: {
             /** @description This is the session making the request. */
@@ -1830,6 +1885,8 @@ export interface components {
         };
         /** @description The signed-in user. */
         UserInfo: {
+            /** @description URL of the user's profile picture, if they set one. */
+            avatar?: string | null;
             display_name: string;
             /** Format: uuid */
             id: string;
@@ -1851,6 +1908,27 @@ export interface components {
             less_visible: boolean;
             /** @description The secret for sharing links, when the album is now unlisted. */
             link_secret?: string | null;
+        };
+        WorkerEntry: {
+            /** @description Host name and process ID. */
+            id: string;
+            /** @description Reported within the last 90 seconds. */
+            running: boolean;
+            /** Format: date-time */
+            seen_at: string;
+            /** Format: date-time */
+            started_at: string;
+            version: string;
+        };
+        /** @description Everything the worker reports. */
+        WorkerLimits: {
+            /** @description Parallel jobs, by job kind. */
+            concurrency: {
+                [key: string]: components["schemas"]["LimitValue"];
+            };
+            max_megapixels: components["schemas"]["LimitValue"];
+            tool_memory_mib: components["schemas"]["LimitValue"];
+            tool_timeout_seconds: components["schemas"]["LimitValue"];
         };
     };
     responses: never;
@@ -2568,6 +2646,33 @@ export interface operations {
                 };
             };
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    server_info: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ServerInfo"];
+                };
+            };
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };

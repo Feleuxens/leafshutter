@@ -222,6 +222,56 @@ pub const HDR_DELIVERY: Setting<bool> = Setting {
     check: |_| Ok(()),
 };
 
+/// Parallel jobs per kind, for kinds that differ from the built-in number.
+/// `LEAFSHUTTER_WORKER_CONCURRENCY`, when set, fixes the kinds it names.
+pub const WORKER_CONCURRENCY: Setting<std::collections::BTreeMap<String, u32>> = Setting {
+    key: "worker.concurrency",
+    description: "Jobs of each kind the worker runs at the same time, for example {\"process_media\": 2}",
+    default: std::collections::BTreeMap::new,
+    check: |limits| {
+        if limits.len() > 20 {
+            return Err("name at most 20 kinds".into());
+        }
+        for (kind, &limit) in limits {
+            if kind.is_empty()
+                || kind.len() > 40
+                || !kind.chars().all(|c| c.is_ascii_lowercase() || c == '_')
+            {
+                return Err(format!("{kind:?} is not a job kind"));
+            }
+            whole_number_between(1, 32, limit).map_err(|m| format!("{kind}: {m}"))?;
+        }
+        Ok(())
+    },
+};
+
+/// Seconds one tool run (vips, ffmpeg, …) may take. `LEAFSHUTTER_TOOL_TIMEOUT`
+/// fixes it when set.
+pub const TOOL_TIMEOUT_SECONDS: Setting<u32> = Setting {
+    key: "worker.tool_timeout_seconds",
+    description: "Seconds one tool run may take before it is stopped",
+    default: || 120,
+    check: |&v| whole_number_between(10, 7200, v),
+};
+
+/// Memory one tool run may use, in MiB. `LEAFSHUTTER_TOOL_MEMORY_MIB` fixes
+/// it when set.
+pub const TOOL_MEMORY_MIB: Setting<u32> = Setting {
+    key: "worker.tool_memory_mib",
+    description: "Memory one tool run may use, in MiB (enforced on Linux)",
+    default: || 2048,
+    check: |&v| whole_number_between(256, 65536, v),
+};
+
+/// The largest image accepted, in megapixels. `LEAFSHUTTER_MAX_PIXELS` (in
+/// pixels) fixes it when set.
+pub const MAX_MEGAPIXELS: Setting<u32> = Setting {
+    key: "worker.max_megapixels",
+    description: "Largest image accepted, in megapixels, checked before decoding",
+    default: || 200,
+    check: |&v| whole_number_between(1, 2000, v),
+};
+
 /// The mail server for invites and password resets. Email stays optional:
 /// without a host and sender, every feature shows its link instead.
 pub const SMTP_HOST: Setting<String> = Setting {
@@ -591,6 +641,9 @@ pub struct Layout {
     pub pagination: String,
     /// The category filter on the overview.
     pub category_filter: bool,
+    /// The profile circle at the top right, for visitors who aren't logged
+    /// in. Logged-in users always see theirs.
+    pub profile_menu: bool,
     /// `system` (follow the visitor's setting), `dark` or `light`.
     pub color_mode: String,
 }
@@ -605,6 +658,7 @@ impl Default for Layout {
             photo_layout: "rows".into(),
             pagination: "endless".into(),
             category_filter: true,
+            profile_menu: true,
             color_mode: "system".into(),
         }
     }
@@ -620,7 +674,7 @@ fn one_of(field: &str, value: &str, allowed: &[&str]) -> Result<(), String> {
 
 pub const SITE_LAYOUT: Setting<Layout> = Setting {
     key: "site.layout",
-    description: "Banner, tile titles, grid gap, photo layout, pagination, category filter and colour mode",
+    description: "Banner, tile titles, grid gap, photo layout, pagination, category filter, profile circle and colour mode",
     default: Layout::default,
     check: |layout| {
         one_of("banner", &layout.banner, &["newest", "album", "off"])?;
@@ -670,6 +724,10 @@ pub static ALL: &[&dyn Definition] = &[
     &SMTP_USERNAME,
     &SMTP_PASSWORD,
     &SMTP_FROM,
+    &WORKER_CONCURRENCY,
+    &TOOL_TIMEOUT_SECONDS,
+    &TOOL_MEMORY_MIB,
+    &MAX_MEGAPIXELS,
     &SITE_TIME_ZONE,
     &TRASH_RETENTION_DAYS,
     &SESSION_IDLE_MINUTES,

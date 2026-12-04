@@ -1,17 +1,16 @@
 ---
 // Appearance: layout, palette and fonts, with a live preview. Admins only.
-import { atLeast, isRole } from '../../../admin/nav';
-import { adminApi } from '../../../admin/server';
-import { AppearanceSettings } from '../../../components/admin/AppearanceSettings';
-import SettingsTabs from '../../../components/admin/SettingsTabs.astro';
-import { t } from '../../../i18n';
-import AdminLayout from '../../../layouts/AdminLayout.astro';
-import { DEFAULT_SITE } from '../../../site';
+import { atLeast, isRole } from '../../admin/nav';
+import { adminApi } from '../../admin/server';
+import { AppearanceSettings } from '../../components/admin/AppearanceSettings';
+import { t } from '../../i18n';
+import AdminLayout from '../../layouts/AdminLayout.astro';
+import { DEFAULT_SITE } from '../../site';
 
 const lang = Astro.locals.lang;
 const user = Astro.locals.user!;
 if (!atLeast(isRole(user.role) ? user.role : 'viewer', 'admin')) {
-  return Astro.redirect('/admin', 302);
+  return Astro.redirect('/settings', 302);
 }
 const api = adminApi(Astro);
 const [{ data: site = DEFAULT_SITE }, { data: publicAlbums = [] }] = await Promise.all([
@@ -28,11 +27,10 @@ const initial = {
 const albums = publicAlbums.map((a) => ({ id: a.id, title: a.title }));
 ---
 
-<AdminLayout title={t(lang, 'settings.tab.appearance')}>
+<AdminLayout title={t(lang, 'admin.nav.appearance')}>
   <div class="ls-admin-head">
-    <h1 class="ls-admin-title">{t(lang, 'site.title')}</h1>
+    <h1 class="ls-admin-title">{t(lang, 'admin.nav.appearance')}</h1>
   </div>
-  <SettingsTabs />
   <AppearanceSettings
     client:only="react"
     lang={lang}

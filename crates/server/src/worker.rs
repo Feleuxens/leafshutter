@@ -12,17 +12,27 @@ pub async fn run(args: &config::Worker) -> anyhow::Result<()> {
     let media = crate::media::process::MediaContext {
         storage: crate::storage::Storage::new(&args.media_dir.media_dir)?,
         settings: crate::settings::Settings::new(db.clone(), cipher),
-        limits: crate::media::tools::Limits {
-            timeout: std::time::Duration::from_secs(args.tools.timeout_seconds),
-            memory_mib: args.tools.memory_mib,
-            max_pixels: args.tools.max_pixels,
-            ..crate::media::tools::Limits::default()
-        },
+        limits: crate::media::tools::LiveLimits::new(crate::media::tools::Limits::default()),
         public_url: args.public_url.get(),
     };
-    let mut registry = Registry::standard(std::sync::Arc::new(media.clone()));
-    registry.set_concurrency(&args.concurrency.0);
-
+    let registry = Registry::standard(std::sync::Arc::new(media.clone()));
+    // Limits from the environment, else the settings; applied before the
+    // first job and again every half minute.
+    let fixed = crate::worker_limits::Fixed::from_args(args);
+    let name = format!(
+        "{}-{}",
+        std::env::var("HOSTNAME").unwrap_or_else(|_| "worker".into()),
+        std::process::id()
+    );
+    crate::worker_limits::refresh(
+        &db,
+        &media.settings,
+        &fixed,
+        &registry,
+        &media.limits,
+        &name,
+    )
+    .await?;
     let shutdown = CancellationToken::new();
     tokio::spawn({
         let shutdown = shutdown.clone();
@@ -43,6 +53,36 @@ pub async fn run(args: &config::Worker) -> anyhow::Result<()> {
         media.clone(),
         shutdown.clone(),
     ));
+    tokio::spawn({
+        let (db, media, registry, shutdown) = (
+            db.clone(),
+            media.clone(),
+            registry.clone(),
+            shutdown.clone(),
+        );
+        async move {
+            let mut ticks = tokio::time::interval(crate::worker_limits::REFRESH);
+            ticks.tick().await;
+            loop {
+                tokio::select! {
+                    () = shutdown.cancelled() => return,
+                    _ = ticks.tick() => {}
+                }
+                if let Err(error) = crate::worker_limits::refresh(
+                    &db,
+                    &media.settings,
+                    &fixed,
+                    &registry,
+                    &media.limits,
+                    &name,
+                )
+                .await
+                {
+                    tracing::warn!("cannot refresh the worker limits: {error:#}");
+                }
+            }
+        }
+    });
     if let Some(file) = args.heartbeat_file.clone() {
         tokio::spawn(crate::healthcheck::beat(file, shutdown.clone()));
     }

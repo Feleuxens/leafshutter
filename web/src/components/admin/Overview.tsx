@@ -17,7 +17,7 @@ interface Props {
 }
 
 const REFRESH_MS = 4000;
-const KINDS = ['process_media', 'process_avatar', 'process_branding'];
+const KINDS = ['process_media', 'process_avatar', 'process_branding', 'send_email'];
 
 export function Overview({ lang, initial }: Props) {
   const tr = (k: MessageKey, values?: Record<string, string>) => t(lang, k, values);
@@ -71,7 +71,7 @@ export function Overview({ lang, initial }: Props) {
     KINDS.includes(job.kind) ? tr(`overview.kind.${job.kind}` as MessageKey) : job.kind;
   const subject = (job: Job) =>
     job.item ? (
-      <a href={`/admin/albums/${job.item.album}`}>{job.item.name || job.item.id}</a>
+      <a href={`/settings/albums/${job.item.album}`}>{job.item.name || job.item.id}</a>
     ) : (
       kind(job)
     );
@@ -178,13 +178,13 @@ export function Overview({ lang, initial }: Props) {
         <h2 id="overview-recent">{tr('overview.recent')}</h2>
         {data.recent_albums.length === 0 ? (
           <p className="ls-field-hint">
-            {tr('overview.noAlbums')} <a href="/admin/albums/new">{tr('overview.newAlbum')}</a>
+            {tr('overview.noAlbums')} <a href="/settings/albums/new">{tr('overview.newAlbum')}</a>
           </p>
         ) : (
           <ul className="ls-overview-list" role="list">
             {data.recent_albums.map((album) => (
               <li key={album.id} className="ls-overview-album">
-                <a href={`/admin/albums/${album.id}`}>{album.title}</a>
+                <a href={`/settings/albums/${album.id}`}>{album.title}</a>
                 <span className="ls-meta">{date.format(new Date(album.changed_at))}</span>
               </li>
             ))}

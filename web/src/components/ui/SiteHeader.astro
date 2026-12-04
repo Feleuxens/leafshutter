@@ -1,10 +1,11 @@
 ---
-// The site's header: name or logo, optional subtitle, the operator's links.
-// Everything shown comes from the branding settings; nothing personal is
-// built in. On narrow screens the links move into a menu (a native
-// disclosure, no script).
+// The site's header: name or logo, optional subtitle, the operator's links,
+// and the profile circle. Everything shown comes from the branding settings;
+// nothing personal is built in. On narrow screens the links move into a menu
+// (a native disclosure, no script).
 import { t } from '../../i18n';
 import type { Site } from '../../site';
+import { ProfileMenu } from '../public/ProfileMenu';
 import Icon from './Icon.astro';
 
 interface Props {
@@ -16,6 +17,11 @@ interface Props {
 
 const { site, current, searchHref } = Astro.props;
 const lang = Astro.locals.lang;
+const user = Astro.locals.user;
+// Visitors see the circle unless the layout hides it; logged-in users
+// always see theirs.
+const profile = user !== null || site.layout.profile_menu;
+const here = Astro.url.pathname + Astro.url.search;
 const links = site.navLinks;
 const external = (href: string, isExternal: boolean) =>
   isExternal
@@ -38,38 +44,50 @@ const external = (href: string, isExternal: boolean) =>
     )}
     {site.subtitle && <span class="ls-site-subtitle">{site.subtitle}</span>}
   </a>
-  {(links.length > 0 || searchHref) && (
-    <nav class="ls-nav" aria-label={t(lang, 'nav.label')}>
-      <div class="ls-nav-links">
-        {links.map((link) => (
-          <a class="ls-nav-link" href={link.href} {...external(link.href, link.external)}>
-            {link.label}
+  <div class="ls-header-end">
+    {(links.length > 0 || searchHref) && (
+      <nav class="ls-nav" aria-label={t(lang, 'nav.label')}>
+        <div class="ls-nav-links">
+          {links.map((link) => (
+            <a class="ls-nav-link" href={link.href} {...external(link.href, link.external)}>
+              {link.label}
+            </a>
+          ))}
+        </div>
+        {searchHref && (
+          <a
+            class="ls-button ls-button--icon ls-nav-search"
+            href={searchHref}
+            aria-label={t(lang, 'nav.search')}
+          >
+            <Icon name="search" />
           </a>
-        ))}
-      </div>
-      {searchHref && (
-        <a
-          class="ls-button ls-button--icon ls-nav-search"
-          href={searchHref}
-          aria-label={t(lang, 'nav.search')}
-        >
-          <Icon name="search" />
-        </a>
-      )}
-      {links.length > 0 && (
-        <details class="ls-menu">
-          <summary class="ls-button ls-button--icon" aria-label={t(lang, 'nav.menu')}>
-            <Icon name="menu" />
-          </summary>
-          <div class="ls-menu-panel">
-            {links.map((link) => (
-              <a class="ls-menu-link" href={link.href} {...external(link.href, link.external)}>
-                {link.label}
-              </a>
-            ))}
-          </div>
-        </details>
-      )}
-    </nav>
-  )}
+        )}
+        {links.length > 0 && (
+          <details class="ls-menu">
+            <summary class="ls-button ls-button--icon" aria-label={t(lang, 'nav.menu')}>
+              <Icon name="menu" />
+            </summary>
+            <div class="ls-menu-panel">
+              {links.map((link) => (
+                <a class="ls-menu-link" href={link.href} {...external(link.href, link.external)}>
+                  {link.label}
+                </a>
+              ))}
+            </div>
+          </details>
+        )}
+      </nav>
+    )}
+    {profile && (
+      <ProfileMenu
+        client:idle
+        lang={lang}
+        user={
+          user ? { display_name: user.display_name, role: user.role, avatar: user.avatar } : null
+        }
+        here={here}
+      />
+    )}
+  </div>
 </header>

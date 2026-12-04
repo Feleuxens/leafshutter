@@ -23,6 +23,7 @@ mod overview;
 mod photos;
 mod profile;
 mod request_id;
+mod server;
 mod site;
 mod uploads;
 mod users;
@@ -136,6 +137,7 @@ fn api_router() -> OpenApiRouter<AppState> {
         .routes(routes!(auth::change_password))
         .routes(routes!(overview::overview))
         .routes(routes!(email::email_status))
+        .routes(routes!(server::server_info))
         .routes(routes!(email::send_test))
         .routes(routes!(email::reset_by_email, email::forgot_password))
         .routes(routes!(admin::failed_jobs))

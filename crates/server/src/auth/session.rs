@@ -73,6 +73,8 @@ pub struct SessionUser {
     pub display_name: String,
     pub role: String,
     pub csrf_token: String,
+    /// Storage path of the processed profile picture, if any.
+    pub avatar_path: Option<String>,
 }
 
 /// Finds the session for a cookie token. Expired sessions (idle too long or
@@ -86,7 +88,7 @@ pub async fn lookup(
     let found = sqlx::query_as!(
         SessionUser,
         r#"SELECT s.id AS session_id, u.id AS user_id, u.username, u.display_name, u.role,
-                  s.csrf_token
+                  s.csrf_token, u.avatar_storage_path AS avatar_path
            FROM sessions s JOIN users u ON u.id = s.user_id
            WHERE s.token_hash = $1
              AND s.expires_at > now()

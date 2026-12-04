@@ -60,7 +60,7 @@ export function AccountLinkForm({ lang, kind, token }: Props) {
         <p role="status">
           {t(lang, kind === 'invite' ? 'account.created' : 'account.passwordSet')}
         </p>
-        <a className="ls-button ls-button--primary" href="/admin/sign-in">
+        <a className="ls-button ls-button--primary" href="/login">
           {t(lang, 'signin.submit')}
         </a>
       </div>

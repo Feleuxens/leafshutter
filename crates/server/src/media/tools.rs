@@ -33,6 +33,26 @@ impl Default for Limits {
     }
 }
 
+/// The limits as they are now, shared between the jobs and the worker's
+/// settings refresh, so a changed setting applies to the next tool run.
+#[derive(Debug, Clone)]
+pub struct LiveLimits(std::sync::Arc<std::sync::RwLock<Limits>>);
+
+impl LiveLimits {
+    pub fn new(limits: Limits) -> Self {
+        Self(std::sync::Arc::new(std::sync::RwLock::new(limits)))
+    }
+
+    /// A copy of the current limits, for one job.
+    pub fn get(&self) -> Limits {
+        self.0.read().expect("limits lock").clone()
+    }
+
+    pub fn set(&self, limits: Limits) {
+        *self.0.write().expect("limits lock") = limits;
+    }
+}
+
 #[derive(Debug, thiserror::Error)]
 pub enum ToolError {
     #[error("{tool} took longer than {seconds} seconds and was stopped")]

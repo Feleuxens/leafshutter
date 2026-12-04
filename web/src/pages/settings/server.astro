@@ -1,0 +1,23 @@
+---
+// Server: version, address, storage, the running workers and their limits.
+// Admins only.
+import { atLeast, isRole } from '../../admin/nav';
+import { adminApi } from '../../admin/server';
+import { ServerSettings } from '../../components/admin/ServerSettings';
+import { t } from '../../i18n';
+import AdminLayout from '../../layouts/AdminLayout.astro';
+
+const lang = Astro.locals.lang;
+const user = Astro.locals.user!;
+if (!atLeast(isRole(user.role) ? user.role : 'viewer', 'admin')) {
+  return Astro.redirect('/settings', 302);
+}
+const { data: info } = await adminApi(Astro).GET('/api/v1/admin/server');
+---
+
+<AdminLayout title={t(lang, 'admin.nav.server')}>
+  <div class="ls-admin-head">
+    <h1 class="ls-admin-title">{t(lang, 'admin.nav.server')}</h1>
+  </div>
+  {info && <ServerSettings client:load lang={lang} initial={info} />}
+</AdminLayout>

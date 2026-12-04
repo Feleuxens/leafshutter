@@ -1,45 +1,56 @@
 import { describe, expect, it } from 'vitest';
 
-import { currentItem, navFor, safeNext } from './nav';
+import { currentItem, navFor, safeNext, settingsHome } from './nav';
 
-describe('admin navigation', () => {
+const hrefs = (role: Parameters<typeof navFor>[0]) => navFor(role).map((item) => item.href);
+
+describe('settings navigation', () => {
   it('shows each role only what it may use', () => {
-    const hrefs = (role: Parameters<typeof navFor>[0]) => navFor(role).map((i) => i.href);
-    expect(hrefs('viewer')).toEqual(['/admin', '/admin/profile']);
+    expect(hrefs('viewer')).toEqual(['/settings/profile']);
     expect(hrefs('editor')).toEqual([
-      '/admin',
-      '/admin/albums',
-      '/admin/upload',
-      '/admin/trash',
-      '/admin/profile',
+      '/settings/profile',
+      '/settings/albums',
+      '/settings/upload',
+      '/settings/trash',
     ]);
-    expect(hrefs('admin')).toEqual(hrefs('owner'));
-    expect(hrefs('admin')).toContain('/admin/settings');
-    expect(hrefs('editor')).not.toContain('/admin/settings');
-    expect(hrefs('admin')).toContain('/admin/users');
-    expect(hrefs('editor')).not.toContain('/admin/users');
+    expect(hrefs('admin')).toContain('/settings/users');
+    expect(hrefs('admin')).toContain('/settings/server');
+    expect(hrefs('editor')).not.toContain('/settings/site');
   });
 
-  it('marks the current item', () => {
-    expect(currentItem('/admin')).toBe('/admin');
-    expect(currentItem('/admin/albums/abc')).toBe('/admin/albums');
-    expect(currentItem('/admin/upload/')).toBe('/admin/upload');
+  it('puts the personal sections first and administration last', () => {
+    const groups = navFor('owner').map((item) => item.group);
+    expect(groups.indexOf('admin')).toBeGreaterThan(groups.lastIndexOf('personal'));
   });
 
-  it('only returns to admin pages after signing in', () => {
-    expect(safeNext('/admin/albums?q=x')).toBe('/admin/albums?q=x');
-    for (const bad of [
+  it('finds the current section', () => {
+    expect(currentItem('/settings/albums/abc')).toBe('/settings/albums');
+    expect(currentItem('/settings/upload/')).toBe('/settings/upload');
+    expect(currentItem('/a/race')).toBeUndefined();
+  });
+
+  it('leads /settings to albums or the profile', () => {
+    expect(settingsHome('editor')).toBe('/settings/albums');
+    expect(settingsHome('viewer')).toBe('/settings/profile');
+  });
+});
+
+describe('safeNext', () => {
+  it('returns to any page of this site', () => {
+    expect(safeNext('/a/race~secret/abc?x=1')).toBe('/a/race~secret/abc?x=1');
+    expect(safeNext('/settings/albums')).toBe('/settings/albums');
+  });
+
+  it('never leads to another site or back to the login', () => {
+    for (const next of [
       null,
       '',
-      '/',
-      '//evil.example/admin',
-      'https://evil.example/admin',
-      '/admin\\@evil',
-      '/adminx/../x',
+      'https://evil.example',
+      '//evil.example',
+      '/\\evil.example',
+      '/login?next=/x',
     ]) {
-      expect(safeNext(bad), String(bad)).toMatch(/^\/admin/);
-      expect(safeNext(bad)).not.toContain('evil');
+      expect(safeNext(next)).toBe('/');
     }
-    expect(safeNext('/adminx/../x')).toBe('/admin');
   });
 });

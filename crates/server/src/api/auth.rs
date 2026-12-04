@@ -26,6 +26,8 @@ pub struct UserInfo {
     pub display_name: String,
     /// `owner`, `admin`, `editor` or `viewer`.
     pub role: String,
+    /// URL of the user's profile picture, if they set one.
+    pub avatar: Option<String>,
 }
 
 impl From<&SessionUser> for UserInfo {
@@ -35,6 +37,7 @@ impl From<&SessionUser> for UserInfo {
             username: s.username.clone(),
             display_name: s.display_name.clone(),
             role: s.role.clone(),
+            avatar: s.avatar_path.as_deref().map(crate::avatars::url),
         }
     }
 }

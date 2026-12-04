@@ -4,10 +4,11 @@
 //! whose worker dies runs again once its lease expires, so this keeps lease
 //! expiry safe.
 
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 use std::future::Future;
 use std::pin::Pin;
 use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::Duration;
 
 use serde_json::Value;
@@ -18,6 +19,15 @@ pub mod queue;
 mod worker;
 
 pub use worker::{WorkerConfig, run};
+
+/// The built-in number of parallel jobs per kind, for the worker and for the
+/// admin area (which shows them without a running worker).
+pub const STANDARD_CONCURRENCY: &[(&str, usize)] = &[
+    (crate::uploads::accept::PROCESS_MEDIA, 2),
+    (crate::avatars::PROCESS_AVATAR, 1),
+    (crate::mail::SEND_EMAIL, 1),
+    (crate::branding::PROCESS_BRANDING, 1),
+];
 
 /// Settings for one kind of job.
 #[derive(Debug, Clone, Copy)]
@@ -72,6 +82,11 @@ type Handler = Arc<dyn Fn(JobContext) -> BoxFuture + Send + Sync>;
 #[derive(Clone, Default)]
 pub struct Registry {
     kinds: HashMap<&'static str, (KindConfig, Handler)>,
+    /// Parallel jobs per kind, as the worker loop reads them on every pass:
+    /// shared, so a changed setting applies without a restart.
+    limits: HashMap<&'static str, Arc<AtomicUsize>>,
+    /// The built-in number of parallel jobs per kind.
+    defaults: BTreeMap<&'static str, usize>,
 }
 
 impl Registry {
@@ -86,30 +101,43 @@ impl Registry {
         Fut: Future<Output = anyhow::Result<()>> + Send + 'static,
     {
         let handler: Handler = Arc::new(move |ctx| Box::pin(handler(ctx)));
+        self.limits
+            .insert(kind, Arc::new(AtomicUsize::new(config.concurrency.max(1))));
+        self.defaults.insert(kind, config.concurrency.max(1));
         self.kinds.insert(kind, (config, handler));
     }
 
-    /// Overrides the number of parallel jobs per kind, as configured in
-    /// `LEAFSHUTTER_WORKER_CONCURRENCY`. Unknown kinds are reported and ignored.
-    pub fn set_concurrency(&mut self, limits: &HashMap<String, usize>) {
-        for (kind, &limit) in limits {
-            match self.kinds.get_mut(kind.as_str()) {
-                Some((config, _)) => config.concurrency = limit,
-                None => tracing::warn!(
-                    kind,
-                    "LEAFSHUTTER_WORKER_CONCURRENCY names an unknown job kind"
-                ),
-            }
+    /// The built-in number of parallel jobs per kind.
+    pub fn defaults(&self) -> &BTreeMap<&'static str, usize> {
+        &self.defaults
+    }
+
+    /// Changes how many jobs of `kind` run at the same time, while the worker
+    /// runs. Jobs already running finish; the new limit applies to the next.
+    pub fn set_limit(&self, kind: &str, limit: usize) {
+        if let Some(current) = self.limits.get(kind) {
+            current.store(limit.max(1), Ordering::Relaxed);
         }
+    }
+
+    /// The current number of parallel jobs per kind.
+    pub fn limit(&self, kind: &str) -> Option<usize> {
+        self.limits.get(kind).map(|l| l.load(Ordering::Relaxed))
     }
 
     /// Every job kind Leafshutter has.
     pub fn standard(media: Arc<crate::media::process::MediaContext>) -> Self {
+        let concurrency = |kind: &str| {
+            STANDARD_CONCURRENCY
+                .iter()
+                .find(|(k, _)| *k == kind)
+                .map_or(1, |(_, n)| *n)
+        };
         let mut registry = Self::new();
         registry.register(
             crate::uploads::accept::PROCESS_MEDIA,
             KindConfig {
-                concurrency: 2,
+                concurrency: concurrency(crate::uploads::accept::PROCESS_MEDIA),
                 max_attempts: 3,
             },
             {
@@ -120,7 +148,7 @@ impl Registry {
         registry.register(
             crate::avatars::PROCESS_AVATAR,
             KindConfig {
-                concurrency: 1,
+                concurrency: concurrency(crate::avatars::PROCESS_AVATAR),
                 max_attempts: 3,
             },
             {
@@ -131,7 +159,7 @@ impl Registry {
         registry.register(
             crate::mail::SEND_EMAIL,
             KindConfig {
-                concurrency: 1,
+                concurrency: concurrency(crate::mail::SEND_EMAIL),
                 // A mail server that is down for a while gets several tries.
                 max_attempts: 6,
             },
@@ -143,7 +171,7 @@ impl Registry {
         registry.register(
             crate::branding::PROCESS_BRANDING,
             KindConfig {
-                concurrency: 1,
+                concurrency: concurrency(crate::branding::PROCESS_BRANDING),
                 max_attempts: 3,
             },
             move |ctx| crate::branding::process(ctx, Arc::clone(&media)),

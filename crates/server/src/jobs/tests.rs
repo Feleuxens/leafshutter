@@ -317,12 +317,15 @@ async fn concurrency_can_be_changed_per_kind(db: PgPool) {
     registry.register("a", KindConfig::default(), |_ctx: JobContext| async {
         Ok(())
     });
-    let limits = [("a".to_owned(), 7), ("unknown".to_owned(), 3)]
-        .into_iter()
-        .collect();
-    registry.set_concurrency(&limits);
-    assert_eq!(registry.kinds["a"].0.concurrency, 7);
-    assert!(!registry.kinds.contains_key("unknown"));
+    assert_eq!(registry.limit("a"), Some(KindConfig::default().concurrency));
+    // A clone shares the limits, as the worker loop and its settings refresh do.
+    let shared = registry.clone();
+    shared.set_limit("a", 7);
+    shared.set_limit("unknown", 3);
+    assert_eq!(registry.limit("a"), Some(7));
+    assert_eq!(registry.limit("unknown"), None);
+    shared.set_limit("a", 0);
+    assert_eq!(registry.limit("a"), Some(1), "never below one");
 }
 
 #[sqlx::test(migrations = "../../migrations")]

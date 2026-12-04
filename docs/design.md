@@ -104,10 +104,28 @@ in both modes.
 - Share uses the device's share sheet where available, otherwise "copy link".
 - Very large images load full resolution on request (size threshold setting).
 
-## Admin area
+## Header and log-in
 
-- Same colours and fonts as the public site. A sidebar on desktop: Overview,
-  Albums, Upload, Categories, Tags, Users, Statistics, Trash, Settings.
+- A profile circle at the top right of every public page. Logged out: a
+  placeholder icon whose menu offers **Log in** (`/login`); operators can hide
+  it for visitors. Logged in: the profile picture (or initials) and a menu with
+  the name, **Upload**, **My albums**, **Settings** and **Log out**.
+- On an album the user may change, a gear button left of the share button
+  opens the album in the settings.
+- After logging in or out, the visitor returns to the page they came from.
+
+## Settings area
+
+- Everything a signed-in user manages, at `/settings`. Same colours and fonts as
+  the public site.
+- A sidebar on desktop. At the top the user's own sections: Profile, Albums,
+  Upload, Trash (by role). Aligned to the bottom of the column: under
+  **Administration** the admin sections (Status, Users, Site, Appearance,
+  Email, Server), then the link to the site and the account. Categories, Tags and
+  Statistics join when they exist.
+- **Server** shows the version, address, storage and running workers, and the
+  worker limits: a value an environment variable fixes is read-only and names
+  the variable; the others are editable.
 - **Bulk editing:** selection with checkboxes, Shift for ranges, Cmd/Ctrl+A for
   all. A blue bar shows the count and the actions; a side panel edits the fields
   of all selected photos. Empty fields keep each photo's own value.

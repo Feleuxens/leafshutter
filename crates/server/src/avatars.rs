@@ -180,7 +180,7 @@ async fn convert(
 ) -> anyhow::Result<()> {
     let head = std::fs::read(input)?;
     recognize(&head[..head.len().min(8192)]).map_err(anyhow::Error::msg)?;
-    let limits = &media.limits;
+    let limits = &media.limits.get();
     tools::check_pixels(limits, input, workdir).await?;
     let s = |p: &Path| p.display().to_string();
     // Square, cropped to the middle; turned upright by its orientation tag,

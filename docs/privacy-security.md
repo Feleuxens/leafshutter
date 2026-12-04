@@ -188,10 +188,13 @@ configured trusted proxy.
 - Custom CSS is allowed. Custom JavaScript is an explicit admin setting with a
   warning, because it runs with the visitor's access to the site.
 - Session cookies are `HttpOnly`, `Secure` and `SameSite=Lax`.
+- Public pages for a logged-in visitor show their name and picture, so they are
+  sent with `Cache-Control: private`: a shared cache between visitor and site
+  never stores them. Settings pages are `private, no-store`.
 
 ## Secrets at rest
 
-Secrets entered in the admin area (SMTP password, storage credentials) are
+Secrets entered in the settings (SMTP password, storage credentials) are
 encrypted with a key from the environment. A database dump does not reveal them.
 Queued emails (address, text and one-time link) are encrypted the same way
 while they wait for the worker.

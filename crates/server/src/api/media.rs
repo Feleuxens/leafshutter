@@ -118,7 +118,8 @@ pub struct TrashEntry {
     pub id: String,
     /// The album's title, or the photo's file name.
     pub name: String,
-    /// For photos: the album they come back to.
+    /// The album it comes back to: a photo's album, an album's parent (none
+    /// for a top-level album).
     pub album: Option<String>,
     #[serde(with = "time::serde::rfc3339")]
     pub trashed_at: OffsetDateTime,
@@ -145,7 +146,7 @@ pub async fn list_trash(
     let retention = i64::from(state.settings.get(&TRASH_RETENTION_DAYS).await?);
     let rows = sqlx::query!(
         r#"SELECT 'album' AS "kind!", a.short_id AS "id!", a.title AS "name!",
-                  NULL::text AS album, a.trashed_at AS "trashed_at!"
+                  p.title AS album, a.trashed_at AS "trashed_at!"
            FROM albums a LEFT JOIN albums p ON p.id = a.parent_id
            WHERE a.trashed_at IS NOT NULL AND ($2 OR a.owner_id = $1)
              AND (p.id IS NULL OR p.trashed_at IS NULL OR p.trashed_at <> a.trashed_at)
@@ -171,4 +172,157 @@ pub async fn list_trash(
             })
             .collect(),
     ))
+}
+
+/// One entry of a batch on the trash.
+#[derive(Debug, Deserialize, ToSchema)]
+pub struct TrashItem {
+    /// `album`, or `image`/`video` for a photo or video.
+    pub kind: String,
+    /// Short ID.
+    pub id: String,
+}
+
+#[derive(Debug, Deserialize, ToSchema)]
+pub struct TrashBatch {
+    pub items: Vec<TrashItem>,
+}
+
+#[derive(Debug, Serialize, ToSchema)]
+pub struct TrashFailure {
+    pub id: String,
+    pub message: String,
+}
+
+/// What a batch did: entries that worked, and those that didn't with why.
+#[derive(Debug, Default, Serialize, ToSchema)]
+pub struct TrashBatchResult {
+    pub done: Vec<String>,
+    pub failed: Vec<TrashFailure>,
+}
+
+impl TrashBatchResult {
+    fn record(&mut self, id: String, result: Result<(), ApiError>) {
+        match result {
+            Ok(()) => self.done.push(id),
+            Err(error) => self.failed.push(TrashFailure {
+                id,
+                message: error.to_string(),
+            }),
+        }
+    }
+}
+
+/// Each entry goes through the same checks as a single restore or delete.
+async fn apply(
+    state: &AppState,
+    user: &SessionUser,
+    items: Vec<TrashItem>,
+    permanently: bool,
+) -> TrashBatchResult {
+    let mut result = TrashBatchResult::default();
+    for item in items.into_iter().take(1000) {
+        let id = item.id.clone();
+        let outcome = match (item.kind.as_str(), permanently) {
+            ("album", false) => super::albums::restore_album(
+                State(state.clone()),
+                CurrentUser(user.clone()),
+                Path(item.id),
+            )
+            .await
+            .map(|_| ()),
+            ("album", true) => super::albums::trash_album(
+                State(state.clone()),
+                CurrentUser(user.clone()),
+                Path(item.id),
+                Query(DeleteQuery { permanently: true }),
+            )
+            .await
+            .map(|_| ()),
+            ("image" | "video", false) => restore_item(
+                State(state.clone()),
+                CurrentUser(user.clone()),
+                Path(item.id),
+            )
+            .await
+            .map(|_| ()),
+            ("image" | "video", true) => delete_item(
+                State(state.clone()),
+                CurrentUser(user.clone()),
+                Path(item.id),
+                Query(DeleteQuery { permanently: true }),
+            )
+            .await
+            .map(|_| ()),
+            _ => Err(ApiError::Invalid(format!(
+                "{} is not a kind of item",
+                item.kind
+            ))),
+        };
+        result.record(id, outcome);
+    }
+    result
+}
+
+/// Restores several albums and photos from the trash. Albums are restored
+/// before photos, so a photo can come back into a restored album.
+#[utoipa::path(
+    post,
+    path = "/api/v1/admin/trash/restore",
+    tag = "media",
+    request_body = TrashBatch,
+    params(("X-CSRF-Token" = String, Header)),
+    responses((status = OK, body = TrashBatchResult), (status = FORBIDDEN, body = ErrorBody))
+)]
+pub async fn restore_batch(
+    State(state): State<AppState>,
+    CurrentUser(user): CurrentUser,
+    Json(mut batch): Json<TrashBatch>,
+) -> Result<Json<TrashBatchResult>, ApiError> {
+    user.permit(InstanceAction::CreateAlbum)?;
+    batch.items.sort_by_key(|i| i.kind != "album");
+    Ok(Json(apply(&state, &user, batch.items, false).await))
+}
+
+/// Deletes several albums and photos permanently, with every stored file.
+/// This can't be undone.
+#[utoipa::path(
+    post,
+    path = "/api/v1/admin/trash/delete",
+    tag = "media",
+    request_body = TrashBatch,
+    params(("X-CSRF-Token" = String, Header)),
+    responses((status = OK, body = TrashBatchResult), (status = FORBIDDEN, body = ErrorBody))
+)]
+pub async fn delete_batch(
+    State(state): State<AppState>,
+    CurrentUser(user): CurrentUser,
+    Json(batch): Json<TrashBatch>,
+) -> Result<Json<TrashBatchResult>, ApiError> {
+    user.permit(InstanceAction::CreateAlbum)?;
+    Ok(Json(apply(&state, &user, batch.items, true).await))
+}
+
+/// Empties the trash: deletes everything listed in it permanently (the
+/// user's own items, or everyone's for admins). This can't be undone.
+#[utoipa::path(
+    post,
+    path = "/api/v1/admin/trash/empty",
+    tag = "media",
+    params(("X-CSRF-Token" = String, Header)),
+    responses((status = OK, body = TrashBatchResult), (status = FORBIDDEN, body = ErrorBody))
+)]
+pub async fn empty_trash(
+    State(state): State<AppState>,
+    CurrentUser(user): CurrentUser,
+) -> Result<Json<TrashBatchResult>, ApiError> {
+    let Json(entries) = list_trash(State(state.clone()), CurrentUser(user.clone())).await?;
+    let items = entries
+        .into_iter()
+        .map(|e| TrashItem {
+            kind: e.kind,
+            id: e.id,
+        })
+        .collect();
+    Ok(Json(apply(&state, &user, items, true).await))
 }

@@ -45,6 +45,10 @@ type Case = (
 fn no_body() -> Option<Value> {
     None
 }
+
+fn empty_batch() -> Option<Value> {
+    Some(json!({ "items": [] }))
+}
 fn same_password() -> Option<Value> {
     Some(json!({ "current_password": PASSWORD, "new_password": PASSWORD }))
 }
@@ -220,6 +224,27 @@ const PRIVATE_ROUTES: &[Case] = &[
             S::NOT_FOUND,
             S::NOT_FOUND,
         ],
+    ),
+    (
+        "POST /api/v1/admin/trash/restore",
+        "/api/v1/admin/trash/restore",
+        "POST",
+        empty_batch,
+        [UNAUTHORIZED, FORBIDDEN, S::OK, S::OK, S::OK],
+    ),
+    (
+        "POST /api/v1/admin/trash/delete",
+        "/api/v1/admin/trash/delete",
+        "POST",
+        empty_batch,
+        [UNAUTHORIZED, FORBIDDEN, S::OK, S::OK, S::OK],
+    ),
+    (
+        "POST /api/v1/admin/trash/empty",
+        "/api/v1/admin/trash/empty",
+        "POST",
+        no_body,
+        [UNAUTHORIZED, FORBIDDEN, S::OK, S::OK, S::OK],
     ),
     (
         "GET /api/v1/admin/settings",

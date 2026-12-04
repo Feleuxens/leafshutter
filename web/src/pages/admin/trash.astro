@@ -1,0 +1,23 @@
+---
+// The trash: editors see their own deleted albums and photos, admins all.
+import { atLeast, isRole } from '../../admin/nav';
+import { adminApi } from '../../admin/server';
+import { TrashList } from '../../components/admin/TrashList';
+import { t } from '../../i18n';
+import AdminLayout from '../../layouts/AdminLayout.astro';
+
+const lang = Astro.locals.lang;
+const user = Astro.locals.user!;
+if (!atLeast(isRole(user.role) ? user.role : 'viewer', 'editor')) {
+  return Astro.redirect('/admin', 302);
+}
+const { data: entries = [] } = await adminApi(Astro).GET('/api/v1/admin/trash');
+---
+
+<AdminLayout title={t(lang, 'admin.nav.trash')}>
+  <div class="ls-admin-head">
+    <h1 class="ls-admin-title">{t(lang, 'admin.nav.trash')}</h1>
+  </div>
+  <p class="ls-admin-lead">{t(lang, 'trash.lead')}</p>
+  <TrashList client:load lang={lang} entries={entries} />
+</AdminLayout>

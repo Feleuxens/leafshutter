@@ -279,6 +279,66 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/trash/delete": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Deletes several albums and photos permanently, with every stored file.
+         *     This can't be undone.
+         */
+        post: operations["delete_batch"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/trash/empty": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Empties the trash: deletes everything listed in it permanently (the
+         *     user's own items, or everyone's for admins). This can't be undone.
+         */
+        post: operations["empty_trash"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/trash/restore": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Restores several albums and photos from the trash. Albums are restored
+         *     before photos, so a photo can come back into a restored album.
+         */
+        post: operations["restore_batch"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/albums": {
         parameters: {
             query?: never;
@@ -1163,9 +1223,20 @@ export interface components {
             heading: string;
             text: string;
         };
+        TrashBatch: {
+            items: components["schemas"]["TrashItem"][];
+        };
+        /** @description What a batch did: entries that worked, and those that didn't with why. */
+        TrashBatchResult: {
+            done: string[];
+            failed: components["schemas"]["TrashFailure"][];
+        };
         /** @description Something in the trash. */
         TrashEntry: {
-            /** @description For photos: the album they come back to. */
+            /**
+             * @description The album it comes back to: a photo's album, an album's parent (none
+             *     for a top-level album).
+             */
             album?: string | null;
             /**
              * @description Short ID: restore with `POST /api/v1/albums/{id}/restore` or
@@ -1183,6 +1254,17 @@ export interface components {
             purge_at: string;
             /** Format: date-time */
             trashed_at: string;
+        };
+        TrashFailure: {
+            id: string;
+            message: string;
+        };
+        /** @description One entry of a batch on the trash. */
+        TrashItem: {
+            /** @description Short ID. */
+            id: string;
+            /** @description `album`, or `image`/`video` for a photo or video. */
+            kind: string;
         };
         /** @description What happened to an uploaded file. */
         UploadResult: {
@@ -1870,6 +1952,101 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["TrashEntry"][];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    delete_batch: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-CSRF-Token": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TrashBatch"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TrashBatchResult"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    empty_trash: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-CSRF-Token": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TrashBatchResult"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    restore_batch: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-CSRF-Token": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TrashBatch"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TrashBatchResult"];
                 };
             };
             403: {

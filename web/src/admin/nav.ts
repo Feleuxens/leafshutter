@@ -19,7 +19,7 @@ export const NAV: readonly NavItem[] = [
   { href: '/admin/albums', label: 'admin.nav.albums', minimum: 'editor', ready: true },
   { href: '/admin/upload', label: 'admin.nav.upload', minimum: 'editor', ready: true },
   { href: '/admin/users', label: 'admin.nav.users', minimum: 'admin', ready: false },
-  { href: '/admin/trash', label: 'admin.nav.trash', minimum: 'editor', ready: false },
+  { href: '/admin/trash', label: 'admin.nav.trash', minimum: 'editor', ready: true },
   { href: '/admin/settings', label: 'admin.nav.settings', minimum: 'admin', ready: true },
 ];
 

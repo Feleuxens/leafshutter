@@ -34,6 +34,8 @@ mod permission_tests;
 #[cfg(test)]
 mod redirect_tests;
 #[cfg(test)]
+mod trash_tests;
+#[cfg(test)]
 mod visibility_tests;
 
 #[derive(Clone)]
@@ -144,6 +146,9 @@ fn api_router() -> OpenApiRouter<AppState> {
         .routes(routes!(media::delete_item))
         .routes(routes!(media::restore_item))
         .routes(routes!(media::list_trash))
+        .routes(routes!(media::restore_batch))
+        .routes(routes!(media::delete_batch))
+        .routes(routes!(media::empty_trash))
         .routes(routes!(albums::list_managed_albums))
         .routes(routes!(albums::move_media))
         .routes(routes!(albums::list_album_media))

@@ -827,6 +827,143 @@
         }
       }
     },
+    "/api/v1/admin/trash/delete": {
+      "post": {
+        "tags": [
+          "media"
+        ],
+        "summary": "Deletes several albums and photos permanently, with every stored file.\nThis can't be undone.",
+        "operationId": "delete_batch",
+        "parameters": [
+          {
+            "name": "X-CSRF-Token",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TrashBatch"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TrashBatchResult"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/trash/empty": {
+      "post": {
+        "tags": [
+          "media"
+        ],
+        "summary": "Empties the trash: deletes everything listed in it permanently (the\nuser's own items, or everyone's for admins). This can't be undone.",
+        "operationId": "empty_trash",
+        "parameters": [
+          {
+            "name": "X-CSRF-Token",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TrashBatchResult"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/trash/restore": {
+      "post": {
+        "tags": [
+          "media"
+        ],
+        "summary": "Restores several albums and photos from the trash. Albums are restored\nbefore photos, so a photo can come back into a restored album.",
+        "operationId": "restore_batch",
+        "parameters": [
+          {
+            "name": "X-CSRF-Token",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TrashBatch"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TrashBatchResult"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/albums": {
       "get": {
         "tags": [
@@ -3507,6 +3644,42 @@
           }
         }
       },
+      "TrashBatch": {
+        "type": "object",
+        "required": [
+          "items"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TrashItem"
+            }
+          }
+        }
+      },
+      "TrashBatchResult": {
+        "type": "object",
+        "description": "What a batch did: entries that worked, and those that didn't with why.",
+        "required": [
+          "done",
+          "failed"
+        ],
+        "properties": {
+          "done": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "failed": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TrashFailure"
+            }
+          }
+        }
+      },
       "TrashEntry": {
         "type": "object",
         "description": "Something in the trash.",
@@ -3523,7 +3696,7 @@
               "string",
               "null"
             ],
-            "description": "For photos: the album they come back to."
+            "description": "The album it comes back to: a photo's album, an album's parent (none\nfor a top-level album)."
           },
           "id": {
             "type": "string",
@@ -3545,6 +3718,39 @@
           "trashed_at": {
             "type": "string",
             "format": "date-time"
+          }
+        }
+      },
+      "TrashFailure": {
+        "type": "object",
+        "required": [
+          "id",
+          "message"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          }
+        }
+      },
+      "TrashItem": {
+        "type": "object",
+        "description": "One entry of a batch on the trash.",
+        "required": [
+          "kind",
+          "id"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "Short ID."
+          },
+          "kind": {
+            "type": "string",
+            "description": "`album`, or `image`/`video` for a photo or video."
           }
         }
       },

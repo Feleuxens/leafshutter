@@ -134,6 +134,24 @@ pub fn check_instance<U>(actor: Option<&Actor<U>>, action: InstanceAction) -> De
     }
 }
 
+/// Whether `actor` may invite someone with `role`: admins and the owner,
+/// never above their own role, and never as owner (ownership is handed
+/// over, not invited).
+pub fn may_invite(actor: Role, role: Role) -> bool {
+    actor.is_admin() && role != Role::Owner && role <= actor
+}
+
+/// Whether `actor` may change another user (role, deactivation, password
+/// reset link): only users below their own role.
+pub fn may_manage(actor: Role, target: Role) -> bool {
+    actor.is_admin() && target < actor
+}
+
+/// Whether `actor` may give someone `role`: only roles below their own.
+pub fn may_assign(actor: Role, role: Role) -> bool {
+    actor.is_admin() && role < actor
+}
+
 /// Actions that change one album or its photos.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum AlbumAction {
@@ -195,6 +213,24 @@ where
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn inviting_and_managing_users_stays_below_the_actor() {
+        use super::*;
+        use Role::*;
+        assert!(may_invite(Admin, Admin) && may_invite(Admin, Editor) && may_invite(Owner, Admin));
+        assert!(
+            !may_invite(Admin, Owner) && !may_invite(Owner, Owner) && !may_invite(Editor, Viewer)
+        );
+        assert!(may_manage(Owner, Admin) && may_manage(Admin, Editor) && may_manage(Admin, Viewer));
+        assert!(
+            !may_manage(Admin, Admin) && !may_manage(Admin, Owner) && !may_manage(Editor, Viewer)
+        );
+        assert!(may_assign(Owner, Admin) && may_assign(Admin, Editor));
+        assert!(
+            !may_assign(Admin, Admin) && !may_assign(Owner, Owner) && !may_assign(Editor, Viewer)
+        );
+    }
+
     use super::*;
     use crate::visibility::{AlbumAccess, OpenDecision, OpenRequest, can_open};
 

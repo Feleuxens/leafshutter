@@ -165,6 +165,12 @@ pub async fn sign_in(
         .get(header::USER_AGENT)
         .and_then(|v| v.to_str().ok());
     let new = session::create(&state.db, user.id, user_agent, lifetime).await?;
+    sqlx::query!(
+        "UPDATE users SET last_seen_at = now() WHERE id = $1",
+        user.id
+    )
+    .execute(&state.db)
+    .await?;
     tracing::info!(user = %user.id, "signed in");
 
     let session = session::lookup(&state.db, &new.token, idle)

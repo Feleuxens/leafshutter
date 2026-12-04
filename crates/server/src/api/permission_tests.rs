@@ -26,6 +26,11 @@ const PUBLIC_ROUTES: &[(&str, &str)] = &[
     ("GET", "/api/v1/resolve"),
     // The site's name, texts and links, for every page.
     ("GET", "/api/v1/site"),
+    // The secret token in the link decides; tested in users/tests.rs.
+    ("GET", "/api/v1/invites/{token}"),
+    ("POST", "/api/v1/invites/{token}"),
+    ("GET", "/api/v1/password-resets/{token}"),
+    ("POST", "/api/v1/password-resets/{token}"),
 ];
 
 use StatusCode as S;
@@ -41,6 +46,13 @@ type Case = (
     fn() -> Option<Value>,
     [S; 5],
 );
+
+fn viewer_invite() -> Option<Value> {
+    Some(json!({ "role": "viewer" }))
+}
+fn empty_object() -> Option<Value> {
+    Some(json!({}))
+}
 
 fn no_body() -> Option<Value> {
     None
@@ -477,6 +489,66 @@ const PRIVATE_ROUTES: &[Case] = &[
         "GET",
         no_body,
         [UNAUTHORIZED, FORBIDDEN, S::OK, S::OK, S::OK],
+    ), // Users and invites: admins and the owner.
+    (
+        "GET /api/v1/admin/users",
+        "/api/v1/admin/users",
+        "GET",
+        no_body,
+        [UNAUTHORIZED, FORBIDDEN, FORBIDDEN, S::OK, S::OK],
+    ),
+    (
+        "PATCH /api/v1/admin/users/{id}",
+        "/api/v1/admin/users/00000000-0000-7000-8000-000000000001",
+        "PATCH",
+        empty_object,
+        [
+            UNAUTHORIZED,
+            FORBIDDEN,
+            FORBIDDEN,
+            S::NOT_FOUND,
+            S::NOT_FOUND,
+        ],
+    ),
+    (
+        "POST /api/v1/admin/users/{id}/password-reset",
+        "/api/v1/admin/users/00000000-0000-7000-8000-000000000001/password-reset",
+        "POST",
+        no_body,
+        [
+            UNAUTHORIZED,
+            FORBIDDEN,
+            FORBIDDEN,
+            S::NOT_FOUND,
+            S::NOT_FOUND,
+        ],
+    ),
+    (
+        "GET /api/v1/admin/invites",
+        "/api/v1/admin/invites",
+        "GET",
+        no_body,
+        [UNAUTHORIZED, FORBIDDEN, FORBIDDEN, S::OK, S::OK],
+    ),
+    (
+        "POST /api/v1/admin/invites",
+        "/api/v1/admin/invites",
+        "POST",
+        viewer_invite,
+        [UNAUTHORIZED, FORBIDDEN, FORBIDDEN, S::CREATED, S::CREATED],
+    ),
+    (
+        "DELETE /api/v1/admin/invites/{id}",
+        "/api/v1/admin/invites/00000000-0000-7000-8000-000000000001",
+        "DELETE",
+        no_body,
+        [
+            UNAUTHORIZED,
+            FORBIDDEN,
+            FORBIDDEN,
+            S::NOT_FOUND,
+            S::NOT_FOUND,
+        ],
     ),
 ];
 

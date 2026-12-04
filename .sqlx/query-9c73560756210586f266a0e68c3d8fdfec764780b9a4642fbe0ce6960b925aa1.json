@@ -1,0 +1,12 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE invites SET expires_at = now() - interval '1 minute' WHERE revoked_at IS NULL AND used_at IS NULL",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": []
+  },
+  "hash": "9c73560756210586f266a0e68c3d8fdfec764780b9a4642fbe0ce6960b925aa1"
+}

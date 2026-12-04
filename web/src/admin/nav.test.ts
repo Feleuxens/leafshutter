@@ -10,7 +10,8 @@ describe('admin navigation', () => {
     expect(hrefs('admin')).toEqual(hrefs('owner'));
     expect(hrefs('admin')).toContain('/admin/settings');
     expect(hrefs('editor')).not.toContain('/admin/settings');
-    expect(hrefs('admin')).not.toContain('/admin/users'); // not built yet
+    expect(hrefs('admin')).toContain('/admin/users');
+    expect(hrefs('editor')).not.toContain('/admin/users');
   });
 
   it('marks the current item', () => {

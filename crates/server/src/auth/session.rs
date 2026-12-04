@@ -99,13 +99,23 @@ pub async fn lookup(
     .await?;
     if let Some(session) = &found {
         // At most one write per minute per session.
-        sqlx::query!(
+        // The user's "last seen" moves along, at the same pace.
+        let touched = sqlx::query!(
             "UPDATE sessions SET last_used_at = now()
              WHERE id = $1 AND last_used_at < now() - interval '1 minute'",
             session.session_id
         )
         .execute(db)
-        .await?;
+        .await?
+        .rows_affected();
+        if touched > 0 {
+            sqlx::query!(
+                "UPDATE users SET last_seen_at = now() WHERE id = $1",
+                session.user_id
+            )
+            .execute(db)
+            .await?;
+        }
     }
     Ok(found)
 }

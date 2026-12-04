@@ -33,7 +33,11 @@ function secure(response: Response): Response {
   try {
     response.headers.set('content-security-policy', CONTENT_SECURITY_POLICY);
     response.headers.set('x-content-type-options', 'nosniff');
-    response.headers.set('referrer-policy', 'strict-origin-when-cross-origin');
+    // Pages with a secret in their address (invite and reset links) set
+    // a stricter policy themselves.
+    if (!response.headers.has('referrer-policy')) {
+      response.headers.set('referrer-policy', 'strict-origin-when-cross-origin');
+    }
   } catch {
     // Some responses (redirects) have fixed headers; they load nothing.
   }

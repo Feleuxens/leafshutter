@@ -22,6 +22,7 @@ mod photos;
 mod request_id;
 mod site;
 mod uploads;
+mod users;
 
 #[cfg(test)]
 pub(crate) mod album_media_tests;
@@ -147,6 +148,13 @@ fn api_router() -> OpenApiRouter<AppState> {
         .routes(routes!(media::edit_batch))
         .routes(routes!(media::restore_item))
         .routes(routes!(media::list_trash))
+        .routes(routes!(users::list_users))
+        .routes(routes!(users::change_user))
+        .routes(routes!(users::reset_link))
+        .routes(routes!(users::list_invites, users::create_invite))
+        .routes(routes!(users::revoke_invite))
+        .routes(routes!(users::invite_state, users::accept_invite))
+        .routes(routes!(users::reset_state, users::use_reset))
         .routes(routes!(media::restore_batch))
         .routes(routes!(media::delete_batch))
         .routes(routes!(media::empty_trash))

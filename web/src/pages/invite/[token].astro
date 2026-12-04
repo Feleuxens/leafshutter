@@ -1,0 +1,43 @@
+---
+// The page behind an invite link. The token is the permission: unknown
+// tokens get the 404 page; used, revoked or expired ones say so.
+import { AccountLinkForm } from '../../components/admin/AccountLinkForm';
+import { t, type MessageKey } from '../../i18n';
+import BaseLayout from '../../layouts/BaseLayout.astro';
+import { visitorApi } from '../../lib/visitor';
+import '../../styles/admin.css';
+
+const lang = Astro.locals.lang;
+const token = Astro.params.token ?? '';
+const { data: link } = await visitorApi(Astro).GET('/api/v1/invites/{token}', {
+  params: { path: { token } },
+});
+if (!link) return Astro.rewrite('/404');
+// The link must not end up in caches, search engines or other sites' logs.
+Astro.response.headers.set('cache-control', 'no-store');
+Astro.response.headers.set('referrer-policy', 'no-referrer');
+Astro.response.headers.set('x-robots-tag', 'noindex');
+const intro = t(lang, 'account.inviteIntro', {
+  role: t(lang, `admin.role.${link.role}` as MessageKey),
+});
+---
+
+<BaseLayout title={t(lang, 'account.inviteTitle')} canonical="/">
+  <main class="ls-signin">
+    <div class="ls-signin-panel">
+      <a class="ls-admin-brand" href="/">
+        {t(lang, 'admin.brand')}
+        <span class="ls-admin-badge">{t(lang, 'admin.badge')}</span>
+      </a>
+      <h1>{t(lang, 'account.inviteTitle')}</h1>
+      {link.state === 'open' ? (
+        <>
+          <p class="ls-signin-note">{intro}</p>
+          <AccountLinkForm client:load lang={lang} kind="invite" token={token} />
+        </>
+      ) : (
+        <p class="ls-signin-note">{t(lang, `account.state.${link.state}` as MessageKey)}</p>
+      )}
+    </div>
+  </main>
+</BaseLayout>

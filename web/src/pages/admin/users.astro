@@ -1,0 +1,26 @@
+---
+// Users and invites. Admins and the owner.
+import { atLeast, isRole } from '../../admin/nav';
+import { adminApi } from '../../admin/server';
+import { UserManager } from '../../components/admin/UserManager';
+import { t } from '../../i18n';
+import AdminLayout from '../../layouts/AdminLayout.astro';
+
+const lang = Astro.locals.lang;
+const user = Astro.locals.user!;
+const role = isRole(user.role) ? user.role : 'viewer';
+if (!atLeast(role, 'admin')) return Astro.redirect('/admin', 302);
+const api = adminApi(Astro);
+const [{ data: users = [] }, { data: invites = [] }] = await Promise.all([
+  api.GET('/api/v1/admin/users'),
+  api.GET('/api/v1/admin/invites'),
+]);
+---
+
+<AdminLayout title={t(lang, 'admin.nav.users')}>
+  <div class="ls-admin-head">
+    <h1 class="ls-admin-title">{t(lang, 'admin.nav.users')}</h1>
+  </div>
+  <p class="ls-admin-lead">{t(lang, 'users.lead')}</p>
+  <UserManager client:load lang={lang} role={role} users={users} invites={invites} />
+</AdminLayout>

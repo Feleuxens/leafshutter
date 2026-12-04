@@ -7,7 +7,8 @@
 //! Derivatives keep only the colour profile; orientation is applied.
 //!
 //! HDR photos (see [`super::hdr`]) also get a gain-map JPEG in every size,
-//! built on the SDR JPEG of that size.
+//! built on the SDR JPEG of that size. Every file gets the photo's copyright
+//! (see [`super::copyright`]) before it is stored.
 
 use std::path::{Path, PathBuf};
 
@@ -15,6 +16,7 @@ use anyhow::Context;
 use sqlx::PgPool;
 use uuid::Uuid;
 
+use super::copyright::{self, Copyright};
 use super::hdr::{self, Hdr};
 use super::tools::{self, Limits, Run};
 use crate::settings::{
@@ -258,6 +260,7 @@ pub async fn generate(
     long_edge: u32,
     colour: Colour,
     hdr: Option<&Hdr>,
+    copyright: &Copyright,
 ) -> anyhow::Result<()> {
     let mut made = Vec::new();
     for size in sizes_for(long_edge, &plan.sizes) {
@@ -327,6 +330,9 @@ pub async fn generate(
         height: i32::try_from(height)?,
         hdr: false,
     });
+
+    let files: Vec<PathBuf> = made.iter().map(|m| m.path.clone()).collect();
+    copyright::write(limits, copyright, &files, workdir).await?;
 
     let placeholder = placeholder(limits, input, workdir).await?;
     store(

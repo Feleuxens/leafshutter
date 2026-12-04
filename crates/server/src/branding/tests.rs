@@ -28,6 +28,7 @@ fn fixture(db: &PgPool) -> Fixture {
         storage: Storage::new(dir.path()).unwrap(),
         limits: limits(),
         settings: state.settings.clone(),
+        public_url: None,
     });
     Fixture {
         state,

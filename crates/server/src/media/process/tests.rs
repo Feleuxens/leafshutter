@@ -65,6 +65,7 @@ fn fixture(db: &PgPool) -> Fixture {
             db.clone(),
             crate::settings::cipher::test_cipher(),
         ),
+        public_url: None,
     });
     Fixture {
         state: AppState::for_tests(db.clone()),

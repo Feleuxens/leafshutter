@@ -19,6 +19,7 @@ async fn avatars_are_square_and_lose_their_metadata(db: PgPool) {
         storage: Storage::new(dir.path()).unwrap(),
         limits: limits(),
         settings: state.settings.clone(),
+        public_url: None,
     });
     // A JPEG with GPS, camera and author tags (trusted setup, outside the sandbox).
     let work = tempfile::tempdir().unwrap();

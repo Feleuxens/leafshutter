@@ -25,6 +25,8 @@ pub struct MediaContext {
     pub storage: Storage,
     pub limits: Limits,
     pub settings: crate::settings::Settings,
+    /// `LEAFSHUTTER_PUBLIC_URL`: the default copyright URL.
+    pub public_url: Option<String>,
 }
 
 struct Item {
@@ -101,6 +103,13 @@ pub async fn process(ctx: JobContext, media: Arc<MediaContext>) -> anyhow::Resul
             _ => super::derivatives::colour_for(normalized.color_profile.as_deref()),
         };
         let plan = super::derivatives::Plan::from_settings(&media.settings).await?;
+        let copyright = super::copyright::for_item(
+            &ctx.db,
+            &media.settings,
+            media.public_url.as_deref(),
+            item_id,
+        )
+        .await?;
         let long_edge = u32::try_from(width.max(height)).unwrap_or(u32::MAX);
         super::derivatives::generate(
             &ctx.db,
@@ -115,6 +124,7 @@ pub async fn process(ctx: JobContext, media: Arc<MediaContext>) -> anyhow::Resul
             long_edge,
             colour,
             hdr.as_ref(),
+            &copyright,
         )
         .await?;
     }

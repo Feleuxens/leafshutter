@@ -179,6 +179,10 @@ pub struct Worker {
     /// are cancelled and returned to the queue.
     #[arg(long, env = "LEAFSHUTTER_WORKER_SHUTDOWN_GRACE", default_value = "30", value_parser = parse_seconds)]
     pub shutdown_grace: Seconds,
+    /// The address visitors open, for example `https://photos.example.com`.
+    /// Derivatives name it as copyright URL unless the site sets another.
+    #[arg(long, env = "LEAFSHUTTER_PUBLIC_URL")]
+    pub public_url: Option<String>,
     /// A file the worker touches every 30 seconds, for `leafshutter
     /// healthcheck`. Set in the container image.
     #[arg(long, env = "LEAFSHUTTER_HEARTBEAT_FILE")]

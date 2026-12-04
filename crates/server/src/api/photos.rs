@@ -132,8 +132,7 @@ pub async fn get_photo(
     let item_id = order[index].0;
 
     let row = sqlx::query!(
-        r#"SELECT kind, title, description, alt_text, captured_at, capture_offset_minutes,
-                  copyright_creator, copyright_notice, copyright_usage_terms
+        r#"SELECT kind, title, description, alt_text, captured_at, capture_offset_minutes
            FROM media_items WHERE id = $1"#,
         item_id
     )
@@ -172,20 +171,15 @@ pub async fn get_photo(
         captured_date,
         captured_time,
         metadata: metadata.into(),
-        copyright: Copyright {
-            creator: row.copyright_creator,
-            notice: match row.copyright_notice.filter(|n| !n.trim().is_empty()) {
-                Some(notice) => Some(notice),
-                // The site's notice is the fallback for photos without one.
-                None => Some(
-                    state
-                        .settings
-                        .get(&crate::settings::COPYRIGHT_NOTICE)
-                        .await?,
-                )
-                .filter(|n| !n.trim().is_empty()),
-            },
-            usage_terms: row.copyright_usage_terms,
+        // The same values the photo's files carry: photo, album, site.
+        copyright: {
+            let c = crate::media::copyright::for_item(&state.db, &state.settings, None, item_id)
+                .await?;
+            Copyright {
+                creator: c.creator,
+                notice: c.notice,
+                usage_terms: c.usage_terms,
+            }
         },
         image,
         position: i64::try_from(index).unwrap_or(0) + 1,

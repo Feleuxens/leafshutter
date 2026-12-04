@@ -117,6 +117,7 @@ fn fixture(db: &PgPool) -> Fixture {
             db.clone(),
             crate::settings::cipher::test_cipher(),
         ),
+        public_url: None,
     });
     Fixture {
         state: AppState::for_tests(db.clone()),
@@ -279,8 +280,16 @@ async fn orientation_is_applied_and_metadata_dropped(db: PgPool) {
         .output()
         .unwrap();
     let tags = String::from_utf8_lossy(&out.stdout);
-    for hidden in ["Orientation", "GPS", "SERIAL", "Somebody"] {
+    for hidden in ["Orientation", "GPS", "SERIAL", "Artist"] {
         assert!(!tags.contains(hidden), "{hidden} in derivative:\n{tags}");
+    }
+    // The artist became the photo's creator, which travels as copyright
+    // (#43), and only there.
+    for line in tags.lines().filter(|l| l.contains("Somebody")) {
+        assert!(
+            line.contains("[XMP]") && line.contains("Creator") || line.contains("By-line"),
+            "the creator outside the copyright fields: {line}"
+        );
     }
 }
 
@@ -767,5 +776,82 @@ async fn apple_gain_maps_become_iso_gain_maps(db: PgPool) {
         let item = process_file(&f, &album, &input).await;
         let boost = check_hdr(&f, item, "apple").await;
         assert!((boost - headroom).abs() < 1e-3, "{name}: {boost}");
+    }
+}
+
+// --- Copyright -------------------------------------------------------------
+
+/// Copyright fields of a file as exiftool reads them back.
+fn copyright_tags(path: &Path) -> serde_json::Value {
+    let out = std::process::Command::new("exiftool")
+        .args([
+            "-json",
+            "-G1",
+            "-XMP-dc:Creator",
+            "-XMP-dc:Rights",
+            "-XMP-xmpRights:UsageTerms",
+            "-XMP-xmpRights:WebStatement",
+            "-IPTC:By-line",
+            "-IPTC:CopyrightNotice",
+        ])
+        .arg(path)
+        .output()
+        .unwrap();
+    let list: Vec<serde_json::Value> = serde_json::from_slice(&out.stdout).unwrap();
+    list.into_iter().next().unwrap()
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn copyright_travels_with_every_file(db: PgPool) {
+    let mut f = fixture(&db);
+    Arc::get_mut(&mut f.media).unwrap().public_url = Some("https://photos.example.com".into());
+    let mut anna = User::new(&f.state, "anna", "editor").await;
+    let album = anna.album("Race").await;
+    sqlx::query(
+        "UPDATE albums SET copyright_creator = 'Anna Müller', copyright_notice = '© 2026 Anna Müller',
+                copyright_usage_terms = 'Ask before reuse' WHERE short_id = $1",
+    )
+    .bind(&album)
+    .execute(&db)
+    .await
+    .unwrap();
+    let src = tempfile::tempdir().unwrap();
+    let mut inputs = vec![image(src.path(), "photo.jpg", 1000, 700, &[])];
+    if hdr_tools() {
+        inputs.push(ultra_hdr_jpeg(src.path()));
+    }
+    for input in inputs {
+        let item = process_file(&f, &album, &input).await;
+        let files: Vec<(String, String, bool, String)> = sqlx::query_as(
+            "SELECT size, format, is_hdr, storage_path FROM media_files
+             WHERE item_id = $1 AND role = 'derivative'",
+        )
+        .bind(item)
+        .fetch_all(&db)
+        .await
+        .unwrap();
+        assert!(files.len() > 4);
+        for (size, format, hdr, path) in files {
+            let file = f.media.storage.path(&path).unwrap();
+            let tags = copyright_tags(&file);
+            let what = format!("{size} {format} hdr={hdr}");
+            assert_eq!(tags["XMP-dc:Creator"], "Anna Müller", "{what}");
+            assert_eq!(tags["XMP-dc:Rights"], "© 2026 Anna Müller", "{what}");
+            assert_eq!(
+                tags["XMP-xmpRights:UsageTerms"], "Ask before reuse",
+                "{what}"
+            );
+            assert_eq!(
+                tags["XMP-xmpRights:WebStatement"], "https://photos.example.com",
+                "{what}: the site's address, not the photo's page"
+            );
+            if format == "jpeg" {
+                assert_eq!(tags["IPTC:By-line"], "Anna Müller", "{what}");
+                assert_eq!(tags["IPTC:CopyrightNotice"], "© 2026 Anna Müller", "{what}");
+            }
+            if hdr {
+                assert!(gain_map_metadata(&file).is_some(), "{what}: gain map kept");
+            }
+        }
     }
 }

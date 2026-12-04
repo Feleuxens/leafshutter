@@ -1,0 +1,88 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT m.copyright_creator AS photo_creator, m.copyright_notice AS photo_notice,\n                  m.copyright_usage_terms AS photo_terms,\n                  a.copyright_creator AS album_creator, a.copyright_notice AS album_notice,\n                  a.copyright_usage_terms AS album_terms\n           FROM media_items m JOIN albums a ON a.id = m.album_id WHERE m.id = $1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "photo_creator",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "media_items",
+            "name": "copyright_creator"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "photo_notice",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "media_items",
+            "name": "copyright_notice"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "photo_terms",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "media_items",
+            "name": "copyright_usage_terms"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "album_creator",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "albums",
+            "name": "copyright_creator"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "album_notice",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "albums",
+            "name": "copyright_notice"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "album_terms",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "albums",
+            "name": "copyright_usage_terms"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      true,
+      true,
+      true,
+      true,
+      true,
+      true
+    ]
+  },
+  "hash": "b0e40a7adcdb93a7366fc36115894275f3bbedc1938ae7cead170c8838d29f5c"
+}

@@ -18,6 +18,11 @@ pub async fn run(args: &config::Worker) -> anyhow::Result<()> {
             max_pixels: args.tools.max_pixels,
             ..crate::media::tools::Limits::default()
         },
+        public_url: args
+            .public_url
+            .as_deref()
+            .map(|u| u.trim().trim_end_matches('/').to_owned())
+            .filter(|u| !u.is_empty()),
     };
     let mut registry = Registry::standard(std::sync::Arc::new(media.clone()));
     registry.set_concurrency(&args.concurrency.0);

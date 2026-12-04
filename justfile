@@ -134,7 +134,7 @@ lint-web:
     npm --prefix web run lint
 
 # Run the Rust and web tests.
-test: test-rust test-web
+test: test-rust test-web test-scripts
 
 # Run the Rust tests. Starts the throwaway test database unless TEST_DATABASE_URL points elsewhere.
 test-rust: _test-db-up
@@ -145,6 +145,10 @@ test-rust: _test-db-up
 # Run the web tests.
 test-web:
     npm --prefix web test
+
+# Test the CI scripts that tag and release images (Python standard library only).
+test-scripts:
+    python3 -m unittest discover -s scripts/ci
 
 # Check dependency licences and security advisories.
 deny:

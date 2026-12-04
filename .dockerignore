@@ -1,0 +1,14 @@
+# An allowlist: the build context holds only the source the images need.
+# Photos in test-files/, .env, .data/ and build output never reach an image.
+*
+!Cargo.toml
+!Cargo.lock
+!rust-toolchain.toml
+!crates/
+!migrations/
+!.sqlx/
+!web/
+web/node_modules/
+web/dist/
+web/.astro/
+**/.DS_Store

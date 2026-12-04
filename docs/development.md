@@ -118,7 +118,7 @@ Run `just` to list every task.
 | `just prepare` | Refreshes the SQLx query data in `.sqlx/` |
 | `just fmt` | Formats Rust and web code |
 | `just lint` | Checks formatting, Clippy warnings, TypeScript types and lint rules |
-| `just test` | Starts the test database, then runs the Rust and web tests |
+| `just test` | Starts the test database, then runs the Rust, web and CI script tests |
 | `just deny` | Checks dependency licences and security advisories |
 | `just build` | Builds the release binary and the web app |
 | `just check` | Runs `lint`, `test`, `deny` and `build`, in that order |
@@ -191,6 +191,17 @@ Run the checks in this order and fix what each one reports before going on:
 Every push to `main` and every pull request runs the same checks on GitHub
 (`.github/workflows/ci.yml`). Each step's name contains the command that
 reproduces it locally, for example **Tests (run `just test-rust`)**.
+
+After the checks, the same workflow builds the two container images from the
+`Dockerfile`. Pull requests only build them; pushes to `main` publish them.
+To build an image locally:
+
+```sh
+docker buildx build --target server --tag leafshutter:local --load .
+```
+
+Use `--target web` for the web app's image. Publishing and releases are
+described in [Releases](releases.md).
 
 CI also fails when:
 

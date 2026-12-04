@@ -192,3 +192,6 @@ vite.config.ts.timestamp-*
 .nx/cache
 .nx/workspace-data
 .nx/migrate-runs
+
+# Python bytecode from the CI scripts
+__pycache__/

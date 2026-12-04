@@ -3,10 +3,19 @@
 # Leafshutter's two images, built from one file:
 #
 #   --target server   The `leafshutter` binary (serve, worker, migrate, …)
-#                     with vips, ffmpeg and exiftool for the worker.
+#                     with libvips (compiled here), ffmpeg and exiftool.
 #   --target web      The web app (Astro on Node.js).
 #
 # Both run as an unprivileged user. CI builds them for linux/amd64.
+
+# --- libvips ---------------------------------------------------------------------
+#
+# Compiled from the release: Debian 13 ships 8.16, and 8.19 is about 10 %
+# faster for the worker's derivatives (benchmarked against Debian's package
+# and Alpine's). To update, change both lines below; the checksum is the
+# SHA-256 of the release's vips-X.Y.Z.tar.xz.
+ARG VIPS_VERSION=8.19.0
+ARG VIPS_SHA256=a2eb91459bd12bbe25c5a76e186efb410f56291bec4b8939a40f80228c153464
 
 # --- Rust ---------------------------------------------------------------------
 
@@ -26,18 +35,52 @@ RUN --mount=type=cache,target=/usr/local/cargo/registry,sharing=locked \
     cargo build --release --locked --bin leafshutter \
     && cp target/release/leafshutter /usr/local/bin/leafshutter
 
+# --- libvips build -----------------------------------------------------------
+
+# Staged in /opt/vips, installed into /usr/local in the image: the worker's
+# sandbox lets tools read /usr, so they can load it there.
+FROM debian:trixie-slim AS vips-build
+ARG VIPS_VERSION
+ARG VIPS_SHA256
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends \
+        ca-certificates curl xz-utils build-essential meson ninja-build pkg-config \
+        libglib2.0-dev libexpat1-dev libjpeg62-turbo-dev libpng-dev libspng-dev \
+        libwebp-dev libtiff-dev libheif-dev libexif-dev liblcms2-dev libhwy-dev \
+        libimagequant-dev libcgif-dev libarchive-dev \
+    && rm -rf /var/lib/apt/lists/*
+RUN curl -fsSL -o /tmp/vips.tar.xz \
+        "https://github.com/libvips/libvips/releases/download/v${VIPS_VERSION}/vips-${VIPS_VERSION}.tar.xz" \
+    && echo "${VIPS_SHA256}  /tmp/vips.tar.xz" | sha256sum -c - \
+    && tar xJf /tmp/vips.tar.xz -C /tmp \
+    && cd "/tmp/vips-${VIPS_VERSION}" \
+    && meson setup build --prefix=/opt/vips --libdir=lib --buildtype=release \
+        -Dmodules=disabled -Dintrospection=disabled -Ddeprecated=false \
+    && meson compile -C build \
+    && meson install -C build \
+    && rm -rf /opt/vips/include /opt/vips/lib/pkgconfig /opt/vips/share
+
 FROM debian:trixie-slim AS server
-# The tools the worker runs on uploads (always in its sandbox): vips with
-# HEIC/AVIF support, exiftool and ffmpeg.
+# The tools the worker runs on uploads (always in its sandbox): libvips (from
+# the stage above) with the runtime libraries it was built against, HEIC and
+# AVIF codecs, exiftool and ffmpeg.
 RUN apt-get update \
     && apt-get install -y --no-install-recommends \
         ca-certificates \
-        libvips-tools \
+        libglib2.0-0t64 libexpat1 libjpeg62-turbo libpng16-16t64 libspng0 \
+        libwebp7 libwebpmux3 libwebpdemux2 libtiff6 libheif1 libexif12 liblcms2-2 \
+        libhwy1t64 libimagequant0 libcgif0 libarchive13t64 \
         libheif-plugin-aomenc \
         libheif-plugin-libde265 \
         libimage-exiftool-perl \
         ffmpeg \
     && rm -rf /var/lib/apt/lists/*
+COPY --from=vips-build /opt/vips /usr/local
+# Every library libvips needs must be installed: fail the build otherwise.
+RUN ldconfig \
+    && if ldd /usr/local/lib/libvips.so.42 /usr/local/bin/vips | grep "not found"; then exit 1; fi \
+    && vips --version \
+    && vips -l | grep -q heifsave
 RUN useradd --system --uid 10001 --user-group --home-dir /nonexistent --shell /usr/sbin/nologin leafshutter \
     && mkdir -p /data/media /data/uploads \
     && chown leafshutter:leafshutter /data/media /data/uploads

@@ -169,10 +169,11 @@ type Row = (
     String,
 );
 
+/// The SDR derivatives of an item.
 async fn derivatives(db: &PgPool, item: Uuid) -> Vec<Derivative> {
     let rows: Vec<Row> = sqlx::query_as(
         "SELECT size, format, width, height, color_space, storage_path FROM media_files
-         WHERE item_id = $1 AND role = 'derivative' ORDER BY size, format",
+         WHERE item_id = $1 AND role = 'derivative' AND NOT is_hdr ORDER BY size, format",
     )
     .bind(item)
     .fetch_all(db)
@@ -471,4 +472,300 @@ async fn adobe_rgb_becomes_p3(db: PgPool) {
         !profile.contains("Adobe") && !profile.is_empty(),
         "embedded: {profile}"
     );
+}
+
+// --- HDR -------------------------------------------------------------------
+
+/// Whether this machine has the HDR tools: vips with Ultra HDR and CICP
+/// support (8.18 or later), `ultrahdr_app` and `heif-dec`. Without them
+/// (Ubuntu 24.04's vips is 8.15), the HDR tests have nothing to run.
+fn hdr_tools() -> bool {
+    let ok = |program: &str, args: &[&str]| {
+        std::process::Command::new(program)
+            .args(args)
+            .output()
+            .map(|o| o.status.success() || !o.stdout.is_empty() || !o.stderr.is_empty())
+            .unwrap_or(false)
+    };
+    let vips_ops = std::process::Command::new("vips")
+        .args(["-l"])
+        .output()
+        .map(|o| String::from_utf8_lossy(&o.stdout).into_owned())
+        .unwrap_or_default();
+    let found = vips_ops.contains("uhdrsave")
+        && vips_ops.contains("CICP2scRGB")
+        && ok("ultrahdr_app", &[])
+        && ok("heif-dec", &["--version"]);
+    if !found {
+        eprintln!("skipped: the HDR tools (vips 8.18+, ultrahdr_app, heif-dec) are missing");
+    }
+    found
+}
+
+fn vips_cli(args: &[&str]) {
+    let status = std::process::Command::new("vips")
+        .args(args)
+        .status()
+        .unwrap();
+    assert!(status.success(), "vips {args:?}");
+}
+
+/// A linear-light (scRGB) image: a ramp from black to 4× SDR white, so the
+/// right part has highlights an SDR image can't hold. In vips's own format,
+/// which keeps every property.
+fn hdr_ramp(dir: &Path) -> std::path::PathBuf {
+    let p = |n: &str| dir.join(n).display().to_string();
+    vips_cli(&["grey", &p("ramp.v"), "1200", "800"]);
+    vips_cli(&["linear", &p("ramp.v"), &p("bright.v"), "4", "0"]);
+    vips_cli(&[
+        "bandjoin",
+        &format!("{} {} {}", p("bright.v"), p("bright.v"), p("bright.v")),
+        &p("rgb.v"),
+    ]);
+    vips_cli(&[
+        "copy",
+        &p("rgb.v"),
+        &p("scrgb.v"),
+        "--interpretation",
+        "scrgb",
+    ]);
+    dir.join("scrgb.v")
+}
+
+/// The ramp as a PQ or HLG AVIF (10 bit, BT.2020).
+fn transfer_avif(dir: &Path, transfer: &str) -> std::path::PathBuf {
+    let ramp = hdr_ramp(dir);
+    let coded = dir.join(format!("{transfer}.v"));
+    let out = dir.join(format!("{transfer}.avif"));
+    vips_cli(&[
+        "scRGB2CICP",
+        ramp.to_str().unwrap(),
+        coded.to_str().unwrap(),
+        "--colour-primaries",
+        "bt2020",
+        "--transfer-characteristics",
+        transfer,
+        "--depth",
+        "16",
+    ]);
+    vips_cli(&[
+        "heifsave",
+        coded.to_str().unwrap(),
+        out.to_str().unwrap(),
+        "--compression",
+        "av1",
+        "--bitdepth",
+        "10",
+    ]);
+    out
+}
+
+/// The ramp as an Ultra HDR JPEG.
+fn ultra_hdr_jpeg(dir: &Path) -> std::path::PathBuf {
+    let ramp = hdr_ramp(dir);
+    let out = dir.join("ultra-hdr.jpg");
+    vips_cli(&["uhdrsave", ramp.to_str().unwrap(), out.to_str().unwrap()]);
+    out
+}
+
+/// libultrahdr's metadata for a gain-map JPEG, or `None` if it isn't one.
+fn gain_map_metadata(path: &Path) -> Option<String> {
+    let out = std::process::Command::new("ultrahdr_app")
+        .args(["-m", "1", "-P", "-j", path.to_str().unwrap()])
+        .output()
+        .unwrap();
+    let text = String::from_utf8_lossy(&out.stdout).into_owned();
+    text.contains("Ultra HDR Image: Yes").then_some(text)
+}
+
+fn max_boost(metadata: &str) -> f64 {
+    metadata
+        .lines()
+        .find_map(|l| l.trim().strip_prefix("--maxContentBoost "))
+        .and_then(|v| v.split_whitespace().next()?.parse().ok())
+        .unwrap()
+}
+
+/// Checks the HDR outcome of one processed file and returns the largest
+/// boost of its HDR versions.
+async fn check_hdr(f: &Fixture, item: Uuid, expected: &str) -> f64 {
+    let format: Option<String> =
+        sqlx::query_scalar("SELECT hdr_format FROM media_items WHERE id = $1")
+            .bind(item)
+            .fetch_one(&f.state.db)
+            .await
+            .unwrap();
+    assert_eq!(format.as_deref(), Some(expected));
+    let rows: Vec<(String, String, bool, String, i32, i32)> = sqlx::query_as(
+        "SELECT size, format, is_hdr, storage_path, width, height FROM media_files
+         WHERE item_id = $1 AND role = 'derivative' ORDER BY size, is_hdr",
+    )
+    .bind(item)
+    .fetch_all(&f.state.db)
+    .await
+    .unwrap();
+    let sizes: Vec<&str> = rows
+        .iter()
+        .filter(|r| !r.2 && r.1 == "jpeg" && r.0 != "preview")
+        .map(|r| r.0.as_str())
+        .collect();
+    let hdr: Vec<_> = rows.iter().filter(|r| r.2).collect();
+    assert_eq!(
+        hdr.iter().map(|r| r.0.as_str()).collect::<Vec<_>>(),
+        sizes,
+        "an HDR version for every size"
+    );
+    let mut boost: f64 = 0.0;
+    for (size, format, _, path, width, height) in hdr {
+        assert_eq!(format, "jpeg");
+        let file = f.media.storage.path(path).unwrap();
+        let metadata = gain_map_metadata(&file).unwrap_or_else(|| panic!("{size}: no gain map"));
+        boost = boost.max(max_boost(&metadata));
+        let sdr = rows
+            .iter()
+            .find(|r| &r.0 == size && r.1 == "jpeg" && !r.2)
+            .unwrap();
+        assert_eq!(
+            (width, height),
+            (&sdr.4, &sdr.5),
+            "{size}: same size as the SDR version"
+        );
+        // Only colour profile and HDR data: no camera, time or position.
+        let tags = std::process::Command::new("exiftool")
+            .args([
+                "-s",
+                "-G",
+                "-EXIF:all",
+                "-XMP-exif:all",
+                "-GPS:all",
+                "-MakerNotes:all",
+            ])
+            .arg(&file)
+            .output()
+            .unwrap();
+        assert!(
+            String::from_utf8_lossy(&tags.stdout).trim().is_empty(),
+            "{size}: {}",
+            String::from_utf8_lossy(&tags.stdout)
+        );
+    }
+    boost
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn ultra_hdr_jpegs_get_hdr_versions(db: PgPool) {
+    if !hdr_tools() {
+        return;
+    }
+    let f = fixture(&db);
+    let mut anna = User::new(&f.state, "anna", "editor").await;
+    let album = anna.album("Sunset").await;
+    let src = tempfile::tempdir().unwrap();
+    let input = ultra_hdr_jpeg(src.path());
+    let original = max_boost(&gain_map_metadata(&input).unwrap());
+    let item = process_file(&f, &album, &input).await;
+    let boost = check_hdr(&f, item, "gain_map").await;
+    assert!(
+        (boost - original).abs() < 1e-3,
+        "{boost} vs {original}: metadata taken over"
+    );
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn pq_and_hlg_images_get_a_tone_mapped_sdr_version_and_a_gain_map(db: PgPool) {
+    if !hdr_tools() {
+        return;
+    }
+    let f = fixture(&db);
+    let mut anna = User::new(&f.state, "anna", "editor").await;
+    let album = anna.album("Sunset").await;
+    for (transfer, kind) in [("pq", "pq"), ("hlg", "hlg")] {
+        let src = tempfile::tempdir().unwrap();
+        let input = transfer_avif(src.path(), transfer);
+        let item = process_file(&f, &album, &input).await;
+        let boost = check_hdr(&f, item, kind).await;
+        // The ramp peaks at 4× SDR white. The boost over the tone-mapped SDR
+        // image is a little more, never libultrahdr's 49× for 10,000 nits.
+        assert!((3.0..12.0).contains(&boost), "{transfer}: boost {boost}");
+        // Tone-mapped, not clipped: the bright end of the SDR version isn't
+        // a flat white band.
+        let made = derivatives(&db, item).await;
+        let jpeg = made
+            .iter()
+            .find(|d| d.size == "800" && d.format == "jpeg")
+            .unwrap();
+        let path = f.media.storage.path(&jpeg.path).unwrap();
+        let p = |n: &str| src.path().join(n).display().to_string();
+        vips_cli(&[
+            "extract_area",
+            path.to_str().unwrap(),
+            &p("a.v"),
+            "600",
+            "0",
+            "50",
+            "50",
+        ]);
+        vips_cli(&[
+            "extract_area",
+            path.to_str().unwrap(),
+            &p("b.v"),
+            "740",
+            "0",
+            "50",
+            "50",
+        ]);
+        let mean = |file: &str| -> f64 {
+            let out = std::process::Command::new("vips")
+                .args(["avg", file])
+                .env("LANG", "C")
+                .output()
+                .unwrap();
+            String::from_utf8_lossy(&out.stdout).trim().parse().unwrap()
+        };
+        let (a, b) = (mean(&p("a.v")), mean(&p("b.v")));
+        assert!(b > a + 3.0, "{transfer}: highlights clipped ({a} → {b})");
+    }
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn sdr_photos_get_no_hdr_versions(db: PgPool) {
+    let f = fixture(&db);
+    let mut anna = User::new(&f.state, "anna", "editor").await;
+    let album = anna.album("Event").await;
+    let src = tempfile::tempdir().unwrap();
+    let jpeg = image(src.path(), "photo.jpg", 1200, 800, &[]);
+    let item = process_file(&f, &album, &jpeg).await;
+    let (format, hdr_files): (Option<String>, i64) = sqlx::query_as(
+        "SELECT m.hdr_format, (SELECT count(*) FROM media_files f WHERE f.item_id = m.id AND f.is_hdr)
+         FROM media_items m WHERE m.id = $1",
+    )
+    .bind(item)
+    .fetch_one(&db)
+    .await
+    .unwrap();
+    assert_eq!((format, hdr_files), (None, 0));
+}
+
+/// The Apple samples from the HDR prototype (#38), when present locally.
+#[sqlx::test(migrations = "../../migrations")]
+async fn apple_gain_maps_become_iso_gain_maps(db: PgPool) {
+    if !hdr_tools() {
+        return;
+    }
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../test-files");
+    // Photomator JPEG (headroom 3.48 from the maker notes) and iPhone HEIC
+    // (headroom 2.975 from XMP).
+    let samples = [("IMG_7267.jpg", 3.4826), ("IMG_8021.HEIC", 2.9752)];
+    let f = fixture(&db);
+    let mut anna = User::new(&f.state, "anna", "editor").await;
+    let album = anna.album("Apple").await;
+    for (name, headroom) in samples {
+        let input = root.join(name);
+        if !input.exists() {
+            continue;
+        }
+        let item = process_file(&f, &album, &input).await;
+        let boost = check_hdr(&f, item, "apple").await;
+        assert!((boost - headroom).abs() < 1e-3, "{name}: {boost}");
+    }
 }

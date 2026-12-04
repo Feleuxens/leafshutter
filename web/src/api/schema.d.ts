@@ -1045,6 +1045,13 @@ export interface components {
             color_space?: string | null;
             /** @description The uploaded file's name. Only for those who may change the album. */
             filename?: string | null;
+            /** @description The photo has HDR data (a gain map, PQ or HLG). */
+            hdr: boolean;
+            /**
+             * @description HDR displays get the HDR version; off: always SDR. Only for those
+             *     who may change the album.
+             */
+            hdr_enabled?: boolean | null;
             /** @description Short ID used in API paths. */
             id: string;
             image?: components["schemas"]["Image"] | null;
@@ -1224,6 +1231,11 @@ export interface components {
             /** @description Short ID of the album to move them to. */
             album?: string | null;
             description?: string | null;
+            /**
+             * @description Show HDR photos in HDR (on HDR displays) or always in SDR. Has no
+             *     effect on SDR photos.
+             */
+            hdr?: boolean | null;
             title?: string | null;
             /** @description Move them to the trash. */
             trash?: boolean;

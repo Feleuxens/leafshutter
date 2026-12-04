@@ -2,6 +2,7 @@
 //! external tools, run through the sandbox in the worker.
 
 pub mod derivatives;
+pub mod hdr;
 pub mod images;
 pub mod process;
 pub mod sandbox;

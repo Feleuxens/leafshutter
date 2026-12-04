@@ -338,6 +338,9 @@ pub struct MediaChanges {
     /// Move them to the trash.
     #[serde(default)]
     pub trash: bool,
+    /// Show HDR photos in HDR (on HDR displays) or always in SDR. Has no
+    /// effect on SDR photos.
+    pub hdr: Option<bool>,
 }
 
 #[derive(Debug, Deserialize, ToSchema)]
@@ -407,11 +410,12 @@ pub async fn edit_batch(
             let mut tx = state.db.begin().await?;
             sqlx::query!(
                 "UPDATE media_items SET title = coalesce($2, title), description = coalesce($3, description),
-                        updated_at = now()
+                        hdr_enabled = coalesce($4, hdr_enabled), updated_at = now()
                  WHERE id = $1",
                 item.id,
                 changes.title.as_deref().map(str::trim),
                 changes.description.as_deref(),
+                changes.hdr,
             )
             .execute(&mut *tx)
             .await?;

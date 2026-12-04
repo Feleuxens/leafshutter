@@ -1,0 +1,26 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO media_files (id, item_id, role, item_version, generation, size, width, height, format,\n                                      color_space, is_hdr, byte_size, storage_target_id, storage_path)\n             VALUES ($1, $2, 'derivative', $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Int4",
+        "Int4",
+        "Text",
+        "Int4",
+        "Int4",
+        "Text",
+        "Text",
+        "Bool",
+        "Int8",
+        "Uuid",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "fad168b83b38383a0af2e27454241455c00c4fe9881524ca9235407631657c9e"
+}

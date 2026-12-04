@@ -52,8 +52,13 @@ pub async fn for_items(
                               AND f.item_version = m.version AND f.generation = m.generation
            WHERE m.id = ANY($1) AND m.processed_at IS NOT NULL
              AND (f.size ~ '^[0-9]+$' OR f.size = 'preview') AND f.width IS NOT NULL AND f.height IS NOT NULL
-           ORDER BY m.id, f.width, f.format"#,
-        items
+             -- HDR versions only while HDR delivery is on for the instance and the photo.
+             AND (NOT f.is_hdr OR (m.hdr_enabled AND coalesce(
+                     (SELECT value FROM settings WHERE key = $2), to_jsonb($3::boolean)) = 'true'::jsonb))
+           ORDER BY m.id, f.width, f.is_hdr, f.format"#,
+        items,
+        crate::settings::HDR_DELIVERY.key,
+        (crate::settings::HDR_DELIVERY.default)(),
     )
     .fetch_all(db)
     .await?;
@@ -76,6 +81,7 @@ pub async fn for_items(
                 row.generation,
                 &row.size,
                 &row.format,
+                row.is_hdr,
             ),
             size: row.size.clone(),
             format: row.format.clone(),

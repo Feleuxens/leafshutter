@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT m.id, m.short_id, m.kind, m.title, m.original_filename, m.captured_at,\n                  m.processed_at IS NOT NULL AS \"processed!\",\n                  (SELECT o.color_space FROM media_files o\n                   WHERE o.item_id = m.id AND o.role = 'original' AND o.item_version = m.version) AS color_space\n           FROM media_items m JOIN media_item_order o ON o.item_id = m.id AND o.album_id = $1\n           WHERE m.album_id = $1 AND ($2 OR m.processed_at IS NOT NULL)\n           ORDER BY o.position\n           OFFSET $3 LIMIT $4",
+  "query": "SELECT m.id, m.short_id, m.kind, m.title, m.original_filename, m.captured_at,\n                  m.processed_at IS NOT NULL AS \"processed!\", m.hdr_format IS NOT NULL AS \"hdr!\",\n                  m.hdr_enabled,\n                  (SELECT o.color_space FROM media_files o\n                   WHERE o.item_id = m.id AND o.role = 'original' AND o.item_version = m.version) AS color_space\n           FROM media_items m JOIN media_item_order o ON o.item_id = m.id AND o.album_id = $1\n           WHERE m.album_id = $1 AND ($2 OR m.processed_at IS NOT NULL)\n           ORDER BY o.position\n           OFFSET $3 LIMIT $4",
   "describe": {
     "columns": [
       {
@@ -77,6 +77,23 @@
       },
       {
         "ordinal": 7,
+        "name": "hdr!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 8,
+        "name": "hdr_enabled",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "media_items",
+            "name": "hdr_enabled"
+          }
+        }
+      },
+      {
+        "ordinal": 9,
         "name": "color_space",
         "type_info": "Text",
         "origin": "Expression"
@@ -98,8 +115,10 @@
       false,
       true,
       null,
+      null,
+      false,
       null
     ]
   },
-  "hash": "b075bab75b5ec1d03c70fc2344679d525ba15ada5e85d0b83ad1edf0a0a62f23"
+  "hash": "6f74bc0e7533e250fc0aa106f8b8fca205cc5517ee5e5028ff4a58707e1dbb94"
 }

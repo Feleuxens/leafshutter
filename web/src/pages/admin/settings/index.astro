@@ -1,5 +1,5 @@
 ---
-// Site settings: identity, logo and favicon, intro, links, legal links.
+// Site settings: identity, logo and favicon, intro, links, legal links, HDR.
 // Admins only.
 import { atLeast, isRole } from '../../../admin/nav';
 import { adminApi } from '../../../admin/server';
@@ -33,6 +33,7 @@ const initial: SiteValues = {
   'site.footer_links': (value('site.footer_links') as SiteValues['site.footer_links']) ?? [],
   'site.legal_notice_url': (value('site.legal_notice_url') as string) ?? '',
   'site.privacy_url': (value('site.privacy_url') as string) ?? '',
+  'media.hdr_delivery': (value('media.hdr_delivery') as boolean) ?? true,
 };
 ---
 

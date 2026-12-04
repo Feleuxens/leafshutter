@@ -219,6 +219,16 @@ pub const QUALITY_JPEG: Setting<u32> = Setting {
     check: |&v| whole_number_between(1, 100, v),
 };
 
+/// Whether HDR photos are delivered with their gain maps. Off: every
+/// visitor gets the SDR versions. The HDR files are kept either way, so
+/// switching it back on needs no processing.
+pub const HDR_DELIVERY: Setting<bool> = Setting {
+    key: "media.hdr_delivery",
+    description: "Show HDR photos in HDR on displays that support it (true or false)",
+    default: || true,
+    check: |_| Ok(()),
+};
+
 /// The size of the preview for link previews and search engines.
 pub const PREVIEW_SIZE: Setting<u32> = Setting {
     key: "media.preview_size",
@@ -585,6 +595,7 @@ pub static ALL: &[&dyn Definition] = &[
     &QUALITY_WEBP,
     &QUALITY_JPEG,
     &PREVIEW_SIZE,
+    &HDR_DELIVERY,
     &SITE_TIME_ZONE,
     &TRASH_RETENTION_DAYS,
     &SESSION_IDLE_MINUTES,

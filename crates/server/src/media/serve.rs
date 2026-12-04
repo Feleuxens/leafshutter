@@ -1,6 +1,7 @@
 //! `GET /media/{key}/{version}-{generation}/{size}.{format}`: derivatives,
 //! with an access check on every request. See the architecture document's
-//! "Media delivery".
+//! "Media delivery". HDR versions are `{size}-hdr.jpeg`, served only while
+//! HDR delivery is on for the instance and the photo.
 //!
 //! - One indexed query finds the item by its media key, together with the
 //!   album's stored effective settings and the file.
@@ -58,9 +59,17 @@ fn content_type(format: &str) -> Option<&'static str> {
     }
 }
 
-/// The URL of a derivative.
-pub fn url(media_key: &str, version: i32, generation: i32, size: &str, format: &str) -> String {
-    format!("/media/{media_key}/{version}-{generation}/{size}.{format}")
+/// The URL of a derivative; `hdr` for the gain-map version of a size.
+pub fn url(
+    media_key: &str,
+    version: i32,
+    generation: i32,
+    size: &str,
+    format: &str,
+    hdr: bool,
+) -> String {
+    let suffix = if hdr { "-hdr" } else { "" };
+    format!("/media/{media_key}/{version}-{generation}/{size}{suffix}.{format}")
 }
 
 /// A single byte range from a `Range` header, as (first, last) inclusive.
@@ -132,14 +141,19 @@ async fn respond(
     let parsed = (|| {
         let (version, generation) = version_generation.split_once('-')?;
         let (size, format) = file.rsplit_once('.')?;
+        let (size, hdr) = match size.strip_suffix("-hdr") {
+            Some(size) => (size, true),
+            None => (size, false),
+        };
         Some((
             version.parse::<i32>().ok()?,
             generation.parse::<i32>().ok()?,
             size,
             format,
+            hdr,
         ))
     })();
-    let Some((version, generation, size, format)) = parsed else {
+    let Some((version, generation, size, format, hdr)) = parsed else {
         return Ok(not_found());
     };
     let Some(mime) = content_type(format) else {
@@ -157,13 +171,19 @@ async fn respond(
            JOIN albums a ON a.id = m.album_id
            JOIN media_files f ON f.item_id = m.id AND f.role = 'derivative'
                               AND f.item_version = m.version AND f.generation = m.generation
-                              AND f.size = $4 AND f.format = $5
-           WHERE m.media_key = $1 AND m.version = $2 AND m.generation = $3"#,
+                              AND f.size = $4 AND f.format = $5 AND f.is_hdr = $6
+           WHERE m.media_key = $1 AND m.version = $2 AND m.generation = $3
+             -- HDR files only while HDR delivery is on for the instance and the photo.
+             AND (NOT f.is_hdr OR (m.hdr_enabled AND coalesce(
+                     (SELECT value FROM settings WHERE key = $7), to_jsonb($8::boolean)) = 'true'::jsonb))"#,
         key,
         version,
         generation,
         size,
         format,
+        hdr,
+        crate::settings::HDR_DELIVERY.key,
+        (crate::settings::HDR_DELIVERY.default)(),
     )
     .fetch_optional(&state.db)
     .await?;

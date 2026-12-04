@@ -5,6 +5,9 @@
 //! Colours: Display P3 stays P3 and sRGB stays sRGB, each with its profile
 //! embedded; other wide-gamut profiles (Adobe RGB, ProPhoto) become P3.
 //! Derivatives keep only the colour profile; orientation is applied.
+//!
+//! HDR photos (see [`super::hdr`]) also get a gain-map JPEG in every size,
+//! built on the SDR JPEG of that size.
 
 use std::path::{Path, PathBuf};
 
@@ -12,6 +15,7 @@ use anyhow::Context;
 use sqlx::PgPool;
 use uuid::Uuid;
 
+use super::hdr::{self, Hdr};
 use super::tools::{self, Limits, Run};
 use crate::settings::{
     DERIVATIVE_FORMATS, DERIVATIVE_SIZES, PREVIEW_SIZE, QUALITY_AVIF, QUALITY_JPEG, QUALITY_WEBP,
@@ -143,6 +147,8 @@ struct Made {
     path: PathBuf,
     width: i32,
     height: i32,
+    /// A gain-map JPEG for HDR displays.
+    hdr: bool,
 }
 
 async fn vips(
@@ -236,7 +242,8 @@ async fn resized(
 }
 
 /// Makes and stores every derivative of an image, replacing those of the
-/// same generation, and the placeholder.
+/// same generation, and the placeholder. `input` is the image whose pixels
+/// are the SDR rendition (for HDR photos, [`Hdr::sdr`]).
 #[allow(clippy::too_many_arguments)]
 pub async fn generate(
     db: &PgPool,
@@ -250,6 +257,7 @@ pub async fn generate(
     workdir: &Path,
     long_edge: u32,
     colour: Colour,
+    hdr: Option<&Hdr>,
 ) -> anyhow::Result<()> {
     let mut made = Vec::new();
     for size in sizes_for(long_edge, &plan.sizes) {
@@ -271,6 +279,29 @@ pub async fn generate(
                 path: out,
                 width: i32::try_from(width)?,
                 height: i32::try_from(height)?,
+                hdr: false,
+            });
+        }
+        if let Some(hdr) = hdr {
+            // The SDR JPEG of this size is the base of the HDR version.
+            let base = workdir.join(format!("{size}.{}", Format::Jpeg.name()));
+            let out = hdr::derivative(
+                limits,
+                hdr,
+                &base,
+                (width, height),
+                plan.quality_jpeg,
+                workdir,
+                &size.to_string(),
+            )
+            .await?;
+            made.push(Made {
+                size: size.to_string(),
+                format: Format::Jpeg,
+                path: out,
+                width: i32::try_from(width)?,
+                height: i32::try_from(height)?,
+                hdr: true,
             });
         }
     }
@@ -294,6 +325,7 @@ pub async fn generate(
         path: out,
         width: i32::try_from(width)?,
         height: i32::try_from(height)?,
+        hdr: false,
     });
 
     let placeholder = placeholder(limits, input, workdir).await?;
@@ -395,7 +427,7 @@ async fn store(
         sqlx::query!(
             "INSERT INTO media_files (id, item_id, role, item_version, generation, size, width, height, format,
                                       color_space, is_hdr, byte_size, storage_target_id, storage_path)
-             VALUES ($1, $2, 'derivative', $3, $4, $5, $6, $7, $8, $9, false, $10, $11, $12)",
+             VALUES ($1, $2, 'derivative', $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)",
             crate::db::new_id(),
             item,
             version,
@@ -405,6 +437,7 @@ async fn store(
             file.height,
             file.format.name(),
             colour.label(),
+            file.hdr,
             bytes,
             LOCAL_TARGET,
             relative,

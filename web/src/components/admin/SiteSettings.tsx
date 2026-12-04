@@ -1,6 +1,6 @@
 // Site settings: identity (name, logo, favicon, language, copyright), the
-// start page's intro per language, header and footer links, and the legal
-// links. Each section saves the settings that changed; logo and favicon
+// start page's intro per language, header and footer links, the legal links
+// and HDR delivery. Each section saves the settings that changed; logo and favicon
 // upload on their own and are processed by the worker. Unsaved changes
 // survive switching tabs and reloading, and leaving with them asks first.
 import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
@@ -26,6 +26,7 @@ export interface SiteValues {
   'site.footer_links': Link[];
   'site.legal_notice_url': string;
   'site.privacy_url': string;
+  'media.hdr_delivery': boolean;
 }
 
 type Key = keyof SiteValues;
@@ -83,7 +84,7 @@ export function SiteSettings({
       if (!response?.ok) {
         setStatus({
           kind: 'error',
-          text: `${tr(`site.label.${key.replace('site.', '')}` as MessageKey)}: ${error?.message ?? ''}`,
+          text: `${tr(`site.label.${key.replace(/^site\./, '')}` as MessageKey)}: ${error?.message ?? ''}`,
         });
         setBusy(false);
         return;
@@ -457,6 +458,19 @@ export function SiteSettings({
             />
           </label>
         </div>
+      </section>
+
+      <section className="ls-card ls-settings-card">
+        <h2>{tr('site.photos')}</h2>
+        <label className="ls-check">
+          <input
+            type="checkbox"
+            checked={values['media.hdr_delivery']}
+            onChange={(e) => set('media.hdr_delivery', e.target.checked)}
+          />
+          <span>{tr('site.label.media.hdr_delivery')}</span>
+        </label>
+        <p className="ls-field-hint">{tr('site.hint.hdr')}</p>
       </section>
 
       <p

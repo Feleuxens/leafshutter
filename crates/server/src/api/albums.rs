@@ -1230,6 +1230,11 @@ pub struct AlbumItem {
     /// The original's colour profile, for example `Display P3`, once
     /// processed. Only for those who may change the album.
     pub color_space: Option<String>,
+    /// The photo has HDR data (a gain map, PQ or HLG).
+    pub hdr: bool,
+    /// HDR displays get the HDR version; off: always SDR. Only for those
+    /// who may change the album.
+    pub hdr_enabled: Option<bool>,
     pub image: Option<crate::media::images::Image>,
 }
 
@@ -1266,7 +1271,8 @@ pub async fn list_album_media(
     .await?;
     let rows = sqlx::query!(
         r#"SELECT m.id, m.short_id, m.kind, m.title, m.original_filename, m.captured_at,
-                  m.processed_at IS NOT NULL AS "processed!",
+                  m.processed_at IS NOT NULL AS "processed!", m.hdr_format IS NOT NULL AS "hdr!",
+                  m.hdr_enabled,
                   (SELECT o.color_space FROM media_files o
                    WHERE o.item_id = m.id AND o.role = 'original' AND o.item_version = m.version) AS color_space
            FROM media_items m JOIN media_item_order o ON o.item_id = m.id AND o.album_id = $1
@@ -1295,6 +1301,8 @@ pub async fn list_album_media(
                     captured_at: r.captured_at,
                     processed: r.processed,
                     color_space: r.color_space.filter(|_| album.can_edit),
+                    hdr: r.hdr,
+                    hdr_enabled: album.can_edit.then_some(r.hdr_enabled),
                 })
                 .collect(),
         ),

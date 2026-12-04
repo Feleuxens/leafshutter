@@ -103,6 +103,13 @@ Media URLs look like `/media/{key}/{version}-{generation}/{size}.{format}`:
   its original.
 - **Generation:** increases when the derivatives are regenerated.
 
+HDR photos get a second JPEG per size with an ISO 21496-1 gain map, at
+`/media/{key}/{version}-{generation}/{size}-hdr.jpeg`. Pages offer it with
+`media="(dynamic-range: high)"`, so only HDR displays load it. Admins can turn
+HDR delivery off for the whole site (**Settings → Site**, card **Photos**) or
+for single photos in their album. The HDR files are then neither listed nor
+served, but kept, so turning it back on needs no processing.
+
 Public files get a long browser cache lifetime (`immutable`), because their URL
 changes whenever their content does. Shared caches keep them for at most a day
 (`s-maxage`), so files of an album that became stricter leave proxy caches
@@ -129,6 +136,15 @@ expires is picked up again, so a crashed worker does not lose work.
 Untrusted files are only ever opened by the worker, and only through `vips`,
 `ffmpeg`, `exiftool`, `ultrahdr_app` and `heif-dec` running as separate processes
 with limited time and memory. A crash or an exploit in a decoder stays inside that process.
+
+HDR photos are found on upload: Apple gain maps (JPEG and HEIC), Ultra HDR and
+ISO 21496-1 gain maps (JPEG), and PQ or HLG images (HEIC, AVIF). Every HDR photo
+is delivered as a gain-map JPEG. Apple gain maps are re-encoded for the ISO
+formula, and PQ and HLG images get an SDR version tone-mapped by libultrahdr
+and a computed gain map. All SDR derivatives of an HDR photo are made from its
+SDR image, so they are tone-mapped, not clipped. `crates/server/src/media/hdr.rs`
+describes the details; the approach comes from the prototype in
+`scripts/hdr-prototype/`.
 
 Job kinds include: process image, process video, regenerate derivatives, purge
 media, build album archive, export user data, import from Chevereto.

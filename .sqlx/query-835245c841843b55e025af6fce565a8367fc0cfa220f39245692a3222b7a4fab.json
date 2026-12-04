@@ -1,0 +1,17 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE media_items SET title = coalesce($2, title), description = coalesce($3, description),\n                        hdr_enabled = coalesce($4, hdr_enabled), updated_at = now()\n                 WHERE id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text",
+        "Text",
+        "Bool"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "835245c841843b55e025af6fce565a8367fc0cfa220f39245692a3222b7a4fab"
+}

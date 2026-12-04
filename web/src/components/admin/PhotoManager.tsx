@@ -1,6 +1,6 @@
 // An album's photos in the admin area: select many (click, Shift for a range,
 // Ctrl/Cmd+A for all, drag across on phones), then move them, make one the
-// cover, trash them, or edit title and description together. In manual
+// cover, trash them, or edit title, description and HDR display together. In manual
 // order, selected photos can be dragged to a new place. Escape clears.
 import { useCallback, useEffect, useRef, useState, type DragEvent, type TouchEvent } from 'react';
 
@@ -35,6 +35,7 @@ export function PhotoManager({ lang, album, items: initial, manual, targets }: P
   const [selection, setSelection] = useState<Selection>(EMPTY);
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
+  const [hdr, setHdr] = useState<'' | 'on' | 'off'>('');
   const [target, setTarget] = useState('');
   const [busy, setBusy] = useState(false);
   const [status, setStatus] = useState<{ kind: 'ok' | 'error'; text: string }>();
@@ -53,6 +54,7 @@ export function PhotoManager({ lang, album, items: initial, manual, targets }: P
   const order = items.map((i) => i.id);
   const chosen = items.filter((i) => selection.ids.has(i.id));
   const count = chosen.length;
+  const hdrCount = chosen.filter((i) => i.hdr).length;
 
   // Keyboard: Ctrl/Cmd+A selects all, Escape clears.
   useEffect(() => {
@@ -115,7 +117,15 @@ export function PhotoManager({ lang, album, items: initial, manual, targets }: P
         .filter(
           (i) => !(ok.has(i.id) && (changes.trash || (changes.album && changes.album !== album))),
         )
-        .map((i) => (ok.has(i.id) ? { ...i, title: changes.title ?? i.title } : i)),
+        .map((i) =>
+          ok.has(i.id)
+            ? {
+                ...i,
+                title: changes.title ?? i.title,
+                hdr_enabled: changes.hdr ?? i.hdr_enabled,
+              }
+            : i,
+        ),
     );
     setSelection({
       ids: new Set(
@@ -128,13 +138,15 @@ export function PhotoManager({ lang, album, items: initial, manual, targets }: P
     const changes: components['schemas']['MediaChanges'] = {};
     if (title.trim()) changes.title = title.trim();
     if (description.trim()) changes.description = description.trim();
-    if (!changes.title && !changes.description) {
+    if (hdr && hdrCount > 0) changes.hdr = hdr === 'on';
+    if (!changes.title && !changes.description && changes.hdr === undefined) {
       setStatus({ kind: 'error', text: tr('photos.nothingToApply') });
       return;
     }
     await batch(changes, 'photos.applied');
     setTitle('');
     setDescription('');
+    setHdr('');
   }
 
   async function setCover() {
@@ -296,10 +308,22 @@ export function PhotoManager({ lang, album, items: initial, manual, targets }: P
                     onClick={(e) => e.stopPropagation()}
                     onChange={(e) => click(item.id, (e.nativeEvent as MouseEvent).shiftKey)}
                   />
-                  {!item.processed && (
+                  {!item.processed ? (
                     <span className="ls-badge ls-badge--on-photo ls-admin-tile-state">
                       {tr('admin.album.processing')}
                     </span>
+                  ) : (
+                    item.hdr && (
+                      <span
+                        className={
+                          item.hdr_enabled === false
+                            ? 'ls-badge ls-badge--on-photo ls-admin-tile-state'
+                            : 'ls-badge ls-badge--hdr ls-badge--on-photo ls-admin-tile-state'
+                        }
+                      >
+                        {item.hdr_enabled === false ? tr('photos.hdrOffBadge') : 'HDR'}
+                      </span>
+                    )
                   )}
                 </li>
               );
@@ -342,6 +366,19 @@ export function PhotoManager({ lang, album, items: initial, manual, targets }: P
                 onChange={(e) => setDescription(e.target.value)}
               />
             </label>
+            {hdrCount > 0 && (
+              <label className="ls-field">
+                <span className="ls-field-label">{tr('photos.hdr')}</span>
+                <select value={hdr} onChange={(e) => setHdr(e.target.value as '' | 'on' | 'off')}>
+                  <option value="">{tr('photos.hdrKeep')}</option>
+                  <option value="on">{tr('photos.hdrOn')}</option>
+                  <option value="off">{tr('photos.hdrOff')}</option>
+                </select>
+                <span className="ls-field-hint">
+                  {tr('photos.hdrHint', { count: String(hdrCount) })}
+                </span>
+              </label>
+            )}
             <p className="ls-field-hint">{tr('photos.emptyKeeps')}</p>
             <button
               type="button"

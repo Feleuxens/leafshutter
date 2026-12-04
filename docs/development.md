@@ -18,6 +18,12 @@ database. You also know which checks to run before you commit.
   macOS: `brew install vips exiftool`. On Debian or Ubuntu:
   `sudo apt install libvips-tools libimage-exiftool-perl libheif-plugin-aomenc libheif-plugin-libde265`
   (the two plugins add AVIF output and HEIC input).
+- **HDR tools**, for HDR photos: vips 8.18 or later built with libultrahdr,
+  `ultrahdr_app` and `heif-dec`. On macOS, `brew install vips` brings all of
+  them (libultrahdr and libheif are dependencies). Debian 13 and Ubuntu 24.04
+  ship an older vips and no libultrahdr; the server image builds both (see the
+  `Dockerfile`). Without these tools, HDR photos are processed as SDR photos
+  and the HDR tests are skipped with a message.
 - **sqlx-cli** and **cargo-deny**, for the database query check and the
   dependency check:
 

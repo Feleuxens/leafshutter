@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT m.id, m.media_key, m.version, m.generation, m.placeholder,\n                  f.size AS \"size!\", f.format, f.width AS \"width!\", f.height AS \"height!\", f.is_hdr\n           FROM media_items m\n           JOIN media_files f ON f.item_id = m.id AND f.role = 'derivative'\n                              AND f.item_version = m.version AND f.generation = m.generation\n           WHERE m.id = ANY($1) AND m.processed_at IS NOT NULL\n             AND (f.size ~ '^[0-9]+$' OR f.size = 'preview') AND f.width IS NOT NULL AND f.height IS NOT NULL\n           ORDER BY m.id, f.width, f.format",
+  "query": "SELECT m.id, m.media_key, m.version, m.generation, m.placeholder,\n                  f.size AS \"size!\", f.format, f.width AS \"width!\", f.height AS \"height!\", f.is_hdr\n           FROM media_items m\n           JOIN media_files f ON f.item_id = m.id AND f.role = 'derivative'\n                              AND f.item_version = m.version AND f.generation = m.generation\n           WHERE m.id = ANY($1) AND m.processed_at IS NOT NULL\n             AND (f.size ~ '^[0-9]+$' OR f.size = 'preview') AND f.width IS NOT NULL AND f.height IS NOT NULL\n             -- HDR versions only while HDR delivery is on for the instance and the photo.\n             AND (NOT f.is_hdr OR (m.hdr_enabled AND coalesce(\n                     (SELECT value FROM settings WHERE key = $2), to_jsonb($3::boolean)) = 'true'::jsonb))\n           ORDER BY m.id, f.width, f.is_hdr, f.format",
   "describe": {
     "columns": [
       {
@@ -116,7 +116,9 @@
     ],
     "parameters": {
       "Left": [
-        "UuidArray"
+        "UuidArray",
+        "Text",
+        "Bool"
       ]
     },
     "nullable": [
@@ -132,5 +134,5 @@
       false
     ]
   },
-  "hash": "3d1bf039cd5c71664650e35163ea38b50dac5bca99262c1359b4c2cc2b35b6ed"
+  "hash": "6eda9695373215b7c10c726520bbaada7866c7b9ddd3f36b13db24a89b21de8f"
 }

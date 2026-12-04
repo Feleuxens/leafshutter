@@ -3,7 +3,8 @@
 # Leafshutter's two images, built from one file:
 #
 #   --target server   The `leafshutter` binary (serve, worker, migrate, …)
-#                     with libvips (compiled here), ffmpeg and exiftool.
+#                     with libvips and libultrahdr (compiled here), heif-dec,
+#                     ffmpeg and exiftool.
 #   --target web      The web app (Astro on Node.js).
 #
 # Both run as an unprivileged user. CI builds them for linux/amd64.
@@ -16,6 +17,15 @@
 # SHA-256 of the release's vips-X.Y.Z.tar.xz.
 ARG VIPS_VERSION=8.19.0
 ARG VIPS_SHA256=a2eb91459bd12bbe25c5a76e186efb410f56291bec4b8939a40f80228c153464
+
+# --- libultrahdr ------------------------------------------------------------------
+#
+# Gain-map JPEGs (Ultra HDR, ISO 21496-1): read and written by libvips, and
+# `ultrahdr_app` joins HDR derivatives. Debian 13 doesn't package it. To
+# update, change both lines; the checksum is the SHA-256 of GitHub's
+# vX.Y.Z.tar.gz source archive.
+ARG UHDR_VERSION=2.0.2
+ARG UHDR_SHA256=aa8d193bb887c348c419780511dd03b374f4e07af8812b6d3f80c8537cf1ef2c
 
 # --- Rust ---------------------------------------------------------------------
 
@@ -42,13 +52,25 @@ RUN --mount=type=cache,target=/usr/local/cargo/registry,sharing=locked \
 FROM debian:trixie-slim AS vips-build
 ARG VIPS_VERSION
 ARG VIPS_SHA256
+ARG UHDR_VERSION
+ARG UHDR_SHA256
 RUN apt-get update \
     && apt-get install -y --no-install-recommends \
-        ca-certificates curl xz-utils build-essential meson ninja-build pkg-config \
+        ca-certificates curl xz-utils build-essential meson ninja-build pkg-config cmake \
         libglib2.0-dev libexpat1-dev libjpeg62-turbo-dev libpng-dev libspng-dev \
         libwebp-dev libtiff-dev libheif-dev libexif-dev liblcms2-dev libhwy-dev \
         libimagequant-dev libcgif-dev libarchive-dev \
     && rm -rf /var/lib/apt/lists/*
+RUN curl -fsSL -o /tmp/uhdr.tar.gz \
+        "https://github.com/google/libultrahdr/archive/refs/tags/v${UHDR_VERSION}.tar.gz" \
+    && echo "${UHDR_SHA256}  /tmp/uhdr.tar.gz" | sha256sum -c - \
+    && tar xzf /tmp/uhdr.tar.gz -C /tmp \
+    && cmake -S "/tmp/libultrahdr-${UHDR_VERSION}" -B /tmp/uhdr-build -G Ninja \
+        -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX=/opt/vips -DCMAKE_INSTALL_LIBDIR=lib \
+        -DUHDR_BUILD_EXAMPLES=ON -DUHDR_BUILD_TESTS=OFF -DUHDR_BUILD_DEPS=OFF \
+    && cmake --build /tmp/uhdr-build \
+    && cmake --install /tmp/uhdr-build
+ENV PKG_CONFIG_PATH=/opt/vips/lib/pkgconfig
 RUN curl -fsSL -o /tmp/vips.tar.xz \
         "https://github.com/libvips/libvips/releases/download/v${VIPS_VERSION}/vips-${VIPS_VERSION}.tar.xz" \
     && echo "${VIPS_SHA256}  /tmp/vips.tar.xz" | sha256sum -c - \
@@ -58,12 +80,13 @@ RUN curl -fsSL -o /tmp/vips.tar.xz \
         -Dmodules=disabled -Dintrospection=disabled -Ddeprecated=false \
     && meson compile -C build \
     && meson install -C build \
-    && rm -rf /opt/vips/include /opt/vips/lib/pkgconfig /opt/vips/share
+    && rm -rf /opt/vips/include /opt/vips/lib/pkgconfig /opt/vips/share /opt/vips/lib/*.a
 
 FROM debian:trixie-slim AS server
 # The tools the worker runs on uploads (always in its sandbox): libvips (from
 # the stage above) with the runtime libraries it was built against, HEIC and
-# AVIF codecs, exiftool and ffmpeg.
+# AVIF codecs, libultrahdr's `ultrahdr_app`, libheif's `heif-dec` (reads the
+# gain maps of HEIC photos), exiftool and ffmpeg.
 RUN apt-get update \
     && apt-get install -y --no-install-recommends \
         ca-certificates \
@@ -72,6 +95,7 @@ RUN apt-get update \
         libhwy1t64 libimagequant0 libcgif0 libarchive13t64 \
         libheif-plugin-aomenc \
         libheif-plugin-libde265 \
+        libheif-examples \
         libimage-exiftool-perl \
         ffmpeg \
     && rm -rf /var/lib/apt/lists/*
@@ -80,7 +104,9 @@ COPY --from=vips-build /opt/vips /usr/local
 RUN ldconfig \
     && if ldd /usr/local/lib/libvips.so.42 /usr/local/bin/vips | grep "not found"; then exit 1; fi \
     && vips --version \
-    && vips -l | grep -q heifsave
+    && vips -l | grep -q heifsave \
+    && vips -l | grep -q uhdrsave \
+    && command -v ultrahdr_app heif-dec
 RUN useradd --system --uid 10001 --user-group --home-dir /nonexistent --shell /usr/sbin/nologin leafshutter \
     && mkdir -p /data/media /data/uploads \
     && chown leafshutter:leafshutter /data/media /data/uploads

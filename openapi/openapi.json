@@ -3350,7 +3350,8 @@
           "id",
           "kind",
           "title",
-          "processed"
+          "processed",
+          "hdr"
         ],
         "properties": {
           "captured_at": {
@@ -3373,6 +3374,17 @@
               "null"
             ],
             "description": "The uploaded file's name. Only for those who may change the album."
+          },
+          "hdr": {
+            "type": "boolean",
+            "description": "The photo has HDR data (a gain map, PQ or HLG)."
+          },
+          "hdr_enabled": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "HDR displays get the HDR version; off: always SDR. Only for those\nwho may change the album."
           },
           "id": {
             "type": "string",
@@ -3835,6 +3847,13 @@
               "string",
               "null"
             ]
+          },
+          "hdr": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "Show HDR photos in HDR (on HDR displays) or always in SDR. Has no\neffect on SDR photos."
           },
           "title": {
             "type": [

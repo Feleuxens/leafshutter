@@ -59,7 +59,7 @@ async fn photo(f: &Fixture, album: &str) -> (String, String) {
         .fetch_one(&f.state.db)
         .await
         .unwrap();
-    (short, url(&key, 1, 1, "400", "jpeg"))
+    (short, url(&key, 1, 1, "400", "jpeg", false))
 }
 
 struct Reply {
@@ -354,4 +354,161 @@ async fn stored_effective_visibility_follows_every_change(db: PgPool) {
         .await
         .unwrap();
     check(&db).await;
+}
+
+/// Adds a 400 px HDR version to a photo made by [`photo`] and marks the
+/// photo processed. Returns the HDR version's URL.
+async fn add_hdr_version(f: &Fixture, short: &str) -> String {
+    let relative = Storage::random_path("jpeg");
+    let source = tempfile::NamedTempFile::new().unwrap();
+    std::fs::write(source.path(), BYTES).unwrap();
+    f.state.storage.put(source.path(), &relative).unwrap();
+    sqlx::query(
+        "INSERT INTO media_files (id, item_id, role, item_version, generation, size, width, height, format, is_hdr,
+                                  byte_size, storage_target_id, storage_path)
+         SELECT $1, id, 'derivative', 1, 1, '400', 400, 300, 'jpeg', true, $2, $3, $4 FROM media_items WHERE short_id = $5",
+    )
+    .bind(crate::db::new_id())
+    .bind(BYTES.len() as i64)
+    .bind(LOCAL_TARGET)
+    .bind(&relative)
+    .bind(short)
+    .execute(&f.state.db)
+    .await
+    .unwrap();
+    sqlx::query(
+        "UPDATE media_files SET width = 400, height = 300 FROM media_items m
+         WHERE media_files.item_id = m.id AND m.short_id = $1;",
+    )
+    .bind(short)
+    .execute(&f.state.db)
+    .await
+    .unwrap();
+    sqlx::query(
+        "UPDATE media_items SET processed_at = now(), hdr_format = 'gain_map' WHERE short_id = $1",
+    )
+    .bind(short)
+    .execute(&f.state.db)
+    .await
+    .unwrap();
+    let key: String = sqlx::query_scalar("SELECT media_key FROM media_items WHERE short_id = $1")
+        .bind(short)
+        .fetch_one(&f.state.db)
+        .await
+        .unwrap();
+    url(&key, 1, 1, "400", "jpeg", true)
+}
+
+/// Whether the photo's image lists an HDR version.
+async fn lists_hdr(f: &Fixture, short: &str) -> bool {
+    let id: uuid::Uuid = sqlx::query_scalar("SELECT id FROM media_items WHERE short_id = $1")
+        .bind(short)
+        .fetch_one(&f.state.db)
+        .await
+        .unwrap();
+    let images = crate::media::images::for_items(&f.state.db, &[id])
+        .await
+        .unwrap();
+    let image = &images[&id];
+    assert!(
+        image.sources.iter().any(|s| !s.hdr),
+        "the SDR version is always there"
+    );
+    image
+        .sources
+        .iter()
+        .any(|s| s.hdr && s.url.ends_with("-hdr.jpeg"))
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn hdr_versions_follow_the_instance_and_photo_settings(db: PgPool) {
+    let f = fixture(&db);
+    let mut anna = User::new(&f.state, "anna", "editor").await;
+    let album = anna.album("Sunset").await;
+    set_visibility(&db, &album, "public").await;
+    let (short, sdr) = photo(&f, &album).await;
+    let hdr = add_hdr_version(&f, &short).await;
+
+    assert_eq!(fetch(&f, None, &hdr, &[]).await.status, StatusCode::OK);
+    assert!(lists_hdr(&f, &short).await);
+
+    // Off for this photo: SDR only.
+    sqlx::query("UPDATE media_items SET hdr_enabled = false WHERE short_id = $1")
+        .bind(&short)
+        .execute(&db)
+        .await
+        .unwrap();
+    assert_eq!(
+        fetch(&f, None, &hdr, &[]).await.status,
+        StatusCode::NOT_FOUND
+    );
+    assert_eq!(fetch(&f, None, &sdr, &[]).await.status, StatusCode::OK);
+    assert!(!lists_hdr(&f, &short).await);
+
+    // Off for the instance: SDR only, whatever the photo says.
+    sqlx::query("UPDATE media_items SET hdr_enabled = true WHERE short_id = $1")
+        .bind(&short)
+        .execute(&db)
+        .await
+        .unwrap();
+    f.state
+        .settings
+        .set(&crate::settings::HDR_DELIVERY, &false, None)
+        .await
+        .unwrap();
+    assert_eq!(
+        fetch(&f, None, &hdr, &[]).await.status,
+        StatusCode::NOT_FOUND
+    );
+    assert_eq!(fetch(&f, None, &sdr, &[]).await.status, StatusCode::OK);
+    assert!(!lists_hdr(&f, &short).await);
+
+    f.state
+        .settings
+        .set(&crate::settings::HDR_DELIVERY, &true, None)
+        .await
+        .unwrap();
+    assert_eq!(fetch(&f, None, &hdr, &[]).await.status, StatusCode::OK);
+    assert!(lists_hdr(&f, &short).await);
+
+    // The HDR suffix never reaches an SDR file, nor the other way round.
+    let wrong = sdr.replace("400.jpeg", "400-hdr.webp");
+    assert_eq!(
+        fetch(&f, None, &wrong, &[]).await.status,
+        StatusCode::NOT_FOUND
+    );
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn hdr_versions_have_the_same_access_rules(db: PgPool) {
+    let f = fixture(&db);
+    let mut anna = User::new(&f.state, "anna", "editor").await;
+    let album = anna.album("Family").await;
+    set_visibility(&db, &album, "public").await;
+    let (short, _) = photo(&f, &album).await;
+    let hdr = add_hdr_version(&f, &short).await;
+    assert_eq!(fetch(&f, None, &hdr, &[]).await.status, StatusCode::OK);
+
+    // A private album: only the owner gets the file.
+    set_visibility(&db, &album, "private").await;
+    assert_eq!(
+        fetch(&f, None, &hdr, &[]).await.status,
+        StatusCode::NOT_FOUND
+    );
+    assert_eq!(
+        fetch(&f, Some(&anna), &hdr, &[]).await.status,
+        StatusCode::OK
+    );
+
+    // A renewed media key: the old URL leads nowhere, for everyone.
+    sqlx::query("UPDATE media_items SET media_key = $2 WHERE short_id = $1")
+        .bind(&short)
+        .bind("A".repeat(22))
+        .execute(&db)
+        .await
+        .unwrap();
+    assert_eq!(
+        fetch(&f, Some(&anna), &hdr, &[]).await.status,
+        StatusCode::NOT_FOUND
+    );
 }

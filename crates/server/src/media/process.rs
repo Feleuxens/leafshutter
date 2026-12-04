@@ -1,9 +1,10 @@
 //! The `process_media` job: everything the worker does with a new upload.
 //!
 //! Every step that opens the file runs a tool in the sandbox. The steps so
-//! so far: check the pixel limit and that the image decodes, read all
-//! metadata with exiftool, keep it privately, fill in what follows from it,
-//! and make the SDR derivatives. HDR derivatives (#42) and videos come later.
+//! far: check the pixel limit and that the image decodes, read all metadata
+//! with exiftool, keep it privately, fill in what follows from it, find HDR
+//! data, and make the derivatives (SDR, and gain-map versions for HDR
+//! photos). Videos come later.
 
 use std::path::Path;
 use std::sync::Arc;
@@ -73,6 +74,32 @@ pub async fn process(ctx: JobContext, media: Arc<MediaContext>) -> anyhow::Resul
     set_capture_time(&ctx, &media, item_id, &normalized).await?;
 
     if let Some((width, height)) = dimensions {
+        // A broken or unusual gain map costs the HDR version, not the photo.
+        let hdr = match super::hdr::prepare(&media.limits, &input, workdir.path(), &raw).await {
+            Ok(hdr) => hdr,
+            Err(error) => {
+                tracing::warn!(item = %item_id, "HDR data skipped: {error:#}");
+                None
+            }
+        };
+        if let Some(h) = &hdr {
+            tracing::info!(item = %item_id, kind = h.kind.as_str(), headroom = h.headroom, "HDR photo");
+        }
+        ctx.set_progress(0.6).await?;
+        sqlx::query!(
+            "UPDATE media_items SET hdr_format = $2 WHERE id = $1",
+            item_id,
+            hdr.as_ref().map(|h| h.kind.as_str()),
+        )
+        .execute(&ctx.db)
+        .await?;
+        let colour = match &hdr {
+            // libultrahdr's tone-mapped SDR image is Display P3.
+            Some(h) if matches!(h.kind, super::hdr::Kind::Pq | super::hdr::Kind::Hlg) => {
+                super::derivatives::Colour::Keep("Display P3")
+            }
+            _ => super::derivatives::colour_for(normalized.color_profile.as_deref()),
+        };
         let plan = super::derivatives::Plan::from_settings(&media.settings).await?;
         let long_edge = u32::try_from(width.max(height)).unwrap_or(u32::MAX);
         super::derivatives::generate(
@@ -83,10 +110,11 @@ pub async fn process(ctx: JobContext, media: Arc<MediaContext>) -> anyhow::Resul
             item_id,
             item.version,
             item.generation,
-            &input,
+            hdr.as_ref().map_or(input.as_path(), |h| h.sdr.as_path()),
             workdir.path(),
             long_edge,
-            super::derivatives::colour_for(normalized.color_profile.as_deref()),
+            colour,
+            hdr.as_ref(),
         )
         .await?;
     }

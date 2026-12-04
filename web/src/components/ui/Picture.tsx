@@ -12,9 +12,12 @@ interface Props {
   /** Above the fold: load right away and with high priority. */
   eager?: boolean;
   className?: string;
+  /** The frame's shape comes from CSS (a crop, as in admin thumbnails),
+   * not from the photo. */
+  framed?: boolean;
 }
 
-export function Picture({ image, sizes, alt, eager = false, className }: Props) {
+export function Picture({ image, sizes, alt, eager = false, className, framed = false }: Props) {
   const p = image ? picture(image) : undefined;
   const placeholder = placeholderUrl(image);
   return (
@@ -22,7 +25,7 @@ export function Picture({ image, sizes, alt, eager = false, className }: Props) 
       className={className ? `ls-picture ${className}` : 'ls-picture'}
       style={{
         ...(placeholder ? { backgroundImage: `url(${placeholder})` } : {}),
-        ...(p ? { aspectRatio: `${p.width} / ${p.height}` } : {}),
+        ...(p && !framed ? { aspectRatio: `${p.width} / ${p.height}` } : {}),
       }}
     >
       {p && (

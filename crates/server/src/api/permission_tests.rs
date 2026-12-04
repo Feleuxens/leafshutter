@@ -195,6 +195,33 @@ const PRIVATE_ROUTES: &[Case] = &[
         ],
     ),
     (
+        // No name: admins get past the permission check to the name check.
+        "POST /api/v1/admin/fonts",
+        "/api/v1/admin/fonts?name=",
+        "POST",
+        no_body,
+        [
+            UNAUTHORIZED,
+            FORBIDDEN,
+            FORBIDDEN,
+            S::UNPROCESSABLE_ENTITY,
+            S::UNPROCESSABLE_ENTITY,
+        ],
+    ),
+    (
+        "DELETE /api/v1/admin/fonts/{id}",
+        "/api/v1/admin/fonts/0190d7a4-1f2b-7c3d-8e4f-5a6b7c8d9e0f",
+        "DELETE",
+        no_body,
+        [
+            UNAUTHORIZED,
+            FORBIDDEN,
+            FORBIDDEN,
+            S::NOT_FOUND,
+            S::NOT_FOUND,
+        ],
+    ),
+    (
         "GET /api/v1/admin/settings",
         "/api/v1/admin/settings",
         "GET",

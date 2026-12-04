@@ -1,0 +1,17 @@
+/*
+ * Every font the site can use, bundled with the build and served by this
+ * instance (SIL Open Font License). Browsers download only the fonts a page
+ * actually uses. Uploaded fonts are added by the theme (lib/theme.ts).
+ */
+@import '@fontsource-variable/inter';
+@import '@fontsource/ibm-plex-mono/400.css';
+@import '@fontsource/ibm-plex-mono/500.css';
+@import '@fontsource/ibm-plex-sans/400.css';
+@import '@fontsource/ibm-plex-sans/500.css';
+@import '@fontsource/ibm-plex-sans/600.css';
+@import '@fontsource-variable/work-sans';
+@import '@fontsource-variable/space-grotesk';
+@import '@fontsource-variable/source-serif-4';
+@import '@fontsource-variable/lora';
+@import '@fontsource-variable/fraunces';
+@import '@fontsource/dm-serif-display/400.css';

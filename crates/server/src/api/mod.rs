@@ -150,6 +150,8 @@ fn api_router() -> OpenApiRouter<AppState> {
         .routes(routes!(site::site_info))
         .routes(routes!(site::branding_status))
         .routes(routes!(site::upload_branding, site::remove_branding))
+        .routes(routes!(site::upload_font))
+        .routes(routes!(site::delete_font))
 }
 
 pub fn router(state: AppState) -> axum::Router {
@@ -159,6 +161,11 @@ pub fn router(state: AppState) -> axum::Router {
         .route(
             "/api/internal/tusd",
             axum::routing::post(crate::uploads::hook),
+        )
+        // Uploaded fonts, public.
+        .route(
+            "/media/site/fonts/{file}",
+            axum::routing::get(site::serve_font),
         )
         // The site's logo and icons, public.
         .route(

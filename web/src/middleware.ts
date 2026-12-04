@@ -6,9 +6,39 @@ import { LEAFSHUTTER_API_URL } from 'astro:env/server';
 import { apiForVisitor } from './api/client';
 import { safeNext } from './admin/nav';
 import { isLanguage, pickLanguage } from './i18n';
+import { applyPreview, decodePreview } from './lib/preview';
 import { DEFAULT_SITE, siteFor, type SiteInfo } from './site';
 
 const SETUP_PATH = '/setup';
+
+// Everything a page loads comes from this site: scripts, styles, images,
+// fonts, and requests. No CDNs, web fonts or trackers can load, even through
+// custom CSS. Inline scripts and styles are needed for islands and themes.
+const CONTENT_SECURITY_POLICY = [
+  "default-src 'self'",
+  "script-src 'self' 'unsafe-inline'",
+  "style-src 'self' 'unsafe-inline'",
+  "img-src 'self' data: blob:",
+  "font-src 'self'",
+  "connect-src 'self'",
+  "media-src 'self' blob:",
+  "object-src 'none'",
+  "base-uri 'self'",
+  "form-action 'self'",
+  // The admin area shows the site in a frame for the live preview.
+  "frame-ancestors 'self'",
+].join('; ');
+
+function secure(response: Response): Response {
+  try {
+    response.headers.set('content-security-policy', CONTENT_SECURITY_POLICY);
+    response.headers.set('x-content-type-options', 'nosniff');
+    response.headers.set('referrer-policy', 'strict-origin-when-cross-origin');
+  } catch {
+    // Some responses (redirects) have fixed headers; they load nothing.
+  }
+  return response;
+}
 const SIGN_IN_PATH = '/admin/sign-in';
 
 export const onRequest = defineMiddleware(async (context, next) => {
@@ -41,6 +71,10 @@ export const onRequest = defineMiddleware(async (context, next) => {
     context.request.headers.get('accept-language'),
     isLanguage(siteLanguage) ? siteLanguage : 'en',
   );
+  // The live preview: unsaved settings, for admins only.
+  const preview = decodePreview(context.url.searchParams.get('preview'));
+  const admin = context.locals.user?.role === 'admin' || context.locals.user?.role === 'owner';
+  if (preview && admin) siteInfo = applyPreview(siteInfo, preview);
   context.locals.site = siteFor(siteInfo, context.locals.lang);
 
   const onSetupPage = context.url.pathname === SETUP_PATH;
@@ -60,8 +94,8 @@ export const onRequest = defineMiddleware(async (context, next) => {
   if (path === SIGN_IN_PATH && context.locals.user) {
     return context.redirect(safeNext(context.url.searchParams.get('next')), 302);
   }
-  const response = await next();
-  if (inAdmin) {
+  const response = secure(await next());
+  if (inAdmin || (preview && admin)) {
     // Never indexed, whatever the search engine settings say.
     response.headers.set('x-robots-tag', 'noindex, nofollow');
     response.headers.set('cache-control', 'private, no-store');

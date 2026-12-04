@@ -238,6 +238,147 @@
         }
       }
     },
+    "/api/v1/admin/fonts": {
+      "post": {
+        "tags": [
+          "site"
+        ],
+        "summary": "Uploads a font as the raw request body: WOFF2, at most 2 MB. It is\nserved by this instance; visitors' browsers never fetch fonts elsewhere.",
+        "operationId": "upload_font",
+        "parameters": [
+          {
+            "name": "name",
+            "in": "query",
+            "description": "The name shown in the admin area, for example \"Studio Sans\".",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "X-CSRF-Token",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "font/woff2": {
+              "schema": {
+                "type": "array",
+                "items": {
+                  "type": "integer",
+                  "format": "int32",
+                  "minimum": 0
+                }
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UploadedFont"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Not a WOFF2 font, or no name",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/fonts/{id}": {
+      "delete": {
+        "tags": [
+          "site"
+        ],
+        "summary": "Deletes an uploaded font. Refused while the site uses it.",
+        "operationId": "delete_font",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "X-CSRF-Token",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {},
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The site uses this font",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/admin/jobs/failed": {
       "get": {
         "tags": [
@@ -2372,6 +2513,34 @@
           }
         }
       },
+      "CustomPalette": {
+        "type": "object",
+        "description": "A custom palette: `#rrggbb` per colour token, for light and dark mode.",
+        "required": [
+          "light",
+          "dark"
+        ],
+        "properties": {
+          "dark": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            },
+            "propertyNames": {
+              "type": "string"
+            }
+          },
+          "light": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            },
+            "propertyNames": {
+              "type": "string"
+            }
+          }
+        }
+      },
       "EndedSessions": {
         "type": "object",
         "required": [
@@ -3080,7 +3249,8 @@
           "header_links",
           "footer_links",
           "legal_notice_url",
-          "privacy_url"
+          "privacy_url",
+          "theme"
         ],
         "properties": {
           "copyright_notice": {
@@ -3151,6 +3321,10 @@
           },
           "subtitle": {
             "type": "string"
+          },
+          "theme": {
+            "$ref": "#/components/schemas/SiteTheme",
+            "description": "Palette and fonts."
           }
         }
       },
@@ -3202,6 +3376,34 @@
           }
         }
       },
+      "SiteTheme": {
+        "type": "object",
+        "required": [
+          "palette",
+          "custom_palette",
+          "fonts",
+          "uploaded_fonts"
+        ],
+        "properties": {
+          "custom_palette": {
+            "$ref": "#/components/schemas/CustomPalette",
+            "description": "The custom palette's colours, used when `palette` is `custom`."
+          },
+          "fonts": {
+            "$ref": "#/components/schemas/ThemeFonts"
+          },
+          "palette": {
+            "type": "string",
+            "description": "`darkroom`, `paper`, `slate`, `forest` or `custom`."
+          },
+          "uploaded_fonts": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/UploadedFont"
+            }
+          }
+        }
+      },
       "SortOrder": {
         "type": "string",
         "description": "How an album sorts its photos and videos.",
@@ -3210,6 +3412,22 @@
           "capture_desc",
           "manual"
         ]
+      },
+      "ThemeFonts": {
+        "type": "object",
+        "description": "The fonts for headings and text: a bundled font's name, or\n`upload:<id>` for an uploaded one.",
+        "required": [
+          "heading",
+          "text"
+        ],
+        "properties": {
+          "heading": {
+            "type": "string"
+          },
+          "text": {
+            "type": "string"
+          }
+        }
       },
       "TrashEntry": {
         "type": "object",
@@ -3327,6 +3545,27 @@
           }
         ],
         "description": "What happened to an uploaded file."
+      },
+      "UploadedFont": {
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "url"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string",
+            "description": "The name the admin gave it."
+          },
+          "url": {
+            "type": "string"
+          }
+        }
       },
       "UserInfo": {
         "type": "object",

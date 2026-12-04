@@ -97,6 +97,43 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/fonts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Uploads a font as the raw request body: WOFF2, at most 2 MB. It is
+         *     served by this instance; visitors' browsers never fetch fonts elsewhere.
+         */
+        post: operations["upload_font"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/fonts/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Deletes an uploaded font. Refused while the site uses it. */
+        delete: operations["delete_font"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/jobs/failed": {
         parameters: {
             query?: never;
@@ -767,6 +804,15 @@ export interface components {
             slug: string;
             title: string;
         };
+        /** @description A custom palette: `#rrggbb` per colour token, for light and dark mode. */
+        CustomPalette: {
+            dark: {
+                [key: string]: string;
+            };
+            light: {
+                [key: string]: string;
+            };
+        };
         EndedSessions: {
             /** Format: int64 */
             ended: number;
@@ -1036,6 +1082,8 @@ export interface components {
             name: string;
             privacy_url: string;
             subtitle: string;
+            /** @description Palette and fonts. */
+            theme: components["schemas"]["SiteTheme"];
         };
         /** @description A link in the header or footer, labelled per language. */
         SiteLink: {
@@ -1052,11 +1100,27 @@ export interface components {
             /** Format: int32 */
             width?: number | null;
         };
+        SiteTheme: {
+            /** @description The custom palette's colours, used when `palette` is `custom`. */
+            custom_palette: components["schemas"]["CustomPalette"];
+            fonts: components["schemas"]["ThemeFonts"];
+            /** @description `darkroom`, `paper`, `slate`, `forest` or `custom`. */
+            palette: string;
+            uploaded_fonts: components["schemas"]["UploadedFont"][];
+        };
         /**
          * @description How an album sorts its photos and videos.
          * @enum {string}
          */
         SortOrder: "capture_asc" | "capture_desc" | "manual";
+        /**
+         * @description The fonts for headings and text: a bundled font's name, or
+         *     `upload:<id>` for an uploaded one.
+         */
+        ThemeFonts: {
+            heading: string;
+            text: string;
+        };
         /** @description Something in the trash. */
         TrashEntry: {
             /** @description For photos: the album they come back to. */
@@ -1096,6 +1160,13 @@ export interface components {
             reason: string;
             /** @enum {string} */
             status: "rejected";
+        };
+        UploadedFont: {
+            /** Format: uuid */
+            id: string;
+            /** @description The name the admin gave it. */
+            name: string;
+            url: string;
         };
         /** @description The signed-in user. */
         UserInfo: {
@@ -1305,6 +1376,105 @@ export interface operations {
                 content?: never;
             };
             403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    upload_font: {
+        parameters: {
+            query: {
+                /** @description The name shown in the admin area, for example "Studio Sans". */
+                name: string;
+            };
+            header: {
+                "X-CSRF-Token": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "font/woff2": number[];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UploadedFont"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not a WOFF2 font, or no name */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    delete_font: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-CSRF-Token": string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description The site uses this font */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };

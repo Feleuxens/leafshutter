@@ -14,6 +14,7 @@ interface Props {
 const { title, bodyClass } = Astro.props;
 // The uploaded favicon in its sizes, or the bundled one.
 const icons = Astro.locals.site?.icons ?? {};
+const themeStyle = Astro.locals.site?.themeCss ?? '';
 ---
 
 <!doctype html>
@@ -38,6 +39,8 @@ const icons = Astro.locals.site?.icons ?? {};
       </>
     )}
     <title>{title}</title>
+    {/* Palette and fonts from the settings; checked values only (lib/theme.ts). */}
+    {themeStyle && <style is:inline set:html={themeStyle} />}
   </head>
   <body class={bodyClass}>
     <slot />

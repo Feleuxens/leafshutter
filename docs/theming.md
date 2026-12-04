@@ -50,6 +50,7 @@ small metadata text.
 |---|---|---|
 | `--font-sans` | Inter | Interface and text |
 | `--font-mono` | IBM Plex Mono | Metadata lines, badges, breadcrumbs |
+| `--font-heading` | The text font | Page, album and photo titles, the site name |
 | `--text-xs` | 11 px | Metadata lines |
 | `--text-sm` | 14 px | Navigation, buttons, chips |
 | `--text-base` | 16 px | Body text and inputs |
@@ -156,5 +157,11 @@ between photos:
 }
 ```
 
-Fonts in custom CSS must be served by your own instance: the site's content
-security policy blocks fonts and images from other servers.
+Palettes and fonts are also settings: **Settings → Appearance** in the admin
+area. Custom CSS goes on top of them.
+
+Fonts in custom CSS must be served by your own instance. Every page's
+Content-Security-Policy allows fonts, styles, scripts and images only from
+the site itself, so a font from another server (a web font service, a CDN)
+doesn't load. Upload your font under **Settings → Appearance → Your own font**
+instead.

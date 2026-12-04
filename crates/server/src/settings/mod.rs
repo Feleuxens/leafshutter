@@ -400,8 +400,109 @@ pub const PRIVACY_URL: Setting<String> = Setting {
     check: |url| check_url(url),
 };
 
+/// The colour tokens a palette sets, from docs/design.md.
+pub const COLOUR_TOKENS: &[&str] = &[
+    "bg",
+    "surface",
+    "surface-2",
+    "border",
+    "text",
+    "text-muted",
+    "accent-select",
+    "badge-hdr",
+    "danger",
+];
+
+/// Built-in palettes; `custom` uses [`THEME_CUSTOM_PALETTE`].
+pub const PALETTES: &[&str] = &["darkroom", "paper", "slate", "forest", "custom"];
+
+pub const THEME_PALETTE: Setting<String> = Setting {
+    key: "theme.palette",
+    description: "The colour palette: darkroom, paper, slate, forest or custom",
+    default: || "darkroom".to_owned(),
+    check: |palette| {
+        if PALETTES.contains(&palette.as_str()) {
+            Ok(())
+        } else {
+            Err(format!("use one of: {}", PALETTES.join(", ")))
+        }
+    },
+};
+
+/// A custom palette: `#rrggbb` per colour token, for light and dark mode.
+#[derive(
+    Debug, Clone, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize, utoipa::ToSchema,
+)]
+pub struct CustomPalette {
+    pub light: std::collections::BTreeMap<String, String>,
+    pub dark: std::collections::BTreeMap<String, String>,
+}
+
+pub fn is_hex_colour(value: &str) -> bool {
+    value.len() == 7 && value.starts_with('#') && value[1..].bytes().all(|b| b.is_ascii_hexdigit())
+}
+
+pub const THEME_CUSTOM_PALETTE: Setting<CustomPalette> = Setting {
+    key: "theme.custom_palette",
+    description: "Colours of the custom palette, per mode and token, as #rrggbb",
+    default: CustomPalette::default,
+    check: |palette| {
+        for (mode, colours) in [("light", &palette.light), ("dark", &palette.dark)] {
+            for (token, value) in colours {
+                if !COLOUR_TOKENS.contains(&token.as_str()) {
+                    return Err(format!("{token} is not a colour token"));
+                }
+                if !is_hex_colour(value) {
+                    return Err(format!("{mode} {token}: use a colour like #1a2b3c"));
+                }
+            }
+        }
+        Ok(())
+    },
+};
+
+/// The fonts for headings and text: a bundled font's name, or
+/// `upload:<id>` for an uploaded one.
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize, utoipa::ToSchema)]
+pub struct ThemeFonts {
+    pub heading: String,
+    pub text: String,
+}
+
+fn check_font(font: &str) -> Result<(), String> {
+    let bundled = !font.is_empty()
+        && font.len() <= 40
+        && font
+            .bytes()
+            .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-');
+    let uploaded = font
+        .strip_prefix("upload:")
+        .is_some_and(|id| uuid::Uuid::parse_str(id).is_ok());
+    if bundled || uploaded {
+        Ok(())
+    } else {
+        Err(format!("{font} is not a font"))
+    }
+}
+
+pub const THEME_FONTS: Setting<ThemeFonts> = Setting {
+    key: "theme.fonts",
+    description: "Fonts for headings and text",
+    default: || ThemeFonts {
+        heading: "inter".to_owned(),
+        text: "inter".to_owned(),
+    },
+    check: |fonts| {
+        check_font(&fonts.heading)?;
+        check_font(&fonts.text)
+    },
+};
+
 /// Every setting an admin can edit.
 pub static ALL: &[&dyn Definition] = &[
+    &THEME_PALETTE,
+    &THEME_CUSTOM_PALETTE,
+    &THEME_FONTS,
     &SITE_NAME,
     &SITE_SUBTITLE,
     &SITE_LANGUAGE,

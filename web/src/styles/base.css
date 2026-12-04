@@ -1,9 +1,7 @@
 /* Base styles and the shared components. Class names starting with ls- are
  * a public interface for custom CSS (see docs/theming.md). */
 
-@import '@fontsource-variable/inter';
-@import '@fontsource/ibm-plex-mono/400.css';
-@import '@fontsource/ibm-plex-mono/500.css';
+@import './fonts.css';
 @import './tokens.css';
 
 *,
@@ -596,4 +594,17 @@ textarea {
 
 .ls-picture img {
   object-fit: cover;
+}
+
+/* Headings use the heading font (the text font unless the theme sets one). */
+h1,
+h2,
+h3,
+.ls-page-title,
+.ls-banner-title,
+.ls-album-tile-title,
+.ls-photo-title,
+.ls-intro-heading,
+.ls-site-name {
+  font-family: var(--font-heading);
 }

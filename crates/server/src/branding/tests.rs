@@ -343,3 +343,204 @@ async fn settings_check_links_and_texts(db: PgPool) {
     assert_eq!(s["header_links"][0]["labels"]["de"], "Alben");
     assert_eq!(s["intro"]["de"]["text"], "Zeile 1\nZeile 2");
 }
+
+async fn send(
+    f: &Fixture,
+    user: &mut User,
+    method: Method,
+    uri: &str,
+    bytes: Vec<u8>,
+) -> (StatusCode, serde_json::Value) {
+    let csrf = user.browser.csrf().await;
+    let cookie = user
+        .browser
+        .cookies
+        .iter()
+        .map(|(k, v)| format!("{k}={v}"))
+        .collect::<Vec<_>>()
+        .join("; ");
+    let request = Request::builder()
+        .method(method)
+        .uri(uri)
+        .header(header::COOKIE, cookie)
+        .header("x-csrf-token", csrf)
+        .header(header::CONTENT_TYPE, "font/woff2")
+        .body(Body::from(bytes))
+        .unwrap();
+    let response = crate::api::router(f.state.clone())
+        .oneshot(request)
+        .await
+        .unwrap();
+    let status = response.status();
+    let body = response.into_body().collect().await.unwrap().to_bytes();
+    (
+        status,
+        serde_json::from_slice(&body).unwrap_or(serde_json::Value::Null),
+    )
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn fonts_are_stored_and_served_here(db: PgPool) {
+    let f = fixture(&db);
+    let mut owner = User::new(&f.state, "olga", "owner").await;
+    let mut editor = User::new(&f.state, "eddie", "editor").await;
+    let font = [b"wOF2".as_slice(), &[7u8; 2000]].concat();
+
+    let (status, _) = send(
+        &f,
+        &mut editor,
+        Method::POST,
+        "/api/v1/admin/fonts?name=Studio",
+        font.clone(),
+    )
+    .await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
+    for (uri, bytes) in [
+        (
+            "/api/v1/admin/fonts?name=Studio",
+            b"<html>not a font".to_vec(),
+        ),
+        ("/api/v1/admin/fonts?name=", font.clone()),
+    ] {
+        assert_eq!(
+            send(&f, &mut owner, Method::POST, uri, bytes).await.0,
+            StatusCode::UNPROCESSABLE_ENTITY
+        );
+    }
+    let too_big = [b"wOF2".as_slice(), &vec![0u8; 2 * 1024 * 1024]].concat();
+    assert_eq!(
+        send(
+            &f,
+            &mut owner,
+            Method::POST,
+            "/api/v1/admin/fonts?name=Big",
+            too_big
+        )
+        .await
+        .0,
+        StatusCode::PAYLOAD_TOO_LARGE
+    );
+
+    let (status, uploaded) = send(
+        &f,
+        &mut owner,
+        Method::POST,
+        "/api/v1/admin/fonts?name=Studio%20Sans",
+        font.clone(),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{uploaded}");
+    let url = uploaded["url"].as_str().unwrap().to_owned();
+    let (status, headers, body) = get(&f, &url).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(headers[header::CONTENT_TYPE], "font/woff2");
+    assert_eq!(body, font);
+    let theme = site(&f).await["theme"].clone();
+    assert_eq!(theme["uploaded_fonts"][0]["name"], "Studio Sans");
+    assert_eq!(theme["palette"], "darkroom");
+    assert_eq!(
+        theme["fonts"],
+        json!({ "heading": "inter", "text": "inter" })
+    );
+
+    // In use: can't be deleted until another font is chosen.
+    let id = uploaded["id"].as_str().unwrap().to_owned();
+    let reply = owner
+        .call(
+            Method::PUT,
+            "/api/v1/admin/settings/theme.fonts",
+            Some(json!({ "value": { "heading": format!("upload:{id}"), "text": "inter" } })),
+        )
+        .await;
+    assert!(reply.status.is_success(), "{}", reply.body);
+    assert_eq!(
+        owner
+            .call(Method::DELETE, &format!("/api/v1/admin/fonts/{id}"), None)
+            .await
+            .status,
+        StatusCode::CONFLICT
+    );
+    owner
+        .call(
+            Method::PUT,
+            "/api/v1/admin/settings/theme.fonts",
+            Some(json!({ "value": { "heading": "inter", "text": "inter" } })),
+        )
+        .await;
+    assert_eq!(
+        owner
+            .call(Method::DELETE, &format!("/api/v1/admin/fonts/{id}"), None)
+            .await
+            .status,
+        StatusCode::NO_CONTENT
+    );
+    assert_eq!(get(&f, &url).await.0, StatusCode::NOT_FOUND);
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn theme_settings_are_checked(db: PgPool) {
+    let f = fixture(&db);
+    let mut owner = User::new(&f.state, "olga", "owner").await;
+    let bad = [
+        ("theme.palette", json!("neon")),
+        (
+            "theme.custom_palette",
+            json!({ "light": { "bg": "red" }, "dark": {} }),
+        ),
+        (
+            "theme.custom_palette",
+            json!({ "light": { "glow": "#ffffff" }, "dark": {} }),
+        ),
+        (
+            "theme.custom_palette",
+            json!({ "light": {}, "dark": { "text": "#fff;}body{" } }),
+        ),
+        (
+            "theme.fonts",
+            json!({ "heading": "Comic Sans", "text": "inter" }),
+        ),
+        (
+            "theme.fonts",
+            json!({ "heading": "inter", "text": "upload:not-an-id" }),
+        ),
+    ];
+    for (key, value) in bad {
+        let reply = owner
+            .call(
+                Method::PUT,
+                &format!("/api/v1/admin/settings/{key}"),
+                Some(json!({ "value": value })),
+            )
+            .await;
+        assert_eq!(
+            reply.status,
+            StatusCode::UNPROCESSABLE_ENTITY,
+            "{key} = {value}"
+        );
+    }
+    let good = [
+        ("theme.palette", json!("custom")),
+        (
+            "theme.custom_palette",
+            json!({ "light": { "bg": "#fafafa", "text": "#111111" }, "dark": { "bg": "#000000" } }),
+        ),
+        (
+            "theme.fonts",
+            json!({ "heading": "fraunces", "text": "source-serif-4" }),
+        ),
+    ];
+    for (key, value) in good {
+        let reply = owner
+            .call(
+                Method::PUT,
+                &format!("/api/v1/admin/settings/{key}"),
+                Some(json!({ "value": value })),
+            )
+            .await;
+        assert!(reply.status.is_success(), "{key}: {}", reply.body);
+    }
+    let theme = site(&f).await["theme"].clone();
+    assert_eq!(theme["palette"], "custom");
+    assert_eq!(theme["custom_palette"]["light"]["bg"], "#fafafa");
+    assert_eq!(theme["fonts"]["heading"], "fraunces");
+}

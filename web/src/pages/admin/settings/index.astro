@@ -1,12 +1,13 @@
 ---
 // Site settings: identity, logo and favicon, intro, links, legal links.
 // Admins only.
-import { atLeast, isRole } from '../../admin/nav';
-import { adminApi } from '../../admin/server';
-import { SiteSettings, type SiteValues } from '../../components/admin/SiteSettings';
-import { t } from '../../i18n';
-import AdminLayout from '../../layouts/AdminLayout.astro';
-import { DEFAULT_SITE } from '../../site';
+import { atLeast, isRole } from '../../../admin/nav';
+import { adminApi } from '../../../admin/server';
+import { SiteSettings, type SiteValues } from '../../../components/admin/SiteSettings';
+import { t } from '../../../i18n';
+import AdminLayout from '../../../layouts/AdminLayout.astro';
+import SettingsTabs from '../../../components/admin/SettingsTabs.astro';
+import { DEFAULT_SITE } from '../../../site';
 
 const lang = Astro.locals.lang;
 const user = Astro.locals.user!;
@@ -39,6 +40,7 @@ const initial: SiteValues = {
   <div class="ls-admin-head">
     <h1 class="ls-admin-title">{t(lang, 'site.title')}</h1>
   </div>
+  <SettingsTabs />
   <SiteSettings
     client:only="react"
     lang={lang}

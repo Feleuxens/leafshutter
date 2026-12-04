@@ -44,6 +44,8 @@ pub struct SiteInfo {
     pub footer_links: Vec<SiteLink>,
     pub legal_notice_url: String,
     pub privacy_url: String,
+    /// Palette and fonts.
+    pub theme: SiteTheme,
 }
 
 /// The site's name, logo, icons, texts and links, for every page. Changes
@@ -72,6 +74,7 @@ pub async fn site_info(State(state): State<AppState>) -> Result<Json<SiteInfo>, 
         footer_links: s.get(&settings::FOOTER_LINKS).await?,
         legal_notice_url: s.get(&settings::LEGAL_NOTICE_URL).await?,
         privacy_url: s.get(&settings::PRIVACY_URL).await?,
+        theme: theme(&state).await?,
     }))
 }
 
@@ -164,4 +167,196 @@ pub async fn remove_branding(
         .await
         .map_err(ApiError::from)?;
     Ok(StatusCode::NO_CONTENT)
+}
+
+// --- Theme and fonts -------------------------------------------------------------
+
+#[derive(Debug, Serialize, ToSchema)]
+pub struct UploadedFont {
+    pub id: uuid::Uuid,
+    /// The name the admin gave it.
+    pub name: String,
+    pub url: String,
+}
+
+#[derive(Debug, Serialize, ToSchema)]
+pub struct SiteTheme {
+    /// `darkroom`, `paper`, `slate`, `forest` or `custom`.
+    pub palette: String,
+    /// The custom palette's colours, used when `palette` is `custom`.
+    pub custom_palette: settings::CustomPalette,
+    pub fonts: settings::ThemeFonts,
+    pub uploaded_fonts: Vec<UploadedFont>,
+}
+
+pub(super) async fn theme(state: &AppState) -> Result<SiteTheme, ApiError> {
+    let s = &state.settings;
+    let uploaded_fonts = sqlx::query!("SELECT id, name FROM site_fonts ORDER BY created_at")
+        .fetch_all(&state.db)
+        .await?
+        .into_iter()
+        .map(|f| UploadedFont {
+            url: font_url(f.id),
+            id: f.id,
+            name: f.name,
+        })
+        .collect();
+    Ok(SiteTheme {
+        palette: s.get(&settings::THEME_PALETTE).await?,
+        custom_palette: s.get(&settings::THEME_CUSTOM_PALETTE).await?,
+        fonts: s.get(&settings::THEME_FONTS).await?,
+        uploaded_fonts,
+    })
+}
+
+fn font_url(id: uuid::Uuid) -> String {
+    format!("/media/site/fonts/{}.woff2", id.simple())
+}
+
+/// Largest font upload, in bytes.
+const MAX_FONT: usize = 2 * 1024 * 1024;
+
+#[derive(Debug, serde::Deserialize, utoipa::IntoParams)]
+pub struct FontQuery {
+    /// The name shown in the admin area, for example "Studio Sans".
+    pub name: String,
+}
+
+/// Uploads a font as the raw request body: WOFF2, at most 2 MB. It is
+/// served by this instance; visitors' browsers never fetch fonts elsewhere.
+#[utoipa::path(
+    post,
+    path = "/api/v1/admin/fonts",
+    tag = "site",
+    params(FontQuery, ("X-CSRF-Token" = String, Header)),
+    request_body(content = Vec<u8>, content_type = "font/woff2"),
+    responses(
+        (status = CREATED, body = UploadedFont),
+        (status = FORBIDDEN, body = ErrorBody),
+        (status = PAYLOAD_TOO_LARGE, body = ErrorBody),
+        (status = UNPROCESSABLE_ENTITY, body = ErrorBody, description = "Not a WOFF2 font, or no name"),
+    )
+)]
+pub async fn upload_font(
+    State(state): State<AppState>,
+    CurrentUser(user): CurrentUser,
+    axum::extract::Query(query): axum::extract::Query<FontQuery>,
+    body: Body,
+) -> Result<(StatusCode, Json<UploadedFont>), ApiError> {
+    user.permit(InstanceAction::ManageSettings)?;
+    let name = query.name.trim().to_owned();
+    if name.is_empty() || name.chars().count() > 60 || name.chars().any(char::is_control) {
+        return Err(ApiError::Invalid(
+            "give the font a name of up to 60 characters".into(),
+        ));
+    }
+    let bytes = axum::body::to_bytes(body, MAX_FONT)
+        .await
+        .map_err(|_| ApiError::TooLarge("the font is larger than 2 MB".into()))?;
+    // Every WOFF2 file starts with this signature.
+    if !bytes.starts_with(b"wOF2") {
+        return Err(ApiError::Invalid("upload the font as WOFF2".into()));
+    }
+    let staged = tempfile::NamedTempFile::new().map_err(anyhow::Error::from)?;
+    std::fs::write(staged.path(), &bytes).map_err(anyhow::Error::from)?;
+    let relative = crate::storage::Storage::random_path("woff2");
+    state
+        .storage
+        .put(staged.path(), &relative)
+        .map_err(anyhow::Error::from)?;
+    let id = crate::db::new_id();
+    sqlx::query!(
+        "INSERT INTO site_fonts (id, name, storage_path, byte_size) VALUES ($1, $2, $3, $4)",
+        id,
+        name,
+        relative,
+        i32::try_from(bytes.len()).unwrap_or(i32::MAX),
+    )
+    .execute(&state.db)
+    .await?;
+    Ok((
+        StatusCode::CREATED,
+        Json(UploadedFont {
+            url: font_url(id),
+            id,
+            name,
+        }),
+    ))
+}
+
+/// Deletes an uploaded font. Refused while the site uses it.
+#[utoipa::path(
+    delete,
+    path = "/api/v1/admin/fonts/{id}",
+    tag = "site",
+    params(("id" = uuid::Uuid, Path), ("X-CSRF-Token" = String, Header)),
+    responses(
+        (status = NO_CONTENT),
+        (status = FORBIDDEN, body = ErrorBody),
+        (status = NOT_FOUND, body = ErrorBody),
+        (status = CONFLICT, body = ErrorBody, description = "The site uses this font"),
+    )
+)]
+pub async fn delete_font(
+    State(state): State<AppState>,
+    CurrentUser(user): CurrentUser,
+    Path(id): Path<uuid::Uuid>,
+) -> Result<StatusCode, ApiError> {
+    user.permit(InstanceAction::ManageSettings)?;
+    let fonts = state.settings.get(&settings::THEME_FONTS).await?;
+    let reference = format!("upload:{id}");
+    if fonts.heading == reference || fonts.text == reference {
+        return Err(ApiError::Conflict(
+            "the site uses this font; choose another one first".into(),
+        ));
+    }
+    let path: Option<String> = sqlx::query_scalar!(
+        "DELETE FROM site_fonts WHERE id = $1 RETURNING storage_path",
+        id
+    )
+    .fetch_optional(&state.db)
+    .await?;
+    let path = path.ok_or(ApiError::NotFound)?;
+    state.storage.delete(&path).map_err(anyhow::Error::from)?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+/// `GET /media/site/fonts/{id}.woff2`: an uploaded font.
+pub async fn serve_font(
+    State(state): State<AppState>,
+    Path(file): Path<String>,
+) -> axum::response::Response {
+    use axum::http::{HeaderValue, header};
+    use axum::response::IntoResponse;
+    let Some(id) = file
+        .strip_suffix(".woff2")
+        .and_then(|id| uuid::Uuid::try_parse(id).ok())
+    else {
+        return StatusCode::NOT_FOUND.into_response();
+    };
+    let path: Option<String> =
+        sqlx::query_scalar!("SELECT storage_path FROM site_fonts WHERE id = $1", id)
+            .fetch_optional(&state.db)
+            .await
+            .ok()
+            .flatten();
+    let Some(bytes) = (match path.and_then(|p| state.storage.path(&p).ok()) {
+        Some(full) => tokio::fs::read(full).await.ok(),
+        None => None,
+    }) else {
+        return StatusCode::NOT_FOUND.into_response();
+    };
+    let mut response = (StatusCode::OK, Body::from(bytes)).into_response();
+    let headers = response.headers_mut();
+    headers.insert(header::CONTENT_TYPE, HeaderValue::from_static("font/woff2"));
+    // The address names the file for good: a new upload gets a new one.
+    headers.insert(
+        header::CACHE_CONTROL,
+        HeaderValue::from_static("public, max-age=31536000, immutable"),
+    );
+    headers.insert(
+        header::X_CONTENT_TYPE_OPTIONS,
+        HeaderValue::from_static("nosniff"),
+    );
+    response
 }

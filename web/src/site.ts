@@ -3,6 +3,7 @@
 // page view.
 import type { components } from './api/schema';
 import { isLanguage, t, type Language } from './i18n';
+import { themeCss } from './lib/theme';
 
 export type SiteInfo = components['schemas']['SiteInfo'];
 type ApiLink = components['schemas']['SiteLink'];
@@ -25,6 +26,8 @@ export interface Site {
   copyright: string;
   intro: { label: string; heading: string; text: string };
   privacyUrl?: string;
+  /** Palette and fonts as CSS; empty for the defaults. */
+  themeCss: string;
 }
 
 /** What a fresh instance shows, and what pages use if the API is down. */
@@ -41,6 +44,12 @@ export const DEFAULT_SITE: SiteInfo = {
   footer_links: [],
   legal_notice_url: '',
   privacy_url: '',
+  theme: {
+    palette: 'darkroom',
+    custom_palette: { light: {}, dark: {} },
+    fonts: { heading: 'inter', text: 'inter' },
+    uploaded_fonts: [],
+  },
 };
 
 export function isExternal(href: string): boolean {
@@ -110,6 +119,7 @@ export function siteFor(info: SiteInfo, lang: Language): Site {
     copyright: info.copyright_notice.trim() || `© ${new Date().getFullYear()} ${info.name}`,
     intro,
     privacyUrl: info.privacy_url.trim() || undefined,
+    themeCss: themeCss(info.theme),
   };
 }
 

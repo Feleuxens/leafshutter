@@ -1,0 +1,36 @@
+---
+// Appearance: palette and fonts, with a live preview. Admins only.
+import { atLeast, isRole } from '../../../admin/nav';
+import { adminApi } from '../../../admin/server';
+import { AppearanceSettings } from '../../../components/admin/AppearanceSettings';
+import SettingsTabs from '../../../components/admin/SettingsTabs.astro';
+import { t } from '../../../i18n';
+import AdminLayout from '../../../layouts/AdminLayout.astro';
+import { DEFAULT_SITE } from '../../../site';
+
+const lang = Astro.locals.lang;
+const user = Astro.locals.user!;
+if (!atLeast(isRole(user.role) ? user.role : 'viewer', 'admin')) {
+  return Astro.redirect('/admin', 302);
+}
+const { data: site = DEFAULT_SITE } = await adminApi(Astro).GET('/api/v1/site');
+const theme = site.theme;
+const initial = {
+  palette: theme.palette,
+  custom: { light: { ...theme.custom_palette.light }, dark: { ...theme.custom_palette.dark } },
+  fonts: { ...theme.fonts },
+};
+---
+
+<AdminLayout title={t(lang, 'settings.tab.appearance')}>
+  <div class="ls-admin-head">
+    <h1 class="ls-admin-title">{t(lang, 'site.title')}</h1>
+  </div>
+  <SettingsTabs />
+  <AppearanceSettings
+    client:only="react"
+    lang={lang}
+    initial={initial}
+    uploaded={theme.uploaded_fonts}
+  />
+</AdminLayout>

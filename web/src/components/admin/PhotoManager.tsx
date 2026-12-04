@@ -1,0 +1,359 @@
+// An album's photos in the admin area: select many (click, Shift for a range,
+// Ctrl/Cmd+A for all, drag across on phones), then move them, make one the
+// cover, trash them, or edit title and description together. In manual
+// order, selected photos can be dragged to a new place. Escape clears.
+import { useCallback, useEffect, useRef, useState, type DragEvent, type TouchEvent } from 'react';
+
+import {
+  all,
+  dragRange,
+  EMPTY,
+  extend,
+  moveBefore,
+  toggle,
+  type Selection,
+} from '../../admin/selection';
+import { browserApi, csrfHeader } from '../../api/browser';
+import type { components } from '../../api/schema';
+import { t, type Language, type MessageKey } from '../../i18n';
+import { Thumb } from './Thumb';
+
+type Item = components['schemas']['AlbumItem'];
+
+interface Props {
+  lang: Language;
+  album: string;
+  items: Item[];
+  manual: boolean;
+  /** Albums the photos can move to. */
+  targets: { id: string; label: string }[];
+}
+
+export function PhotoManager({ lang, album, items: initial, manual, targets }: Props) {
+  const tr = (k: MessageKey, values?: Record<string, string>) => t(lang, k, values);
+  const [items, setItems] = useState(initial);
+  const [selection, setSelection] = useState<Selection>(EMPTY);
+  const [title, setTitle] = useState('');
+  const [description, setDescription] = useState('');
+  const [target, setTarget] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [status, setStatus] = useState<{ kind: 'ok' | 'error'; text: string }>();
+  const [dragged, setDragged] = useState<string>();
+  const touchDrag = useRef<{ start: string; before: Selection } | null>(null);
+  const [sheetOpen, setSheetOpen] = useState(false);
+  // Reordering by drag is for mice; on touch screens dragging selects.
+  const [touch, setTouch] = useState(false);
+  useEffect(() => {
+    const query = window.matchMedia('(pointer: coarse)');
+    const update = () => setTouch(query.matches);
+    update();
+    query.addEventListener('change', update);
+    return () => query.removeEventListener('change', update);
+  }, []);
+  const order = items.map((i) => i.id);
+  const chosen = items.filter((i) => selection.ids.has(i.id));
+  const count = chosen.length;
+
+  // Keyboard: Ctrl/Cmd+A selects all, Escape clears.
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if ((event.target as HTMLElement | null)?.closest('input, textarea, select')) return;
+      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'a') {
+        event.preventDefault();
+        setSelection(all(items.map((i) => i.id)));
+      } else if (event.key === 'Escape') {
+        setSelection(EMPTY);
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [items]);
+
+  // The title field shows the shared title, or a hint that the photos differ.
+  const sharedTitle = () => {
+    const titles = new Set(chosen.map((i) => i.title));
+    return titles.size === 1 ? [...titles][0] : undefined;
+  };
+
+  const report = useCallback(
+    (result: components['schemas']['TrashBatchResult'] | undefined, done: MessageKey) => {
+      if (!result) {
+        setStatus({ kind: 'error', text: tr('settings.failed') });
+      } else if (result.failed.length > 0) {
+        const names = result.failed
+          .map((f) => {
+            const item = items.find((i) => i.id === f.id);
+            return `${item?.title || item?.filename || f.id} (${f.message})`;
+          })
+          .join(', ');
+        setStatus({ kind: 'error', text: tr('photos.failed', { names }) });
+      } else {
+        setStatus({ kind: 'ok', text: tr(done, { count: String(result.done.length) }) });
+      }
+    },
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [items, lang],
+  );
+
+  async function batch(changes: components['schemas']['MediaChanges'], done: MessageKey) {
+    setBusy(true);
+    setStatus(undefined);
+    const ids = chosen.map((i) => i.id);
+    const { data } = await browserApi()
+      .POST('/api/v1/media/batch', {
+        params: { header: await csrfHeader() },
+        body: { items: ids, changes },
+      })
+      .catch(() => ({ data: undefined }));
+    setBusy(false);
+    report(data, done);
+    if (!data) return;
+    const ok = new Set(data.done);
+    // Show the changes at once: edited values, moved and trashed photos gone.
+    setItems((list) =>
+      list
+        .filter(
+          (i) => !(ok.has(i.id) && (changes.trash || (changes.album && changes.album !== album))),
+        )
+        .map((i) => (ok.has(i.id) ? { ...i, title: changes.title ?? i.title } : i)),
+    );
+    setSelection({
+      ids: new Set(
+        [...selection.ids].filter((id) => !ok.has(id) || !(changes.trash || changes.album)),
+      ),
+    });
+  }
+
+  async function apply() {
+    const changes: components['schemas']['MediaChanges'] = {};
+    if (title.trim()) changes.title = title.trim();
+    if (description.trim()) changes.description = description.trim();
+    if (!changes.title && !changes.description) {
+      setStatus({ kind: 'error', text: tr('photos.nothingToApply') });
+      return;
+    }
+    await batch(changes, 'photos.applied');
+    setTitle('');
+    setDescription('');
+  }
+
+  async function setCover() {
+    const [photo] = chosen;
+    const { response } = await browserApi()
+      .PATCH('/api/v1/albums/{id}', {
+        params: { path: { id: album }, header: await csrfHeader() },
+        body: { cover: photo.id },
+      })
+      .catch(() => ({ response: undefined }));
+    setStatus(
+      response?.ok
+        ? { kind: 'ok', text: tr('photos.coverSet') }
+        : { kind: 'error', text: tr('settings.failed') },
+    );
+  }
+
+  async function reorder(targetId: string) {
+    const moving = selection.ids.has(dragged ?? '') ? selection.ids : new Set([dragged!]);
+    if (moving.has(targetId)) return;
+    const next = moveBefore(order, moving, targetId);
+    const previous = items;
+    setItems(next.map((id) => items.find((i) => i.id === id)!));
+    const { response } = await browserApi()
+      .POST('/api/v1/albums/{id}/media/order', {
+        params: { path: { id: album }, header: await csrfHeader() },
+        body: { items: order.filter((id) => moving.has(id)), before: targetId },
+      })
+      .catch(() => ({ response: undefined }));
+    if (!response?.ok) {
+      setItems(previous);
+      setStatus({ kind: 'error', text: tr('settings.failed') });
+    }
+  }
+
+  function click(id: string, shift: boolean) {
+    setSelection((s) => (shift ? extend(s, id, order) : toggle(s, id)));
+  }
+
+  // Phones: tap selects; dragging across photos selects the range. Touch
+  // events, because the browser may cancel the pointer to scroll.
+  function onTouchStart(event: TouchEvent, id: string) {
+    if (selection.ids.size === 0 || event.touches.length !== 1) return;
+    touchDrag.current = { start: id, before: selection };
+  }
+  function onTouchMove(event: TouchEvent) {
+    const drag = touchDrag.current;
+    const point = event.touches[0];
+    if (!drag || !point) return;
+    const under = document
+      .elementFromPoint(point.clientX, point.clientY)
+      ?.closest<HTMLElement>('[data-photo]');
+    const id = under?.dataset.photo;
+    if (id && id !== drag.start) setSelection(dragRange(drag.before, drag.start, id, order));
+  }
+
+  return (
+    <div className="ls-photo-manager" data-selecting={count > 0 || undefined}>
+      {count > 0 && (
+        <div className="ls-select-bar" role="toolbar" aria-label={tr('photos.actions')}>
+          <strong>{tr('photos.selected', { count: String(count) })}</strong>
+          <button type="button" className="ls-link-button" onClick={() => setSelection(all(order))}>
+            {tr('photos.selectAll', { count: String(items.length) })}
+          </button>
+          <span className="ls-select-actions">
+            <select
+              aria-label={tr('photos.moveTo')}
+              value={target}
+              onChange={(e) => setTarget(e.target.value)}
+            >
+              <option value="">{tr('photos.moveTo')}</option>
+              {targets
+                .filter((a) => a.id !== album)
+                .map((a) => (
+                  <option key={a.id} value={a.id}>
+                    {a.label}
+                  </option>
+                ))}
+            </select>
+            <button
+              type="button"
+              className="ls-button ls-button--secondary"
+              disabled={busy || !target}
+              onClick={() => void batch({ album: target }, 'photos.moved')}
+            >
+              {tr('photos.move')}
+            </button>
+            <button
+              type="button"
+              className="ls-button ls-button--secondary"
+              disabled={busy || count !== 1}
+              onClick={() => void setCover()}
+            >
+              {tr('photos.cover')}
+            </button>
+            <button
+              type="button"
+              className="ls-button ls-button--danger"
+              disabled={busy}
+              onClick={() => void batch({ trash: true }, 'photos.trashed')}
+            >
+              {tr('photos.trash')}
+            </button>
+          </span>
+        </div>
+      )}
+      <p
+        className={status?.kind === 'error' ? 'ls-form-error' : 'ls-settings-status'}
+        role="status"
+      >
+        {status?.text}
+      </p>
+      <div className="ls-manager-body">
+        <div>
+          <p className="ls-field-hint">{tr(manual ? 'photos.hintManual' : 'photos.hint')}</p>
+          <ul
+            className="ls-admin-grid"
+            role="list"
+            onTouchMove={onTouchMove}
+            onTouchEnd={() => (touchDrag.current = null)}
+            onTouchCancel={() => (touchDrag.current = null)}
+          >
+            {items.map((item) => {
+              const isSelected = selection.ids.has(item.id);
+              return (
+                <li
+                  key={item.id}
+                  className="ls-admin-tile"
+                  data-photo={item.id}
+                  data-selected={isSelected || undefined}
+                  draggable={manual && !touch}
+                  onDragStart={(e: DragEvent) => {
+                    setDragged(item.id);
+                    e.dataTransfer.effectAllowed = 'move';
+                  }}
+                  onDragOver={(e: DragEvent) => {
+                    if (dragged) e.preventDefault();
+                  }}
+                  onDrop={(e: DragEvent) => {
+                    e.preventDefault();
+                    void reorder(item.id);
+                    setDragged(undefined);
+                  }}
+                  onDragEnd={() => setDragged(undefined)}
+                  onTouchStart={(e) => onTouchStart(e, item.id)}
+                  onClick={(e) => click(item.id, e.shiftKey)}
+                >
+                  <Thumb
+                    image={item.image}
+                    sizes="(max-width: 48rem) 33vw, 180px"
+                    className="ls-thumb ls-thumb--tile"
+                    alt={item.title || item.filename || ''}
+                  />
+                  <input
+                    type="checkbox"
+                    className="ls-tile-check"
+                    aria-label={item.title || item.filename || item.id}
+                    checked={isSelected}
+                    onClick={(e) => e.stopPropagation()}
+                    onChange={(e) => click(item.id, (e.nativeEvent as MouseEvent).shiftKey)}
+                  />
+                  {!item.processed && (
+                    <span className="ls-badge ls-badge--on-photo ls-admin-tile-state">
+                      {tr('admin.album.processing')}
+                    </span>
+                  )}
+                </li>
+              );
+            })}
+          </ul>
+        </div>
+        {count > 0 && (
+          <aside
+            className="ls-edit-panel"
+            data-open={sheetOpen || undefined}
+            aria-label={tr('photos.edit', { count: String(count) })}
+          >
+            {/* On phones a bottom sheet: collapsed to this bar until opened,
+                so the photos stay visible while selecting. */}
+            <button
+              type="button"
+              className="ls-edit-panel-toggle"
+              aria-expanded={sheetOpen}
+              onClick={() => setSheetOpen((o) => !o)}
+            >
+              <h2>{tr('photos.edit', { count: String(count) })}</h2>
+            </button>
+            {/* Category, tags and time correction (v1) join here as further fields. */}
+            <label className="ls-field">
+              <span className="ls-field-label">{tr('photos.title')}</span>
+              <input
+                value={title}
+                maxLength={200}
+                placeholder={sharedTitle() || tr('photos.differ')}
+                onChange={(e) => setTitle(e.target.value)}
+              />
+            </label>
+            <label className="ls-field">
+              <span className="ls-field-label">{tr('photos.description')}</span>
+              <textarea
+                value={description}
+                maxLength={5000}
+                rows={4}
+                placeholder={tr('photos.keep')}
+                onChange={(e) => setDescription(e.target.value)}
+              />
+            </label>
+            <p className="ls-field-hint">{tr('photos.emptyKeeps')}</p>
+            <button
+              type="button"
+              className="ls-button ls-button--primary"
+              disabled={busy}
+              onClick={() => void apply()}
+            >
+              {tr('photos.apply', { count: String(count) })}
+            </button>
+          </aside>
+        )}
+      </div>
+    </div>
+  );
+}

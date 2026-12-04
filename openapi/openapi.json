@@ -2057,6 +2057,74 @@
         }
       }
     },
+    "/api/v1/media/batch": {
+      "post": {
+        "tags": [
+          "media"
+        ],
+        "summary": "Edits or moves many photos and videos in one request. Each item is\nchecked on its own; the answer lists those that failed and why.",
+        "operationId": "edit_batch",
+        "parameters": [
+          {
+            "name": "X-CSRF-Token",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MediaBatch"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TrashBatchResult"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The target album doesn't exist",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/media/{id}": {
       "delete": {
         "tags": [
@@ -2922,6 +2990,54 @@
             "type": "string",
             "description": "Album titles on tiles: `over` the photo or `below` it.",
             "default": "over"
+          }
+        }
+      },
+      "MediaBatch": {
+        "type": "object",
+        "required": [
+          "items",
+          "changes"
+        ],
+        "properties": {
+          "changes": {
+            "$ref": "#/components/schemas/MediaChanges"
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Short IDs of the photos and videos."
+          }
+        }
+      },
+      "MediaChanges": {
+        "type": "object",
+        "description": "Changes for many photos and videos at once. Fields left out keep each\nitem's own value.",
+        "properties": {
+          "album": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Short ID of the album to move them to."
+          },
+          "description": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "title": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "trash": {
+            "type": "boolean",
+            "description": "Move them to the trash."
           }
         }
       },

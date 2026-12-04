@@ -3,7 +3,8 @@
 // the actions for it. Only for users who may change the album.
 import { dateRange } from '../../../../admin/albums';
 import { READY } from '../../../../admin/nav';
-import { adminApi } from '../../../../admin/server';
+import { adminApi, albumPaths } from '../../../../admin/server';
+import { PhotoManager } from '../../../../components/admin/PhotoManager';
 import { LevelBadge } from '../../../../components/admin/LevelBadge';
 import { Thumb } from '../../../../components/admin/Thumb';
 import { t, tCount } from '../../../../i18n';
@@ -12,13 +13,19 @@ import AdminLayout from '../../../../layouts/AdminLayout.astro';
 const lang = Astro.locals.lang;
 const id = Astro.params.id ?? '';
 const api = adminApi(Astro);
-const [{ data: album }, { data: items = [] }] = await Promise.all([
+const [{ data: album }, { data: items = [] }, { data: managed = [] }] = await Promise.all([
   api.GET('/api/v1/albums/{id}', { params: { path: { id } } }),
   api.GET('/api/v1/albums/{id}/media', { params: { path: { id } } }),
+  api.GET('/api/v1/admin/albums'),
 ]);
 if (!album || !album.can_edit) {
   return Astro.rewrite('/404');
 }
+const paths = albumPaths(managed);
+const targets = managed
+  .filter((a) => a.can_edit)
+  .map((a) => ({ id: a.id, label: paths.get(a.id) ?? a.title }))
+  .sort((a, b) => a.label.localeCompare(b.label, lang));
 const levels = {
   public: t(lang, 'level.public'),
   unlisted: t(lang, 'level.unlisted'),
@@ -112,26 +119,14 @@ const publicUrl =
     {items.length === 0 ? (
       <p class="ls-admin-lead">{t(lang, 'admin.album.empty')}</p>
     ) : (
-      <ul class="ls-admin-grid" role="list">
-        {items.map((item) => (
-          <li class="ls-admin-tile">
-            <Thumb
-              image={item.image}
-              sizes="(max-width: 48rem) 33vw, 180px"
-              className="ls-thumb ls-thumb--tile"
-              alt={item.title || item.filename || ''}
-            />
-            {!item.processed && (
-              <span class="ls-badge ls-badge--on-photo ls-admin-tile-state">
-                {t(lang, 'admin.album.processing')}
-              </span>
-            )}
-            {item.kind === 'video' && (
-              <span class="ls-badge ls-badge--video ls-badge--on-photo ls-admin-tile-state">▸</span>
-            )}
-          </li>
-        ))}
-      </ul>
+      <PhotoManager
+        client:load
+        lang={lang}
+        album={album.id}
+        items={items}
+        manual={album.sort_order === 'manual'}
+        targets={targets}
+      />
     )}
   </section>
 </AdminLayout>

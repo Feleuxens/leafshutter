@@ -111,3 +111,123 @@ async fn batches_restore_and_delete_only_what_the_user_may(db: PgPool) {
         1
     );
 }
+
+async fn key(db: &PgPool, item: &str) -> String {
+    sqlx::query_scalar("SELECT media_key FROM media_items WHERE short_id = $1")
+        .bind(item)
+        .fetch_one(db)
+        .await
+        .unwrap()
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn batch_edits_change_only_what_is_given(db: PgPool) {
+    let state = AppState::for_tests(db.clone());
+    let mut anna = User::new(&state, "anna", "editor").await;
+    let mut ben = User::new(&state, "ben", "editor").await;
+    let source = anna.album("Source").await;
+    super::album_tests::set_visibility(&db, &source, "public").await;
+    let public = anna.album("Public target").await;
+    super::album_tests::set_visibility(&db, &public, "public").await;
+    let private = anna.album("Private target").await;
+    let a = add_item(&db, &source, "image", None).await;
+    let b = add_item(&db, &source, "image", None).await;
+    sqlx::query("UPDATE media_items SET description = 'Own text' WHERE short_id = $1")
+        .bind(&b)
+        .execute(&db)
+        .await
+        .unwrap();
+    let bens = ben.album("Ben's").await;
+    let bens_item = add_item(&db, &bens, "image", None).await;
+
+    let reply = anna
+        .call(
+            Method::POST,
+            "/api/v1/media/batch",
+            Some(json!({ "items": [a, b, bens_item], "changes": { "title": "Finish line" } })),
+        )
+        .await;
+    assert_eq!(reply.status, StatusCode::OK, "{}", reply.body);
+    assert_eq!(reply.body["done"].as_array().unwrap().len(), 2);
+    assert_eq!(
+        reply.body["failed"][0]["id"],
+        bens_item.as_str(),
+        "someone else's photo fails, named"
+    );
+    let rows: Vec<(String, String)> =
+        sqlx::query_as("SELECT title, description FROM media_items WHERE short_id = ANY($1) ORDER BY short_id = $2")
+            .bind([a.clone(), b.clone()])
+            .bind(&b)
+            .fetch_all(&db)
+            .await
+            .unwrap();
+    assert_eq!(rows[0], ("Finish line".into(), String::new()));
+    assert_eq!(
+        rows[1],
+        ("Finish line".into(), "Own text".into()),
+        "an untouched field keeps its value"
+    );
+
+    // Moving: to a public album keeps the media key, to a private one renews it.
+    let before = key(&db, &a).await;
+    anna.call(
+        Method::POST,
+        "/api/v1/media/batch",
+        Some(json!({ "items": [a], "changes": { "album": public } })),
+    )
+    .await;
+    assert_eq!(key(&db, &a).await, before);
+    anna.call(
+        Method::POST,
+        "/api/v1/media/batch",
+        Some(json!({ "items": [a], "changes": { "album": private } })),
+    )
+    .await;
+    assert_ne!(key(&db, &a).await, before, "old media links stop working");
+    let album: String = sqlx::query_scalar("SELECT a.short_id FROM media_items m JOIN albums a ON a.id = m.album_id WHERE m.short_id = $1")
+        .bind(&a)
+        .fetch_one(&db)
+        .await
+        .unwrap();
+    assert_eq!(album, private);
+
+    // No moving into someone else's album.
+    let reply = anna
+        .call(
+            Method::POST,
+            "/api/v1/media/batch",
+            Some(json!({ "items": [b], "changes": { "album": bens } })),
+        )
+        .await;
+    assert!(
+        reply.status == StatusCode::NOT_FOUND || reply.status == StatusCode::FORBIDDEN,
+        "{}",
+        reply.status
+    );
+    let reply = anna
+        .call(
+            Method::POST,
+            "/api/v1/media/batch",
+            Some(json!({ "items": [b], "changes": { "trash": true } })),
+        )
+        .await;
+    assert_eq!(reply.body["done"][0], b.as_str());
+    let in_trash = anna.get("/api/v1/admin/trash").await.body;
+    assert!(
+        in_trash
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|e| e["id"] == b.as_str()),
+        "{in_trash}"
+    );
+    let too_long = "x".repeat(201);
+    let reply = anna
+        .call(
+            Method::POST,
+            "/api/v1/media/batch",
+            Some(json!({ "items": [b], "changes": { "title": too_long } })),
+        )
+        .await;
+    assert_eq!(reply.status, StatusCode::UNPROCESSABLE_ENTITY);
+}

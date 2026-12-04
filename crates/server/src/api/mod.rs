@@ -144,6 +144,7 @@ fn api_router() -> OpenApiRouter<AppState> {
         .routes(routes!(admin::list_redirects, admin::delete_redirect))
         .routes(routes!(uploads::upload_result))
         .routes(routes!(media::delete_item))
+        .routes(routes!(media::edit_batch))
         .routes(routes!(media::restore_item))
         .routes(routes!(media::list_trash))
         .routes(routes!(media::restore_batch))

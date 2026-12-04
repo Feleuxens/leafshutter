@@ -46,6 +46,10 @@ fn no_body() -> Option<Value> {
     None
 }
 
+fn empty_media_batch() -> Option<Value> {
+    Some(json!({ "items": [], "changes": {} }))
+}
+
 fn empty_batch() -> Option<Value> {
     Some(json!({ "items": [] }))
 }
@@ -244,6 +248,13 @@ const PRIVATE_ROUTES: &[Case] = &[
         "/api/v1/admin/trash/empty",
         "POST",
         no_body,
+        [UNAUTHORIZED, FORBIDDEN, S::OK, S::OK, S::OK],
+    ),
+    (
+        "POST /api/v1/media/batch",
+        "/api/v1/media/batch",
+        "POST",
+        empty_media_batch,
         [UNAUTHORIZED, FORBIDDEN, S::OK, S::OK, S::OK],
     ),
     (

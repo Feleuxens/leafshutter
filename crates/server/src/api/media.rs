@@ -326,3 +326,127 @@ pub async fn empty_trash(
         .collect();
     Ok(Json(apply(&state, &user, items, true).await))
 }
+
+/// Changes for many photos and videos at once. Fields left out keep each
+/// item's own value.
+#[derive(Debug, Deserialize, ToSchema)]
+pub struct MediaChanges {
+    pub title: Option<String>,
+    pub description: Option<String>,
+    /// Short ID of the album to move them to.
+    pub album: Option<String>,
+    /// Move them to the trash.
+    #[serde(default)]
+    pub trash: bool,
+}
+
+#[derive(Debug, Deserialize, ToSchema)]
+pub struct MediaBatch {
+    /// Short IDs of the photos and videos.
+    pub items: Vec<String>,
+    pub changes: MediaChanges,
+}
+
+/// Edits or moves many photos and videos in one request. Each item is
+/// checked on its own; the answer lists those that failed and why.
+#[utoipa::path(
+    post,
+    path = "/api/v1/media/batch",
+    tag = "media",
+    request_body = MediaBatch,
+    params(("X-CSRF-Token" = String, Header)),
+    responses(
+        (status = OK, body = TrashBatchResult),
+        (status = NOT_FOUND, body = ErrorBody, description = "The target album doesn't exist"),
+        (status = FORBIDDEN, body = ErrorBody),
+        (status = UNPROCESSABLE_ENTITY, body = ErrorBody),
+    )
+)]
+pub async fn edit_batch(
+    State(state): State<AppState>,
+    CurrentUser(user): CurrentUser,
+    Json(batch): Json<MediaBatch>,
+) -> Result<Json<TrashBatchResult>, ApiError> {
+    user.permit(InstanceAction::CreateAlbum)?;
+    let changes = batch.changes;
+    if changes
+        .title
+        .as_ref()
+        .is_some_and(|t| t.chars().count() > 200)
+    {
+        return Err(ApiError::Invalid(
+            "title: use at most 200 characters".into(),
+        ));
+    }
+    if changes
+        .description
+        .as_ref()
+        .is_some_and(|d| d.chars().count() > 5000)
+    {
+        return Err(ApiError::Invalid(
+            "description: use at most 5000 characters".into(),
+        ));
+    }
+    if batch.items.len() > 2000 {
+        return Err(ApiError::Invalid(
+            "items: change at most 2000 at once".into(),
+        ));
+    }
+    // The target album: the user must be allowed to add photos to it.
+    let target = match &changes.album {
+        Some(album) => Some(album_for(&state, &user, album, AlbumAction::ManageMedia).await?),
+        None => None,
+    };
+    let mut result = TrashBatchResult::default();
+    for id in batch.items {
+        let outcome = async {
+            let item = item_for(&state, &user, &id).await?;
+            if item.trashed {
+                return Err(ApiError::NotFound);
+            }
+            let mut tx = state.db.begin().await?;
+            sqlx::query!(
+                "UPDATE media_items SET title = coalesce($2, title), description = coalesce($3, description),
+                        updated_at = now()
+                 WHERE id = $1",
+                item.id,
+                changes.title.as_deref().map(str::trim),
+                changes.description.as_deref(),
+            )
+            .execute(&mut *tx)
+            .await?;
+            if changes.trash {
+                sqlx::query!(
+                    "UPDATE media_items SET trashed_at = now() WHERE id = $1",
+                    item.id
+                )
+                .execute(&mut *tx)
+                .await?;
+            }
+            if let Some(target) = &target {
+                // Moved items go to the end of a manual order. Unless the
+                // new album is public, they get new media keys: people who
+                // could reach the old album keep no way to the files.
+                let key = (target.effective.visibility
+                    != leafshutter_core::visibility::Visibility::Public)
+                    .then(|| leafshutter_core::ids::Secret::generate(&mut rand::rng()).expose().to_owned());
+                sqlx::query!(
+                    "UPDATE media_items SET album_id = $2, manual_sort_key = NULL,
+                            media_key = coalesce($3, media_key), updated_at = now()
+                     WHERE id = $1 AND album_id <> $2",
+                    item.id,
+                    target.row.id,
+                    key,
+                )
+                .execute(&mut *tx)
+                .await?;
+            }
+            tx.commit().await?;
+            Ok(())
+        }
+        .await;
+        result.record(id, outcome);
+    }
+    tracing::info!(done = result.done.len(), failed = result.failed.len(), by = %user.user_id, "photos edited");
+    Ok(Json(result))
+}

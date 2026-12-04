@@ -95,6 +95,10 @@ never carries an unlisted album's secret.
   every field the album's metadata policy hides removed. Colour profile and HDR
   gain maps (including Apple's gain-map parameters in maker notes or XMP)
   survive.
+- For HEIC and HEIF originals, visitors can also download a full-resolution
+  JPEG with the gain map converted to ISO 21496-1. It is offered next to the
+  original, never instead of it. It is a derivative: it carries only the
+  colour profile, HDR data and copyright metadata, like web-size downloads.
 - Photographers can also remove metadata from the stored originals, on upload
   (for the whole batch) or later (for single photos or a selection). Removed
   fields are deleted from the file **and** from the metadata stored in the
@@ -163,7 +167,7 @@ configured trusted proxy.
 ## Uploads
 
 - Every upload is untrusted. Files are opened only by the worker, through `vips`,
-  `ffmpeg`, `exiftool` and an HDR gain-map tool as separate processes with time
+  `ffmpeg`, `exiftool`, `ultrahdr_app` and `heif-dec` as separate processes with time
   and memory limits.
 - File types are recognized by content, not by extension. SVG and RAW files are
   not accepted.

@@ -17,7 +17,7 @@ browser ──────▶ │  /api/*, /media/*  ──▶ server   (leafshu
                      tusd ──(upload hooks)──────────▶ server
                      server, worker ──▶ PostgreSQL
                      server, worker ──▶ storage (originals, derivatives)
-                     worker ──▶ vips, ffmpeg, exiftool, gain-map tool (subprocesses)
+                     worker ──▶ vips, ffmpeg, exiftool, ultrahdr_app, heif-dec (subprocesses)
 ```
 
 Leafshutter does not ship a reverse proxy. It expects one in front of it that
@@ -127,7 +127,7 @@ job has a kind, a payload, an attempt counter and a lease. A job whose lease
 expires is picked up again, so a crashed worker does not lose work.
 
 Untrusted files are only ever opened by the worker, and only through `vips`,
-`ffmpeg`, `exiftool` and an HDR gain-map tool running as separate processes
+`ffmpeg`, `exiftool`, `ultrahdr_app` and `heif-dec` running as separate processes
 with limited time and memory. A crash or an exploit in a decoder stays inside that process.
 
 Job kinds include: process image, process video, regenerate derivatives, purge
@@ -146,7 +146,9 @@ backends (S3-compatible) can be added later and chosen per user.
 - **Derivatives** (sizes, formats, video renditions, previews, and
   full-resolution downloads) are generated from the originals and can be
   regenerated at any time. A full-resolution download is the original with the
-  fields the album hides removed by `exiftool`, without re-encoding. Backups only
+  fields the album hides removed by `exiftool`, without re-encoding. HEIC and
+  HEIF originals also get a full-resolution JPEG with a converted gain map,
+  made on first download and kept like the other derivatives. Backups only
   need the originals and the database.
 - Files are stored under random storage paths, never under names, dates, IDs or
   media keys. Storage paths never appear in URLs, so renewing a media key moves

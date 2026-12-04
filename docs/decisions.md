@@ -13,7 +13,7 @@ recorded in their issues.
 | Repository | Monorepo | Separate API and web repos | API and client change in one commit; CI catches drift |
 | Database | PostgreSQL | SQLite, MySQL | Job queue, full-text search and JSON in one service |
 | Job queue | PostgreSQL table with `SKIP LOCKED` | Redis or a broker | One service fewer |
-| Processing | `vips`, `ffmpeg`, `exiftool` and an HDR gain-map tool as subprocesses in the worker | Native bindings in the API process | Isolates untrusted files; best tools for each format |
+| Processing | `vips`, `ffmpeg`, `exiftool`, and for HDR gain maps `ultrahdr_app` and `heif-dec`, as subprocesses in the worker | Native bindings in the API process | Isolates untrusted files; best tools for each format |
 | Uploads | tusd as a separate service | Resumable uploads in the server | Reference implementation of tus; no mature Rust server |
 | Reverse proxy | Not shipped; configuration snippets instead | Bundled Caddy | Most self-hosters already run one |
 | Media delivery | The server streams all media | Proxy tricks (`X-Accel-Redirect`) | One place for access checks; Rust streams efficiently |
@@ -30,6 +30,7 @@ recorded in their issues.
 | HDR | Deliver gain-map images; convert Apple gain maps to the standard format | Strip HDR, deliver PQ/HLG AVIF only | Works everywhere and falls back safely in browsers without HDR |
 | RAW | Not accepted | RAW development | Photographers upload exported files |
 | Downloads | Web size or full resolution; full resolution is the original image data with the fields the album hides removed, without re-encoding | Original file as stored, with all its metadata | The album's metadata policy holds everywhere, downloads included; no re-encoding keeps quality and HDR |
+| Full-size JPEG of HEIC photos | HEIC and HEIF originals also offer a full-resolution JPEG with the gain map converted to ISO 21496-1, made on first download and kept | Converted full-size copies of every HDR photo; the original only | HEIC opens and shows HDR almost only on Apple devices; Apple gain-map JPEGs already open everywhere and fall back to SDR |
 | Media keys | One random key per photo or video, renewed when an unlisted link is renewed or an album becomes stricter; storage paths separate and never in URLs | One key per file; the key as storage path | One lookup and one renewal per item; HLS segments share the key; renewing moves no files |
 | Search results | Visitors find public content; signed-in users also find their own albums, all albums (admins) and private albums shared with them | Public content only, for everyone | Signed-in users find their own work through the same search field; other users' unlisted albums never appear |
 | Profiles | Only for users with at least one public album | A profile for every account | Would list invited viewers and reveal which usernames exist |

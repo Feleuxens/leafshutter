@@ -33,6 +33,9 @@ const PUBLIC_ROUTES: &[(&str, &str)] = &[
     ("POST", "/api/v1/password-resets/{token}"),
     // Public albums decide; tested in profile/tests.rs.
     ("GET", "/api/v1/users/{username}"),
+    // "Forgot password": the same answer for everyone; tested in email/tests.rs.
+    ("GET", "/api/v1/auth/forgot-password"),
+    ("POST", "/api/v1/auth/forgot-password"),
 ];
 
 use StatusCode as S;
@@ -157,6 +160,21 @@ const PRIVATE_ROUTES: &[Case] = &[
         [UNAUTHORIZED, FORBIDDEN, S::OK, S::OK, S::OK],
     ),
     // Admin area: admins and the owner only.
+    (
+        "GET /api/v1/admin/email",
+        "/api/v1/admin/email",
+        "GET",
+        no_body,
+        [UNAUTHORIZED, FORBIDDEN, FORBIDDEN, S::OK, S::OK],
+    ),
+    // Allowed, then refused: no mail server is set up in the test.
+    (
+        "POST /api/v1/admin/email/test",
+        "/api/v1/admin/email/test",
+        "POST",
+        empty_object,
+        [UNAUTHORIZED, FORBIDDEN, FORBIDDEN, S::CONFLICT, S::CONFLICT],
+    ),
     (
         "GET /api/v1/admin/jobs/failed",
         "/api/v1/admin/jobs/failed",

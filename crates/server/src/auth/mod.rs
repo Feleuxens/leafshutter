@@ -42,6 +42,10 @@ pub const IP_ATTEMPTS: usize = 20;
 /// Failed sign-in attempts per account (username or email as typed).
 pub const ACCOUNT_FAILURES: usize = 5;
 pub const LIMIT_PERIOD: Duration = Duration::from_secs(15 * 60);
+/// "Forgot password" requests per client IP address, per [`LIMIT_PERIOD`].
+pub const RESET_IP_REQUESTS: usize = 5;
+/// "Forgot password" requests per typed address, per hour.
+pub const RESET_ADDRESS_REQUESTS: usize = 3;
 
 /// Everything sign-in needs besides the database.
 #[derive(Debug)]
@@ -50,6 +54,8 @@ pub struct Auth {
     pub proxies: TrustedProxies,
     pub ip_attempts: Window<IpAddr>,
     pub account_failures: Window<String>,
+    pub reset_ip_requests: Window<IpAddr>,
+    pub reset_address_requests: Window<String>,
 }
 
 impl Auth {
@@ -58,6 +64,11 @@ impl Auth {
             passwords,
             proxies,
             ip_attempts: Window::new(IP_ATTEMPTS, LIMIT_PERIOD),
+            reset_ip_requests: Window::new(RESET_IP_REQUESTS, LIMIT_PERIOD),
+            reset_address_requests: Window::new(
+                RESET_ADDRESS_REQUESTS,
+                Duration::from_secs(60 * 60),
+            ),
             account_failures: Window::new(ACCOUNT_FAILURES, LIMIT_PERIOD),
         }
     }

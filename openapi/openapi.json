@@ -238,6 +238,94 @@
         }
       }
     },
+    "/api/v1/admin/email": {
+      "get": {
+        "tags": [
+          "admin"
+        ],
+        "summary": "Whether email is set up and ready.",
+        "operationId": "email_status",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EmailStatus"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/email/test": {
+      "post": {
+        "tags": [
+          "admin"
+        ],
+        "summary": "Sends a test email to the signed-in admin, right away, and reports the\nmail server's answer. The only email not sent by the worker: its purpose\nis the answer.",
+        "operationId": "send_test",
+        "parameters": [
+          {
+            "name": "X-CSRF-Token",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TestEmail"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TestResult"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "No mail server is set up",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/admin/fonts": {
       "post": {
         "tags": [
@@ -447,6 +535,16 @@
             }
           },
           "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "An email address was given, but email isn't set up",
             "content": {
               "application/json": {
                 "schema": {
@@ -2115,6 +2213,67 @@
         }
       }
     },
+    "/api/v1/auth/forgot-password": {
+      "get": {
+        "tags": [
+          "auth"
+        ],
+        "summary": "Whether a forgotten password can be reset by email.",
+        "operationId": "reset_by_email",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ResetByEmail"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "auth"
+        ],
+        "summary": "Sends a link to set a new password, if an active account has this\naddress. The answer is the same either way, so it reveals no accounts.\nThe link works once, for an hour.",
+        "operationId": "forgot_password",
+        "parameters": [
+          {
+            "name": "X-CSRF-Token",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ForgotPassword"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "description": "Sent if the address belongs to an account"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/auth/password": {
       "put": {
         "tags": [
@@ -3562,6 +3721,31 @@
           }
         }
       },
+      "EmailStatus": {
+        "type": "object",
+        "description": "Whether email works, for the admin area.",
+        "required": [
+          "configured",
+          "ready"
+        ],
+        "properties": {
+          "configured": {
+            "type": "boolean",
+            "description": "A mail server and sender are set."
+          },
+          "public_url": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "`LEAFSHUTTER_PUBLIC_URL`: where links in emails lead. Email needs it."
+          },
+          "ready": {
+            "type": "boolean",
+            "description": "Both: invites and password resets can be sent by email."
+          }
+        }
+      },
       "EndedSessions": {
         "type": "object",
         "required": [
@@ -3623,6 +3807,25 @@
               "string",
               "null"
             ]
+          }
+        }
+      },
+      "ForgotPassword": {
+        "type": "object",
+        "required": [
+          "email"
+        ],
+        "properties": {
+          "email": {
+            "type": "string",
+            "description": "The account's email address."
+          },
+          "language": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "`en` or `de`: the language of the page, and so of the email."
           }
         }
       },
@@ -4130,6 +4333,13 @@
           "role"
         ],
         "properties": {
+          "email": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Also send the link to this address. Needs email to be set up."
+          },
           "expires_in_days": {
             "type": [
               "integer",
@@ -4138,6 +4348,13 @@
             "format": "int32",
             "description": "Days the link works, 1 to 30. Default 7.",
             "minimum": 0
+          },
+          "language": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "`en` or `de`: the email's language. Default: the site's language."
           },
           "role": {
             "type": "string",
@@ -4624,6 +4841,18 @@
           }
         }
       },
+      "ResetByEmail": {
+        "type": "object",
+        "description": "Whether the sign-in page offers \"Forgot password\".",
+        "required": [
+          "available"
+        ],
+        "properties": {
+          "available": {
+            "type": "boolean"
+          }
+        }
+      },
       "Resolved": {
         "type": "object",
         "description": "Where a page URL points now.",
@@ -4658,9 +4887,14 @@
         "type": "object",
         "required": [
           "path",
-          "expires_at"
+          "expires_at",
+          "emailed"
         ],
         "properties": {
+          "emailed": {
+            "type": "boolean",
+            "description": "The link was also sent by email."
+          },
           "expires_at": {
             "type": "string",
             "format": "date-time"
@@ -4994,6 +5228,41 @@
           "capture_desc",
           "manual"
         ]
+      },
+      "TestEmail": {
+        "type": "object",
+        "properties": {
+          "language": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "`en` or `de`: the language of the email."
+          }
+        }
+      },
+      "TestResult": {
+        "type": "object",
+        "required": [
+          "sent",
+          "to"
+        ],
+        "properties": {
+          "error": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Why it failed, with the mail server's answer."
+          },
+          "sent": {
+            "type": "boolean"
+          },
+          "to": {
+            "type": "string",
+            "description": "The address it went to: the signed-in admin's."
+          }
+        }
       },
       "ThemeFonts": {
         "type": "object",

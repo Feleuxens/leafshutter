@@ -3,10 +3,13 @@ import { safeNext } from '../../admin/nav';
 import { SignInForm } from '../../components/admin/SignInForm';
 import { t } from '../../i18n';
 import BaseLayout from '../../layouts/BaseLayout.astro';
+import { visitorApi } from '../../lib/visitor';
 import '../../styles/admin.css';
 
 const lang = Astro.locals.lang;
 const next = safeNext(Astro.url.searchParams.get('next'));
+// "Forgot password" only when the site can send the link by email.
+const { data: reset } = await visitorApi(Astro).GET('/api/v1/auth/forgot-password');
 ---
 
 <BaseLayout title={`${t(lang, 'signin.title')} · ${t(lang, 'admin.label')}`}>
@@ -30,6 +33,11 @@ const next = safeNext(Astro.url.searchParams.get('next'));
           unreachable: t(lang, 'signin.unreachable'),
         }}
       />
+      {reset?.available && (
+        <p class="ls-signin-note">
+          <a href="/forgot-password">{t(lang, 'signin.forgot')}</a>
+        </p>
+      )}
       <p class="ls-signin-note">{t(lang, 'signin.invited')}</p>
     </div>
   </main>

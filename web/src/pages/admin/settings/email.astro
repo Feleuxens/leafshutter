@@ -1,0 +1,44 @@
+---
+// Email: the mail server for invites and password resets, and a test
+// email. Admins only.
+import { atLeast, isRole } from '../../../admin/nav';
+import { adminApi } from '../../../admin/server';
+import { EmailSettings, type EmailValues } from '../../../components/admin/EmailSettings';
+import SettingsTabs from '../../../components/admin/SettingsTabs.astro';
+import { t } from '../../../i18n';
+import AdminLayout from '../../../layouts/AdminLayout.astro';
+
+const lang = Astro.locals.lang;
+const user = Astro.locals.user!;
+if (!atLeast(isRole(user.role) ? user.role : 'viewer', 'admin')) {
+  return Astro.redirect('/admin', 302);
+}
+const api = adminApi(Astro);
+const [{ data: settings = [] }, { data: status }] = await Promise.all([
+  api.GET('/api/v1/admin/settings'),
+  api.GET('/api/v1/admin/email'),
+]);
+const setting = (key: string) => settings.find((s) => s.key === key);
+const initial: EmailValues = {
+  'smtp.host': (setting('smtp.host')?.value as string) ?? '',
+  'smtp.port': (setting('smtp.port')?.value as number) ?? 587,
+  'smtp.encryption': (setting('smtp.encryption')?.value as string) ?? 'starttls',
+  'smtp.username': (setting('smtp.username')?.value as string) ?? '',
+  'smtp.from': (setting('smtp.from')?.value as string) ?? '',
+};
+const passwordSet = setting('smtp.password')?.is_set ?? false;
+---
+
+<AdminLayout title={t(lang, 'site.title')}>
+  <div class="ls-admin-head">
+    <h1 class="ls-admin-title">{t(lang, 'site.title')}</h1>
+  </div>
+  <SettingsTabs />
+  <EmailSettings
+    client:load
+    lang={lang}
+    initial={initial}
+    passwordSet={passwordSet}
+    publicUrl={status?.public_url ?? null}
+  />
+</AdminLayout>

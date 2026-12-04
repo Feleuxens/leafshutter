@@ -98,6 +98,44 @@ pub struct Serve {
     /// `openssl rand -hex 32`.
     #[arg(long, env = "LEAFSHUTTER_HOOK_SECRET", hide_env_values = true)]
     pub hook_secret: Option<String>,
+
+    #[command(flatten)]
+    pub public_url: PublicUrl,
+}
+
+/// The address visitors open, for example `https://photos.example.com`.
+#[derive(Args)]
+pub struct PublicUrl {
+    /// Links in emails and the default copyright URL in photos point here.
+    #[arg(long = "public-url", env = "LEAFSHUTTER_PUBLIC_URL")]
+    pub public_url: Option<String>,
+}
+
+impl PublicUrl {
+    /// The address without a trailing slash; `None` when it isn't set.
+    pub fn get(&self) -> Option<String> {
+        self.public_url
+            .as_deref()
+            .map(|u| u.trim().trim_end_matches('/').to_owned())
+            .filter(|u| !u.is_empty())
+    }
+}
+
+/// `leafshutter reset-password`: sets a new password for an account.
+#[derive(Args)]
+pub struct ResetPassword {
+    #[command(flatten)]
+    pub database: Database,
+
+    #[command(flatten)]
+    pub argon2: Argon2,
+
+    /// The account's username or email address.
+    pub username: String,
+
+    /// Read the new password from standard input instead of asking for it.
+    #[arg(long)]
+    pub password_stdin: bool,
 }
 
 #[derive(Args)]
@@ -179,10 +217,8 @@ pub struct Worker {
     /// are cancelled and returned to the queue.
     #[arg(long, env = "LEAFSHUTTER_WORKER_SHUTDOWN_GRACE", default_value = "30", value_parser = parse_seconds)]
     pub shutdown_grace: Seconds,
-    /// The address visitors open, for example `https://photos.example.com`.
-    /// Derivatives name it as copyright URL unless the site sets another.
-    #[arg(long, env = "LEAFSHUTTER_PUBLIC_URL")]
-    pub public_url: Option<String>,
+    #[command(flatten)]
+    pub public_url: PublicUrl,
     /// A file the worker touches every 30 seconds, for `leafshutter
     /// healthcheck`. Set in the container image.
     #[arg(long, env = "LEAFSHUTTER_HEARTBEAT_FILE")]

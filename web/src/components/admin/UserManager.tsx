@@ -1,12 +1,13 @@
 // Users and invites, for admins. Admins change only users below their own
 // role; the API decides, `manageable` says what to offer. Invite and reset
-// links are shown once, with a copy button: only their hash is stored.
+// links are shown once, with a copy button: only their hash is stored. With
+// email set up, an invite can also go straight to the invitee's address.
 import { useState } from 'react';
 
 import type { Role } from '../../admin/nav';
 import { browserApi, csrfHeader } from '../../api/browser';
 import type { components } from '../../api/schema';
-import { t, type Language, type MessageKey } from '../../i18n';
+import { messages, t, type Language, type MessageKey } from '../../i18n';
 
 type UserEntry = components['schemas']['UserEntry'];
 type Invite = components['schemas']['InviteEntry'];
@@ -16,32 +17,49 @@ interface Props {
   role: Role;
   users: UserEntry[];
   invites: Invite[];
+  /** Email is set up: invites can be sent by email. */
+  emailReady: boolean;
 }
 
 const RANKS: Role[] = ['viewer', 'editor', 'admin', 'owner'];
+const LANGUAGES = Object.keys(messages) as Language[];
 const below = (role: Role) => RANKS.slice(0, RANKS.indexOf(role));
 
-export function UserManager({ lang, role, users: initialUsers, invites: initialInvites }: Props) {
+export function UserManager({
+  lang,
+  role,
+  users: initialUsers,
+  invites: initialInvites,
+  emailReady,
+}: Props) {
   const tr = (k: MessageKey, values?: Record<string, string>) => t(lang, k, values);
   const [users, setUsers] = useState(initialUsers);
   const [invites, setInvites] = useState(initialInvites);
-  const [link, setLink] = useState<{ label: string; url: string; expires: string }>();
+  const [link, setLink] = useState<{
+    label: string;
+    url: string;
+    expires: string;
+    emailedTo?: string;
+  }>();
   const [copied, setCopied] = useState(false);
   const [status, setStatus] = useState<string>();
   const [inviteRole, setInviteRole] = useState<Role>('viewer');
   const [days, setDays] = useState(7);
+  const [inviteEmail, setInviteEmail] = useState('');
+  const [inviteLang, setInviteLang] = useState<Language>(lang);
   const date = new Intl.DateTimeFormat(lang, { dateStyle: 'medium', timeStyle: 'short' });
   const assignable = below(role);
   // Admins may invite their own role too, never an owner.
   const invitable = RANKS.filter((r) => r !== 'owner' && RANKS.indexOf(r) <= RANKS.indexOf(role));
   const roleName = (r: string) => tr(`admin.role.${r}` as MessageKey);
 
-  function show(label: string, data: components['schemas']['SecretLink']) {
+  function show(label: string, data: components['schemas']['SecretLink'], emailedTo?: string) {
     setCopied(false);
     setLink({
       label,
       url: new URL(data.path, window.location.origin).href,
       expires: date.format(new Date(data.expires_at)),
+      emailedTo: data.emailed ? emailedTo : undefined,
     });
   }
 
@@ -93,17 +111,23 @@ export function UserManager({ lang, role, users: initialUsers, invites: initialI
 
   async function invite() {
     setStatus(undefined);
-    const { data } = await browserApi()
+    const email = emailReady ? inviteEmail.trim() : '';
+    const { data, error } = await browserApi()
       .POST('/api/v1/admin/invites', {
         params: { header: await csrfHeader() },
-        body: { role: inviteRole, expires_in_days: days },
+        body: {
+          role: inviteRole,
+          expires_in_days: days,
+          ...(email ? { email, language: inviteLang } : {}),
+        },
       })
-      .catch(() => ({ data: undefined }));
+      .catch(() => ({ data: undefined, error: undefined }));
     if (!data) {
-      setStatus(tr('settings.failed'));
+      setStatus(error?.message ?? tr('settings.failed'));
       return;
     }
-    show(tr('users.inviteFor', { role: roleName(inviteRole) }), data);
+    show(tr('users.inviteFor', { role: roleName(inviteRole) }), data, email);
+    setInviteEmail('');
     await reloadInvites();
   }
 
@@ -129,7 +153,11 @@ export function UserManager({ lang, role, users: initialUsers, invites: initialI
       {link && (
         <div className="ls-secret-link" role="status">
           <strong>{link.label}</strong>
-          <p className="ls-field-hint">{tr('users.linkOnce', { expires: link.expires })}</p>
+          <p className="ls-field-hint">
+            {link.emailedTo
+              ? tr('users.linkEmailed', { address: link.emailedTo, expires: link.expires })
+              : tr('users.linkOnce', { expires: link.expires })}
+          </p>
           <div className="ls-secret-link-row">
             <input
               readOnly
@@ -176,14 +204,45 @@ export function UserManager({ lang, role, users: initialUsers, invites: initialI
               onChange={(e) => setDays(Math.min(30, Math.max(1, Number(e.target.value) || 7)))}
             />
           </label>
+          {emailReady && (
+            <>
+              <label className="ls-field">
+                <span className="ls-field-label">{tr('users.inviteEmail')}</span>
+                <input
+                  type="email"
+                  value={inviteEmail}
+                  autoCapitalize="none"
+                  spellCheck={false}
+                  placeholder={tr('users.inviteEmailOptional')}
+                  onChange={(e) => setInviteEmail(e.target.value)}
+                />
+              </label>
+              {inviteEmail.trim() && (
+                <label className="ls-field">
+                  <span className="ls-field-label">{tr('users.inviteLanguage')}</span>
+                  <select
+                    value={inviteLang}
+                    onChange={(e) => setInviteLang(e.target.value as Language)}
+                  >
+                    {LANGUAGES.map((l) => (
+                      <option key={l} value={l}>
+                        {tr(`site.language.${l}` as MessageKey)}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              )}
+            </>
+          )}
           <button
             type="button"
             className="ls-button ls-button--primary"
             onClick={() => void invite()}
           >
-            {tr('users.invite')}
+            {tr(emailReady && inviteEmail.trim() ? 'users.inviteSend' : 'users.invite')}
           </button>
         </div>
+        {!emailReady && <p className="ls-field-hint">{tr('users.noEmail')}</p>}
         {invites.length > 0 && (
           <table className="ls-table">
             <thead>

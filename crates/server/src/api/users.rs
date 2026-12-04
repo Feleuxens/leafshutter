@@ -174,6 +174,8 @@ pub struct SecretLink {
     pub path: String,
     #[serde(with = "time::serde::rfc3339")]
     pub expires_at: OffsetDateTime,
+    /// The link was also sent by email.
+    pub emailed: bool,
 }
 
 /// Makes a password reset link for a user below the admin's own role. It
@@ -215,6 +217,7 @@ pub async fn reset_link(
     Ok(Json(SecretLink {
         path: format!("/reset-password/{token}"),
         expires_at,
+        emailed: false,
     }))
 }
 
@@ -262,6 +265,10 @@ pub struct NewInvite {
     pub role: String,
     /// Days the link works, 1 to 30. Default 7.
     pub expires_in_days: Option<u32>,
+    /// Also send the link to this address. Needs email to be set up.
+    pub email: Option<String>,
+    /// `en` or `de`: the email's language. Default: the site's language.
+    pub language: Option<String>,
 }
 
 /// Makes an invite link. It works once; the link is shown only in this answer.
@@ -274,6 +281,7 @@ pub struct NewInvite {
     responses(
         (status = CREATED, body = SecretLink),
         (status = FORBIDDEN, body = ErrorBody),
+        (status = CONFLICT, body = ErrorBody, description = "An email address was given, but email isn't set up"),
         (status = UNPROCESSABLE_ENTITY, body = ErrorBody),
     )
 )]
@@ -291,8 +299,37 @@ pub async fn create_invite(
     if !(1..=30).contains(&days) {
         return Err(ApiError::Invalid("expires_in_days: use 1 to 30".into()));
     }
+    let to = invite
+        .email
+        .as_deref()
+        .map(str::trim)
+        .filter(|e| !e.is_empty())
+        .map(|e| {
+            check_email(e)
+                .map(|()| e.to_owned())
+                .map_err(|m| ApiError::Invalid(format!("email: {m}")))
+        })
+        .transpose()?;
+    let email_to = match to {
+        Some(to) => {
+            let Some(public_url) = state.public_url.as_deref() else {
+                return Err(ApiError::Conflict(
+                    "email isn't set up: copy the link and send it yourself".into(),
+                ));
+            };
+            if crate::mail::Smtp::load(&state.settings).await?.is_none() {
+                return Err(ApiError::Conflict(
+                    "email isn't set up: copy the link and send it yourself".into(),
+                ));
+            }
+            Some((to, public_url.to_owned()))
+        }
+        None => None,
+    };
     let token = random_token();
+    let path = format!("/invite/{token}");
     let expires_at = OffsetDateTime::now_utc() + time::Duration::days(i64::from(days));
+    let mut tx = state.db.begin().await?;
     sqlx::query!(
         "INSERT INTO invites (id, token_hash, role, created_by, expires_at) VALUES ($1, $2, $3, $4, $5)",
         crate::db::new_id(),
@@ -301,14 +338,32 @@ pub async fn create_invite(
         user.user_id,
         expires_at,
     )
-    .execute(&state.db)
+    .execute(&mut *tx)
     .await?;
-    tracing::info!(role = role.as_str(), by = %user.user_id, "invite made");
+    if let Some((to, public_url)) = &email_to {
+        let language = match invite.language {
+            Some(language) => language,
+            None => state.settings.get(&crate::settings::SITE_LANGUAGE).await?,
+        };
+        let site = state.settings.get(&crate::settings::SITE_NAME).await?;
+        let email = crate::mail::templates::invite(
+            &language,
+            to,
+            &site,
+            &user.display_name,
+            &format!("{public_url}{path}"),
+            &crate::mail::templates::date(&language, expires_at),
+        );
+        crate::mail::enqueue(&mut *tx, &state.settings, &email).await?;
+    }
+    tx.commit().await?;
+    tracing::info!(role = role.as_str(), by = %user.user_id, emailed = email_to.is_some(), "invite made");
     Ok((
         StatusCode::CREATED,
         Json(SecretLink {
-            path: format!("/invite/{token}"),
+            path,
             expires_at,
+            emailed: email_to.is_some(),
         }),
     ))
 }

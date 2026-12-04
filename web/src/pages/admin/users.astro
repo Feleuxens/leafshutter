@@ -11,9 +11,10 @@ const user = Astro.locals.user!;
 const role = isRole(user.role) ? user.role : 'viewer';
 if (!atLeast(role, 'admin')) return Astro.redirect('/admin', 302);
 const api = adminApi(Astro);
-const [{ data: users = [] }, { data: invites = [] }] = await Promise.all([
+const [{ data: users = [] }, { data: invites = [] }, { data: email }] = await Promise.all([
   api.GET('/api/v1/admin/users'),
   api.GET('/api/v1/admin/invites'),
+  api.GET('/api/v1/admin/email'),
 ]);
 ---
 
@@ -22,5 +23,12 @@ const [{ data: users = [] }, { data: invites = [] }] = await Promise.all([
     <h1 class="ls-admin-title">{t(lang, 'admin.nav.users')}</h1>
   </div>
   <p class="ls-admin-lead">{t(lang, 'users.lead')}</p>
-  <UserManager client:load lang={lang} role={role} users={users} invites={invites} />
+  <UserManager
+    client:load
+    lang={lang}
+    role={role}
+    users={users}
+    invites={invites}
+    emailReady={email?.ready ?? false}
+  />
 </AdminLayout>

@@ -97,6 +97,44 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/email": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Whether email is set up and ready. */
+        get: operations["email_status"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/email/test": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Sends a test email to the signed-in admin, right away, and reports the
+         *     mail server's answer. The only email not sent by the worker: its purpose
+         *     is the answer.
+         */
+        post: operations["send_test"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/fonts": {
         parameters: {
             query?: never;
@@ -640,6 +678,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/auth/forgot-password": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Whether a forgotten password can be reset by email. */
+        get: operations["reset_by_email"];
+        put?: never;
+        /**
+         * Sends a link to set a new password, if an active account has this
+         *     address. The answer is the same either way, so it reveals no accounts.
+         *     The link works once, for an hour.
+         */
+        post: operations["forgot_password"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/auth/password": {
         parameters: {
             query?: never;
@@ -1110,6 +1170,15 @@ export interface components {
                 [key: string]: string;
             };
         };
+        /** @description Whether email works, for the admin area. */
+        EmailStatus: {
+            /** @description A mail server and sender are set. */
+            configured: boolean;
+            /** @description `LEAFSHUTTER_PUBLIC_URL`: where links in emails lead. Email needs it. */
+            public_url?: string | null;
+            /** @description Both: invites and password resets can be sent by email. */
+            ready: boolean;
+        };
         EndedSessions: {
             /** Format: int64 */
             ended: number;
@@ -1131,6 +1200,12 @@ export interface components {
             id: string;
             kind: string;
             last_error?: string | null;
+        };
+        ForgotPassword: {
+            /** @description The account's email address. */
+            email: string;
+            /** @description `en` or `de`: the language of the page, and so of the email. */
+            language?: string | null;
         };
         HandOver: {
             /** @description Username of the admin who becomes the owner. */
@@ -1342,11 +1417,15 @@ export interface components {
             title: string;
         };
         NewInvite: {
+            /** @description Also send the link to this address. Needs email to be set up. */
+            email?: string | null;
             /**
              * Format: int32
              * @description Days the link works, 1 to 30. Default 7.
              */
             expires_in_days?: number | null;
+            /** @description `en` or `de`: the email's language. Default: the site's language. */
+            language?: string | null;
             /** @description `admin`, `editor` or `viewer`; at most the admin's own role. */
             role: string;
         };
@@ -1507,6 +1586,10 @@ export interface components {
             /** @description The target user's current username. */
             username?: string | null;
         };
+        /** @description Whether the sign-in page offers "Forgot password". */
+        ResetByEmail: {
+            available: boolean;
+        };
         /** @description Where a page URL points now. */
         Resolved: {
             /** @description The album's short ID. */
@@ -1522,6 +1605,8 @@ export interface components {
             slug: string;
         };
         SecretLink: {
+            /** @description The link was also sent by email. */
+            emailed: boolean;
             /** Format: date-time */
             expires_at: string;
             /**
@@ -1633,6 +1718,17 @@ export interface components {
          * @enum {string}
          */
         SortOrder: "capture_asc" | "capture_desc" | "manual";
+        TestEmail: {
+            /** @description `en` or `de`: the language of the email. */
+            language?: string | null;
+        };
+        TestResult: {
+            /** @description Why it failed, with the mail server's answer. */
+            error?: string | null;
+            sent: boolean;
+            /** @description The address it went to: the signed-in admin's. */
+            to: string;
+        };
         /**
          * @description The fonts for headings and text: a bundled font's name, or
          *     `upload:<id>` for an uploaded one.
@@ -1949,6 +2045,75 @@ export interface operations {
             };
         };
     };
+    email_status: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EmailStatus"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    send_test: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-CSRF-Token": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TestEmail"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TestResult"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description No mail server is set up */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
     upload_font: {
         parameters: {
             query: {
@@ -2099,6 +2264,15 @@ export interface operations {
                 };
             };
             403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description An email address was given, but email isn't set up */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -3277,6 +3451,57 @@ export interface operations {
                 };
             };
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    reset_by_email: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ResetByEmail"];
+                };
+            };
+        };
+    };
+    forgot_password: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-CSRF-Token": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ForgotPassword"];
+            };
+        };
+        responses: {
+            /** @description Sent if the address belongs to an account */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            429: {
                 headers: {
                     [name: string]: unknown;
                 };

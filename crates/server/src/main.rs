@@ -11,6 +11,7 @@ mod config;
 mod db;
 mod healthcheck;
 mod jobs;
+mod mail;
 mod media;
 mod migrate;
 mod owner;
@@ -45,6 +46,9 @@ enum Command {
     Migrate(config::Database),
     /// Create the owner account. Asks for name, username, email and password.
     CreateOwner(config::CreateOwner),
+    /// Set a new password for an account, for example when its owner can't
+    /// sign in. Every session of the account ends.
+    ResetPassword(config::ResetPassword),
     /// Exit 0 when this container's server or worker is healthy. For
     /// container health checks.
     Healthcheck(config::Healthcheck),
@@ -100,6 +104,7 @@ fn main() -> ExitCode {
             Command::Worker(args) => worker::run(&args).await,
             Command::Migrate(database) => migrate::run(&database).await,
             Command::CreateOwner(args) => owner::run_command(&args).await,
+            Command::ResetPassword(args) => owner::reset_password_command(&args).await,
             Command::Openapi => print_openapi(),
             Command::Sandbox(_) | Command::SvgClean { .. } | Command::Healthcheck(_) => {
                 unreachable!("handled above")

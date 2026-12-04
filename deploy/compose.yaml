@@ -18,7 +18,7 @@ x-leafshutter: &leafshutter
     # come from Docker's private networks. The ports are published on
     # 127.0.0.1 only, so nothing else can claim to be a proxy.
     LEAFSHUTTER_TRUSTED_PROXIES: ${LEAFSHUTTER_TRUSTED_PROXIES:-10.0.0.0/8,172.16.0.0/12,192.168.0.0/16}
-    # The address visitors use; the default copyright URL in derivatives.
+    # The address visitors use: links in emails and the default copyright URL.
     LEAFSHUTTER_PUBLIC_URL: ${LEAFSHUTTER_PUBLIC_URL:?set LEAFSHUTTER_PUBLIC_URL in .env}
   volumes:
     - media:/data/media

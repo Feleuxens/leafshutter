@@ -129,6 +129,18 @@ impl Registry {
             },
         );
         registry.register(
+            crate::mail::SEND_EMAIL,
+            KindConfig {
+                concurrency: 1,
+                // A mail server that is down for a while gets several tries.
+                max_attempts: 6,
+            },
+            {
+                let settings = media.settings.clone();
+                move |ctx| crate::mail::process(ctx, settings.clone())
+            },
+        );
+        registry.register(
             crate::branding::PROCESS_BRANDING,
             KindConfig {
                 concurrency: 1,

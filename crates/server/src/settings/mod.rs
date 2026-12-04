@@ -32,13 +32,6 @@ pub struct Setting<T: 'static> {
 }
 
 /// A setting whose value is encrypted at rest and never returned by the API.
-#[cfg_attr(
-    not(test),
-    expect(
-        dead_code,
-        reason = "the first secret setting arrives with SMTP (#104)"
-    )
-)]
 pub struct SecretSetting {
     pub key: &'static str,
     pub description: &'static str,
@@ -227,6 +220,76 @@ pub const HDR_DELIVERY: Setting<bool> = Setting {
     description: "Show HDR photos in HDR on displays that support it (true or false)",
     default: || true,
     check: |_| Ok(()),
+};
+
+/// The mail server for invites and password resets. Email stays optional:
+/// without a host and sender, every feature shows its link instead.
+pub const SMTP_HOST: Setting<String> = Setting {
+    key: "smtp.host",
+    description: "Mail server name, for example smtp.example.com; empty: no email",
+    default: String::new,
+    check: |host| {
+        let host = host.trim();
+        if host.len() > 253
+            || host
+                .chars()
+                .any(|c| c.is_whitespace() || c.is_control() || c == '/')
+        {
+            Err("enter a server name like smtp.example.com".into())
+        } else {
+            Ok(())
+        }
+    },
+};
+
+pub const SMTP_PORT: Setting<u32> = Setting {
+    key: "smtp.port",
+    description: "Mail server port: usually 587 for STARTTLS, 465 for TLS",
+    default: || 587,
+    check: |&port| whole_number_between(1, 65535, port),
+};
+
+/// `starttls`, `tls` or `none`.
+pub const SMTP_ENCRYPTION: Setting<String> = Setting {
+    key: "smtp.encryption",
+    description: "Connection encryption: starttls, tls or none",
+    default: || "starttls".into(),
+    check: |value| match value.as_str() {
+        "starttls" | "tls" | "none" => Ok(()),
+        _ => Err("use starttls, tls or none".into()),
+    },
+};
+
+pub const SMTP_USERNAME: Setting<String> = Setting {
+    key: "smtp.username",
+    description: "User name for the mail server; empty: no sign-in",
+    default: String::new,
+    check: |value| text_up_to(254, value),
+};
+
+pub const SMTP_PASSWORD: SecretSetting = SecretSetting {
+    key: "smtp.password",
+    description: "Password for the mail server; stored encrypted and never shown again",
+    check: |value| text_up_to(1000, value),
+};
+
+/// The sender, for example `Photos <photos@example.com>`.
+pub const SMTP_FROM: Setting<String> = Setting {
+    key: "smtp.from",
+    description: "Sender address, for example Photos <photos@example.com>",
+    default: String::new,
+    check: |value| {
+        let value = value.trim();
+        if value.is_empty() {
+            return Ok(());
+        }
+        let address = value
+            .rsplit_once('<')
+            .and_then(|(_, rest)| rest.strip_suffix('>'))
+            .unwrap_or(value);
+        leafshutter_core::accounts::check_email(address)?;
+        text_up_to(300, value)
+    },
 };
 
 /// The size of the preview for link previews and search engines.
@@ -601,6 +664,12 @@ pub static ALL: &[&dyn Definition] = &[
     &QUALITY_JPEG,
     &PREVIEW_SIZE,
     &HDR_DELIVERY,
+    &SMTP_HOST,
+    &SMTP_PORT,
+    &SMTP_ENCRYPTION,
+    &SMTP_USERNAME,
+    &SMTP_PASSWORD,
+    &SMTP_FROM,
     &SITE_TIME_ZONE,
     &TRASH_RETENTION_DAYS,
     &SESSION_IDLE_MINUTES,
@@ -610,24 +679,10 @@ pub static ALL: &[&dyn Definition] = &[
 ];
 
 /// A secret value read from the store. `Debug` hides it.
-#[cfg_attr(
-    not(test),
-    expect(
-        dead_code,
-        reason = "the first secret setting arrives with SMTP (#104)"
-    )
-)]
 #[derive(Clone, PartialEq, Eq)]
 pub struct SecretText(String);
 
 impl SecretText {
-    #[cfg_attr(
-        not(test),
-        expect(
-            dead_code,
-            reason = "the first secret setting arrives with SMTP (#104)"
-        )
-    )]
     pub fn expose(&self) -> &str {
         &self.0
     }
@@ -645,13 +700,6 @@ pub enum SettingsError {
     Unknown(String),
     #[error("{key}: {message}")]
     Invalid { key: &'static str, message: String },
-    #[cfg_attr(
-        not(test),
-        expect(
-            dead_code,
-            reason = "the first secret setting arrives with SMTP (#104)"
-        )
-    )]
     #[error("{key}: {source}")]
     Unreadable {
         key: &'static str,
@@ -780,14 +828,18 @@ impl Settings {
         Ok(())
     }
 
+    /// Encrypts data that must not lie readable in the database, such as a
+    /// queued email. `context` binds it to its use.
+    pub fn seal(&self, context: &str, plaintext: &[u8]) -> Sealed {
+        self.cipher.seal(context, plaintext)
+    }
+
+    /// Decrypts what [`Self::seal`] encrypted for the same `context`.
+    pub fn open(&self, context: &str, sealed: &Sealed) -> Result<Vec<u8>, CipherError> {
+        self.cipher.open(context, sealed)
+    }
+
     /// The decrypted value of a secret setting, or `None` when none is set.
-    #[cfg_attr(
-        not(test),
-        expect(
-            dead_code,
-            reason = "the first secret setting arrives with SMTP (#104)"
-        )
-    )]
     pub async fn get_secret(
         &self,
         setting: &SecretSetting,
@@ -820,13 +872,7 @@ impl Settings {
     }
 
     /// Stores a secret, encrypted. `None` removes it.
-    #[cfg_attr(
-        not(test),
-        expect(
-            dead_code,
-            reason = "the first secret setting arrives with SMTP (#104)"
-        )
-    )]
+    #[cfg(test)]
     pub async fn set_secret(
         &self,
         setting: &SecretSetting,

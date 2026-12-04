@@ -147,7 +147,16 @@ describes the details; the approach comes from the prototype in
 `scripts/hdr-prototype/`.
 
 Job kinds include: process image, process video, regenerate derivatives, purge
-media, build album archive, export user data, import from Chevereto.
+media, send email, build album archive, export user data, import from
+Chevereto.
+
+Email goes through the operator's SMTP server, set up in the admin area. A
+request that sends email (an invite, "Forgot password") only queues an
+encrypted `send_email` job; the worker delivers it, with retries, so a slow
+mail server never holds up a request. The test email in the settings is the
+one exception: it is sent at once, so the admin sees the mail server's answer.
+Without a mail server, or without `LEAFSHUTTER_PUBLIC_URL` for the links, the
+admin area shows each link instead.
 
 ## Storage
 

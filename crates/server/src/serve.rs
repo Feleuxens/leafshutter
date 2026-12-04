@@ -20,6 +20,7 @@ pub async fn run(serve: &config::Serve) -> anyhow::Result<()> {
             hook_secret: serve.hook_secret.clone().filter(|s| !s.is_empty()),
         },
         crate::storage::Storage::new(&serve.media_dir.media_dir)?,
+        serve.public_url.get(),
     );
     if state.uploads.hook_secret.is_none() {
         tracing::warn!("LEAFSHUTTER_HOOK_SECRET is not set; uploads are refused");

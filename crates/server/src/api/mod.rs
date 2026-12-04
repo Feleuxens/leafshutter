@@ -15,6 +15,7 @@ use crate::settings::Settings;
 mod admin;
 pub(crate) mod albums;
 mod auth;
+mod email;
 pub mod error;
 mod health;
 mod media;
@@ -48,6 +49,9 @@ pub struct AppState {
     pub auth: Arc<Auth>,
     pub uploads: Arc<crate::uploads::UploadConfig>,
     pub storage: Arc<crate::storage::Storage>,
+    /// `LEAFSHUTTER_PUBLIC_URL`, without a trailing slash: where links in
+    /// emails lead. Email needs it.
+    pub public_url: Option<Arc<str>>,
     /// Set once an owner exists; it never goes back.
     pub owner_known: Arc<AtomicBool>,
 }
@@ -59,6 +63,7 @@ impl AppState {
         auth: Auth,
         uploads: crate::uploads::UploadConfig,
         storage: crate::storage::Storage,
+        public_url: Option<String>,
     ) -> Self {
         Self {
             db,
@@ -66,6 +71,7 @@ impl AppState {
             auth: Arc::new(auth),
             uploads: Arc::new(uploads),
             storage: Arc::new(storage),
+            public_url: public_url.map(Arc::from),
             owner_known: Arc::new(AtomicBool::new(false)),
         }
     }
@@ -100,6 +106,7 @@ impl AppState {
             crate::storage::Storage {
                 root: std::env::temp_dir().join("leafshutter-test-media"),
             },
+            None,
         )
     }
 }
@@ -128,6 +135,9 @@ fn api_router() -> OpenApiRouter<AppState> {
         .routes(routes!(auth::end_other_sessions))
         .routes(routes!(auth::change_password))
         .routes(routes!(overview::overview))
+        .routes(routes!(email::email_status))
+        .routes(routes!(email::send_test))
+        .routes(routes!(email::reset_by_email, email::forgot_password))
         .routes(routes!(admin::failed_jobs))
         .routes(routes!(admin::retry_job))
         .routes(routes!(admin::discard_job))

@@ -188,6 +188,80 @@ pub async fn run_command(args: &config::CreateOwner) -> anyhow::Result<()> {
     Ok(())
 }
 
+/// Sets a new password for the account with this username or email address.
+/// Every session and open reset link of the account ends. Returns the
+/// username.
+pub async fn reset_password(
+    db: &PgPool,
+    passwords: &Passwords,
+    login: &str,
+    new_password: &str,
+) -> anyhow::Result<String> {
+    password::check_new(new_password).map_err(|m| anyhow::anyhow!("password: {m}"))?;
+    let login = login.trim().to_lowercase();
+    let user = sqlx::query!(
+        "SELECT id, username FROM users WHERE lower(username) = $1 OR lower(email) = $1",
+        login
+    )
+    .fetch_optional(db)
+    .await?
+    .ok_or_else(|| anyhow::anyhow!("there is no account with the username or email {login}"))?;
+    let hash = passwords.hash(new_password).await?;
+    let mut tx = db.begin().await?;
+    sqlx::query!(
+        "UPDATE users SET password_hash = $2 WHERE id = $1",
+        user.id,
+        hash
+    )
+    .execute(&mut *tx)
+    .await?;
+    sqlx::query!("DELETE FROM sessions WHERE user_id = $1", user.id)
+        .execute(&mut *tx)
+        .await?;
+    sqlx::query!(
+        "DELETE FROM password_resets WHERE user_id = $1 AND used_at IS NULL",
+        user.id
+    )
+    .execute(&mut *tx)
+    .await?;
+    tx.commit().await?;
+    tracing::info!(user = %user.id, "password set from the command line");
+    Ok(user.username)
+}
+
+/// `leafshutter reset-password <username>`: asks for a new password (or
+/// reads it from standard input) and sets it.
+pub async fn reset_password_command(args: &config::ResetPassword) -> anyhow::Result<()> {
+    let db = crate::db::connect(&args.database.database_url).await?;
+    let passwords = Passwords::new(
+        args.argon2.memory_kib,
+        args.argon2.iterations,
+        args.argon2.parallelism,
+    )?;
+    let new_password = if args.password_stdin {
+        let mut line = String::new();
+        std::io::stdin().lock().read_line(&mut line)?;
+        line.trim_end_matches(['\r', '\n']).to_owned()
+    } else {
+        anyhow::ensure!(
+            std::io::stdin().is_terminal(),
+            "no terminal for the password prompt; use --password-stdin"
+        );
+        dialoguer::Password::new()
+            .with_prompt(format!(
+                "New password (at least {} characters)",
+                password::MIN_LEN
+            ))
+            .with_confirmation("Repeat the password", "The passwords don't match")
+            .validate_with(|v: &String| password::check_new(v))
+            .interact()?
+    };
+    let username = reset_password(&db, &passwords, &args.username, &new_password).await?;
+    println!("Set a new password for {username}. Every session of the account has ended.");
+    db.close().await;
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -200,6 +274,45 @@ mod tests {
             email: format!("{username}@example.test"),
             password: "a long enough password".into(),
         }
+    }
+
+    #[sqlx::test(migrations = "../../migrations")]
+    async fn the_command_line_sets_a_new_password_and_ends_sessions(db: PgPool) {
+        let passwords = for_tests();
+        create(&db, &passwords, &owner("anna")).await.unwrap();
+        let id: Uuid = sqlx::query_scalar("SELECT id FROM users WHERE username = 'anna'")
+            .fetch_one(&db)
+            .await
+            .unwrap();
+        crate::auth::session::create(&db, id, None, 30)
+            .await
+            .unwrap();
+        assert!(
+            reset_password(&db, &passwords, "Anna@Example.test", "short")
+                .await
+                .is_err(),
+            "too short"
+        );
+        assert!(
+            reset_password(&db, &passwords, "nobody", "a new long password")
+                .await
+                .is_err()
+        );
+        let name = reset_password(&db, &passwords, "Anna@Example.test", "a new long password")
+            .await
+            .unwrap();
+        assert_eq!(name, "anna");
+        let sessions: i64 = sqlx::query_scalar("SELECT count(*) FROM sessions")
+            .fetch_one(&db)
+            .await
+            .unwrap();
+        assert_eq!(sessions, 0);
+        let hash: String = sqlx::query_scalar("SELECT password_hash FROM users WHERE id = $1")
+            .bind(id)
+            .fetch_one(&db)
+            .await
+            .unwrap();
+        assert!(passwords.verify("a new long password", Some(&hash)).await);
     }
 
     #[sqlx::test(migrations = "../../migrations")]

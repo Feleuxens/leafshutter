@@ -60,6 +60,13 @@ Each album is **public**, **unlisted** or **private**:
   caches keep public files for at most a day.
 - Short IDs (10 random characters) are used only where the server checks access on
   every request; guessing one gets nothing.
+- Invite and password reset links carry 256 random bits; only their SHA-256
+  hash is stored. They work once. A reset link sent by email works for an hour,
+  one made by an admin for a day, and using one ends every session of the
+  account.
+- "Forgot password" answers the same whether or not an account has the address,
+  and does its work after answering, so neither the answer nor its timing tells.
+  Requests are limited per client address and per typed address.
 
 ## Metadata
 
@@ -186,6 +193,8 @@ configured trusted proxy.
 
 Secrets entered in the admin area (SMTP password, storage credentials) are
 encrypted with a key from the environment. A database dump does not reveal them.
+Queued emails (address, text and one-time link) are encrypted the same way
+while they wait for the worker.
 
 ## Tests
 

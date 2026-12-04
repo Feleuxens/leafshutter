@@ -38,9 +38,24 @@ const links = {
   self,
 };
 const title = photo.title || album.title;
+// Link previews, as on the album page: never for private albums.
+const share =
+  album.effective_visibility === 'private'
+    ? undefined
+    : {
+        title,
+        description: photo.description || `${album.title} · ${photo.position} / ${photo.total}`,
+        path: self,
+        image: photo.image?.preview,
+      };
 ---
 
-<BaseLayout title={`${title} · ${info.name}`} bodyClass="ls-photo-page">
+<BaseLayout
+  title={`${title} · ${info.name}`}
+  bodyClass="ls-photo-page"
+  canonical={self}
+  share={share}
+>
   <main id="main">
     <PhotoView client:idle photo={photo} albumTitle={album.title} links={links} lang={lang} />
   </main>

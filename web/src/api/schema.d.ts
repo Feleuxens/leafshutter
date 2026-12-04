@@ -849,6 +849,7 @@ export interface components {
             height: number;
             /** @description ThumbHash, base64: a blurred preview shown while the image loads. */
             placeholder?: string | null;
+            preview?: components["schemas"]["ImageSource"] | null;
             /** @description Every size and format, smallest first. */
             sources: components["schemas"]["ImageSource"][];
             /**

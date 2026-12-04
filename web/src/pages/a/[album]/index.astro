@@ -56,11 +56,26 @@ if (!endless && page > lastPage) {
   return Astro.redirect(lastPage === 1 ? here : `${here}?page=${lastPage}`, 302);
 }
 const titles = info.layout.tile_titles === 'below' ? 'below' : 'over';
+// Link previews for public and unlisted albums (an unlisted one's page needs
+// its link); never for private ones.
+const share =
+  album.effective_visibility === 'private'
+    ? undefined
+    : {
+        title: album.title,
+        description: album.description || albumMeta(album, lang).join(' · ') || info.name,
+        path: here,
+        image: album.cover_image?.preview,
+      };
 const children = album.children;
 const meta = albumMeta(album, lang);
 ---
 
-<BaseLayout title={`${album.title} · ${info.name}`}>
+<BaseLayout
+  title={`${album.title} · ${info.name}`}
+  canonical={!endless && page > 1 ? `${here}?page=${page}` : here}
+  share={share}
+>
   <SiteHeader site={info} />
   <main class="ls-page ls-album" id="main">
     <header class="ls-album-head">

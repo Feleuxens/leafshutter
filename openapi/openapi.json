@@ -2671,6 +2671,17 @@
             ],
             "description": "ThumbHash, base64: a blurred preview shown while the image loads."
           },
+          "preview": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ImageSource",
+                "description": "The link preview image: JPEG, 800 px on the long edge by default."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "sources": {
             "type": "array",
             "items": {

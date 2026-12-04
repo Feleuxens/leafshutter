@@ -114,6 +114,8 @@ services:
     restart: unless-stopped
     environment:
       LEAFSHUTTER_API_URL: http://server:8080
+      # The address visitors use, for link previews and canonical URLs.
+      LEAFSHUTTER_PUBLIC_URL: ${LEAFSHUTTER_PUBLIC_URL:?set LEAFSHUTTER_PUBLIC_URL in .env}
     ports:
       - 127.0.0.1:${LEAFSHUTTER_WEB_PORT:-4321}:4321
     depends_on:

@@ -4,14 +4,27 @@
 // admin pages always do.
 import '../styles/base.css';
 import '../styles/public.css';
+import { LEAFSHUTTER_PUBLIC_URL } from 'astro:env/server';
+
+import { absolute, publicOrigin, summary, type ShareMeta } from '../lib/share';
 
 interface Props {
   title: string;
   /** Extra class for <body>, for example the admin area's. */
   bodyClass?: string;
+  /** Link preview tags; leave out for pages that must not show one. */
+  share?: ShareMeta;
+  /** The canonical path; defaults to this page's path. */
+  canonical?: string;
 }
 
-const { title, bodyClass } = Astro.props;
+const { title, bodyClass, share, canonical } = Astro.props;
+const origin = publicOrigin(LEAFSHUTTER_PUBLIC_URL, Astro.url);
+// After a rewrite (404, 500) the address asked for, not the error route.
+const canonicalPath =
+  canonical ?? (Astro.originPathname ?? Astro.url.pathname).replace(/(.)\/+$/, '$1');
+const canonicalUrl = absolute(origin, canonicalPath);
+const siteName = Astro.locals.site?.name ?? 'Leafshutter';
 // The uploaded favicon in its sizes, or the bundled one.
 const icons = Astro.locals.site?.icons ?? {};
 const themeStyle = Astro.locals.site?.themeCss ?? '';
@@ -47,6 +60,28 @@ const mode = Astro.locals.site?.colorMode;
       </>
     )}
     <title>{title}</title>
+    <link rel="canonical" href={canonicalUrl} />
+    {share && (
+      <>
+        <meta property="og:type" content="website" />
+        <meta property="og:site_name" content={siteName} />
+        <meta property="og:title" content={share.title} />
+        <meta property="og:description" content={summary(share.description)} />
+        <meta property="og:url" content={absolute(origin, share.path)} />
+        <meta name="description" content={summary(share.description)} />
+        <meta name="twitter:card" content={share.image ? 'summary_large_image' : 'summary'} />
+        <meta name="twitter:title" content={share.title} />
+        <meta name="twitter:description" content={summary(share.description)} />
+        {share.image && (
+          <>
+            <meta property="og:image" content={absolute(origin, share.image.url)} />
+            <meta property="og:image:type" content="image/jpeg" />
+            <meta property="og:image:width" content={String(share.image.width)} />
+            <meta name="twitter:image" content={absolute(origin, share.image.url)} />
+          </>
+        )}
+      </>
+    )}
     {/* Palette and fonts from the settings; checked values only (lib/theme.ts). */}
     {themeStyle && <style is:inline set:html={themeStyle} />}
   </head>

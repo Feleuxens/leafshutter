@@ -23,6 +23,14 @@ export default defineConfig({
         url: true,
         default: 'http://127.0.0.1:8080',
       }),
+      // The site's public address, for canonical URLs and link previews.
+      // Taken from the environment, never from the request's Host header.
+      LEAFSHUTTER_PUBLIC_URL: envField.string({
+        context: 'server',
+        access: 'public',
+        url: true,
+        optional: true,
+      }),
     },
   },
   vite: {

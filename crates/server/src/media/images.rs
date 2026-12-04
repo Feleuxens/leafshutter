@@ -34,6 +34,8 @@ pub struct Image {
     pub placeholder: Option<String>,
     /// Every size and format, smallest first.
     pub sources: Vec<ImageSource>,
+    /// The link preview image: JPEG, 800 px on the long edge by default.
+    pub preview: Option<ImageSource>,
 }
 
 /// Images of processed items, by item ID. Items without derivatives (not yet
@@ -49,7 +51,7 @@ pub async fn for_items(
            JOIN media_files f ON f.item_id = m.id AND f.role = 'derivative'
                               AND f.item_version = m.version AND f.generation = m.generation
            WHERE m.id = ANY($1) AND m.processed_at IS NOT NULL
-             AND f.size ~ '^[0-9]+$' AND f.width IS NOT NULL AND f.height IS NOT NULL
+             AND (f.size ~ '^[0-9]+$' OR f.size = 'preview') AND f.width IS NOT NULL AND f.height IS NOT NULL
            ORDER BY m.id, f.width, f.format"#,
         items
     )
@@ -65,12 +67,9 @@ pub async fn for_items(
                 .as_deref()
                 .map(|p| base64::engine::general_purpose::STANDARD.encode(p)),
             sources: Vec::new(),
+            preview: None,
         });
-        if row.width >= image.width {
-            image.width = row.width;
-            image.height = row.height;
-        }
-        image.sources.push(ImageSource {
+        let source = ImageSource {
             url: url(
                 &row.media_key,
                 row.version,
@@ -78,11 +77,20 @@ pub async fn for_items(
                 &row.size,
                 &row.format,
             ),
-            size: row.size,
-            format: row.format,
+            size: row.size.clone(),
+            format: row.format.clone(),
             width: row.width,
             hdr: row.is_hdr,
-        });
+        };
+        if row.size == "preview" {
+            image.preview = Some(source);
+            continue;
+        }
+        if row.width >= image.width {
+            image.width = row.width;
+            image.height = row.height;
+        }
+        image.sources.push(source);
     }
     Ok(images)
 }

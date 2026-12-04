@@ -26,8 +26,11 @@ pub(crate) async fn process(db: &PgPool, item: &str) {
         .execute(db)
         .await
         .unwrap();
-    for (size, width, height) in [("400", 400, 300), ("800", 800, 600)] {
+    for (size, width, height) in [("400", 400, 300), ("800", 800, 600), ("preview", 800, 600)] {
         for format in ["jpeg", "webp"] {
+            if size == "preview" && format != "jpeg" {
+                continue;
+            }
             sqlx::query(
                 "INSERT INTO media_files (id, item_id, role, item_version, generation, size, width, height, format, byte_size, storage_target_id, storage_path)
                  SELECT $1, id, 'derivative', version, generation, $2, $3, $4, $5, 1, $6, $7 FROM media_items WHERE short_id = $8",
@@ -75,7 +78,14 @@ async fn visitors_see_processed_items_without_filenames(db: PgPool) {
     assert_eq!(image["height"], 600);
     assert_eq!(image["placeholder"], "AQI=");
     let sources = image["sources"].as_array().unwrap();
-    assert_eq!(sources.len(), 4);
+    assert_eq!(sources.len(), 4, "the preview isn't one of the sizes");
+    assert!(
+        image["preview"]["url"]
+            .as_str()
+            .unwrap()
+            .ends_with("/preview.jpeg")
+    );
+    assert_eq!(image["preview"]["width"], 800);
     assert_eq!(sources[0]["width"], 400);
     assert_eq!(sources[0]["size"], "400");
     assert_eq!(sources[0]["hdr"], false);

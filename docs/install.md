@@ -34,7 +34,9 @@ echo "LEAFSHUTTER_HOOK_SECRET=$(openssl rand -hex 32)"
 
 Copy each line into `.env`, replacing the empty line with the same name. Set
 `LEAFSHUTTER_VERSION` to the release you want, for example `0.1.0`; the tags
-are explained in [Releases](releases.md).
+are explained in [Releases](releases.md). Set `LEAFSHUTTER_PUBLIC_URL` to the
+address visitors open, for example `https://photos.example.com`: link
+previews in messengers and canonical URLs use it.
 
 Keep a copy of `.env` with your backups. Without `LEAFSHUTTER_SECRET_KEY`,
 secret settings stored in the database can't be read; you would have to enter

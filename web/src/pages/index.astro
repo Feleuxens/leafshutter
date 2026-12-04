@@ -64,7 +64,16 @@ const canCreate = user && atLeast(isRole(user.role) ? user.role : 'viewer', 'edi
 const empty = !banner && tiles.length === 0;
 ---
 
-<BaseLayout title={info.name}>
+<BaseLayout
+  title={info.name}
+  canonical={!endless && page > 1 ? `/?page=${page}` : '/'}
+  share={{
+    title: info.name,
+    description: info.subtitle || info.intro.text || info.name,
+    path: '/',
+    image: banner?.cover_image?.preview,
+  }}
+>
   <SiteHeader site={info} />
   <main class="ls-page ls-overview" id="main">
     {empty ? (

@@ -19,6 +19,7 @@ pub mod error;
 mod health;
 mod media;
 mod photos;
+mod request_id;
 mod site;
 mod uploads;
 
@@ -181,6 +182,7 @@ pub fn router(state: AppState) -> axum::Router {
             state.clone(),
             crate::auth::require_csrf,
         ))
+        .layer(axum::middleware::from_fn(request_id::request_id))
         .with_state(state)
 }
 

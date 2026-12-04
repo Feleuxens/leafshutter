@@ -33,8 +33,11 @@ export function apiForVisitor(
   clientAddress: string | undefined,
   baseUrl: string,
   fetchImpl: typeof fetch = fetch,
+  requestId?: string,
 ): ApiClient {
   const headers: Record<string, string> = {};
+  // The same ID in the web app's and the API's logs.
+  if (requestId) headers['x-request-id'] = requestId;
   for (const name of ['cookie', 'user-agent']) {
     const value = request.headers.get(name);
     if (value) headers[name] = value;

@@ -1,6 +1,6 @@
 ---
 // Shown for pages that don't exist and for albums and photos the visitor may
-// not see; both look the same on purpose. The full error pages come with #65.
+// not see; both look the same on purpose, so nobody learns what exists.
 import SiteFooter from '../components/ui/SiteFooter.astro';
 import SiteHeader from '../components/ui/SiteHeader.astro';
 import { t } from '../i18n';
@@ -9,6 +9,7 @@ import BaseLayout from '../layouts/BaseLayout.astro';
 const lang = Astro.locals.lang;
 const info = Astro.locals.site;
 Astro.response.status = 404;
+Astro.response.headers.set('cache-control', 'no-store');
 ---
 
 <BaseLayout title={`${t(lang, 'notFound.title')} · ${info.name}`}>

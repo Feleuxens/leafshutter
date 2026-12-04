@@ -268,5 +268,10 @@
   "layout.pagination.endless": "Load while scrolling",
   "layout.pagination.pages": "Page numbers",
   "layout.category_filter": "Category filter on the start page",
-  "layout.categoryHint": "Appears once albums have categories."
+  "layout.categoryHint": "Appears once albums have categories.",
+  "error.title": "Something went wrong",
+  "error.text": "This page couldn't be shown. Try again in a moment. If it keeps happening, tell the site's owner the reference below.",
+  "error.unavailableTitle": "Temporarily unavailable",
+  "error.unavailableText": "The gallery can't be reached right now. Try again in a few minutes.",
+  "error.reference": "Reference: {id}"
 }

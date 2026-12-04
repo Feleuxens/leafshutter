@@ -17,7 +17,7 @@ const [{ data: album }, { data: items = [] }] = await Promise.all([
   api.GET('/api/v1/albums/{id}/media', { params: { path: { id } } }),
 ]);
 if (!album || !album.can_edit) {
-  return new Response(null, { status: 404 });
+  return Astro.rewrite('/404');
 }
 const levels = {
   public: t(lang, 'level.public'),

@@ -1,0 +1,5 @@
+---
+// Development only: fails on purpose, to see the 500 page. A 404 elsewhere.
+if (!import.meta.env.DEV) return Astro.rewrite('/404');
+throw new Error('A test error from /styleguide-error');
+---

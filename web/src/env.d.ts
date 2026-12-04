@@ -8,5 +8,9 @@ declare namespace App {
     user: import('./api/schema').components['schemas']['UserInfo'] | null;
     /** The site's identity, texts and links in the visitor's language. */
     site: import('./site').Site;
+    /** Identifies this page view in the logs of the web app and the API. */
+    requestId: string;
+    /** Set when the page shows the error page: 500, or 503 when the API is down. */
+    errorStatus?: number;
   }
 }

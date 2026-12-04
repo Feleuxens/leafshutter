@@ -1,0 +1,31 @@
+---
+// Shown when something went wrong on the server, or the API can't be
+// reached (503). No error details: they are in the server log under the
+// reference shown here.
+import SiteFooter from '../components/ui/SiteFooter.astro';
+import SiteHeader from '../components/ui/SiteHeader.astro';
+import { t } from '../i18n';
+import BaseLayout from '../layouts/BaseLayout.astro';
+
+const lang = Astro.locals.lang;
+const info = Astro.locals.site;
+const status = Astro.locals.errorStatus === 503 ? 503 : 500;
+Astro.response.status = status;
+Astro.response.headers.set('cache-control', 'no-store');
+const unavailable = status === 503;
+---
+
+<BaseLayout
+  title={`${t(lang, unavailable ? 'error.unavailableTitle' : 'error.title')} · ${info.name}`}
+>
+  <SiteHeader site={info} />
+  <main class="ls-page ls-empty" id="main">
+    <h1 class="ls-page-title">{t(lang, unavailable ? 'error.unavailableTitle' : 'error.title')}</h1>
+    <p>{t(lang, unavailable ? 'error.unavailableText' : 'error.text')}</p>
+    <p class="ls-meta">{t(lang, 'error.reference', { id: Astro.locals.requestId })}</p>
+    <a class="ls-button ls-button--secondary" href="/">
+      {t(lang, 'notFound.home')}
+    </a>
+  </main>
+  <SiteFooter site={info} />
+</BaseLayout>

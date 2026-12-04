@@ -268,5 +268,10 @@
   "layout.pagination.endless": "Beim Scrollen laden",
   "layout.pagination.pages": "Seitenzahlen",
   "layout.category_filter": "Kategoriefilter auf der Startseite",
-  "layout.categoryHint": "Erscheint, sobald Alben Kategorien haben."
+  "layout.categoryHint": "Erscheint, sobald Alben Kategorien haben.",
+  "error.title": "Etwas ist schiefgelaufen",
+  "error.text": "Diese Seite konnte nicht angezeigt werden. Versuche es gleich noch einmal. Wenn es wieder passiert, nenne dem Betreiber der Website die Referenz unten.",
+  "error.unavailableTitle": "Vorübergehend nicht erreichbar",
+  "error.unavailableText": "Die Galerie ist gerade nicht erreichbar. Versuche es in ein paar Minuten noch einmal.",
+  "error.reference": "Referenz: {id}"
 }

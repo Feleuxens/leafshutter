@@ -50,7 +50,14 @@ export const onRequest = defineMiddleware(async (context, next) => {
   } catch {
     // Not available for prerendered pages.
   }
-  const api = apiForVisitor(context.request, clientAddress, LEAFSHUTTER_API_URL);
+  context.locals.requestId ??= crypto.randomUUID().replaceAll('-', '').slice(0, 16);
+  const api = apiForVisitor(
+    context.request,
+    clientAddress,
+    LEAFSHUTTER_API_URL,
+    fetch,
+    context.locals.requestId,
+  );
   let setupRequired = false;
   let siteLanguage: string | undefined;
   context.locals.user = null;
@@ -94,7 +101,30 @@ export const onRequest = defineMiddleware(async (context, next) => {
   if (path === SIGN_IN_PATH && context.locals.user) {
     return context.redirect(safeNext(context.url.searchParams.get('next')), 302);
   }
-  const response = secure(await next());
+  let response: Response;
+  try {
+    response = secure(await next());
+  } catch (error) {
+    // Details go to the log, with the ID the visitor sees on the page.
+    console.error(
+      JSON.stringify({
+        level: 'error',
+        request_id: context.locals.requestId,
+        path,
+        message: error instanceof Error ? error.message : String(error),
+        stack: error instanceof Error ? error.stack : undefined,
+      }),
+    );
+    if (path === '/500') throw error;
+    // The API can't be reached: "temporarily unavailable" rather than broken.
+    const unreachable = error instanceof TypeError && /fetch failed/i.test(error.message);
+    context.locals.errorStatus = unreachable ? 503 : 500;
+    // Astro answers its /500 route with 500; keep 503 where it applies.
+    const page = await context.rewrite('/500');
+    return secure(
+      new Response(page.body, { status: context.locals.errorStatus, headers: page.headers }),
+    );
+  }
   if (inAdmin || (preview && admin)) {
     // Never indexed, whatever the search engine settings say.
     response.headers.set('x-robots-tag', 'noindex, nofollow');

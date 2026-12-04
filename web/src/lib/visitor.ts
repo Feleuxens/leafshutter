@@ -11,7 +11,7 @@ export function visitorApi(astro: AstroGlobal): ApiClient {
   } catch {
     // Prerendering.
   }
-  return apiForVisitor(astro.request, address, LEAFSHUTTER_API_URL);
+  return apiForVisitor(astro.request, address, LEAFSHUTTER_API_URL, fetch, astro.locals.requestId);
 }
 
 /** Pages loaded so far, from `?page=N`, between 1 and 50. */

@@ -13,7 +13,7 @@ export function adminApi(astro: AstroGlobal): ApiClient {
   } catch {
     // Not available when prerendering.
   }
-  return apiForVisitor(astro.request, address, LEAFSHUTTER_API_URL);
+  return apiForVisitor(astro.request, address, LEAFSHUTTER_API_URL, fetch, astro.locals.requestId);
 }
 
 /** "Parent / Child / Grandchild" for every album, from the flat list. */

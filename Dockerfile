@@ -88,8 +88,12 @@ COPY --from=rust-build /usr/local/bin/leafshutter /usr/local/bin/leafshutter
 USER leafshutter
 ENV LEAFSHUTTER_MEDIA_DIR=/data/media \
     LEAFSHUTTER_UPLOAD_DIR=/data/uploads \
-    LEAFSHUTTER_LISTEN=0.0.0.0:8080
+    LEAFSHUTTER_LISTEN=0.0.0.0:8080 \
+    LEAFSHUTTER_HEARTBEAT_FILE=/tmp/leafshutter-worker.heartbeat
 EXPOSE 8080
+# `serve`: asks /api/ready. `worker`: checks its heartbeat file.
+HEALTHCHECK --interval=30s --timeout=10s --start-period=20s --retries=3 \
+    CMD ["leafshutter", "healthcheck"]
 ENTRYPOINT ["leafshutter"]
 CMD ["serve"]
 
@@ -112,4 +116,6 @@ COPY --from=web-build /web/node_modules node_modules
 COPY --from=web-build /web/dist dist
 USER node
 EXPOSE 4321
+HEALTHCHECK --interval=30s --timeout=10s --start-period=20s --retries=3 \
+    CMD ["node", "-e", "fetch('http://127.0.0.1:4321/health').then((r) => process.exit(r.ok ? 0 : 1), () => process.exit(1))"]
 CMD ["node", "dist/server/entry.mjs"]

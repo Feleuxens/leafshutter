@@ -179,6 +179,24 @@ pub struct Worker {
     /// are cancelled and returned to the queue.
     #[arg(long, env = "LEAFSHUTTER_WORKER_SHUTDOWN_GRACE", default_value = "30", value_parser = parse_seconds)]
     pub shutdown_grace: Seconds,
+    /// A file the worker touches every 30 seconds, for `leafshutter
+    /// healthcheck`. Set in the container image.
+    #[arg(long, env = "LEAFSHUTTER_HEARTBEAT_FILE")]
+    pub heartbeat_file: Option<std::path::PathBuf>,
+}
+
+/// `leafshutter healthcheck`: exits 0 when healthy.
+#[derive(Args)]
+pub struct Healthcheck {
+    /// The server's address, to ask `/api/ready`.
+    #[arg(long, env = "LEAFSHUTTER_LISTEN", default_value = "0.0.0.0:8080")]
+    pub listen: SocketAddr,
+    /// The worker's heartbeat file. When it exists, its age decides instead.
+    #[arg(long, env = "LEAFSHUTTER_HEARTBEAT_FILE")]
+    pub heartbeat_file: Option<std::path::PathBuf>,
+    /// Oldest heartbeat that still counts as healthy, in seconds.
+    #[arg(long, default_value_t = 120)]
+    pub max_age_seconds: u64,
 }
 
 /// Limits for every run of vips and exiftool on an uploaded file.

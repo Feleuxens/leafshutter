@@ -42,6 +42,9 @@ pub async fn run(args: &config::Worker) -> anyhow::Result<()> {
         media.clone(),
         shutdown.clone(),
     ));
+    if let Some(file) = args.heartbeat_file.clone() {
+        tokio::spawn(crate::healthcheck::beat(file, shutdown.clone()));
+    }
     jobs::run(db.clone(), registry, config, shutdown).await?;
     maintenance.await?;
     db.close().await;

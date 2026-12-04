@@ -12,6 +12,8 @@ const SETUP_PATH = '/setup';
 const SIGN_IN_PATH = '/admin/sign-in';
 
 export const onRequest = defineMiddleware(async (context, next) => {
+  // Health checks don't depend on the API.
+  if (context.url.pathname === '/health') return next();
   let clientAddress: string | undefined;
   try {
     clientAddress = context.clientAddress;

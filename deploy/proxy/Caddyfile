@@ -1,0 +1,19 @@
+# Leafshutter behind Caddy. Replace photos.example.com with your domain;
+# Caddy gets the TLS certificate itself. Ports match deploy/compose.yaml.
+photos.example.com {
+	# Upload notifications come from tusd inside Docker, never from outside.
+	respond /api/internal/* 404
+
+	# The API and media files.
+	reverse_proxy /api/* 127.0.0.1:8080
+	reverse_proxy /media/* 127.0.0.1:8080
+
+	# Uploads. Caddy passes the original host and scheme on, which tusd
+	# needs to build the upload addresses it returns.
+	reverse_proxy /upload/* 127.0.0.1:1080 {
+		flush_interval -1
+	}
+
+	# Everything else: the pages.
+	reverse_proxy 127.0.0.1:4321
+}

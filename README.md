@@ -1,17 +1,74 @@
+[![CI](https://github.com/Feleuxens/leafshutter/actions/workflows/ci.yml/badge.svg)](https://github.com/Feleuxens/leafshutter/actions/workflows/ci.yml)
+
 # Leafshutter
 
 A self-hosted photo portfolio: one photographer, or a small invited group,
 publishes albums of photos and videos. HDR photos stay HDR, colours stay
 accurate, and visitors see only the metadata you choose.
 
-Licence: AGPL-3.0-only.
+## Get started
+
+Follow [Install Leafshutter](docs/install.md) to run it with Docker Compose
+behind your reverse proxy and sign in as the owner. Snippets for Caddy, nginx
+and Traefik are in `deploy/proxy/`.
+
+## Features
+
+**Photos**
+
+- Upload JPEG, PNG, WebP, AVIF, HEIC/HEIF and TIFF files. Uploads are
+  resumable, so a dropped connection doesn't start them over.
+- HDR photos stay HDR: Apple gain maps, Ultra HDR, ISO 21496-1, PQ and HLG
+  images are delivered as gain-map JPEGs to HDR displays, with a tone-mapped
+  version for everyone else.
+- Colour spaces are kept: a Display P3 photo stays P3 in every size.
+- Originals are never re-encoded. Every other size is generated from them and
+  can be regenerated at any time.
+- Copyright details from the site settings travel with every photo.
+
+**Albums and sharing**
+
+- Nest albums in sub-albums, choose a cover and a sort order.
+- Make an album public, unlisted (reachable only by its secret link) or
+  private (only for signed-in users you share it with). An album is never
+  more visible than the album it sits in.
+- Album and photo URLs stay readable, and renamed albums redirect to their new
+  address.
+- Deleted albums go to the trash first, so you can restore them.
+
+**Privacy**
+
+- Choose which metadata visitors see. Camera, lens and exposure are shown by
+  default; location, serial numbers and software stay private unless you
+  allow them.
+- Public pages make no requests to other sites: fonts, scripts and styles
+  come from your own server.
+
+**Your site**
+
+- Set your own site name, logo, colours and fonts, including your own WOFF2
+  files.
+- Public profile pages for users with public albums.
+- Interface in English and German.
+
+**Accounts**
+
+- Invite-only accounts with four roles: owner, admin, editor (manages their
+  own albums) and viewer (sees private albums shared with them).
+- Invitations and password resets by email through your own SMTP server.
+
+Leafshutter is a portfolio, not a social network: there is no open
+registration, no comments, likes or followers. [Decisions](docs/decisions.md)
+explains why.
 
 ## Guides
 
-- [Install Leafshutter](docs/install.md) with Docker Compose behind your reverse proxy
-- [Releases](docs/releases.md): image tags, and how to publish a release
-- [Development](docs/development.md): run Leafshutter from source and contribute
-- [Theming reference](docs/theming.md): CSS variables and class names for custom CSS
+| I want to…                                  | Read                                          |
+| ------------------------------------------- | --------------------------------------------- |
+| Install Leafshutter with Docker Compose     | [Install Leafshutter](docs/install.md)        |
+| Choose an image tag or publish a release    | [Releases](docs/releases.md)                  |
+| Change the look with custom CSS             | [Theming reference](docs/theming.md)          |
+| Run Leafshutter from source and contribute  | [Development](docs/development.md)            |
 
 ## Reference
 

@@ -144,11 +144,16 @@ RUN ldconfig \
     && command -v ultrahdr_app heif-dec \
     && if ldd /usr/local/bin/ffmpeg /usr/local/bin/ffprobe | grep "not found"; then exit 1; fi \
     && ffmpeg -hide_banner -h filter=scale | grep -q intent
-RUN useradd --system --uid 10001 --user-group --home-dir /nonexistent --shell /usr/sbin/nologin leafshutter \
+# User and group 10001, the default of LEAFSHUTTER_UID and LEAFSHUTTER_GID.
+RUN groupadd --system --gid 10001 leafshutter \
+    && useradd --system --uid 10001 --gid 10001 --home-dir /nonexistent --shell /usr/sbin/nologin leafshutter \
     && mkdir -p /data/media /data/uploads \
     && chown leafshutter:leafshutter /data/media /data/uploads
 COPY --from=rust-build /usr/local/bin/leafshutter /usr/local/bin/leafshutter
-USER leafshutter
+# Starts as root only to give the data folders to Leafshutter's user
+# (LEAFSHUTTER_UID, LEAFSHUTTER_GID; 10001 by default), then runs Leafshutter
+# as that user. With Compose `user:`, it runs as that user from the start.
+COPY --chmod=755 deploy/entrypoint.sh /usr/local/bin/leafshutter-entrypoint
 ENV LEAFSHUTTER_MEDIA_DIR=/data/media \
     LEAFSHUTTER_UPLOAD_DIR=/data/uploads \
     LEAFSHUTTER_LISTEN=0.0.0.0:8080 \
@@ -156,8 +161,8 @@ ENV LEAFSHUTTER_MEDIA_DIR=/data/media \
 EXPOSE 8080
 # `serve`: asks /api/ready. `worker`: checks its heartbeat file.
 HEALTHCHECK --interval=30s --timeout=10s --start-period=20s --retries=3 \
-    CMD ["leafshutter", "healthcheck"]
-ENTRYPOINT ["leafshutter"]
+    CMD ["leafshutter-entrypoint", "healthcheck"]
+ENTRYPOINT ["leafshutter-entrypoint"]
 CMD ["serve"]
 
 # --- Web ------------------------------------------------------------------------

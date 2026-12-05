@@ -7,6 +7,7 @@
 !crates/
 !migrations/
 !.sqlx/
+!deploy/entrypoint.sh
 !web/
 web/node_modules/
 web/dist/

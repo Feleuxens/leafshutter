@@ -15,6 +15,10 @@ x-leafshutter: &leafshutter
     # networks. The ports are on 127.0.0.1 only, so nothing else can claim to
     # be a proxy.
     LEAFSHUTTER_TRUSTED_PROXIES: ${LEAFSHUTTER_TRUSTED_PROXIES:-10.0.0.0/8,172.16.0.0/12,192.168.0.0/16}
+    # The user Leafshutter runs as. The containers give their data folders
+    # to it on start, so host folders mounted there need no preparing.
+    LEAFSHUTTER_UID: ${LEAFSHUTTER_UID:-10001}
+    LEAFSHUTTER_GID: ${LEAFSHUTTER_GID:-10001}
   volumes:
     - media:/data/media
     - uploads:/data/uploads
@@ -70,11 +74,12 @@ services:
     #         - {driver: nvidia, count: 1, capabilities: [gpu, video]}
 
   # Receives uploads and tells the server about them. Runs as Leafshutter's
-  # user, so the server and worker can read and remove what it writes.
+  # user, so the server and worker can read and remove what it writes; it
+  # starts after the server, which has given the uploads folder to that user.
   tusd:
     image: tusproject/tusd:v2.10.4
     restart: unless-stopped
-    user: "10001:10001"
+    user: "${LEAFSHUTTER_UID:-10001}:${LEAFSHUTTER_GID:-10001}"
     command:
       - -host=0.0.0.0
       - -port=1080

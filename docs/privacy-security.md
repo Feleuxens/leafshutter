@@ -212,6 +212,16 @@ configured trusted proxy.
   sent with `Cache-Control: private`: a shared cache between visitor and site
   never stores them. Settings pages are `private, no-store`.
 
+## Containers
+
+- Leafshutter never runs as root. The server image's entrypoint starts as
+  root only to give the media and uploads folders to Leafshutter's user
+  (`LEAFSHUTTER_UID`, `LEAFSHUTTER_GID`, 10001 by default), then runs
+  Leafshutter as that user. tusd and the web app run as their own users.
+- Commands run with `docker compose exec` skip the entrypoint and run as root
+  inside the container. Use `docker compose run` to run a command as
+  Leafshutter's user.
+
 ## Secrets at rest
 
 Secrets entered in the settings (SMTP password, storage credentials) are

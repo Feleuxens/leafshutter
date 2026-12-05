@@ -87,6 +87,28 @@ Leafshutter without the image.
 | `LEAFSHUTTER_MEDIA_DIR` | `/data/media` | `/srv/leafshutter/media` | Where originals and derivatives are stored. Back it up with the database; see [Backups](backups.md). |
 | `LEAFSHUTTER_UPLOAD_DIR` | `/data/uploads` | `/srv/leafshutter/uploads` | Where tusd stores incoming uploads. tusd, the server and the worker must all see the same folder. |
 | `LEAFSHUTTER_HEARTBEAT_FILE` | Not set; the image sets `/tmp/leafshutter-worker.heartbeat` | `/tmp/worker.heartbeat` | A file the worker touches every 30 seconds. `leafshutter healthcheck` reports the worker as unhealthy when the file is older than two minutes. |
+| `LEAFSHUTTER_UID` | `10001` | `1000` | The user ID Leafshutter runs as in its containers, and tusd too. On start, the containers give the media and uploads folders to this user. Choose your own user's ID to work with the files on the host. Never `0`. |
+| `LEAFSHUTTER_GID` | `10001` | `1000` | The group ID Leafshutter runs as, like `LEAFSHUTTER_UID`. |
+
+To keep the media on a folder of the host instead of a Docker volume, mount
+the folder at `/data/media` in `compose.override.yaml`, for the `migrate`,
+`server` and `worker` services alike:
+
+```yaml
+services:
+  migrate:
+    volumes: [/srv/leafshutter/media:/data/media]
+  server:
+    volumes: [/srv/leafshutter/media:/data/media]
+  worker:
+    volumes: [/srv/leafshutter/media:/data/media]
+```
+
+The folder needs no preparing: on start, the containers give it to
+`LEAFSHUTTER_UID` and `LEAFSHUTTER_GID`, and you should see
+`Giving /data/media to user 10001 and group 10001` in their logs the first
+time. If you set `user:` for a service yourself, it runs as that user and
+leaves the folders as they are.
 
 ## Security
 

@@ -134,7 +134,7 @@ fn respond(result: &UploadResult) -> HookResponse {
 }
 
 /// The first bytes of the file and its SHA-256, read without decoding.
-fn inspect(path: &Path) -> std::io::Result<(Vec<u8>, [u8; 32], u64)> {
+pub(crate) fn inspect(path: &Path) -> std::io::Result<(Vec<u8>, [u8; 32], u64)> {
     let mut file = std::fs::File::open(path)?;
     let mut hasher = Sha256::new();
     let mut head = Vec::with_capacity(media_type::SNIFF_BYTES);
@@ -198,7 +198,7 @@ async fn accept(state: &AppState, upload: &Upload, path: &Path) -> anyhow::Resul
 
     // A repeated upload from the same client finds the existing item.
     if let Some(external_id) = &options.external_id
-        && let Some(existing) = find_external(state, album.owner_id, external_id).await?
+        && let Some(existing) = find_external(&state.db, album.owner_id, external_id).await?
     {
         return Ok(UploadResult::duplicate(
             existing.0.clone(),
@@ -237,17 +237,24 @@ async fn accept(state: &AppState, upload: &Upload, path: &Path) -> anyhow::Resul
     let storage_path = Storage::random_path(media_type.name());
     let (storage, source, target) = (state.storage.clone(), path.to_owned(), storage_path.clone());
     tokio::task::spawn_blocking(move || storage.put(&source, &target)).await??;
-    match create_item(
-        state,
-        upload,
+    let modified = options
+        .last_modified_ms
+        .and_then(|ms| OffsetDateTime::from_unix_timestamp_nanos(i128::from(ms) * 1_000_000).ok());
+    let new = NewItem {
+        album_id: upload.album_id,
+        owner: album.owner_id,
         media_type,
         sha256,
         size,
-        &storage_path,
-        album.owner_id,
-    )
-    .await
-    {
+        storage_path: &storage_path,
+        filename: &upload.filename,
+        file_modified_at: modified,
+        time_zone: options.time_zone.as_deref(),
+        external_id: options.external_id.as_deref(),
+        title: "",
+        description: "",
+    };
+    match insert_item(&state.db, &new).await {
         Ok(Created::New(item)) => Ok(UploadResult::Accepted {
             link: link(&item),
             item,
@@ -278,7 +285,7 @@ fn same_external_id() -> Notice {
 }
 
 async fn find_external(
-    state: &AppState,
+    db: &sqlx::PgPool,
     owner: Uuid,
     external_id: &str,
 ) -> sqlx::Result<Option<(String, String)>> {
@@ -288,57 +295,66 @@ async fn find_external(
         owner,
         external_id
     )
-    .fetch_optional(&state.db)
+    .fetch_optional(db)
     .await?;
     Ok(row.map(|r| (r.short_id, r.slug)))
 }
 
-enum Created {
+pub(crate) enum Created {
     New(String),
     /// Another upload with the same external ID won the race.
     Existing((String, String)),
 }
 
-#[allow(clippy::too_many_arguments)]
-async fn create_item(
-    state: &AppState,
-    upload: &Upload,
-    media_type: MediaType,
-    sha256: [u8; 32],
-    size: u64,
-    storage_path: &str,
-    owner: Uuid,
-) -> anyhow::Result<Created> {
-    let options = &upload.options.0;
+/// A new photo or video whose original is already in storage.
+pub(crate) struct NewItem<'a> {
+    pub album_id: Uuid,
+    pub owner: Uuid,
+    pub media_type: MediaType,
+    pub sha256: [u8; 32],
+    pub size: u64,
+    pub storage_path: &'a str,
+    /// The file name as uploaded.
+    pub filename: &'a str,
+    pub file_modified_at: Option<OffsetDateTime>,
+    pub time_zone: Option<&'a str>,
+    pub external_id: Option<&'a str>,
+    pub title: &'a str,
+    pub description: &'a str,
+}
+
+/// Records a new item and queues its processing. Uploads and imports both
+/// come through here.
+pub(crate) async fn insert_item(db: &sqlx::PgPool, new: &NewItem<'_>) -> anyhow::Result<Created> {
     let (short_id, media_key) = {
         let mut rng = rand::rng();
         (ShortId::generate(&mut rng), Secret::generate(&mut rng))
     };
     let item_id = crate::db::new_id();
-    let kind = match media_type.kind() {
+    let kind = match new.media_type.kind() {
         Kind::Image => "image",
         Kind::Video => "video",
     };
-    let modified = options
-        .last_modified_ms
-        .and_then(|ms| OffsetDateTime::from_unix_timestamp_nanos(i128::from(ms) * 1_000_000).ok());
 
-    let mut tx = state.db.begin().await?;
+    let mut tx = db.begin().await?;
     let inserted = sqlx::query!(
         "INSERT INTO media_items (id, album_id, owner_id, kind, short_id, media_key, original_sha256,
-                                  original_filename, file_modified_at, upload_time_zone, external_id)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)",
+                                  original_filename, file_modified_at, upload_time_zone, external_id,
+                                  title, description)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)",
         item_id,
-        upload.album_id,
-        owner,
+        new.album_id,
+        new.owner,
         kind,
         short_id.as_str(),
         media_key.expose(),
-        &sha256[..],
-        upload.filename,
-        modified,
-        options.time_zone,
-        options.external_id,
+        &new.sha256[..],
+        new.filename,
+        new.file_modified_at,
+        new.time_zone,
+        new.external_id,
+        new.title,
+        new.description,
     )
     .execute(&mut *tx)
     .await;
@@ -346,8 +362,8 @@ async fn create_item(
         && e.constraint() == Some("media_items_external_id_key")
     {
         drop(tx);
-        let external = options.external_id.as_deref().unwrap_or_default();
-        let existing = find_external(state, owner, external)
+        let external = new.external_id.unwrap_or_default();
+        let existing = find_external(db, new.owner, external)
             .await?
             .ok_or_else(|| anyhow::anyhow!("lost the race"))?;
         return Ok(Created::Existing(existing));
@@ -359,10 +375,10 @@ async fn create_item(
          VALUES ($1, $2, 'original', 1, 1, $3, $4, $5, $6)",
         crate::db::new_id(),
         item_id,
-        media_type.name(),
-        i64::try_from(size)?,
+        new.media_type.name(),
+        i64::try_from(new.size)?,
         LOCAL_TARGET,
-        storage_path,
+        new.storage_path,
     )
     .execute(&mut *tx)
     .await?;

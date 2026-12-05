@@ -302,7 +302,12 @@ export interface paths {
         /** Every redirect, least recently used first. */
         get: operations["list_redirects"];
         put?: never;
-        post?: never;
+        /**
+         * Adds a redirect from an old link to an album, or points an existing one
+         *     at another album. Visitors follow it only while they may open the album;
+         *     for an unlisted album they never do, since the old link carries no secret.
+         */
+        post: operations["add_redirect"];
         /** Deletes a redirect. The old URL then answers 404. */
         delete: operations["delete_redirect"];
         options?: never;
@@ -934,6 +939,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/old-links": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Where an old link (from a site Leafshutter replaced) points now: the
+         *     album an admin redirected it to, under the same rules as opening the
+         *     album. Without the album's secret, an unlisted album is never found this
+         *     way, so a guessable old link can't lead to it.
+         */
+        get: operations["resolve_old_link"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/password-resets/{token}": {
         parameters: {
             query?: never;
@@ -1501,6 +1528,12 @@ export interface components {
         };
         NewPassword: {
             password: string;
+        };
+        NewRedirect: {
+            /** @description Short ID of the album it leads to. */
+            album: string;
+            /** @description The old link, as a path (`/album/43n`) or the old site's full URL. */
+            path: string;
         };
         /** @description What the Status section shows. */
         Overview: {
@@ -2687,6 +2720,57 @@ export interface operations {
                 };
             };
             403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    add_redirect: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-CSRF-Token": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NewRedirect"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Redirect"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description No such album */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not a usable old link */
+            422: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -4158,6 +4242,36 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    resolve_old_link: {
+        parameters: {
+            query: {
+                /** @description The old link's path, for example `/album/43n`. */
+                path: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Resolved"];
                 };
             };
             404: {

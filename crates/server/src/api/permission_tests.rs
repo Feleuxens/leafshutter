@@ -24,6 +24,8 @@ const PUBLIC_ROUTES: &[(&str, &str)] = &[
     // Same rules as the album; tested in photos/tests.rs.
     ("GET", "/api/v1/albums/{id}/media/{item}"),
     ("GET", "/api/v1/resolve"),
+    // Same rules as the album it leads to; tested in old_link_tests.rs.
+    ("GET", "/api/v1/old-links"),
     // The site's name, texts and links, for every page.
     ("GET", "/api/v1/site"),
     // The secret token in the link decides; tested in users/tests.rs.
@@ -69,6 +71,10 @@ fn empty_media_batch() -> Option<Value> {
 
 fn default_poster() -> Option<Value> {
     Some(json!({ "time_ms": null }))
+}
+
+fn redirect_to_nowhere() -> Option<Value> {
+    Some(json!({ "path": "/album/43n", "album": "AbCdEfGhIj" }))
 }
 
 fn empty_batch() -> Option<Value> {
@@ -468,6 +474,19 @@ const PRIVATE_ROUTES: &[Case] = &[
         "GET",
         no_body,
         [UNAUTHORIZED, FORBIDDEN, FORBIDDEN, S::OK, S::OK],
+    ),
+    (
+        "POST /api/v1/admin/redirects",
+        "/api/v1/admin/redirects",
+        "POST",
+        redirect_to_nowhere,
+        [
+            UNAUTHORIZED,
+            FORBIDDEN,
+            FORBIDDEN,
+            S::NOT_FOUND,
+            S::NOT_FOUND,
+        ],
     ),
     (
         "DELETE /api/v1/admin/redirects",

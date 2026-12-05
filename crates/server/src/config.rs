@@ -164,6 +164,53 @@ pub struct CreateOwner {
     pub password_stdin: bool,
 }
 
+/// `leafshutter import-chevereto`: reads a Chevereto instance and reports
+/// what an import would bring over.
+#[derive(Args)]
+pub struct ImportChevereto {
+    /// Chevereto's database: `mysql://user:password@host:3306/database`. A
+    /// user that may only read (SELECT) is enough; the connection is
+    /// read-only either way.
+    #[arg(
+        long = "chevereto-database",
+        env = "LEAFSHUTTER_CHEVERETO_DATABASE_URL",
+        hide_env_values = true
+    )]
+    pub database: Option<String>,
+
+    /// Chevereto's image folder (its `images` directory), as this machine
+    /// sees it.
+    #[arg(long = "chevereto-images", env = "LEAFSHUTTER_CHEVERETO_IMAGES")]
+    pub images: Option<std::path::PathBuf>,
+
+    /// The prefix of Chevereto's tables.
+    #[arg(long, default_value = "chv_")]
+    pub table_prefix: String,
+
+    /// Report what an import would do, and change nothing.
+    #[arg(long)]
+    pub dry_run: bool,
+
+    /// Give a Chevereto user's albums and photos to a Leafshutter user, as
+    /// `chevereto-username=leafshutter-username`. Repeat for more users.
+    /// Everything else goes to the owner.
+    #[arg(long = "map-user", value_name = "FROM=TO")]
+    pub map_user: Vec<String>,
+
+    /// Leafshutter's database (not needed for a dry run).
+    #[arg(long = "database-url", env = "DATABASE_URL", hide_env_values = true)]
+    pub leafshutter_database: Option<String>,
+
+    #[command(flatten)]
+    pub media: MediaDir,
+
+    #[command(flatten)]
+    pub secret_key: SecretKey,
+
+    #[command(flatten)]
+    pub public_url: PublicUrl,
+}
+
 /// Cost of password hashing. Higher values make stolen hashes harder to crack
 /// and each sign-in slower. Defaults follow the OWASP recommendation.
 #[derive(Args)]

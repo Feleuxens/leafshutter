@@ -1163,6 +1163,45 @@ pub struct Resolved {
     pub redirect: bool,
 }
 
+#[derive(Debug, Deserialize, IntoParams)]
+pub struct OldLinkQuery {
+    /// The old link's path, for example `/album/43n`.
+    pub path: String,
+}
+
+/// Where an old link (from a site Leafshutter replaced) points now: the
+/// album an admin redirected it to, under the same rules as opening the
+/// album. Without the album's secret, an unlisted album is never found this
+/// way, so a guessable old link can't lead to it.
+#[utoipa::path(
+    get,
+    path = "/api/v1/old-links",
+    tag = "albums",
+    params(OldLinkQuery),
+    responses((status = OK, body = Resolved), (status = NOT_FOUND, body = ErrorBody))
+)]
+pub async fn resolve_old_link(
+    State(state): State<AppState>,
+    MaybeUser(user): MaybeUser,
+    Query(query): Query<OldLinkQuery>,
+) -> Result<Json<Resolved>, ApiError> {
+    let path = crate::redirects::old_link_path(&query.path).ok_or(ApiError::NotFound)?;
+    let id = crate::redirects::album_for_path(&state.db, &path)
+        .await?
+        .ok_or(ApiError::NotFound)?;
+    let album = albums::by_id(&state.db, id)
+        .await?
+        .ok_or(ApiError::NotFound)?;
+    let opened = open_album(&state, user.as_ref(), &album.short_id, None).await?;
+    crate::redirects::mark_path_used(&state.db, &path).await?;
+    Ok(Json(Resolved {
+        album: opened.row.short_id,
+        slug: opened.row.slug,
+        photo: None,
+        redirect: true,
+    }))
+}
+
 /// Finds the album (and photo) behind a page URL, following redirects from
 /// old slugs. Answers 404 unless the visitor may open the target, so a
 /// redirect never reveals a non-public album.

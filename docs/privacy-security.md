@@ -54,6 +54,11 @@ Each album is **public**, **unlisted** or **private**:
   from a cryptographically secure random generator.
 - They are never derived from IDs, timestamps, counters or UUIDv7.
 - Changing an unlisted link revokes the old one immediately.
+- Redirects from old links (renamed albums, or album links of a site
+  Leafshutter replaced) lead on only if the visitor may open the album. An
+  old link carries no secret, so it never leads to an unlisted album. The
+  Chevereto import therefore creates no redirects for unlisted albums: their
+  old codes are short and guessable.
 - Each photo or video has one media key, used in all of its media URLs. The key
   is renewed for every affected item when an unlisted link is renewed, and when
   an album's effective visibility becomes stricter (public to unlisted or

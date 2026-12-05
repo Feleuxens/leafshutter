@@ -1,0 +1,41 @@
+---
+// Album links from the site Leafshutter replaced (`/album/43n`). An admin's
+// redirect leads on to the album, if the visitor may open it; every other
+// old link gets the 404 page with a note on how to get the new link.
+import SiteFooter from '../../components/ui/SiteFooter.astro';
+import SiteHeader from '../../components/ui/SiteHeader.astro';
+import { t } from '../../i18n';
+import BaseLayout from '../../layouts/BaseLayout.astro';
+import { visitorApi } from '../../lib/visitor';
+import { albumUrl } from '../../site';
+
+const lang = Astro.locals.lang;
+const info = Astro.locals.site;
+const path = `/album/${Astro.params.code ?? ''}`;
+const { data: target } = await visitorApi(Astro).GET('/api/v1/old-links', {
+  params: { query: { path } },
+});
+if (target) return Astro.redirect(albumUrl(target.slug), 301);
+
+Astro.response.status = 404;
+Astro.response.headers.set('cache-control', 'no-store');
+Astro.response.headers.set('x-robots-tag', 'noindex');
+const contact = info.legalNoticeUrl;
+---
+
+<BaseLayout title={`${t(lang, 'notFound.title')} · ${info.name}`}>
+  <SiteHeader site={info} />
+  <main class="ls-page ls-empty" id="main">
+    <h1 class="ls-page-title">{t(lang, 'notFound.title')}</h1>
+    <p>{t(lang, 'oldLink.text')}</p>
+    {contact && (
+      <p>
+        <a href={contact}>{t(lang, 'oldLink.contact')}</a>
+      </p>
+    )}
+    <a class="ls-button ls-button--secondary" href="/">
+      {t(lang, 'notFound.home')}
+    </a>
+  </main>
+  <SiteFooter site={info} />
+</BaseLayout>

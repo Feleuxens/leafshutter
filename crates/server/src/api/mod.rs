@@ -35,6 +35,8 @@ pub(crate) mod album_tests;
 #[cfg(test)]
 pub(crate) mod auth_tests;
 #[cfg(test)]
+mod old_link_tests;
+#[cfg(test)]
 mod permission_tests;
 #[cfg(test)]
 mod redirect_tests;
@@ -165,7 +167,12 @@ fn api_router() -> OpenApiRouter<AppState> {
         .routes(routes!(albums::set_visibility))
         .routes(routes!(albums::renew_link))
         .routes(routes!(albums::resolve))
-        .routes(routes!(admin::list_redirects, admin::delete_redirect))
+        .routes(routes!(albums::resolve_old_link))
+        .routes(routes!(
+            admin::list_redirects,
+            admin::add_redirect,
+            admin::delete_redirect
+        ))
         .routes(routes!(uploads::upload_result))
         .routes(routes!(media::delete_item))
         .routes(routes!(media::edit_batch))

@@ -288,6 +288,68 @@ pub async fn list_redirects(
     ))
 }
 
+#[derive(Debug, Deserialize, ToSchema)]
+pub struct NewRedirect {
+    /// The old link, as a path (`/album/43n`) or the old site's full URL.
+    pub path: String,
+    /// Short ID of the album it leads to.
+    pub album: String,
+}
+
+/// Adds a redirect from an old link to an album, or points an existing one
+/// at another album. Visitors follow it only while they may open the album;
+/// for an unlisted album they never do, since the old link carries no secret.
+#[utoipa::path(
+    post,
+    path = "/api/v1/admin/redirects",
+    tag = "admin",
+    request_body = NewRedirect,
+    params(("X-CSRF-Token" = String, Header)),
+    responses(
+        (status = CREATED, body = Redirect),
+        (status = NOT_FOUND, body = ErrorBody, description = "No such album"),
+        (status = FORBIDDEN, body = ErrorBody),
+        (status = UNPROCESSABLE_ENTITY, body = ErrorBody, description = "Not a usable old link"),
+    )
+)]
+pub async fn add_redirect(
+    State(state): State<AppState>,
+    CurrentUser(user): CurrentUser,
+    Json(body): Json<NewRedirect>,
+) -> Result<(StatusCode, Json<Redirect>), ApiError> {
+    user.permit(InstanceAction::ManageRedirects)?;
+    let path = crate::redirects::old_link_path(&body.path).ok_or_else(|| {
+        ApiError::Invalid(
+            "path: enter the old link, for example /album/43n or its full address; \
+             Leafshutter's own addresses can't be redirected"
+                .into(),
+        )
+    })?;
+    let album = crate::albums::by_short_id(&state.db, &body.album)
+        .await?
+        .ok_or(ApiError::NotFound)?;
+    crate::redirects::add_old_link(&state.db, &path, album.id).await?;
+    tracing::info!(path, album = body.album, by = %user.user_id, "redirect added");
+    let row = crate::redirects::list(&state.db)
+        .await?
+        .into_iter()
+        .find(|r| r.old_path == path)
+        .ok_or(ApiError::NotFound)?;
+    Ok((
+        StatusCode::CREATED,
+        Json(Redirect {
+            path: row.old_path,
+            target_kind: row.target_kind,
+            album: row.album_short_id,
+            album_slug: row.album_slug,
+            album_title: row.album_title,
+            username: row.username,
+            created_at: row.created_at,
+            last_used_at: row.last_used_at,
+        }),
+    ))
+}
+
 #[derive(Debug, Deserialize, utoipa::IntoParams)]
 pub struct RedirectQuery {
     /// The old path to stop redirecting, for example `/a/old-slug`.

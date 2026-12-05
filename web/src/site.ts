@@ -26,6 +26,8 @@ export interface Site {
   copyright: string;
   intro: { label: string; heading: string; text: string };
   privacyUrl?: string;
+  /** The legal notice, which tells visitors how to reach the site's owner. */
+  legalNoticeUrl?: string;
   /** Palette, fonts and grid gap as CSS; empty for the defaults. */
   themeCss: string;
   layout: SiteInfo['layout'];
@@ -136,6 +138,7 @@ export function siteFor(info: SiteInfo, lang: Language): Site {
     copyright: info.copyright_notice.trim() || `© ${new Date().getFullYear()} ${info.name}`,
     intro,
     privacyUrl: info.privacy_url.trim() || undefined,
+    legalNoticeUrl: info.legal_notice_url.trim() || undefined,
     themeCss: [themeCss(info.theme), info.layout.grid_gap === 'airy' ? AIRY_GAP : '']
       .filter(Boolean)
       .join('\n'),

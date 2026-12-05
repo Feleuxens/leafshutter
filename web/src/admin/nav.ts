@@ -76,6 +76,12 @@ export const NAV: readonly NavItem[] = [
     minimum: 'admin',
     group: 'admin',
   },
+  {
+    href: '/settings/redirects',
+    label: 'admin.nav.redirects',
+    minimum: 'admin',
+    group: 'admin',
+  },
 ];
 
 export function isRole(value: string | undefined): value is Role {

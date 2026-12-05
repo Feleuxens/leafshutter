@@ -181,8 +181,22 @@ CREATE TABLE albums (
 CREATE INDEX albums_parent_idx ON albums (parent_id);
 CREATE INDEX albums_owner_idx ON albums (owner_id);
 
--- Old URLs that keep working: renamed album slugs and usernames now, imported
--- Chevereto links later. A redirect points at its target, not at another
+-- Albums an import brought over from another system, with their ID there, so
+-- running the import again finds them instead of creating them twice. Kept
+-- apart from albums: most instances never import anything. Photos and videos
+-- use media_items.external_id, which uploading clients use the same way.
+CREATE TABLE imported_albums (
+    album_id     uuid PRIMARY KEY REFERENCES albums (id) ON DELETE CASCADE,
+    -- Where the album came from, for example 'chevereto'.
+    source       text NOT NULL CHECK (source ~ '^[a-z][a-z0-9_]*$'),
+    -- Its ID there; for albums the import made up, a name of its own.
+    external_id  text NOT NULL CHECK (length(external_id) BETWEEN 1 AND 200),
+    imported_at  timestamptz NOT NULL DEFAULT now(),
+    UNIQUE (source, external_id)
+);
+
+-- Old URLs that keep working: renamed album slugs and usernames, and album
+-- links of a site Leafshutter replaced, added by admins. A redirect points at its target, not at another
 -- path, so redirects never chain.
 CREATE TABLE redirects (
     id            uuid PRIMARY KEY,
@@ -322,13 +336,23 @@ CREATE TABLE media_files (
     storage_path       text NOT NULL
                        CHECK (storage_path ~ '^[A-Za-z0-9_-]+(/[A-Za-z0-9_.-]+)*$'
                               AND storage_path !~ '(^|/)\.\.?(/|$)'),
+    -- HLS playlists and segments of videos: the file's path relative to the
+    -- master playlist ('master.m3u8', '720/index.m3u8', '720/init.mp4',
+    -- '720/seg-00000.m4s'), so the playlists' relative references resolve.
+    -- A rendition set has its own generation numbers, independent of the
+    -- poster's: a new poster doesn't need a new encode.
+    name               text CHECK (name ~ '^[A-Za-z0-9_-]+(/[A-Za-z0-9_.-]+)*\.[a-z0-9]+$'
+                                   AND name !~ '(^|/)\.\.?(/|$)'),
     created_at         timestamptz NOT NULL DEFAULT now(),
-    UNIQUE (storage_target_id, storage_path)
+    UNIQUE (storage_target_id, storage_path),
+    CONSTRAINT media_files_rendition_named CHECK ((role IN ('playlist', 'segment')) = (name IS NOT NULL))
 );
 
 CREATE INDEX media_files_item_idx ON media_files (item_id, role);
 CREATE UNIQUE INDEX media_files_single_original ON media_files (item_id, item_version)
     WHERE role = 'original';
+CREATE UNIQUE INDEX media_files_rendition_name ON media_files (item_id, item_version, generation, name)
+    WHERE name IS NOT NULL;
 
 -- [metadata] [personal] Everything extracted on upload (EXIF, XMP, IPTC, maker
 -- notes), including GPS positions and serial numbers, and the fields

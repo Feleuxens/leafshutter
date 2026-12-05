@@ -873,6 +873,73 @@
           }
         }
       },
+      "post": {
+        "tags": [
+          "admin"
+        ],
+        "summary": "Adds a redirect from an old link to an album, or points an existing one\nat another album. Visitors follow it only while they may open the album;\nfor an unlisted album they never do, since the old link carries no secret.",
+        "operationId": "add_redirect",
+        "parameters": [
+          {
+            "name": "X-CSRF-Token",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NewRedirect"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Redirect"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such album",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Not a usable old link",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      },
       "delete": {
         "tags": [
           "admin"
@@ -2923,6 +2990,46 @@
         }
       }
     },
+    "/api/v1/old-links": {
+      "get": {
+        "tags": [
+          "albums"
+        ],
+        "summary": "Where an old link (from a site Leafshutter replaced) points now: the\nalbum an admin redirected it to, under the same rules as opening the\nalbum. Without the album's secret, an unlisted album is never found this\nway, so a guessable old link can't lead to it.",
+        "operationId": "resolve_old_link",
+        "parameters": [
+          {
+            "name": "path",
+            "in": "query",
+            "description": "The old link's path, for example `/album/43n`.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Resolved"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/password-resets/{token}": {
       "get": {
         "tags": [
@@ -4522,6 +4629,23 @@
         "properties": {
           "password": {
             "type": "string"
+          }
+        }
+      },
+      "NewRedirect": {
+        "type": "object",
+        "required": [
+          "path",
+          "album"
+        ],
+        "properties": {
+          "album": {
+            "type": "string",
+            "description": "Short ID of the album it leads to."
+          },
+          "path": {
+            "type": "string",
+            "description": "The old link, as a path (`/album/43n`) or the old site's full URL."
           }
         }
       },

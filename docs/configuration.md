@@ -130,6 +130,16 @@ its memory limit, raise the timeout or the memory, or let the worker run fewer
 `process_media` jobs at once. Each `encode_video` job uses every core it can,
 so keep it at `1` unless the server has many.
 
+## Chevereto import
+
+Only `leafshutter import-chevereto` reads these, as an alternative to its
+options. [Import from Chevereto](chevereto-import.md) explains the command.
+
+| Variable | Default | Example | What it does |
+|---|---|---|---|
+| `LEAFSHUTTER_CHEVERETO_DATABASE_URL` | Not set | `mysql://leafshutter:secret@db:3306/chevereto` | Chevereto's database. A user that may only read it is enough; the import's connection is read-only. |
+| `LEAFSHUTTER_CHEVERETO_IMAGES` | Not set | `/srv/chevereto/images` | Chevereto's `images` folder, which holds the year folders. |
+
 ## Logging
 
 | Variable | Default | Example | What it does |

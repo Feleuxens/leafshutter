@@ -7,6 +7,7 @@ mod api;
 mod auth;
 mod avatars;
 mod branding;
+mod chevereto;
 mod config;
 mod db;
 mod healthcheck;
@@ -52,6 +53,9 @@ enum Command {
     /// Set a new password for an account, for example when its owner can't
     /// sign in. Every session of the account ends.
     ResetPassword(config::ResetPassword),
+    /// Read a Chevereto instance and report what an import would bring over.
+    /// Changes nothing in Chevereto, and with --dry-run nothing anywhere.
+    ImportChevereto(config::ImportChevereto),
     /// Exit 0 when this container's server or worker is healthy. For
     /// container health checks.
     Healthcheck(config::Healthcheck),
@@ -108,6 +112,7 @@ fn main() -> ExitCode {
             Command::Migrate(database) => migrate::run(&database).await,
             Command::CreateOwner(args) => owner::run_command(&args).await,
             Command::ResetPassword(args) => owner::reset_password_command(&args).await,
+            Command::ImportChevereto(args) => chevereto::run(&args).await,
             Command::Openapi => print_openapi(),
             Command::Sandbox(_) | Command::SvgClean { .. } | Command::Healthcheck(_) => {
                 unreachable!("handled above")

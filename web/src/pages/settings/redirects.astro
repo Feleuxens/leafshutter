@@ -1,0 +1,23 @@
+---
+// Redirects: old links (such as album links from a site Leafshutter
+// replaced) and old slugs that lead to albums. For admins.
+import { adminApi } from '../../admin/server';
+import { RedirectManager } from '../../components/admin/RedirectManager';
+import { t } from '../../i18n';
+import AdminLayout from '../../layouts/AdminLayout.astro';
+
+const lang = Astro.locals.lang;
+const api = adminApi(Astro);
+const [{ data: redirects = [] }, { data: albums = [] }] = await Promise.all([
+  api.GET('/api/v1/admin/redirects'),
+  api.GET('/api/v1/admin/albums'),
+]);
+---
+
+<AdminLayout title={t(lang, 'admin.nav.redirects')}>
+  <div class="ls-admin-head">
+    <h1 class="ls-admin-title">{t(lang, 'admin.nav.redirects')}</h1>
+  </div>
+  <p class="ls-admin-lead">{t(lang, 'redirects.lead')}</p>
+  <RedirectManager client:load lang={lang} redirects={redirects} albums={albums} />
+</AdminLayout>

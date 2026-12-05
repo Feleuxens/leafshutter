@@ -6,8 +6,9 @@ would break one of them, change the rule here first, with a reason.
 
 ## Principles
 
-- **Private by default.** New albums are private. Metadata that identifies
-  places, devices or times precisely is hidden unless the photographer shows it.
+- **Private by default.** New albums are private unless the photographer
+  chooses another level when creating one. Metadata that identifies places,
+  devices or times precisely is hidden unless the photographer shows it.
 - **One place decides.** Visibility and metadata rules live in `crates/core`.
   Everything public is built from its filtered view models; nothing renders
   database rows or raw metadata directly.

@@ -1488,7 +1488,7 @@
         "tags": [
           "albums"
         ],
-        "summary": "Creates an album. New albums are private.",
+        "summary": "Creates an album. New albums are private unless the request names another\nlevel.",
         "operationId": "create_album",
         "parameters": [
           {
@@ -4368,6 +4368,17 @@
           },
           "title": {
             "type": "string"
+          },
+          "visibility": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/VisibilityLevel",
+                "description": "The album's own level. Without it, the album is private. An unlisted\nalbum gets its secret link at once."
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         }
       },

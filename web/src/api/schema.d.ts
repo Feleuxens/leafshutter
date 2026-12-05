@@ -516,7 +516,10 @@ export interface paths {
          */
         get: operations["list_public_albums"];
         put?: never;
-        /** Creates an album. New albums are private. */
+        /**
+         * Creates an album. New albums are private unless the request names another
+         *     level.
+         */
         post: operations["create_album"];
         delete?: never;
         options?: never;
@@ -1446,6 +1449,7 @@ export interface components {
             sort_order?: components["schemas"]["SortOrder"] | null;
             time_zone?: string | null;
             title: string;
+            visibility?: components["schemas"]["VisibilityLevel"] | null;
         };
         NewInvite: {
             /** @description Also send the link to this address. Needs email to be set up. */

@@ -318,9 +318,13 @@ pub struct NewAlbum {
     pub sort_order: Option<SortOrder>,
     /// `YYYY-MM-DD`.
     pub event_date: Option<String>,
+    /// The album's own level. Without it, the album is private. An unlisted
+    /// album gets its secret link at once.
+    pub visibility: Option<VisibilityLevel>,
 }
 
-/// Creates an album. New albums are private.
+/// Creates an album. New albums are private unless the request names another
+/// level.
 #[utoipa::path(
     post,
     path = "/api/v1/albums",
@@ -354,6 +358,9 @@ pub async fn create_album(
         ),
         None => None,
     };
+    let visibility: Visibility = body.visibility.map_or(Visibility::Private, Into::into);
+    let secret = (visibility == Visibility::Unlisted)
+        .then(|| Secret::generate(&mut rand::rng()).expose().to_owned());
 
     let row = albums::create(
         &state.db,
@@ -365,10 +372,12 @@ pub async fn create_album(
             time_zone: body.time_zone.as_deref(),
             sort_order: body.sort_order.unwrap_or(SortOrder::CaptureAsc).as_str(),
             event_date,
+            visibility: albums::visibility_name(visibility),
+            secret: secret.as_deref(),
         },
     )
     .await?;
-    tracing::info!(album = row.short_id, by = %user.user_id, "album created");
+    tracing::info!(album = row.short_id, by = %user.user_id, visibility = albums::visibility_name(visibility), "album created");
     Ok((
         StatusCode::CREATED,
         Json(respond(&state, &row, true).await?),

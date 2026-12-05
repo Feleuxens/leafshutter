@@ -578,7 +578,7 @@ button.ls-album-toggle:hover:not(:disabled) {
 
 .ls-upload-new {
   display: grid;
-  grid-template-columns: minmax(0, 20rem) auto;
+  grid-template-columns: minmax(0, 20rem) minmax(0, 12rem) auto;
   align-items: end;
   gap: var(--space-3);
 }

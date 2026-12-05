@@ -131,6 +131,8 @@
   "upload.title": "Upload",
   "upload.album": "Target album",
   "upload.album.new": "+ New album …",
+  "upload.album.publicNow": "Visitors see each photo as soon as it is processed.",
+  "upload.album.unlistedLink": "The secret link is in the album settings.",
   "upload.album.required": "Choose an album or create one first.",
   "upload.timeZone": "Camera time zone",
   "upload.timeZone.album": "Album setting ({zone})",

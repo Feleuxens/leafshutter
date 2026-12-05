@@ -26,6 +26,7 @@ import {
   type Entry,
   type Status,
 } from '../../admin/upload';
+import type { Level } from '../../admin/albums';
 import { useLeaveWarning } from '../../admin/draft';
 import { browserApi, csrf, csrfHeader } from '../../api/browser';
 import type { components } from '../../api/schema';
@@ -56,6 +57,8 @@ const POLL_MS = 2000;
  * switches networks. */
 const STALL_MS = 30_000;
 const NEW_ALBUM = '__new__';
+// Private first: a new album stays hidden unless the photographer chooses otherwise.
+const LEVELS: Level[] = ['private', 'unlisted', 'public'];
 
 interface Job {
   file: File;
@@ -75,6 +78,7 @@ export function Uploader({ lang, albums: initialAlbums, album: initialAlbum }: P
   const [albums, setAlbums] = useState(initialAlbums);
   const [album, setAlbum] = useState(initialAlbum ?? initialAlbums[0]?.id ?? NEW_ALBUM);
   const [newTitle, setNewTitle] = useState('');
+  const [newLevel, setNewLevel] = useState<Level>('private');
   const [albumError, setAlbumError] = useState<string>();
   const [timeZone, setTimeZone] = useState('');
   const [duplicates, setDuplicates] = useState<'skip' | 'add'>('skip');
@@ -416,7 +420,10 @@ export function Uploader({ lang, albums: initialAlbums, album: initialAlbum }: P
     }
     setAlbumError(undefined);
     const { data } = await browserApi()
-      .POST('/api/v1/albums', { params: { header: await csrfHeader() }, body: { title } })
+      .POST('/api/v1/albums', {
+        params: { header: await csrfHeader() },
+        body: { title, visibility: newLevel },
+      })
       .catch(() => ({ data: undefined }));
     if (!data) {
       setAlbumError(tr('admin.newAlbum.failed'));
@@ -428,6 +435,7 @@ export function Uploader({ lang, albums: initialAlbums, album: initialAlbum }: P
     ]);
     setAlbum(data.id);
     setNewTitle('');
+    setNewLevel('private');
   }
 
   // --- Rendering -------------------------------------------------------------
@@ -533,10 +541,26 @@ export function Uploader({ lang, albums: initialAlbums, album: initialAlbum }: P
               autoFocus
             />
           </label>
+          <label className="ls-field">
+            <span className="ls-field-label">{tr('settings.visibility')}</span>
+            <select value={newLevel} onChange={(e) => setNewLevel(e.target.value as Level)}>
+              {LEVELS.map((level) => (
+                <option key={level} value={level}>
+                  {tr(`level.${level}`)}
+                </option>
+              ))}
+            </select>
+          </label>
           <button className="ls-button ls-button--secondary" type="submit">
             {tr('admin.newAlbum.create')}
           </button>
-          <p className="ls-field-hint">{tr('admin.newAlbum.hint')}</p>
+          <p className="ls-field-hint">
+            {newLevel === 'private'
+              ? tr('admin.newAlbum.hint')
+              : `${tr(`settings.level.${newLevel}`)} ${tr(
+                  newLevel === 'public' ? 'upload.album.publicNow' : 'upload.album.unlistedLink',
+                )}`}
+          </p>
         </form>
       )}
       <p className="ls-form-error" role="alert">

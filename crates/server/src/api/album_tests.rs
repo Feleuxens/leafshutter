@@ -155,6 +155,64 @@ async fn editors_create_private_albums_with_unique_slugs(db: PgPool) {
 }
 
 #[sqlx::test(migrations = "../../migrations")]
+async fn albums_can_be_created_public_or_unlisted(db: PgPool) {
+    let state = AppState::for_tests(db);
+    let mut anna = User::new(&state, "anna", "editor").await;
+    let mut visitor = Browser::new(state.clone());
+
+    let public = anna
+        .call(
+            Method::POST,
+            "/api/v1/albums",
+            Some(json!({ "title": "Finals", "visibility": "public" })),
+        )
+        .await;
+    assert_eq!(public.status, StatusCode::CREATED);
+    let public = public.body["id"].as_str().unwrap().to_owned();
+    assert_eq!(visitor.get(&path(&public)).await.status, StatusCode::OK);
+
+    let unlisted = anna
+        .call(
+            Method::POST,
+            "/api/v1/albums",
+            Some(json!({ "title": "Team only", "visibility": "unlisted" })),
+        )
+        .await;
+    assert_eq!(unlisted.status, StatusCode::CREATED);
+    let unlisted = unlisted.body["id"].as_str().unwrap().to_owned();
+    let (secret, effective): (Option<String>, String) =
+        sqlx::query_as("SELECT secret, effective_visibility FROM albums WHERE short_id = $1")
+            .bind(&unlisted)
+            .fetch_one(&state.db)
+            .await
+            .unwrap();
+    let secret = secret.expect("an unlisted album has its link at once");
+    assert!(Secret::parse(&secret).is_ok());
+    assert_eq!(effective, "unlisted");
+    assert_eq!(
+        visitor.get(&path(&unlisted)).await.status,
+        StatusCode::NOT_FOUND
+    );
+    assert_eq!(
+        visitor
+            .get(&format!("{}?secret={secret}", path(&unlisted)))
+            .await
+            .status,
+        StatusCode::OK
+    );
+
+    // A level the API doesn't know is refused, not stored as private.
+    let unknown = anna
+        .call(
+            Method::POST,
+            "/api/v1/albums",
+            Some(json!({ "title": "Odd", "visibility": "secret" })),
+        )
+        .await;
+    assert!(unknown.status.is_client_error());
+}
+
+#[sqlx::test(migrations = "../../migrations")]
 async fn new_albums_are_hidden_from_everyone_but_owner_and_admins(db: PgPool) {
     let state = AppState::for_tests(db);
     let mut anna = User::new(&state, "anna", "editor").await;

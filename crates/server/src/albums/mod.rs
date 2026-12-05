@@ -390,9 +390,14 @@ pub struct NewAlbum<'a> {
     pub time_zone: Option<&'a str>,
     pub sort_order: &'a str,
     pub event_date: Option<Date>,
+    /// The album's own level, as stored (`public`, `unlisted`, `private`).
+    pub visibility: &'a str,
+    /// The secret link, required for an unlisted album.
+    pub secret: Option<&'a str>,
 }
 
-/// Creates an album. New albums are private.
+/// Creates an album with the given level. A new album has no photos yet, so
+/// no media keys need renewing; its effective settings are computed here.
 pub async fn create(db: &PgPool, album: &NewAlbum<'_>) -> sqlx::Result<AlbumRow> {
     // Retry on the rare collision of a slug taken concurrently or a short ID.
     for _ in 0..5 {
@@ -401,8 +406,8 @@ pub async fn create(db: &PgPool, album: &NewAlbum<'_>) -> sqlx::Result<AlbumRow>
         let slug = unique_slug(db, album.title).await?;
         let result = sqlx::query!(
             "INSERT INTO albums (id, short_id, owner_id, parent_id, slug, title, description,
-                                 visibility, time_zone, sort_order, event_date)
-             VALUES ($1, $2, $3, $4, $5, $6, $7, 'private', $8, $9, $10)",
+                                 visibility, secret, time_zone, sort_order, event_date)
+             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)",
             id,
             short_id.as_str(),
             album.owner_id,
@@ -410,6 +415,8 @@ pub async fn create(db: &PgPool, album: &NewAlbum<'_>) -> sqlx::Result<AlbumRow>
             slug,
             album.title,
             album.description,
+            album.visibility,
+            album.secret,
             album.time_zone,
             album.sort_order,
             album.event_date,

@@ -188,6 +188,19 @@ processing never waits behind them. Every playlist and segment is a
 (`720/seg-00003.m4s`); a new encode replaces the old set only when it is
 complete. `crates/server/src/media/encode.rs` describes the details.
 
+Imports run as jobs too. A Chevereto import is one row in `imports`: an
+`import_check` job reads Chevereto and writes its report, and an
+`import_copy` job copies each file and creates its item like an upload, so
+the usual processing jobs follow. `import_items` records how long copying,
+processing and encoding took for each file, for the statistics under
+**Settings → Import**. Pausing an import stops the copy job at the next file
+and sets the queued processing jobs of its files to `held`, which workers
+never claim; resuming queues them again. Albums an import created are listed
+in `imported_albums` with their ID in the source, photos and videos keep it in
+`media_items.external_id`, so a second import skips what is there.
+`crates/server/src/imports.rs` and `crates/server/src/chevereto/` describe the
+details.
+
 Running the processing job again on a processed item, for a new poster moment
 for example, makes its derivatives as a new generation and deletes the old
 files once the new ones are in place, so the item always has an image.

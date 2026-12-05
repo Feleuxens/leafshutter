@@ -65,6 +65,8 @@ pub struct Outcome {
     pub unlisted: Vec<(String, String)>,
     /// Albums that lost a password or custom sharing and became private.
     pub made_private: Vec<String>,
+    /// The import was paused or stopped before the last file.
+    pub interrupted: bool,
 }
 
 fn utc(time: PrimitiveDateTime) -> OffsetDateTime {
@@ -173,7 +175,10 @@ async fn create_album(
 }
 
 /// Imports everything in `snapshot`. `owners` maps Chevereto user IDs to
-/// Leafshutter users; anything else goes to `default_owner`.
+/// Leafshutter users; anything else goes to `default_owner`. With `run`, the
+/// import's row: before each file it checks that the import is still
+/// running (it stops when paused or stopped), and after each file it records
+/// the file's copy time or why it was left out.
 #[allow(clippy::too_many_arguments)]
 pub async fn import(
     db: &PgPool,
@@ -183,7 +188,7 @@ pub async fn import(
     images: &Path,
     owners: &HashMap<u32, Uuid>,
     default_owner: Uuid,
-    mut progress: impl FnMut(usize, usize),
+    run: Option<Uuid>,
 ) -> anyhow::Result<Outcome> {
     let mut outcome = Outcome::default();
     let owner_of = |user: Option<u32>| {
@@ -242,9 +247,16 @@ pub async fn import(
         anyhow::Ok(u64::from(mb) * 1024 * 1024)
     };
     let mut no_album: HashMap<Uuid, Uuid> = HashMap::new();
-    let total = snapshot.items.len();
-    for (index, item) in snapshot.items.iter().enumerate() {
-        progress(index, total);
+    for item in &snapshot.items {
+        if let Some(run) = run {
+            let state = sqlx::query_scalar!("SELECT state FROM imports WHERE id = $1", run)
+                .fetch_one(db)
+                .await?;
+            if state != "running" {
+                outcome.interrupted = true;
+                break;
+            }
+        }
         let owner = owner_of(item.user_id);
         let name = format!("{}.{}", item.name, item.extension);
         let album = match item.album_id.and_then(|a| albums.get(&a).copied()) {
@@ -276,19 +288,69 @@ pub async fn import(
             },
         };
         let time_zone = item.user_id.and_then(|u| time_zone_of.get(&u).copied());
-        match import_item(db, storage, images, item, owner, album, time_zone, &limit).await {
-            Ok(Done::Imported) => outcome.imported += 1,
-            Ok(Done::Already) => outcome.already += 1,
-            Ok(Done::Skipped(reason)) => outcome.skipped.push((item.id, name, reason)),
-            Err(error) => outcome.failed.push((item.id, name, format!("{error:#}"))),
+        let started = std::time::Instant::now();
+        let done = import_item(db, storage, images, item, owner, album, time_zone, &limit).await;
+        let issue =
+            |reason: &str| serde_json::json!([{ "id": item.id, "name": name, "reason": reason }]);
+        match done {
+            Ok(Done::Imported(id, kind)) => {
+                outcome.imported += 1;
+                if let Some(run) = run {
+                    sqlx::query!(
+                        "INSERT INTO import_items (item_id, import_id, kind, copy_ms) VALUES ($1, $2, $3, $4)
+                         ON CONFLICT (item_id) DO NOTHING",
+                        id,
+                        run,
+                        if kind == Kind::Video { "video" } else { "image" },
+                        i32::try_from(started.elapsed().as_millis()).unwrap_or(i32::MAX),
+                    )
+                    .execute(db)
+                    .await?;
+                }
+            }
+            Ok(Done::Already) => {
+                outcome.already += 1;
+                if let Some(run) = run {
+                    sqlx::query!(
+                        "UPDATE imports SET items_already = items_already + 1 WHERE id = $1",
+                        run
+                    )
+                    .execute(db)
+                    .await?;
+                }
+            }
+            Ok(Done::Skipped(reason)) => {
+                if let Some(run) = run {
+                    sqlx::query!(
+                        "UPDATE imports SET skipped = skipped || $2 WHERE id = $1",
+                        run,
+                        issue(&reason),
+                    )
+                    .execute(db)
+                    .await?;
+                }
+                outcome.skipped.push((item.id, name, reason));
+            }
+            Err(error) => {
+                let reason = format!("{error:#}");
+                if let Some(run) = run {
+                    sqlx::query!(
+                        "UPDATE imports SET failed = failed || $2 WHERE id = $1",
+                        run,
+                        issue(&reason),
+                    )
+                    .execute(db)
+                    .await?;
+                }
+                outcome.failed.push((item.id, name, reason));
+            }
         }
     }
-    progress(total, total);
     Ok(outcome)
 }
 
 enum Done {
-    Imported,
+    Imported(Uuid, Kind),
     Already,
     Skipped(String),
 }
@@ -371,7 +433,7 @@ where
         description: &description,
     };
     match insert_item(db, &new).await {
-        Ok(Created::New(_)) => Ok(Done::Imported),
+        Ok(Created::New(_, id)) => Ok(Done::Imported(id, media_type.kind())),
         Ok(Created::Existing(_)) => {
             storage.delete(&storage_path)?;
             Ok(Done::Already)

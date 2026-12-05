@@ -1665,3 +1665,13 @@ button.ls-album-toggle:hover:not(:disabled) {
   align-items: baseline;
   gap: var(--space-1) var(--space-3);
 }
+
+/* The import's check report: plain text, as the command line prints it. */
+.ls-import-report {
+  overflow-x: auto;
+  margin: var(--space-3) 0 0;
+  font-family: var(--font-mono);
+  font-size: 0.75rem;
+  line-height: 1.5;
+  white-space: pre;
+}

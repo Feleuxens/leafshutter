@@ -1,0 +1,19 @@
+---
+// Settings → Import: bring albums, photos and videos over from Chevereto.
+// The worker reads Chevereto; this page starts, pauses and follows it.
+import { adminApi } from '../../admin/server';
+import { ImportPanel } from '../../components/admin/ImportPanel';
+import { t } from '../../i18n';
+import AdminLayout from '../../layouts/AdminLayout.astro';
+
+const lang = Astro.locals.lang;
+const { data } = await adminApi(Astro).GET('/api/v1/admin/import');
+---
+
+<AdminLayout title={t(lang, 'admin.nav.import')}>
+  <div class="ls-admin-head">
+    <h1 class="ls-admin-title">{t(lang, 'admin.nav.import')}</h1>
+  </div>
+  <p class="ls-admin-lead">{t(lang, 'import.lead')}</p>
+  <ImportPanel client:load lang={lang} initial={data ?? null} />
+</AdminLayout>

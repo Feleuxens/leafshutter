@@ -255,7 +255,7 @@ async fn accept(state: &AppState, upload: &Upload, path: &Path) -> anyhow::Resul
         description: "",
     };
     match insert_item(&state.db, &new).await {
-        Ok(Created::New(item)) => Ok(UploadResult::Accepted {
+        Ok(Created::New(item, _)) => Ok(UploadResult::Accepted {
             link: link(&item),
             item,
         }),
@@ -301,7 +301,8 @@ async fn find_external(
 }
 
 pub(crate) enum Created {
-    New(String),
+    /// The new item's short ID and ID.
+    New(String, Uuid),
     /// Another upload with the same external ID won the race.
     Existing((String, String)),
 }
@@ -388,5 +389,5 @@ pub(crate) async fn insert_item(db: &sqlx::PgPool, new: &NewItem<'_>) -> anyhow:
     )
     .await?;
     tx.commit().await?;
-    Ok(Created::New(short_id.as_str().to_owned()))
+    Ok(Created::New(short_id.as_str().to_owned(), item_id))
 }

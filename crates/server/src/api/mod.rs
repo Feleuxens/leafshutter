@@ -18,6 +18,7 @@ mod auth;
 mod email;
 pub mod error;
 mod health;
+mod imports;
 mod media;
 mod overview;
 mod photos;
@@ -34,6 +35,8 @@ pub(crate) mod album_media_tests;
 pub(crate) mod album_tests;
 #[cfg(test)]
 pub(crate) mod auth_tests;
+#[cfg(test)]
+mod import_tests;
 #[cfg(test)]
 mod old_link_tests;
 #[cfg(test)]
@@ -173,6 +176,12 @@ fn api_router() -> OpenApiRouter<AppState> {
             admin::add_redirect,
             admin::delete_redirect
         ))
+        .routes(routes!(imports::get_import))
+        .routes(routes!(imports::check_import))
+        .routes(routes!(imports::start_import))
+        .routes(routes!(imports::pause_import))
+        .routes(routes!(imports::resume_import))
+        .routes(routes!(imports::stop_import))
         .routes(routes!(uploads::upload_result))
         .routes(routes!(media::delete_item))
         .routes(routes!(media::edit_batch))

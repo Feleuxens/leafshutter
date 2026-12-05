@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE imports SET state = 'paused', paused_at = now()\n         WHERE id = $1 AND state IN ('running', 'copied')",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "97fbcae13d01efd2762a46dfc8b539ef311b100367a67a7300912382728db3bd"
+}

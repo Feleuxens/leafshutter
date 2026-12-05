@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE import_items SET encoding_ms = $2, encoded_at = now()\n         WHERE item_id = $1 AND encoded_at IS NULL",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Int4"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "25589508f108c570369475f2cde1b4e57dee5f0e32a80cd51427d4f661994cde"
+}

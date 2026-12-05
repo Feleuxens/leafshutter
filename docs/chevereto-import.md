@@ -3,8 +3,11 @@
 At the end of this guide your Chevereto albums, photos and videos are in
 Leafshutter: albums with their titles, descriptions and nesting, photos and
 videos with their titles and descriptions, and every original file unchanged.
-First a dry run shows what the import would bring over and what stands in its
-way; it changes nothing. Chevereto itself is only ever read.
+You run it under **Settings → Import**: a check shows what the import would
+bring over and what stands in its way, then you start the import and follow
+it there. The worker does the work, so it keeps going when you close the
+browser, and you can pause, resume and stop it. Chevereto itself is only ever
+read.
 
 ## What you need
 
@@ -26,35 +29,48 @@ way; it changes nothing. Chevereto itself is only ever read.
   differently; the import supports date folders only, and the dry run tells
   you if your instance uses anything else.
 
-## Run the dry run
+## Set up the worker
 
-1. In the folder with Leafshutter's `compose.yaml`, run the command in a
-   one-off `server` container, with Chevereto's `images` folder mounted
-   read-only at `/chevereto`:
+The worker reads Chevereto, so it needs the database address and the image
+folder.
+
+1. Next to Leafshutter's `compose.yaml`, create `compose.override.yaml` with
+   the worker's extra settings. Replace `/srv/chevereto/images` with where
+   Chevereto's `images` folder lies on this machine, and `db.example` with an
+   address of Chevereto's database that a container can reach:
+
+   ```yaml
+   services:
+     worker:
+       environment:
+         LEAFSHUTTER_CHEVERETO_DATABASE_URL: mysql://leafshutter:choose-a-password@db.example:3306/chevereto
+         LEAFSHUTTER_CHEVERETO_IMAGES: /chevereto
+       volumes:
+         - /srv/chevereto/images:/chevereto:ro
+   ```
+
+   If Chevereto's tables don't start with `chv_`, also set
+   `LEAFSHUTTER_CHEVERETO_TABLE_PREFIX` to their prefix.
+
+2. Restart the worker with the new settings:
 
    ```sh
-   docker compose run --rm --no-deps -v /srv/chevereto/images:/chevereto:ro server \
-     import-chevereto --dry-run \
-     --chevereto-database 'mysql://leafshutter:choose-a-password@db.example:3306/chevereto' \
-     --chevereto-images /chevereto
+   docker compose up -d worker
    ```
 
-   Replace `/srv/chevereto/images` with where Chevereto's `images` folder lies
-   on this machine, and `db.example` with an address of Chevereto's database
-   that a container can reach. The container shares Leafshutter's database,
-   key and media folder with the server.
+   You should see `Container leafshutter-worker-1 Started`.
 
-   Instead of the two options, you can set `LEAFSHUTTER_CHEVERETO_DATABASE_URL`
-   and `LEAFSHUTTER_CHEVERETO_IMAGES`. If Chevereto's tables don't start with
-   `chv_`, add `--table-prefix` with their prefix.
+## Check
 
-2. Read the report. A dry run of an instance that can be imported looks like
-   this:
+1. Back up Leafshutter, as [Back up and restore](backups.md) describes. An
+   import adds albums and files; if you don't like the result, restoring the
+   backup is the way back.
+
+2. Open **Settings → Import** and choose **Check Chevereto**. After a few
+   seconds the state changes to **Ready to import** or **Problems found**, and
+   the **Check report** shows what the worker found:
 
    ```
-   Chevereto import, dry run: nothing was changed.
-   Database server 11.3.2-MariaDB, images in /srv/chevereto/images
-
    Users:  1
    Albums: 53
      private_but_link       7  becomes unlisted
@@ -65,19 +81,14 @@ way; it changes nothing. Chevereto itself is only ever read.
 
    Problems
      None.
-
-   Not brought over (no equivalent in Leafshutter)
-     5 categories, and 90 tags on 1073 files: categories and tags come in a later version.
-     Likes, views, followers and Chevereto's own thumbnails.
    ```
 
-3. Fix what the report lists under **Problems**, then run it again until it
-   says **None**:
+3. If the state is **Problems found**, fix what the report lists under
+   **Problems**, then choose **Check Chevereto** again:
 
    - **file missing:** the file isn't where Chevereto's database says. Check
-     that `--chevereto-images` points at the folder that holds the year
-     folders (`2025`, `2026`, …), and that the user running the command may
-     read it.
+     the folder you mounted at `/chevereto`: it must hold the year folders
+     (`2025`, `2026`, …).
    - **not supported:** the file is of a type Leafshutter doesn't accept, such
      as a camera RAW file. [Supported formats](formats.md) lists what works.
      Convert it in Chevereto or remove it there.
@@ -85,51 +96,54 @@ way; it changes nothing. Chevereto itself is only ever read.
      mode or on an external storage. Move it to date folders in Chevereto
      first.
 
-If the command stops with an error instead of a report, the message names
-what's missing: the database URL, the image folder, a wrong user name or
-password, a database the user may not read, or a wrong table prefix.
+   If the state is **Failed**, the error names what's missing: the database
+   setting, the image folder, a wrong user name or password, a database the
+   user may not read, or a wrong table prefix.
 
 ## Import
 
-1. Back up Leafshutter first, as [Back up and restore](backups.md) describes.
-   An import adds albums and files; if you don't like the result, restoring
-   the backup is the way back.
+1. Choose **Start import**. The worker copies each original into Leafshutter
+   and processes it like an upload: sizes for photos, a poster and streams for
+   videos. Albums appear on the site as their photos are ready.
 
-2. Run the same command without `--dry-run`:
+2. Follow it on the same page. The statistics show the time so far, an
+   estimate of the time left, how many files are copied and processed, the
+   time spent on photos and on videos, and the average time per photo. With
+   many files, the import takes hours: each photo takes several seconds to
+   process.
 
-   ```sh
-   docker compose run --rm --no-deps -v /srv/chevereto/images:/chevereto:ro server \
-     import-chevereto \
-     --chevereto-database 'mysql://leafshutter:choose-a-password@db.example:3306/chevereto' \
-     --chevereto-images /chevereto
-   ```
+3. When the state is **Finished**, send the new links listed under
+   **Unlisted albums and their new links** to the people who had the old
+   ones. Old links to unlisted albums never lead to the new album: Chevereto's
+   links are short codes anyone can guess, and Leafshutter's unlisted links
+   must stay secret.
 
-   The command shows the dry run's report first. If it lists problems, it
-   stops without importing anything. Otherwise it copies each original into
-   Leafshutter and reports its progress every few seconds. When it's done, you
-   should see a summary like this:
+While it runs:
 
-   ```
-   Imported 2685 files (0 were there from an earlier run). Albums: 54 created, 0 there from an earlier run.
-   The worker now makes their sizes; Settings → Status shows how far it is.
+- **Pause** stops copying and holds the processing of imported files. Jobs
+  already running finish first; uploads keep being processed. **Resume**
+  continues where it stopped.
+- **Stop** ends copying for good. Files already copied stay and are processed.
+- **Files left out** lists files that were skipped or failed, with the
+  reason. To try them again, choose **Check Chevereto** and start a new
+  import.
 
-   Unlisted albums and their new links (old links to them answer 404):
-     Melinda: https://photos.example.com/a/melinda~2sinDpb1Iwpxp6S2SLoRxy
-   ```
+You can import again at any time, for example after uploading more photos to
+Chevereto: check, then start. Albums and files that are already in
+Leafshutter are skipped; only new ones are added.
 
-3. Open **Settings → Status**. The worker makes the sizes of every photo and
-   the poster and streams of every video, like after an upload; with many
-   files, this takes a while. Albums appear on the site as their photos are
-   ready.
+### Check from the command line
 
-4. Send the new links of unlisted albums to the people who had the old ones.
-   Old links to unlisted albums never lead to the new album: Chevereto's links
-   are short codes anyone can guess, and Leafshutter's unlisted links must stay
-   secret.
+The same check runs on the command line, without the settings page:
 
-You can run the import again at any time, for example after uploading more
-photos to Chevereto. Albums and files that are already in Leafshutter are
-skipped; only new ones are added. Files that failed are tried again.
+```sh
+docker compose run --rm --no-deps -v /srv/chevereto/images:/chevereto:ro server \
+  import-chevereto --dry-run \
+  --chevereto-database 'mysql://leafshutter:choose-a-password@db.example:3306/chevereto' \
+  --chevereto-images /chevereto
+```
+
+It prints the check report and changes nothing.
 
 ### Old album links
 
@@ -145,16 +159,17 @@ only for signed-in users with access, and an unlisted one never.
 
 ### More than one user
 
-Without further options, every album and file goes to Leafshutter's owner. To
+Every album and file goes to Leafshutter's owner unless you say otherwise. To
 give a Chevereto user's albums to someone else, create their Leafshutter
-account first, then add one `--map-user` per user:
+account first, then add `LEAFSHUTTER_CHEVERETO_USERS` to the worker's
+settings in `compose.override.yaml`:
 
-```sh
---map-user anna=anna --map-user ben=ben.mueller
+```yaml
+LEAFSHUTTER_CHEVERETO_USERS: anna=anna,ben=ben.mueller
 ```
 
 The name before `=` is the Chevereto username, the one after it the
-Leafshutter username.
+Leafshutter username. Restart the worker afterwards.
 
 ## How Chevereto's data maps to Leafshutter
 

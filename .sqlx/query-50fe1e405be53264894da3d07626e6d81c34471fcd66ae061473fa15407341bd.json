@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE jobs SET status = 'held', updated_at = now()\n         WHERE status = 'queued' AND kind = ANY($2)\n           AND payload->>'item' IN (SELECT item_id::text FROM import_items WHERE import_id = $1)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "TextArray"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "50fe1e405be53264894da3d07626e6d81c34471fcd66ae061473fa15407341bd"
+}

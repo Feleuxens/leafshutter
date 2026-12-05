@@ -252,7 +252,7 @@ async fn the_import_creates_albums_and_items_once(db: sqlx::PgPool) {
         images.path(),
         &HashMap::new(),
         owner_id,
-        |_, _| {},
+        None,
     )
     .await
     .unwrap();
@@ -343,7 +343,7 @@ async fn the_import_creates_albums_and_items_once(db: sqlx::PgPool) {
         images.path(),
         &HashMap::new(),
         owner_id,
-        |_, _| {},
+        None,
     )
     .await
     .unwrap();
@@ -357,4 +357,147 @@ async fn the_import_creates_albums_and_items_once(db: sqlx::PgPool) {
         .await
         .unwrap();
     assert_eq!(items, 5);
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn a_running_import_records_each_file_and_stops_when_paused(db: sqlx::PgPool) {
+    use std::collections::HashMap;
+
+    use super::import::import;
+
+    let f = crate::testing::fixture(&db);
+    let _owner = crate::api::album_tests::User::new(&f.state, "olga", "owner").await;
+    let owner_id: uuid::Uuid = sqlx::query_scalar("SELECT id FROM users WHERE username = 'olga'")
+        .fetch_one(&db)
+        .await
+        .unwrap();
+    let images = tempfile::tempdir().unwrap();
+    lay_out_images(images.path());
+    std::fs::write(images.path().join("2026/07/24/d.jpg"), b"not a photo").unwrap();
+    let snapshot = snapshot();
+    let run = crate::db::new_id();
+    sqlx::query("INSERT INTO imports (id, source, state, paused_at) VALUES ($1, 'chevereto', 'paused', now())")
+        .bind(run)
+        .execute(&db)
+        .await
+        .unwrap();
+
+    // Paused: nothing is copied.
+    let paused = import(
+        &db,
+        &f.media.storage,
+        &f.state.settings,
+        &snapshot,
+        images.path(),
+        &HashMap::new(),
+        owner_id,
+        Some(run),
+    )
+    .await
+    .unwrap();
+    assert!(paused.interrupted);
+    assert_eq!(paused.imported, 0);
+
+    sqlx::query("UPDATE imports SET state = 'running', paused_at = NULL WHERE id = $1")
+        .bind(run)
+        .execute(&db)
+        .await
+        .unwrap();
+    let running = import(
+        &db,
+        &f.media.storage,
+        &f.state.settings,
+        &snapshot,
+        images.path(),
+        &HashMap::new(),
+        owner_id,
+        Some(run),
+    )
+    .await
+    .unwrap();
+    assert!(!running.interrupted);
+    assert_eq!(running.imported, 4);
+    let recorded: Vec<(String, i32)> =
+        sqlx::query_as("SELECT kind, copy_ms FROM import_items WHERE import_id = $1 ORDER BY kind")
+            .bind(run)
+            .fetch_all(&db)
+            .await
+            .unwrap();
+    assert_eq!(recorded.len(), 4);
+    assert_eq!(recorded.iter().filter(|(k, _)| k == "video").count(), 1);
+    let skipped: serde_json::Value =
+        sqlx::query_scalar("SELECT skipped FROM imports WHERE id = $1")
+            .bind(run)
+            .fetch_one(&db)
+            .await
+            .unwrap();
+    assert_eq!(skipped[0]["id"], 13, "{skipped}");
+    assert_eq!(skipped[0]["name"], "d.jpg");
+}
+
+/// The worker's jobs against a real Chevereto database and image folder,
+/// when `LEAFSHUTTER_TEST_CHEVERETO_URL` and `LEAFSHUTTER_TEST_CHEVERETO_IMAGES`
+/// name them: the check writes a report, the copy brings everything over.
+#[sqlx::test(migrations = "../../migrations")]
+async fn the_worker_checks_and_copies_a_real_instance(db: sqlx::PgPool) {
+    let (Ok(url), Ok(images)) = (
+        std::env::var("LEAFSHUTTER_TEST_CHEVERETO_URL"),
+        std::env::var("LEAFSHUTTER_TEST_CHEVERETO_IMAGES"),
+    ) else {
+        eprintln!("skipped: LEAFSHUTTER_TEST_CHEVERETO_URL or _IMAGES is not set");
+        return;
+    };
+    let mut f = crate::testing::fixture(&db);
+    std::sync::Arc::get_mut(&mut f.media).unwrap().chevereto = crate::config::CheveretoSource {
+        database: Some(url),
+        images: Some(images.into()),
+        table_prefix: "chv_".into(),
+        users: String::new(),
+    };
+    let _owner = crate::api::album_tests::User::new(&f.state, "olga", "owner").await;
+    let run = crate::db::new_id();
+    sqlx::query("INSERT INTO imports (id, source, state) VALUES ($1, 'chevereto', 'checking')")
+        .bind(run)
+        .execute(&db)
+        .await
+        .unwrap();
+    let ctx =
+        || crate::jobs::JobContext::for_tests(db.clone(), serde_json::json!({ "import": run }));
+
+    super::job::check(ctx(), std::sync::Arc::clone(&f.media))
+        .await
+        .unwrap();
+    let (state, report, total): (String, Option<String>, i32) =
+        sqlx::query_as("SELECT state, report, items_total FROM imports WHERE id = $1")
+            .bind(run)
+            .fetch_one(&db)
+            .await
+            .unwrap();
+    assert_eq!(state, "ready", "{report:?}");
+    assert!(report.unwrap().contains("Problems"));
+
+    sqlx::query("UPDATE imports SET state = 'running', started_at = now() WHERE id = $1")
+        .bind(run)
+        .execute(&db)
+        .await
+        .unwrap();
+    let started = std::time::Instant::now();
+    super::job::copy(ctx(), std::sync::Arc::clone(&f.media))
+        .await
+        .unwrap();
+    eprintln!("copied {total} files in {:?}", started.elapsed());
+    let (state, copied): (String, i64) = sqlx::query_as(
+        "SELECT state, (SELECT count(*) FROM import_items WHERE import_id = $1) FROM imports WHERE id = $1",
+    )
+    .bind(run)
+    .fetch_one(&db)
+    .await
+    .unwrap();
+    assert_eq!(state, "copied");
+    assert_eq!(copied, i64::from(total));
+    let status = crate::imports::latest(&db).await.unwrap().unwrap();
+    assert_eq!(
+        status.photos.copied + status.videos.copied,
+        i64::from(total)
+    );
 }

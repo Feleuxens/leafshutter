@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE imports i SET state = 'finished',\n             finished_at = greatest(i.copy_finished_at,\n                                    (SELECT max(greatest(processed_at, encoded_at)) FROM import_items\n                                     WHERE import_id = i.id))\n         WHERE i.id = $1 AND i.state = 'copied'\n           AND NOT EXISTS (SELECT 1 FROM jobs j\n                           WHERE j.status IN ('queued', 'running', 'held')\n                             AND j.payload->>'item' IN (SELECT item_id::text FROM import_items\n                                                        WHERE import_id = i.id))",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "2d18324320efbe0ec9ebee9a606d849d89d4d9ee342e35ee7b38364fd5e6f8fa"
+}

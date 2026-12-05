@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE imports SET state = 'copied', copy_finished_at = now()\n                 WHERE id = $1 AND state = 'running'",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "cf74980dc6db0892434ca80cd4d3b2276d8bea9ce286d7939bad04ab42dd806b"
+}

@@ -195,6 +195,41 @@ CREATE TABLE imported_albums (
     UNIQUE (source, external_id)
 );
 
+-- Imports from other systems (Chevereto so far): one row per run, from the
+-- check (the dry run, done by the worker) to the last processed file. Admins
+-- start, pause, resume and stop them in the settings; the worker does the
+-- work, so an import doesn't depend on anyone's session.
+CREATE TABLE imports (
+    id                uuid PRIMARY KEY,
+    source            text NOT NULL CHECK (source ~ '^[a-z][a-z0-9_]*$'),
+    -- checking → ready or blocked → running ⇄ paused → copied → finished;
+    -- or stopped, or failed (with error).
+    state             text NOT NULL CHECK (state IN ('checking', 'ready', 'blocked', 'running',
+                                                     'paused', 'copied', 'finished', 'stopped', 'failed')),
+    -- The check's report as shown to the admin, and its key numbers.
+    report            text,
+    items_total       integer NOT NULL DEFAULT 0,
+    error             text,
+    started_by        uuid REFERENCES users (id) ON DELETE SET NULL,
+    created_at        timestamptz NOT NULL DEFAULT now(),
+    started_at        timestamptz,
+    copy_finished_at  timestamptz,
+    finished_at       timestamptz,
+    -- Pauses don't count towards the import's time.
+    paused_at         timestamptz,
+    paused_seconds    double precision NOT NULL DEFAULT 0,
+    -- Files found from an earlier import, and files left out, with reasons
+    -- ([{"id": 12, "name": "IMG_1.jpg", "reason": "…"}]).
+    items_already     integer NOT NULL DEFAULT 0,
+    skipped           jsonb NOT NULL DEFAULT '[]',
+    failed            jsonb NOT NULL DEFAULT '[]',
+    CHECK ((state = 'paused') = (paused_at IS NOT NULL))
+);
+
+-- At most one import is being checked or run at a time.
+CREATE UNIQUE INDEX imports_one_active ON imports ((true))
+    WHERE state IN ('checking', 'running', 'paused', 'copied');
+
 -- Old URLs that keep working: renamed album slugs and usernames, and album
 -- links of a site Leafshutter replaced, added by admins. A redirect points at its target, not at another
 -- path, so redirects never chain.
@@ -354,6 +389,22 @@ CREATE UNIQUE INDEX media_files_single_original ON media_files (item_id, item_ve
 CREATE UNIQUE INDEX media_files_rendition_name ON media_files (item_id, item_version, generation, name)
     WHERE name IS NOT NULL;
 
+-- Each file an import brought in, with how long copying, processing and (for
+-- videos) encoding took, for the import's statistics.
+CREATE TABLE import_items (
+    item_id        uuid PRIMARY KEY REFERENCES media_items (id) ON DELETE CASCADE,
+    import_id      uuid NOT NULL REFERENCES imports (id) ON DELETE CASCADE,
+    kind           text NOT NULL CHECK (kind IN ('image', 'video')),
+    copied_at      timestamptz NOT NULL DEFAULT now(),
+    copy_ms        integer NOT NULL CHECK (copy_ms >= 0),
+    processed_at   timestamptz,
+    processing_ms  integer CHECK (processing_ms >= 0),
+    encoded_at     timestamptz,
+    encoding_ms    integer CHECK (encoding_ms >= 0)
+);
+
+CREATE INDEX import_items_import_idx ON import_items (import_id);
+
 -- [metadata] [personal] Everything extracted on upload (EXIF, XMP, IPTC, maker
 -- notes), including GPS positions and serial numbers, and the fields
 -- normalized from it (camera, lens, times, GPS, serial numbers, ...). Kept in
@@ -488,8 +539,9 @@ CREATE TABLE jobs (
     id                uuid PRIMARY KEY,
     kind              text NOT NULL,
     payload           jsonb NOT NULL DEFAULT '{}',
+    -- 'held': waiting while its import is paused; never claimed.
     status            text NOT NULL DEFAULT 'queued'
-                      CHECK (status IN ('queued', 'running', 'failed')),
+                      CHECK (status IN ('queued', 'running', 'failed', 'held')),
     -- Higher runs first.
     priority          smallint NOT NULL DEFAULT 0,
     -- 0 to 1, reported by the running job.

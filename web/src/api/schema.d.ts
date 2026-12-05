@@ -172,6 +172,114 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/import": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The newest import with its statistics; null before the first check. */
+        get: operations["get_import"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/import/check": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Checks the Chevereto instance the worker is configured for: the worker
+         *     reads its database and image folder and writes the report.
+         */
+        post: operations["check_import"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/import/pause": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Pauses the import: no more files are copied, and the queued processing
+         *     of its files waits. Jobs already running finish.
+         */
+        post: operations["pause_import"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/import/resume": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Resumes a paused import where it stopped. */
+        post: operations["resume_import"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/import/start": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Starts the import the last check found ready. */
+        post: operations["start_import"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/import/stop": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Stops copying for good. Files already copied are still processed. */
+        post: operations["stop_import"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/invites": {
         parameters: {
             query?: never;
@@ -1333,6 +1441,57 @@ export interface components {
              */
             width: number;
         };
+        /** @description An import as the settings show it. */
+        ImportStatus: {
+            /**
+             * Format: double
+             * @description Time the import has run so far, pauses left out, in seconds.
+             */
+            active_seconds: number;
+            /**
+             * Format: double
+             * @description Time spent copying, in seconds.
+             */
+            copy_seconds: number;
+            error?: string | null;
+            failed: components["schemas"]["Issue"][];
+            /** Format: date-time */
+            finished_at?: string | null;
+            /** Format: uuid */
+            id: string;
+            /** Format: int32 */
+            items_already: number;
+            /** Format: int32 */
+            items_total: number;
+            photos: components["schemas"]["KindStats"];
+            /**
+             * Format: int64
+             * @description Processing jobs that failed for good.
+             */
+            processing_failed: number;
+            /**
+             * Format: double
+             * @description Remaining time at the pace so far, in seconds; while running.
+             */
+            remaining_seconds?: number | null;
+            /** @description The check's report. */
+            report?: string | null;
+            skipped: components["schemas"]["Issue"][];
+            source: string;
+            /** Format: date-time */
+            started_at?: string | null;
+            /**
+             * @description `checking`, `ready`, `blocked`, `running`, `paused`, `copied`,
+             *     `finished`, `stopped` or `failed`.
+             */
+            state: string;
+            /**
+             * @description Unlisted albums from this source, with their new links: old links to
+             *     them answer 404, so their people need the new ones.
+             */
+            unlisted: components["schemas"]["UnlistedAlbum"][];
+            videos: components["schemas"]["KindStats"];
+        };
         /** @description The overview's intro in one language. */
         Intro: {
             heading?: string;
@@ -1350,6 +1509,16 @@ export interface components {
             /** Format: uuid */
             id: string;
             role: string;
+        };
+        /** @description A file left out, with the reason. */
+        Issue: {
+            /**
+             * Format: int32
+             * @description Its ID in the other system.
+             */
+            id: number;
+            name: string;
+            reason: string;
         };
         JobEntry: {
             /**
@@ -1379,6 +1548,36 @@ export interface components {
             id: string;
             /** @description Its title, else its file name. */
             name: string;
+        };
+        /** @description Time totals of one kind of file. */
+        KindStats: {
+            /**
+             * Format: double
+             * @description Average processing time per file, in seconds.
+             */
+            average_seconds?: number | null;
+            /**
+             * Format: int64
+             * @description Files copied in.
+             */
+            copied: number;
+            /**
+             * Format: int64
+             * @description Videos: encoded for streaming, and the summed encoding time.
+             */
+            encoded: number;
+            /** Format: double */
+            encoding_seconds: number;
+            /**
+             * Format: int64
+             * @description Files processed (sizes made; for videos: poster made).
+             */
+            processed: number;
+            /**
+             * Format: double
+             * @description Summed processing time, in seconds.
+             */
+            processing_seconds: number;
         };
         /** @description How the public pages are laid out. The defaults are the Darkroom design. */
         Layout: {
@@ -1927,6 +2126,12 @@ export interface components {
             /** @description `album`, or `image`/`video` for a photo or video. */
             kind: string;
         };
+        /** @description An imported unlisted album and its new secret link. */
+        UnlistedAlbum: {
+            /** @description The page path with the secret, `/a/{slug}~{secret}`. */
+            path: string;
+            title: string;
+        };
         /** @description What happened to an uploaded file. */
         UploadResult: {
             /** @description The new item's short ID. */
@@ -2394,6 +2599,256 @@ export interface operations {
                 };
             };
             /** @description The site uses this font */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    get_import: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ImportStatus"] | null;
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    check_import: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-CSRF-Token": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ImportStatus"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description An import is running */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    pause_import: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-CSRF-Token": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ImportStatus"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not running */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    resume_import: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-CSRF-Token": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ImportStatus"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not paused */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    start_import: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-CSRF-Token": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ImportStatus"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Nothing checked yet */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description The check didn't find it ready */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    stop_import: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-CSRF-Token": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ImportStatus"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not running or paused */
             409: {
                 headers: {
                     [name: string]: unknown;

@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE imports SET skipped = '[]', failed = '[]', items_already = 0\n         WHERE id = $1 AND state = 'running'",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "9408c77533df1ac176fe630b03e5198eddc56cff48f59723385721837e519428"
+}

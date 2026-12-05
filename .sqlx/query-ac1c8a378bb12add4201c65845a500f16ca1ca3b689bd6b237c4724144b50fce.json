@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO imports (id, source, state, started_by) VALUES ($1, 'chevereto', 'checking', $2)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "ac1c8a378bb12add4201c65845a500f16ca1ca3b689bd6b237c4724144b50fce"
+}

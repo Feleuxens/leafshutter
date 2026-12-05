@@ -35,6 +35,8 @@ pub struct MediaContext {
     pub settings: crate::settings::Settings,
     /// `LEAFSHUTTER_PUBLIC_URL`: the default copyright URL.
     pub public_url: Option<String>,
+    /// The Chevereto instance imports read, from the worker's environment.
+    pub chevereto: crate::config::CheveretoSource,
 }
 
 struct Item {
@@ -47,6 +49,7 @@ struct Item {
 }
 
 pub async fn process(ctx: JobContext, media: Arc<MediaContext>) -> anyhow::Result<()> {
+    let started = std::time::Instant::now();
     let item_id: Uuid = ctx
         .payload
         .get("item")
@@ -199,6 +202,8 @@ pub async fn process(ctx: JobContext, media: Arc<MediaContext>) -> anyhow::Resul
         // The poster shows meanwhile; a new poster moment needs no new encode.
         super::encode::queue(&ctx.db, item_id).await?;
     }
+    // For an import's statistics; nothing for other items.
+    crate::imports::record_processing(&ctx.db, item_id, started.elapsed().as_millis()).await?;
     ctx.set_progress(1.0).await?;
     Ok(())
 }

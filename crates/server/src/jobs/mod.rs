@@ -27,6 +27,9 @@ pub const STANDARD_CONCURRENCY: &[(&str, usize)] = &[
     // Encodes take long and use every core: one at a time, so photos and
     // posters keep being processed meanwhile.
     (crate::media::encode::ENCODE_VIDEO, 1),
+    // One import at a time; its files are processed by the jobs above.
+    (crate::chevereto::job::CHECK, 1),
+    (crate::chevereto::job::COPY, 1),
     (crate::avatars::PROCESS_AVATAR, 1),
     (crate::mail::SEND_EMAIL, 1),
     (crate::branding::PROCESS_BRANDING, 1),
@@ -149,6 +152,31 @@ impl Registry {
             {
                 let media = Arc::clone(&media);
                 move |ctx| crate::media::encode::encode(ctx, Arc::clone(&media))
+            },
+        );
+        registry.register(
+            crate::chevereto::job::CHECK,
+            KindConfig {
+                concurrency: concurrency(crate::chevereto::job::CHECK),
+                // Failures go into the import's row; the admin checks again.
+                max_attempts: 1,
+            },
+            {
+                let media = Arc::clone(&media);
+                move |ctx| crate::chevereto::job::check(ctx, Arc::clone(&media))
+            },
+        );
+        registry.register(
+            crate::chevereto::job::COPY,
+            KindConfig {
+                concurrency: concurrency(crate::chevereto::job::COPY),
+                // A worker that dies mid-copy hands the job on; copying
+                // skips what is there.
+                max_attempts: 3,
+            },
+            {
+                let media = Arc::clone(&media);
+                move |ctx| crate::chevereto::job::copy(ctx, Arc::clone(&media))
             },
         );
         registry.register(

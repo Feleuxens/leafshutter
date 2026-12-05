@@ -132,13 +132,17 @@ so keep it at `1` unless the server has many.
 
 ## Chevereto import
 
-Only `leafshutter import-chevereto` reads these, as an alternative to its
-options. [Import from Chevereto](chevereto-import.md) explains the command.
+The worker reads these for imports started under **Settings → Import**, and
+`leafshutter import-chevereto --dry-run` reads them as an alternative to its
+options. [Import from Chevereto](chevereto-import.md) explains how to set them
+up with Compose.
 
 | Variable | Default | Example | What it does |
 |---|---|---|---|
 | `LEAFSHUTTER_CHEVERETO_DATABASE_URL` | Not set | `mysql://leafshutter:secret@db:3306/chevereto` | Chevereto's database. A user that may only read it is enough; the import's connection is read-only. |
-| `LEAFSHUTTER_CHEVERETO_IMAGES` | Not set | `/srv/chevereto/images` | Chevereto's `images` folder, which holds the year folders. |
+| `LEAFSHUTTER_CHEVERETO_IMAGES` | Not set | `/chevereto` | Chevereto's `images` folder inside the worker's container, which holds the year folders. |
+| `LEAFSHUTTER_CHEVERETO_TABLE_PREFIX` | `chv_` | `cv_` | The prefix of Chevereto's tables. |
+| `LEAFSHUTTER_CHEVERETO_USERS` | Empty | `anna=anna,ben=ben.mueller` | Chevereto users whose albums go to another Leafshutter user than the owner: Chevereto name `=` Leafshutter name. |
 
 ## Logging
 

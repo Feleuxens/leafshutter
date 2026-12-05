@@ -21,19 +21,3 @@ pub async fn run(database: &config::Database) -> anyhow::Result<()> {
     pool.close().await;
     Ok(())
 }
-
-/// Fails unless every migration of this version has been applied, for
-/// commands that need the current schema but shouldn't change it.
-pub async fn check_current(pool: &sqlx::PgPool) -> anyhow::Result<()> {
-    let newest = MIGRATOR.iter().map(|m| m.version).max().unwrap_or(0);
-    let applied: Option<i64> =
-        sqlx::query_scalar("SELECT max(version) FROM _sqlx_migrations WHERE success")
-            .fetch_one(pool)
-            .await
-            .unwrap_or(None);
-    anyhow::ensure!(
-        applied.unwrap_or(0) >= newest,
-        "Leafshutter's database isn't up to date: run `leafshutter migrate` first"
-    );
-    Ok(())
-}

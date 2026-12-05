@@ -28,6 +28,7 @@ pub fn fixture(db: &PgPool) -> Fixture {
         limits: crate::media::tools::LiveLimits::new(crate::media::tools::tests::limits()),
         settings: state.settings.clone(),
         public_url: None,
+        chevereto: crate::config::CheveretoSource::default(),
     });
     Fixture {
         state,

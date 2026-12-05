@@ -387,6 +387,7 @@ struct Item {
 }
 
 pub async fn encode(ctx: JobContext, media: Arc<MediaContext>) -> anyhow::Result<()> {
+    let started = std::time::Instant::now();
     let item_id: Uuid = ctx
         .payload
         .get("item")
@@ -521,6 +522,7 @@ pub async fn encode(ctx: JobContext, media: Arc<MediaContext>) -> anyhow::Result
         }
         return Err(error);
     }
+    crate::imports::record_encoding(&ctx.db, item_id, started.elapsed().as_millis()).await?;
     ctx.set_progress(1.0).await?;
     Ok(())
 }
@@ -684,11 +686,17 @@ pub async fn queue(db: &sqlx::PgPool, item_id: Uuid) -> anyhow::Result<()> {
     .fetch_one(db)
     .await?;
     if needed {
-        crate::jobs::queue::enqueue(
+        let job = crate::jobs::queue::enqueue(
             db,
             &crate::jobs::queue::NewJob::new(ENCODE_VIDEO, serde_json::json!({ "item": item_id })),
         )
         .await?;
+        // Its import is paused: the encode waits for the resume.
+        if crate::imports::paused_for(db, item_id).await? {
+            sqlx::query!("UPDATE jobs SET status = 'held' WHERE id = $1", job)
+                .execute(db)
+                .await?;
+        }
     }
     Ok(())
 }

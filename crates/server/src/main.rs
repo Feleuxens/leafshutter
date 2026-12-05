@@ -11,6 +11,7 @@ mod chevereto;
 mod config;
 mod db;
 mod healthcheck;
+mod imports;
 mod jobs;
 mod mail;
 mod media;

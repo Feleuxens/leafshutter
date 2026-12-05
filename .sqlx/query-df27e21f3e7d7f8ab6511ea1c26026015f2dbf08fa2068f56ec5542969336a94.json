@@ -1,0 +1,23 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT EXISTS (SELECT 1 FROM import_items ii JOIN imports i ON i.id = ii.import_id\n                          WHERE ii.item_id = $1 AND i.state = 'paused') AS \"paused!\"",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "paused!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "df27e21f3e7d7f8ab6511ea1c26026015f2dbf08fa2068f56ec5542969336a94"
+}

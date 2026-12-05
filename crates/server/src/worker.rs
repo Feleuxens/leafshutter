@@ -14,6 +14,7 @@ pub async fn run(args: &config::Worker) -> anyhow::Result<()> {
         settings: crate::settings::Settings::new(db.clone(), cipher),
         limits: crate::media::tools::LiveLimits::new(crate::media::tools::Limits::default()),
         public_url: args.public_url.get(),
+        chevereto: args.chevereto.clone(),
     };
     let registry = Registry::standard(std::sync::Arc::new(media.clone()));
     // Limits from the environment, else the settings; applied before the

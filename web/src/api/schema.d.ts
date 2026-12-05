@@ -897,6 +897,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/media/{id}/poster": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Chooses the poster frame of a video. The poster is made again in the
+         *     background; until then the old one stays.
+         */
+        put: operations["set_poster"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/media/{id}/restore": {
         parameters: {
             query?: never;
@@ -1144,6 +1164,11 @@ export interface components {
              *     processed. Only for those who may change the album.
              */
             color_space?: string | null;
+            /**
+             * Format: int32
+             * @description Videos: length in milliseconds, once processed.
+             */
+            duration_ms?: number | null;
             /** @description The uploaded file's name. Only for those who may change the album. */
             filename?: string | null;
             /** @description The photo has HDR data (a gain map, PQ or HLG). */
@@ -1158,6 +1183,12 @@ export interface components {
             image?: components["schemas"]["Image"] | null;
             /** @description `image` or `video`. */
             kind: string;
+            /**
+             * Format: int32
+             * @description Videos: the chosen poster moment in milliseconds; null for the
+             *     default. Only for those who may change the album.
+             */
+            poster_time_ms?: number | null;
             /** @description Derivatives exist; until then there is no image. */
             processed: boolean;
             title: string;
@@ -1508,6 +1539,11 @@ export interface components {
             captured_time?: string | null;
             copyright: components["schemas"]["Copyright"];
             description: string;
+            /**
+             * Format: int32
+             * @description Videos: length in milliseconds.
+             */
+            duration_ms?: number | null;
             /** @description Short ID used in API paths and page URLs. */
             id: string;
             image?: components["schemas"]["Image"] | null;
@@ -1554,6 +1590,14 @@ export interface components {
             /** Format: double */
             longitude?: number | null;
             software?: string | null;
+        };
+        PosterChange: {
+            /**
+             * Format: int32
+             * @description The moment shown as the video's poster, in milliseconds from the
+             *     start; null: the default, one second in.
+             */
+            time_ms?: number | null;
         };
         Profile: {
             /** @description The processed avatar, if any. */
@@ -4017,6 +4061,56 @@ export interface operations {
                 };
             };
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    set_poster: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-CSRF-Token": string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PosterChange"];
+            };
+        };
+        responses: {
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not a processed video, or the moment is past its end */
+            422: {
                 headers: {
                     [name: string]: unknown;
                 };

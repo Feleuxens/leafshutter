@@ -67,6 +67,10 @@ fn empty_media_batch() -> Option<Value> {
     Some(json!({ "items": [], "changes": {} }))
 }
 
+fn default_poster() -> Option<Value> {
+    Some(json!({ "time_ms": null }))
+}
+
 fn empty_batch() -> Option<Value> {
     Some(json!({ "items": [] }))
 }
@@ -496,6 +500,19 @@ const PRIVATE_ROUTES: &[Case] = &[
         "/api/v1/media/AbCdEfGhIj",
         "DELETE",
         no_body,
+        [
+            UNAUTHORIZED,
+            S::NOT_FOUND,
+            S::NOT_FOUND,
+            S::NOT_FOUND,
+            S::NOT_FOUND,
+        ],
+    ),
+    (
+        "PUT /api/v1/media/{id}/poster",
+        "/api/v1/media/AbCdEfGhIj/poster",
+        "PUT",
+        default_poster,
         [
             UNAUTHORIZED,
             S::NOT_FOUND,

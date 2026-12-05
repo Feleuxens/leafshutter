@@ -247,12 +247,25 @@ CREATE TABLE media_items (
     copyright_usage_terms   text,
     -- How the image stores its HDR data, found on upload: Apple's gain map, an
     -- Ultra HDR / ISO 21496-1 gain map, or a PQ or HLG transfer. NULL for SDR.
-    -- Its HDR derivatives are files with media_files.is_hdr.
+    -- Its HDR derivatives are files with media_files.is_hdr. Videos: the
+    -- transfer of the video track, 'pq' or 'hlg' (Dolby Vision included).
     hdr_format              text CHECK (hdr_format IN ('apple', 'gain_map', 'pq', 'hlg')),
     -- Deliver HDR derivatives when the original has HDR data.
     hdr_enabled             boolean NOT NULL DEFAULT true,
-    -- Videos: the moment shown as poster, in milliseconds.
+    -- Videos: the moment shown as poster, in milliseconds. NULL: one second
+    -- in, or the first frame of shorter videos.
     poster_time_ms          integer CHECK (poster_time_ms >= 0),
+    -- Videos, read by ffprobe on upload. The original's media_files row holds
+    -- the stored width and height; rotation is the clockwise turn players
+    -- apply to show it upright.
+    duration_ms             integer CHECK (duration_ms >= 0),
+    frame_rate              double precision CHECK (frame_rate > 0),
+    rotation                smallint CHECK (rotation IN (0, 90, 180, 270)),
+    video_codec             text,
+    audio_codec             text,
+    -- Dolby Vision profile (5, 8, …), with hdr_format giving the transfer of
+    -- the base layer when it has one.
+    dolby_vision_profile    smallint,
     -- A tiny ThumbHash of the photo (about 25 bytes), shown blurred while the
     -- real image loads.
     placeholder             bytea CHECK (length(placeholder) <= 64),
@@ -271,7 +284,10 @@ CREATE TABLE media_items (
     processed_at            timestamptz,
     trashed_at              timestamptz,
     CHECK ((captured_at IS NULL) = (capture_time_source IS NULL)),
-    CHECK (kind = 'video' OR poster_time_ms IS NULL)
+    CHECK (kind = 'video' OR (poster_time_ms IS NULL AND duration_ms IS NULL
+                              AND frame_rate IS NULL AND rotation IS NULL
+                              AND video_codec IS NULL AND audio_codec IS NULL
+                              AND dolby_vision_profile IS NULL))
 );
 
 CREATE INDEX media_items_album_capture_idx ON media_items (album_id, captured_at, id);

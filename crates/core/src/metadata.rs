@@ -1,4 +1,6 @@
-//! Photo metadata: what is kept, what is normalized, what visitors see.
+//! Photo and video metadata: what is kept, what is normalized, what visitors
+//! see. Videos' QuickTime tags (Apple's keys, ©xyz locations) go through the
+//! same fields and the same allowlist.
 //! See `docs/privacy-security.md#metadata`.
 //!
 //! Leafshutter keeps everything exiftool extracts on upload, privately.
@@ -300,7 +302,10 @@ pub fn normalize(raw: &Value) -> Normalized {
             )
         }),
         lens_serial: in_any_group(raw, |tag| tag == "LensSerialNumber"),
-        software: text(raw, &["EXIF:Software", "XMP:CreatorTool"]),
+        software: text(
+            raw,
+            &["EXIF:Software", "XMP:CreatorTool", "QuickTime:Software"],
+        ),
         color_profile: text(raw, &["ICC_Profile:ProfileDescription"]),
         hdr_markers,
         creator: text(raw, &["XMP:Creator", "EXIF:Artist", "IPTC:By-line"]),
@@ -590,5 +595,37 @@ mod tests {
         strip_storage_details(raw.as_object_mut().unwrap());
         let keys: Vec<&String> = raw.as_object().unwrap().keys().collect();
         assert_eq!(keys, ["EXIF:Make", "File:FileType", "File:ImageWidth"]);
+    }
+
+    #[test]
+    fn video_metadata_uses_the_same_fields_and_allowlist() {
+        // exiftool's answer for an iPhone video: Apple's QuickTime keys, with
+        // the location as GPS composites.
+        let raw = json!({
+            "QuickTime:Make": "Apple",
+            "QuickTime:Model": "iPhone 15 Pro",
+            "QuickTime:Software": 18.1,
+            "QuickTime:CreationDate": "2026:05:17 14:30:05+02:00",
+            "QuickTime:CreateDate": "2026:05:17 12:30:05",
+            "QuickTime:GPSCoordinates": "48.137 11.575 520",
+            "Composite:GPSLatitude": 48.137,
+            "Composite:GPSLongitude": 11.575,
+            "QuickTime:ImageWidth": 3840,
+            "QuickTime:ImageHeight": 2160,
+        });
+        let n = normalize(&raw);
+        assert_eq!(n.model.as_deref(), Some("iPhone 15 Pro"));
+        assert_eq!(n.software.as_deref(), Some("18.1"));
+        assert_eq!(n.gps.map(|g| g.latitude), Some(48.137));
+        assert_eq!(n.width, Some(3840));
+        assert_eq!(
+            n.time.video_creation_local.as_deref(),
+            Some("2026:05:17 14:30:05+02:00")
+        );
+
+        let shown = visible_metadata(&raw, &MetadataPolicy::default());
+        assert_eq!(shown.camera.as_deref(), Some("Apple iPhone 15 Pro"));
+        assert_eq!(shown.gps, None, "location hidden by default");
+        assert_eq!(shown.software, None);
     }
 }

@@ -113,3 +113,93 @@ pub fn test_image(dir: &Path, name: &str, width: u32, height: u32, extra: &[&str
     vips(&args);
     PathBuf::from(path)
 }
+
+/// Runs ffmpeg (trusted test setup, outside the sandbox) and fails the test
+/// if it fails.
+pub fn ffmpeg(args: &[&str]) {
+    let out = std::process::Command::new("ffmpeg")
+        .args(["-hide_banner", "-nostdin", "-v", "error", "-y"])
+        .args(args)
+        .output()
+        .expect("ffmpeg is installed");
+    assert!(
+        out.status.success(),
+        "ffmpeg {args:?}: {}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+}
+
+/// Whether the installed ffmpeg can tone-map HDR video (FFmpeg 8.0 and
+/// later). HDR video tests are skipped without it.
+pub fn ffmpeg_tone_maps() -> bool {
+    let out = std::process::Command::new("ffmpeg")
+        .args(["-hide_banner", "-h", "filter=scale"])
+        .output()
+        .expect("ffmpeg is installed");
+    let found = String::from_utf8_lossy(&out.stdout).contains("intent");
+    if !found {
+        eprintln!("skipped: ffmpeg is older than 8.0 and can't tone-map HDR video");
+    }
+    found
+}
+
+/// A test-pattern video of `seconds` with a tone, as H.264 in MP4 or MOV
+/// (from `name`'s extension). `extra` are output options, such as
+/// `-display_rotation` metadata or HDR colour tags.
+pub fn test_video(dir: &Path, name: &str, width: u32, height: u32, seconds: f64) -> PathBuf {
+    let path = dir.join(name);
+    let pattern = format!("testsrc2=s={width}x{height}:r=30:d={seconds}");
+    let tone = format!("sine=d={seconds}");
+    ffmpeg(&[
+        "-f",
+        "lavfi",
+        "-i",
+        &pattern,
+        "-f",
+        "lavfi",
+        "-i",
+        &tone,
+        "-c:v",
+        "libx264",
+        "-preset",
+        "ultrafast",
+        "-pix_fmt",
+        "yuv420p",
+        "-c:a",
+        "aac",
+        "-shortest",
+        path.to_str().unwrap(),
+    ]);
+    path
+}
+
+/// A 10-bit HEVC video tagged as HLG BT.2020, like an iPhone's HDR video.
+pub fn test_hlg_video(dir: &Path, name: &str, width: u32, height: u32, seconds: f64) -> PathBuf {
+    let path = dir.join(name);
+    let pattern = format!(
+        "smptehdbars=s={width}x{height}:r=30:d={seconds},format=yuv420p10le,\
+         setparams=color_primaries=bt2020:color_trc=arib-std-b67:colorspace=bt2020nc:range=tv"
+    );
+    ffmpeg(&[
+        "-f",
+        "lavfi",
+        "-i",
+        &pattern,
+        "-c:v",
+        "libx265",
+        "-preset",
+        "ultrafast",
+        "-x265-params",
+        "log-level=error",
+        "-tag:v",
+        "hvc1",
+        "-color_primaries",
+        "bt2020",
+        "-color_trc",
+        "arib-std-b67",
+        "-colorspace",
+        "bt2020nc",
+        path.to_str().unwrap(),
+    ]);
+    path
+}

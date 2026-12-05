@@ -229,3 +229,117 @@ async fn lists_come_in_pages(db: PgPool) {
         "6"
     );
 }
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn videos_carry_their_length_and_editors_their_poster_moment(db: PgPool) {
+    let state = AppState::for_tests(db.clone());
+    let mut anna = User::new(&state, "anna", "editor").await;
+    let album = anna.album("Event").await;
+    set_visibility(&db, &album, "public").await;
+    let clip = add_item(&db, &album, "video", Some("2026-10-18T09:00:00Z")).await;
+    process(&db, &clip).await;
+    sqlx::query(
+        "UPDATE media_items SET duration_ms = 75_500, poster_time_ms = 3000 WHERE short_id = $1",
+    )
+    .bind(&clip)
+    .execute(&db)
+    .await
+    .unwrap();
+
+    let path = format!("/api/v1/albums/{album}/media");
+    let mut visitor = Browser::from_address(state.clone(), "10.20.0.1:1000");
+    let reply = visitor.get(&path).await;
+    assert_eq!(reply.body[0]["kind"], "video");
+    assert_eq!(reply.body[0]["duration_ms"], 75_500);
+    assert!(reply.body[0]["poster_time_ms"].is_null(), "editors only");
+    assert_eq!(anna.get(&path).await.body[0]["poster_time_ms"], 3000);
+    let photo = visitor.get(&format!("{path}/{clip}")).await;
+    assert_eq!(photo.body["duration_ms"], 75_500, "{}", photo.body);
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn editors_choose_a_poster_moment_within_the_video(db: PgPool) {
+    let state = AppState::for_tests(db.clone());
+    let mut anna = User::new(&state, "anna", "editor").await;
+    let mut ben = User::new(&state, "ben", "editor").await;
+    let album = anna.album("Event").await;
+    set_visibility(&db, &album, "public").await;
+    let clip = add_item(&db, &album, "video", None).await;
+    let photo = add_item(&db, &album, "image", None).await;
+    process(&db, &clip).await;
+    process(&db, &photo).await;
+    sqlx::query("UPDATE media_items SET duration_ms = 10_000 WHERE short_id = $1")
+        .bind(&clip)
+        .execute(&db)
+        .await
+        .unwrap();
+    let poster = |id: &str| format!("/api/v1/media/{id}/poster");
+    let jobs = || async {
+        sqlx::query_scalar::<_, i64>("SELECT count(*) FROM jobs WHERE kind = 'process_media'")
+            .fetch_one(&db)
+            .await
+            .unwrap()
+    };
+
+    let reply = ben
+        .call(
+            Method::PUT,
+            &poster(&clip),
+            Some(serde_json::json!({ "time_ms": 4000 })),
+        )
+        .await;
+    assert_eq!(reply.status, StatusCode::FORBIDDEN, "not ben's album");
+    for (id, time) in [
+        (&photo, 1000),
+        (&clip, 10_000),
+        (&clip, 99_999_999_999u64 as i64),
+    ] {
+        let reply = anna
+            .call(
+                Method::PUT,
+                &poster(id),
+                Some(serde_json::json!({ "time_ms": time })),
+            )
+            .await;
+        assert_eq!(
+            reply.status,
+            StatusCode::UNPROCESSABLE_ENTITY,
+            "{id} at {time}: {}",
+            reply.body
+        );
+    }
+    assert_eq!(jobs().await, 0);
+
+    let reply = anna
+        .call(
+            Method::PUT,
+            &poster(&clip),
+            Some(serde_json::json!({ "time_ms": 4000 })),
+        )
+        .await;
+    assert_eq!(reply.status, StatusCode::ACCEPTED, "{}", reply.body);
+    let stored: Option<i32> =
+        sqlx::query_scalar("SELECT poster_time_ms FROM media_items WHERE short_id = $1")
+            .bind(&clip)
+            .fetch_one(&db)
+            .await
+            .unwrap();
+    assert_eq!(stored, Some(4000));
+    assert_eq!(jobs().await, 1, "the poster is made again");
+
+    let reply = anna
+        .call(
+            Method::PUT,
+            &poster(&clip),
+            Some(serde_json::json!({ "time_ms": null })),
+        )
+        .await;
+    assert_eq!(reply.status, StatusCode::ACCEPTED);
+    let stored: Option<i32> =
+        sqlx::query_scalar("SELECT poster_time_ms FROM media_items WHERE short_id = $1")
+            .bind(&clip)
+            .fetch_one(&db)
+            .await
+            .unwrap();
+    assert_eq!(stored, None, "back to the default");
+}

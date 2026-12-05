@@ -11,6 +11,7 @@ import type { components } from '../../api/schema';
 import { t, type Language } from '../../i18n';
 import { masonryStyle, MASONRY_COLUMNS, placeMasonry } from '../../lib/masonry';
 import { Picture } from '../ui/Picture';
+import { VideoBadge } from '../ui/VideoBadge';
 
 export type Item = components['schemas']['AlbumItem'];
 
@@ -163,6 +164,9 @@ export function PhotoGrid({
                 eager={index < 6}
               />
               {hdr && <span className="ls-badge ls-badge--hdr ls-badge--on-photo">HDR</span>}
+              {item.kind === 'video' && (
+                <VideoBadge lang={lang} durationMs={item.duration_ms} onPhoto />
+              )}
             </a>
           </li>
         );

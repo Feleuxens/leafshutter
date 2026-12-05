@@ -2807,6 +2807,74 @@
         }
       }
     },
+    "/api/v1/media/{id}/poster": {
+      "put": {
+        "tags": [
+          "media"
+        ],
+        "summary": "Chooses the poster frame of a video. The poster is made again in the\nbackground; until then the old one stays.",
+        "operationId": "set_poster",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "X-CSRF-Token",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PosterChange"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {},
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Not a processed video, or the moment is past its end",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/media/{id}/restore": {
       "post": {
         "tags": [
@@ -3604,6 +3672,14 @@
             ],
             "description": "The original's colour profile, for example `Display P3`, once\nprocessed. Only for those who may change the album."
           },
+          "duration_ms": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "Videos: length in milliseconds, once processed."
+          },
           "filename": {
             "type": [
               "string",
@@ -3629,7 +3705,8 @@
           "image": {
             "oneOf": [
               {
-                "$ref": "#/components/schemas/Image"
+                "$ref": "#/components/schemas/Image",
+                "description": "For videos, the poster frame."
               },
               {
                 "type": "null"
@@ -3639,6 +3716,14 @@
           "kind": {
             "type": "string",
             "description": "`image` or `video`."
+          },
+          "poster_time_ms": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "Videos: the chosen poster moment in milliseconds; null for the\ndefault. Only for those who may change the album."
           },
           "processed": {
             "type": "boolean",
@@ -4538,6 +4623,14 @@
           "description": {
             "type": "string"
           },
+          "duration_ms": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "Videos: length in milliseconds."
+          },
           "id": {
             "type": "string",
             "description": "Short ID used in API paths and page URLs."
@@ -4545,7 +4638,8 @@
           "image": {
             "oneOf": [
               {
-                "$ref": "#/components/schemas/Image"
+                "$ref": "#/components/schemas/Image",
+                "description": "For videos, the poster frame."
               },
               {
                 "type": "null"
@@ -4665,6 +4759,20 @@
               "string",
               "null"
             ]
+          }
+        }
+      },
+      "PosterChange": {
+        "type": "object",
+        "properties": {
+          "time_ms": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "The moment shown as the video's poster, in milliseconds from the\nstart; null: the default, one second in.",
+            "minimum": 0
           }
         }
       },

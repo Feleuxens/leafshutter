@@ -71,8 +71,10 @@ Each album is **public**, **unlisted** or **private**:
 
 ## Metadata
 
-Leafshutter reads all metadata on upload (EXIF, XMP, IPTC, maker notes) and keeps
-it privately. What visitors see is decided by an **allowlist**: a site-wide
+Leafshutter reads all metadata on upload (EXIF, XMP, IPTC, maker notes, and
+the QuickTime tags of videos) and keeps it privately. A video's location
+(Apple's QuickTime keys, `©xyz`) is GPS data like a photo's, under the same
+allowlist. What visitors see is decided by an **allowlist**: a site-wide
 default with per-album overrides.
 
 | Field | Default |
@@ -179,7 +181,13 @@ configured trusted proxy.
   and memory limits.
 - File types are recognized by content, not by extension. SVG and RAW files are
   not accepted.
-- Size limits are configurable separately for images and videos.
+- Size limits are configurable separately for images and videos. Videos also
+  have limits for length (default 15 minutes) and resolution (default 4096
+  pixels on the long edge), checked with `ffprobe` before anything is encoded.
+- `ffprobe` and `ffmpeg` are told the container format the upload was
+  recognized as (MP4 or Matroska), so a file can't be read as a playlist or
+  another format that refers to further files. The container image's FFmpeg
+  is built without network protocols.
 - Derivatives are re-encoded, never copied from the upload.
 
 ## Web security

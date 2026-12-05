@@ -1,4 +1,5 @@
-//! Photos and videos: trash, restore, delete permanently; and the trash view.
+//! Photos and videos: trash, restore, delete permanently; the trash view;
+//! and a video's poster moment.
 
 use axum::Json;
 use axum::extract::{Path, Query, State};
@@ -453,4 +454,74 @@ pub async fn edit_batch(
     }
     tracing::info!(done = result.done.len(), failed = result.failed.len(), by = %user.user_id, "photos edited");
     Ok(Json(result))
+}
+
+#[derive(Debug, Deserialize, ToSchema)]
+pub struct PosterChange {
+    /// The moment shown as the video's poster, in milliseconds from the
+    /// start; null: the default, one second in.
+    pub time_ms: Option<u32>,
+}
+
+/// Chooses the poster frame of a video. The poster is made again in the
+/// background; until then the old one stays.
+#[utoipa::path(
+    put,
+    path = "/api/v1/media/{id}/poster",
+    tag = "media",
+    request_body = PosterChange,
+    params(("id" = String, Path), ("X-CSRF-Token" = String, Header)),
+    responses(
+        (status = ACCEPTED),
+        (status = NOT_FOUND, body = ErrorBody),
+        (status = FORBIDDEN, body = ErrorBody),
+        (status = UNPROCESSABLE_ENTITY, body = ErrorBody, description = "Not a processed video, or the moment is past its end"),
+    )
+)]
+pub async fn set_poster(
+    State(state): State<AppState>,
+    CurrentUser(user): CurrentUser,
+    Path(id): Path<String>,
+    Json(change): Json<PosterChange>,
+) -> Result<StatusCode, ApiError> {
+    let item = item_for(&state, &user, &id).await?;
+    if item.trashed {
+        return Err(ApiError::NotFound);
+    }
+    let video = sqlx::query!(
+        "SELECT kind, duration_ms FROM media_items WHERE id = $1",
+        item.id
+    )
+    .fetch_one(&state.db)
+    .await?;
+    let Some(duration) = video.duration_ms.filter(|_| video.kind == "video") else {
+        return Err(ApiError::Invalid(
+            "only processed videos have a poster".into(),
+        ));
+    };
+    let time_ms = change.time_ms.map(i32::try_from).transpose().ok().flatten();
+    if change.time_ms.is_some() && !time_ms.is_some_and(|t| t < duration.max(1)) {
+        return Err(ApiError::Invalid(
+            "time_ms: choose a moment within the video".into(),
+        ));
+    }
+    let mut tx = state.db.begin().await?;
+    sqlx::query!(
+        "UPDATE media_items SET poster_time_ms = $2, updated_at = now() WHERE id = $1",
+        item.id,
+        time_ms,
+    )
+    .execute(&mut *tx)
+    .await?;
+    crate::jobs::queue::enqueue(
+        &mut *tx,
+        &crate::jobs::queue::NewJob::new(
+            crate::uploads::accept::PROCESS_MEDIA,
+            serde_json::json!({ "item": item.id }),
+        ),
+    )
+    .await?;
+    tx.commit().await?;
+    tracing::info!(item = id, by = %user.user_id, "poster moment chosen");
+    Ok(StatusCode::ACCEPTED)
 }

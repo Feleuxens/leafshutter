@@ -84,7 +84,7 @@ jobs:
         with:
           tool: just,sqlx-cli
       - name: Install the media tools the tests run
-        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libvips-tools libimage-exiftool-perl libheif-plugin-aomenc libheif-plugin-libde265
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libvips-tools libimage-exiftool-perl libheif-plugin-aomenc libheif-plugin-libde265 ffmpeg
       - name: Formatting and Clippy (run `just lint-rust`)
         run: just lint-rust
       - name: Tests (run `just test-rust`)

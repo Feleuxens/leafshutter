@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT kind, title, description, alt_text, captured_at, capture_offset_minutes\n           FROM media_items WHERE id = $1",
+  "query": "SELECT kind, title, description, alt_text, captured_at, capture_offset_minutes, duration_ms\n           FROM media_items WHERE id = $1",
   "describe": {
     "columns": [
       {
@@ -68,6 +68,17 @@
             "name": "capture_offset_minutes"
           }
         }
+      },
+      {
+        "ordinal": 6,
+        "name": "duration_ms",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "media_items",
+            "name": "duration_ms"
+          }
+        }
       }
     ],
     "parameters": {
@@ -81,8 +92,9 @@
       false,
       false,
       true,
+      true,
       true
     ]
   },
-  "hash": "fe9184ff01a17b6167bf506496c179dce83dd3eb050ecae2d0449d17c30bb2a3"
+  "hash": "b5f3cc9c434ed258286cafd7c825e1938267e712d01cca81bce6d6bf1b15926d"
 }

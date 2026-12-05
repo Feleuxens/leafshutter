@@ -528,6 +528,12 @@ button.ls-album-toggle:hover:not(:disabled) {
   inset-block-end: var(--space-2);
 }
 
+.ls-admin-tile-kind {
+  position: absolute;
+  inset-inline-start: var(--space-2);
+  inset-block-end: var(--space-2);
+}
+
 @media (max-width: 48rem) {
   .ls-album-filters {
     grid-template-columns: minmax(0, 1fr) minmax(0, 9rem);

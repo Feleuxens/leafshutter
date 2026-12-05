@@ -4,7 +4,13 @@
 //! far: check the pixel limit and that the image decodes, read all metadata
 //! with exiftool, keep it privately, fill in what follows from it, find HDR
 //! data, and make the derivatives (SDR, and gain-map versions for HDR
-//! photos). Videos come later.
+//! photos). Videos: read their properties with ffprobe and reject those above
+//! the limits, read metadata like a photo's, and make the poster frame's
+//! derivatives (see [`super::video`]).
+//!
+//! Running the job again on a processed item (a new poster moment, for
+//! example) makes the derivatives as a new generation and deletes the old
+//! one afterwards, so the item always has an image.
 
 use std::path::Path;
 use std::sync::Arc;
@@ -33,8 +39,10 @@ pub struct MediaContext {
 struct Item {
     kind: String,
     storage_path: String,
+    format: String,
     version: i32,
     generation: i32,
+    poster_time_ms: Option<i32>,
 }
 
 pub async fn process(ctx: JobContext, media: Arc<MediaContext>) -> anyhow::Result<()> {
@@ -46,7 +54,8 @@ pub async fn process(ctx: JobContext, media: Arc<MediaContext>) -> anyhow::Resul
         .parse()?;
     let item = sqlx::query_as!(
         Item,
-        "SELECT m.kind, f.storage_path, m.version, m.generation FROM media_items m
+        "SELECT m.kind, f.storage_path, f.format, m.version, m.generation, m.poster_time_ms
+         FROM media_items m
          JOIN media_files f ON f.item_id = m.id AND f.role = 'original' AND f.item_version = m.version
          WHERE m.id = $1",
         item_id
@@ -65,12 +74,20 @@ pub async fn process(ctx: JobContext, media: Arc<MediaContext>) -> anyhow::Resul
     // The limits as they are when the job starts.
     let limits = media.limits.get();
 
-    let mut dimensions = None;
-    if item.kind == "image" {
-        dimensions = Some(tools::check_pixels(&limits, &input, workdir.path()).await?);
+    let (dimensions, video) = if item.kind == "image" {
+        let dimensions = tools::check_pixels(&limits, &input, workdir.path()).await?;
         ctx.set_progress(0.2).await?;
         tools::check_decodes(&limits, &input, workdir.path()).await?;
-    }
+        (Some(dimensions), None)
+    } else {
+        let probe = super::video::probe(&limits, &input, &item.format, workdir.path()).await?;
+        probe
+            .check(super::video::VideoLimits::from_settings(&media.settings).await?)
+            .map_err(anyhow::Error::from)?;
+        save_video(&ctx, item_id, &probe).await?;
+        let dimensions = (u64::from(probe.width), u64::from(probe.height));
+        (Some(dimensions), Some(probe))
+    };
     ctx.set_progress(0.5).await?;
 
     let raw = read_metadata(&limits, &input, workdir.path()).await?;
@@ -78,7 +95,44 @@ pub async fn process(ctx: JobContext, media: Arc<MediaContext>) -> anyhow::Resul
     save(&ctx, item_id, &raw, &normalized, dimensions).await?;
     set_capture_time(&ctx, &media, item_id, &normalized).await?;
 
-    if let Some((width, height)) = dimensions {
+    // A processed item gets a new generation; see the module comment.
+    let generation = next_generation(&ctx, item_id, item.version, item.generation).await?;
+
+    if let Some(probe) = &video {
+        let at = item
+            .poster_time_ms
+            .and_then(|t| u64::try_from(t).ok())
+            .unwrap_or_else(|| probe.default_poster_ms());
+        let frame =
+            super::video::poster(&limits, &input, &item.format, probe, at, workdir.path()).await?;
+        ctx.set_progress(0.7).await?;
+        let plan = super::derivatives::Plan::from_settings(&media.settings).await?;
+        let copyright = super::copyright::for_item(
+            &ctx.db,
+            &media.settings,
+            media.public_url.as_deref(),
+            item_id,
+        )
+        .await?;
+        let (width, height) = probe.display_size();
+        // The frame is BT.709, which browsers show like sRGB.
+        super::derivatives::generate(
+            &ctx.db,
+            &media.storage,
+            &limits,
+            &plan,
+            item_id,
+            item.version,
+            generation,
+            &frame,
+            workdir.path(),
+            width.max(height),
+            super::derivatives::Colour::Keep("sRGB"),
+            None,
+            &copyright,
+        )
+        .await?;
+    } else if let Some((width, height)) = dimensions {
         // A broken or unusual gain map costs the HDR version, not the photo.
         let hdr = match super::hdr::prepare(&limits, &input, workdir.path(), &raw).await {
             Ok(hdr) => hdr,
@@ -118,7 +172,7 @@ pub async fn process(ctx: JobContext, media: Arc<MediaContext>) -> anyhow::Resul
             &plan,
             item_id,
             item.version,
-            item.generation,
+            generation,
             hdr.as_ref().map_or(input.as_path(), |h| h.sdr.as_path()),
             workdir.path(),
             long_edge,
@@ -129,14 +183,95 @@ pub async fn process(ctx: JobContext, media: Arc<MediaContext>) -> anyhow::Resul
         .await?;
     }
 
-    // Only now is the item complete.
+    // Only now is the item complete, and visitors get the new generation.
     sqlx::query!(
-        "UPDATE media_items SET processed_at = now() WHERE id = $1",
-        item_id
+        "UPDATE media_items SET processed_at = now(), generation = $2 WHERE id = $1",
+        item_id,
+        generation,
     )
     .execute(&ctx.db)
     .await?;
+    if generation != item.generation {
+        delete_older_derivatives(&ctx, &media.storage, item_id, generation).await?;
+    }
     ctx.set_progress(1.0).await?;
+    Ok(())
+}
+
+/// The generation to make derivatives for: the item's own on first
+/// processing, the next one when its derivatives already exist.
+async fn next_generation(
+    ctx: &JobContext,
+    item_id: Uuid,
+    version: i32,
+    generation: i32,
+) -> anyhow::Result<i32> {
+    let exists = sqlx::query_scalar!(
+        r#"SELECT EXISTS (SELECT 1 FROM media_files
+               WHERE item_id = $1 AND role = 'derivative' AND item_version = $2 AND generation = $3)
+           AS "exists!""#,
+        item_id,
+        version,
+        generation,
+    )
+    .fetch_one(&ctx.db)
+    .await?;
+    Ok(if exists { generation + 1 } else { generation })
+}
+
+/// Deletes the derivatives of earlier generations, files first.
+async fn delete_older_derivatives(
+    ctx: &JobContext,
+    storage: &Storage,
+    item_id: Uuid,
+    generation: i32,
+) -> anyhow::Result<()> {
+    let old = sqlx::query!(
+        "SELECT id, storage_path FROM media_files
+         WHERE item_id = $1 AND role = 'derivative' AND generation < $2",
+        item_id,
+        generation,
+    )
+    .fetch_all(&ctx.db)
+    .await?;
+    for file in &old {
+        storage.delete(&file.storage_path)?;
+    }
+    let ids: Vec<Uuid> = old.iter().map(|f| f.id).collect();
+    sqlx::query!("DELETE FROM media_files WHERE id = ANY($1)", &ids)
+        .execute(&ctx.db)
+        .await?;
+    Ok(())
+}
+
+/// Stores what ffprobe found. The stored width and height go to the
+/// original's file record with the rest of the metadata.
+async fn save_video(
+    ctx: &JobContext,
+    item_id: Uuid,
+    probe: &super::video::Probe,
+) -> anyhow::Result<()> {
+    if probe.dolby_vision_profile == Some(5) {
+        // Its base layer needs the Dolby Vision metadata to look right,
+        // which the tone mapping doesn't apply.
+        tracing::warn!(item = %item_id, "Dolby Vision profile 5: the colours of the poster may be off");
+    }
+    sqlx::query!(
+        "UPDATE media_items SET duration_ms = $2, frame_rate = $3, rotation = $4,
+             video_codec = $5, audio_codec = $6, hdr_format = $7, dolby_vision_profile = $8,
+             updated_at = now()
+         WHERE id = $1",
+        item_id,
+        i32::try_from(probe.duration_ms)?,
+        probe.frame_rate,
+        i16::try_from(probe.rotation)?,
+        probe.video_codec,
+        probe.audio_codec,
+        probe.transfer.hdr_format(),
+        probe.dolby_vision_profile.map(i16::from),
+    )
+    .execute(&ctx.db)
+    .await?;
     Ok(())
 }
 

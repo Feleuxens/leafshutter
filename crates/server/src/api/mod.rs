@@ -166,6 +166,7 @@ fn api_router() -> OpenApiRouter<AppState> {
         .routes(routes!(uploads::upload_result))
         .routes(routes!(media::delete_item))
         .routes(routes!(media::edit_batch))
+        .routes(routes!(media::set_poster))
         .routes(routes!(media::restore_item))
         .routes(routes!(media::list_trash))
         .routes(routes!(profile::own_profile, profile::change_profile))

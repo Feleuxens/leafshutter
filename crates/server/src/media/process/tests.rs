@@ -44,6 +44,45 @@ async fn item_from(f: &Fixture, user: &mut User, album: &str, file: &Path) -> (U
     (id, short)
 }
 
+/// A video item whose original is `file` (MP4 or MOV, by extension).
+async fn video_from(f: &Fixture, album: &str, file: &Path) -> Uuid {
+    let format = file.extension().unwrap().to_str().unwrap();
+    let path = Storage::random_path(format);
+    f.media.storage.put(file, &path).unwrap();
+    let short = crate::api::album_tests::add_item(&f.state.db, album, "video", None).await;
+    let id: Uuid = sqlx::query_scalar("SELECT id FROM media_items WHERE short_id = $1")
+        .bind(&short)
+        .fetch_one(&f.state.db)
+        .await
+        .unwrap();
+    sqlx::query(
+        "INSERT INTO media_files (id, item_id, role, item_version, generation, format, byte_size, storage_target_id, storage_path)
+         VALUES ($1, $2, 'original', 1, 1, $3, 1, $4, $5)",
+    )
+    .bind(crate::db::new_id())
+    .bind(id)
+    .bind(format)
+    .bind(crate::storage::LOCAL_TARGET)
+    .bind(&path)
+    .execute(&f.state.db)
+    .await
+    .unwrap();
+    id
+}
+
+/// Size names and dimensions of an item's derivatives in one generation.
+async fn derivatives(db: &PgPool, item: Uuid, generation: i32) -> Vec<(String, i32, i32)> {
+    sqlx::query_as(
+        "SELECT DISTINCT size, width, height FROM media_files
+         WHERE item_id = $1 AND role = 'derivative' AND generation = $2 ORDER BY size",
+    )
+    .bind(item)
+    .bind(generation)
+    .fetch_all(db)
+    .await
+    .unwrap()
+}
+
 async fn run_job(f: &Fixture, item: Uuid) -> anyhow::Result<()> {
     let ctx = JobContext::for_tests(f.state.db.clone(), json!({ "item": item }));
     process(ctx, Arc::clone(&f.media)).await
@@ -359,4 +398,210 @@ async fn bursts_keep_their_order_by_file_name(db: PgPool) {
         anna.get(&format!("/api/v1/albums/{album}")).await.body["cover"],
         first.as_str()
     );
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn a_video_is_probed_and_gets_poster_derivatives(db: PgPool) {
+    let f = fixture(&db);
+    let mut anna = User::new(&f.state, "anna", "editor").await;
+    let album = anna.album("Event").await;
+    let source = tempfile::tempdir().unwrap();
+    let clip = testing::test_video(source.path(), "clip.mp4", 640, 360, 2.0);
+    // Recorded on its side, with an iPhone's QuickTime metadata.
+    let video = source.path().join("IMG_0001.mov");
+    testing::ffmpeg(&[
+        "-display_rotation",
+        "90",
+        "-i",
+        clip.to_str().unwrap(),
+        "-c",
+        "copy",
+        video.to_str().unwrap(),
+    ]);
+    tag(
+        &video,
+        &[
+            "-Keys:GPSCoordinates=48.137, 11.575, 520",
+            "-Keys:Make=Apple",
+            "-Keys:Model=iPhone 15 Pro",
+            "-Keys:CreationDate=2026:05:17 14:30:05+02:00",
+        ],
+    );
+    let id = video_from(&f, &album, &video).await;
+
+    run_job(&f, id).await.unwrap();
+
+    #[derive(sqlx::FromRow)]
+    struct Stored {
+        duration_ms: Option<i32>,
+        frame_rate: Option<f64>,
+        rotation: Option<i16>,
+        video_codec: Option<String>,
+        audio_codec: Option<String>,
+        hdr_format: Option<String>,
+    }
+    let Stored {
+        duration_ms: duration,
+        frame_rate: rate,
+        rotation,
+        video_codec,
+        audio_codec,
+        hdr_format: hdr,
+    } = sqlx::query_as(
+        "SELECT duration_ms, frame_rate, rotation, video_codec, audio_codec, hdr_format
+         FROM media_items WHERE id = $1",
+    )
+    .bind(id)
+    .fetch_one(&db)
+    .await
+    .unwrap();
+    assert!((1900..=2100).contains(&duration.unwrap()), "{duration:?}");
+    assert!((rate.unwrap() - 30.0).abs() < 0.01);
+    assert_eq!(rotation, Some(270));
+    assert_eq!(video_codec.as_deref(), Some("h264"));
+    assert_eq!(audio_codec.as_deref(), Some("aac"));
+    assert_eq!(hdr, None);
+    let (w, h): (Option<i32>, Option<i32>) = sqlx::query_as(
+        "SELECT width, height FROM media_files WHERE item_id = $1 AND role = 'original'",
+    )
+    .bind(id)
+    .fetch_one(&db)
+    .await
+    .unwrap();
+    assert_eq!((w, h), (Some(640), Some(360)), "the stored size");
+
+    // The poster is upright: portrait, like the video is shown.
+    let sizes = derivatives(&db, id, 1).await;
+    assert!(!sizes.is_empty());
+    for (size, width, height) in &sizes {
+        assert!(height > width, "{size}: {width} × {height}");
+    }
+
+    // QuickTime location counts as GPS data, kept private like a photo's.
+    let (_, normalized) = crate::db::metadata::stored(&db, id).await.unwrap();
+    assert_eq!(normalized["gps"]["latitude"], 48.137);
+    assert_eq!(normalized["model"], "iPhone 15 Pro");
+    let shown = leafshutter_core::metadata::visible_metadata(
+        &crate::db::metadata::stored(&db, id).await.unwrap().0,
+        &leafshutter_core::metadata::MetadataPolicy::default(),
+    );
+    assert_eq!(shown.gps, None, "hidden by default");
+
+    // The capture time comes from Apple's local creation date.
+    let (captured, source_kind): (Option<time::OffsetDateTime>, Option<String>) =
+        sqlx::query_as("SELECT captured_at, capture_time_source FROM media_items WHERE id = $1")
+            .bind(id)
+            .fetch_one(&db)
+            .await
+            .unwrap();
+    assert_eq!(source_kind.as_deref(), Some("video"));
+    assert_eq!(
+        captured.unwrap(),
+        time::macros::datetime!(2026-05-17 12:30:05 UTC)
+    );
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn a_new_poster_moment_replaces_the_derivatives(db: PgPool) {
+    let f = fixture(&db);
+    let mut anna = User::new(&f.state, "anna", "editor").await;
+    let album = anna.album("Event").await;
+    let source = tempfile::tempdir().unwrap();
+    let clip = testing::test_video(source.path(), "clip.mp4", 320, 240, 3.0);
+    let id = video_from(&f, &album, &clip).await;
+    run_job(&f, id).await.unwrap();
+    let old: Vec<String> = sqlx::query_scalar(
+        "SELECT storage_path FROM media_files WHERE item_id = $1 AND role = 'derivative'",
+    )
+    .bind(id)
+    .fetch_all(&db)
+    .await
+    .unwrap();
+    assert!(!old.is_empty());
+
+    sqlx::query("UPDATE media_items SET poster_time_ms = 2500 WHERE id = $1")
+        .bind(id)
+        .execute(&db)
+        .await
+        .unwrap();
+    run_job(&f, id).await.unwrap();
+
+    let generation: i32 = sqlx::query_scalar("SELECT generation FROM media_items WHERE id = $1")
+        .bind(id)
+        .fetch_one(&db)
+        .await
+        .unwrap();
+    assert_eq!(generation, 2, "new URLs for the new poster");
+    assert!(derivatives(&db, id, 1).await.is_empty(), "old records gone");
+    assert!(!derivatives(&db, id, 2).await.is_empty());
+    for path in old {
+        assert!(
+            !f.media.storage.path(&path).unwrap().exists(),
+            "old file {path} deleted"
+        );
+    }
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn videos_above_the_limits_are_rejected_with_the_reason(db: PgPool) {
+    let f = fixture(&db);
+    let mut anna = User::new(&f.state, "anna", "editor").await;
+    let album = anna.album("Event").await;
+    let source = tempfile::tempdir().unwrap();
+    let clip = testing::test_video(source.path(), "wide.mp4", 1280, 720, 1.0);
+    let id = video_from(&f, &album, &clip).await;
+    f.media
+        .settings
+        .set(&crate::settings::MAX_VIDEO_LONG_EDGE, &640, None)
+        .await
+        .unwrap();
+
+    let error = run_job(&f, id).await.unwrap_err();
+    let message = format!("{error:#}");
+    assert!(message.contains("1280 × 720"), "{message}");
+    assert!(message.contains("limit of 640 pixels"), "{message}");
+    let (processed, files): (Option<time::OffsetDateTime>, i64) = sqlx::query_as(
+        "SELECT processed_at, (SELECT count(*) FROM media_files WHERE item_id = $1 AND role = 'derivative')
+         FROM media_items WHERE id = $1",
+    )
+    .bind(id)
+    .fetch_one(&db)
+    .await
+    .unwrap();
+    assert!(processed.is_none() && files == 0, "nothing made");
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn an_unreadable_video_fails_the_job(db: PgPool) {
+    let f = fixture(&db);
+    let mut anna = User::new(&f.state, "anna", "editor").await;
+    let album = anna.album("Event").await;
+    let source = tempfile::tempdir().unwrap();
+    let junk = source.path().join("broken.mp4");
+    std::fs::write(&junk, b"\0\0\0\x18ftypmp42 not a video").unwrap();
+    let id = video_from(&f, &album, &junk).await;
+    let message = format!("{:#}", run_job(&f, id).await.unwrap_err());
+    assert!(message.contains("ffprobe"), "{message}");
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn an_hlg_video_is_recorded_as_hdr(db: PgPool) {
+    if !testing::ffmpeg_tone_maps() {
+        return;
+    }
+    let f = fixture(&db);
+    let mut anna = User::new(&f.state, "anna", "editor").await;
+    let album = anna.album("Event").await;
+    let source = tempfile::tempdir().unwrap();
+    let clip = testing::test_hlg_video(source.path(), "hdr.mov", 640, 360, 1.5);
+    let id = video_from(&f, &album, &clip).await;
+    run_job(&f, id).await.unwrap();
+    let hdr: Option<String> =
+        sqlx::query_scalar("SELECT hdr_format FROM media_items WHERE id = $1")
+            .bind(id)
+            .fetch_one(&db)
+            .await
+            .unwrap();
+    assert_eq!(hdr.as_deref(), Some("hlg"));
+    assert!(!derivatives(&db, id, 1).await.is_empty());
 }

@@ -79,6 +79,9 @@ pub struct Photo {
     pub captured_time: Option<String>,
     pub metadata: PhotoMetadata,
     pub copyright: Copyright,
+    /// Videos: length in milliseconds.
+    pub duration_ms: Option<i32>,
+    /// For videos, the poster frame.
     pub image: Option<Image>,
     /// Position in the album, from 1.
     pub position: i64,
@@ -132,7 +135,7 @@ pub async fn get_photo(
     let item_id = order[index].0;
 
     let row = sqlx::query!(
-        r#"SELECT kind, title, description, alt_text, captured_at, capture_offset_minutes
+        r#"SELECT kind, title, description, alt_text, captured_at, capture_offset_minutes, duration_ms
            FROM media_items WHERE id = $1"#,
         item_id
     )
@@ -181,6 +184,7 @@ pub async fn get_photo(
                 usage_terms: c.usage_terms,
             }
         },
+        duration_ms: row.duration_ms,
         image,
         position: i64::try_from(index).unwrap_or(0) + 1,
         total: i64::try_from(order.len()).unwrap_or(0),

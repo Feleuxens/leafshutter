@@ -146,6 +146,21 @@ SDR image, so they are tone-mapped, not clipped. `crates/server/src/media/hdr.rs
 describes the details; the approach comes from the prototype in
 `scripts/hdr-prototype/`.
 
+Videos are read with `ffprobe` first: length, size, frame rate, rotation,
+codecs and transfer (SDR, HLG or PQ, Dolby Vision included). Videos above the
+length or resolution limit fail at this point, before any encoding. The
+poster is one frame (one second in, or a moment the editor chooses), turned
+upright and made into the same sizes and formats as a photo. HDR frames are
+tone-mapped to SDR by FFmpeg's scaler (`intent=perceptual`, FFmpeg 8.0 or
+later): libplacebo's tone curve and perceptual gamut mapping, which keep
+highlight detail and mid-tones instead of clipping or greying them. The
+renditions use the same filter, so the poster matches the video.
+`crates/server/src/media/video.rs` describes the details.
+
+Running the processing job again on a processed item, for a new poster moment
+for example, makes its derivatives as a new generation and deletes the old
+files once the new ones are in place, so the item always has an image.
+
 Each worker reads its limits (parallel jobs per kind, time and memory per tool
 run, largest image) at start and every half minute: from an environment
 variable when one is set, otherwise from the settings. It reports what it uses

@@ -131,6 +131,22 @@ pub const MAX_VIDEO_MEGABYTES: Setting<u32> = Setting {
     check: |&v| whole_number_between(1, 1_000_000, v),
 };
 
+/// The longest video accepted, checked before encoding.
+pub const MAX_VIDEO_MINUTES: Setting<u32> = Setting {
+    key: "uploads.max_video_minutes",
+    description: "Longest video accepted, in minutes, checked before encoding",
+    default: || 15,
+    check: |&v| whole_number_between(1, 600, v),
+};
+
+/// The largest video accepted: its long edge in pixels (3840 is 4K UHD).
+pub const MAX_VIDEO_LONG_EDGE: Setting<u32> = Setting {
+    key: "uploads.max_video_long_edge",
+    description: "Largest video accepted: pixels on its long edge (3840 is 4K, 7680 is 8K)",
+    default: || 4096,
+    check: |&v| whole_number_between(320, 16_384, v),
+};
+
 /// The time zone for capture times when neither the file, the upload nor the
 /// album names one.
 pub const SITE_TIME_ZONE: Setting<String> = Setting {
@@ -731,6 +747,8 @@ pub static ALL: &[&dyn Definition] = &[
     &SESSION_LIFETIME_DAYS,
     &MAX_IMAGE_MEGABYTES,
     &MAX_VIDEO_MEGABYTES,
+    &MAX_VIDEO_MINUTES,
+    &MAX_VIDEO_LONG_EDGE,
 ];
 
 /// Stored values read at one moment; see [`Settings::snapshot`].

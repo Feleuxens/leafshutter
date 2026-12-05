@@ -27,6 +27,16 @@ ARG VIPS_SHA256=a2eb91459bd12bbe25c5a76e186efb410f56291bec4b8939a40f80228c153464
 ARG UHDR_VERSION=2.0.2
 ARG UHDR_SHA256=aa8d193bb887c348c419780511dd03b374f4e07af8812b6d3f80c8537cf1ef2c
 
+# --- FFmpeg -----------------------------------------------------------------------
+#
+# Videos: read with ffprobe, posters and renditions made with ffmpeg. HDR
+# videos are tone-mapped by the scaler's colour management, which FFmpeg 8.0
+# introduced; Debian 13 ships 7.1. Built without network protocols. To
+# update, change both lines; the checksum is the SHA-256 of
+# ffmpeg-X.Y.tar.xz from ffmpeg.org/releases (check its .asc signature).
+ARG FFMPEG_VERSION=9.1
+ARG FFMPEG_SHA256=1a4d394ae63d190a526cd052eb4415c156b5c5e2df37efab41a7de0b8fde2433
+
 # --- Rust ---------------------------------------------------------------------
 
 FROM rust:1-slim-trixie AS rust-build
@@ -82,6 +92,30 @@ RUN curl -fsSL -o /tmp/vips.tar.xz \
     && meson install -C build \
     && rm -rf /opt/vips/include /opt/vips/lib/pkgconfig /opt/vips/share /opt/vips/lib/*.a
 
+# --- FFmpeg build ------------------------------------------------------------
+
+# Only what Leafshutter uses: FFmpeg's own decoders, dav1d for AV1, x264 for
+# renditions. FFmpeg's libraries are linked in; nothing is autodetected.
+FROM debian:trixie-slim AS ffmpeg-build
+ARG FFMPEG_VERSION
+ARG FFMPEG_SHA256
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends \
+        ca-certificates curl xz-utils build-essential nasm pkg-config \
+        zlib1g-dev libx264-dev libdav1d-dev \
+    && rm -rf /var/lib/apt/lists/*
+RUN curl -fsSL -o /tmp/ffmpeg.tar.xz \
+        "https://ffmpeg.org/releases/ffmpeg-${FFMPEG_VERSION}.tar.xz" \
+    && echo "${FFMPEG_SHA256}  /tmp/ffmpeg.tar.xz" | sha256sum -c - \
+    && tar xJf /tmp/ffmpeg.tar.xz -C /tmp \
+    && cd "/tmp/ffmpeg-${FFMPEG_VERSION}" \
+    && ./configure --prefix=/opt/ffmpeg \
+        --enable-gpl --enable-libx264 --enable-libdav1d --enable-zlib \
+        --disable-autodetect --disable-network --disable-ffplay \
+        --disable-doc --disable-debug \
+    && make -j"$(nproc)" \
+    && make install
+
 FROM debian:trixie-slim AS server
 # The tools the worker runs on uploads (always in its sandbox): libvips (from
 # the stage above) with the runtime libraries it was built against, HEIC and
@@ -97,16 +131,19 @@ RUN apt-get update \
         libheif-plugin-libde265 \
         libheif-examples \
         libimage-exiftool-perl \
-        ffmpeg \
+        zlib1g libx264-164 libdav1d7 \
     && rm -rf /var/lib/apt/lists/*
 COPY --from=vips-build /opt/vips /usr/local
+COPY --from=ffmpeg-build /opt/ffmpeg/bin/ffmpeg /opt/ffmpeg/bin/ffprobe /usr/local/bin/
 # Every library libvips needs must be installed: fail the build otherwise.
 RUN ldconfig \
     && if ldd /usr/local/lib/libvips.so.42 /usr/local/bin/vips | grep "not found"; then exit 1; fi \
     && vips --version \
     && vips -l | grep -q heifsave \
     && vips -l | grep -q uhdrsave \
-    && command -v ultrahdr_app heif-dec
+    && command -v ultrahdr_app heif-dec \
+    && if ldd /usr/local/bin/ffmpeg /usr/local/bin/ffprobe | grep "not found"; then exit 1; fi \
+    && ffmpeg -hide_banner -h filter=scale | grep -q intent
 RUN useradd --system --uid 10001 --user-group --home-dir /nonexistent --shell /usr/sbin/nologin leafshutter \
     && mkdir -p /data/media /data/uploads \
     && chown leafshutter:leafshutter /data/media /data/uploads

@@ -1,4 +1,4 @@
-//! Running `vips` and `exiftool` on untrusted files, always through the
+//! Running `vips`, `exiftool`, `ffprobe` and `ffmpeg` on untrusted files, always through the
 //! sandbox subcommand and with a time limit.
 
 use std::path::{Path, PathBuf};

@@ -16,6 +16,8 @@ import {
 import { browserApi, csrfHeader } from '../../api/browser';
 import type { components } from '../../api/schema';
 import { t, type Language, type MessageKey } from '../../i18n';
+import { VideoBadge } from '../ui/VideoBadge';
+import { PosterMoment } from './PosterMoment';
 import { Thumb } from './Thumb';
 import { StatusLine, type Status } from './StatusLine';
 
@@ -55,7 +57,13 @@ export function PhotoManager({ lang, album, items: initial, manual, targets }: P
   const order = items.map((i) => i.id);
   const chosen = items.filter((i) => selection.ids.has(i.id));
   const count = chosen.length;
-  const hdrCount = chosen.filter((i) => i.hdr).length;
+  // HDR delivery is for photos; HDR videos play in SDR until HDR renditions exist.
+  const hdrCount = chosen.filter((i) => i.hdr && i.kind === 'image').length;
+  // The poster moment is chosen for one processed video at a time.
+  const video =
+    count === 1 && chosen[0].kind === 'video' && chosen[0].duration_ms != null
+      ? chosen[0]
+      : undefined;
 
   // Keyboard: Ctrl/Cmd+A selects all, Escape clears.
   useEffect(() => {
@@ -333,12 +341,21 @@ export function PhotoManager({ lang, album, items: initial, manual, targets }: P
                     onClick={(e) => e.stopPropagation()}
                     onChange={(e) => click(item.id, (e.nativeEvent as MouseEvent).shiftKey)}
                   />
+                  {item.kind === 'video' && (
+                    <VideoBadge
+                      lang={lang}
+                      durationMs={item.duration_ms}
+                      onPhoto
+                      className="ls-admin-tile-kind"
+                    />
+                  )}
                   {!item.processed ? (
                     <span className="ls-badge ls-badge--on-photo ls-admin-tile-state">
                       {tr('admin.album.processing')}
                     </span>
                   ) : (
-                    item.hdr && (
+                    item.hdr &&
+                    item.kind === 'image' && (
                       <span
                         className={
                           item.hdr_enabled === false
@@ -405,6 +422,22 @@ export function PhotoManager({ lang, album, items: initial, manual, targets }: P
               </label>
             )}
             <p className="ls-field-hint">{tr('photos.emptyKeeps')}</p>
+            {video && (
+              <PosterMoment
+                key={video.id}
+                lang={lang}
+                video={video}
+                onChosen={(posterTimeMs) => {
+                  setItems((list) =>
+                    list.map((i) =>
+                      i.id === video.id ? { ...i, poster_time_ms: posterTimeMs } : i,
+                    ),
+                  );
+                  setStatus({ kind: 'ok', text: tr('photos.posterQueued') });
+                }}
+                onFailed={(text) => setStatus({ kind: 'error', text })}
+              />
+            )}
             <button
               type="button"
               className="ls-button ls-button--primary"

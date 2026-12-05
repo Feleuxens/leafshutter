@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import type { Album } from '../admin/albums';
-import { albumDate, formatBytes } from './format';
+import { albumDate, formatBytes, formatDuration } from './format';
 
 describe('formatBytes', () => {
   it('picks a decimal unit', () => {
@@ -40,5 +40,15 @@ describe('albumDate', () => {
     });
     expect(albumDate(late, 'en', 'short')).toBe('Oct 18, 2026');
     expect(albumDate(album({}), 'en')).toBe('');
+  });
+});
+
+describe('formatDuration', () => {
+  it('writes minutes and seconds, and hours when there are any', () => {
+    expect(formatDuration(0)).toBe('0:00');
+    expect(formatDuration(7.4)).toBe('0:07');
+    expect(formatDuration(59.6)).toBe('1:00');
+    expect(formatDuration(725)).toBe('12:05');
+    expect(formatDuration(3723)).toBe('1:02:03');
   });
 });

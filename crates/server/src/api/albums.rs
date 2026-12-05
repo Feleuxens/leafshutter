@@ -1250,6 +1250,12 @@ pub struct AlbumItem {
     /// HDR displays get the HDR version; off: always SDR. Only for those
     /// who may change the album.
     pub hdr_enabled: Option<bool>,
+    /// Videos: length in milliseconds, once processed.
+    pub duration_ms: Option<i32>,
+    /// Videos: the chosen poster moment in milliseconds; null for the
+    /// default. Only for those who may change the album.
+    pub poster_time_ms: Option<i32>,
+    /// For videos, the poster frame.
     pub image: Option<crate::media::images::Image>,
 }
 
@@ -1287,7 +1293,7 @@ pub async fn list_album_media(
     let rows = sqlx::query!(
         r#"SELECT m.id, m.short_id, m.kind, m.title, m.original_filename, m.captured_at,
                   m.processed_at IS NOT NULL AS "processed!", m.hdr_format IS NOT NULL AS "hdr!",
-                  m.hdr_enabled,
+                  m.hdr_enabled, m.duration_ms, m.poster_time_ms,
                   (SELECT o.color_space FROM media_files o
                    WHERE o.item_id = m.id AND o.role = 'original' AND o.item_version = m.version) AS color_space
            FROM media_items m JOIN media_item_order o ON o.item_id = m.id AND o.album_id = $1
@@ -1319,6 +1325,8 @@ pub async fn list_album_media(
                     color_space: r.color_space.filter(|_| album.can_edit),
                     hdr: r.hdr,
                     hdr_enabled: album.can_edit.then_some(r.hdr_enabled),
+                    duration_ms: r.duration_ms,
+                    poster_time_ms: r.poster_time_ms.filter(|_| album.can_edit),
                 })
                 .collect(),
         ),

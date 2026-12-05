@@ -14,10 +14,15 @@ database. You also know which checks to run before you commit.
   OrbStack and colima all work, and so does the standalone `docker-compose`
   command.
 - **[just](https://just.systems)** to run the development tasks.
-- **vips** and **exiftool**, which the worker runs on uploaded files. On
-  macOS: `brew install vips exiftool`. On Debian or Ubuntu:
-  `sudo apt install libvips-tools libimage-exiftool-perl libheif-plugin-aomenc libheif-plugin-libde265`
+- **vips**, **exiftool** and **FFmpeg**, which the worker runs on uploaded
+  files. On macOS: `brew install vips exiftool ffmpeg`. On Debian or Ubuntu:
+  `sudo apt install libvips-tools libimage-exiftool-perl libheif-plugin-aomenc libheif-plugin-libde265 ffmpeg`
   (the two plugins add AVIF output and HEIC input).
+- **FFmpeg 8.0 or later**, for HDR videos: it is the first version that
+  tone-maps them. Homebrew's is new enough. Debian 13 and Ubuntu 24.04 ship an
+  older one; the server image builds its own (see the `Dockerfile`). With an
+  older FFmpeg, SDR videos work, HDR videos fail with a message that names the
+  version, and the HDR video tests are skipped with a message.
 - **HDR tools**, for HDR photos: vips 8.18 or later built with libultrahdr,
   `ultrahdr_app` and `heif-dec`. On macOS, `brew install vips` brings all of
   them (libultrahdr and libheif are dependencies). Debian 13 and Ubuntu 24.04
@@ -248,8 +253,8 @@ lists each setting with its environment variable.
 - **`cannot listen on 127.0.0.1:8080` or the web app picks another port:**
   another program uses the port. Stop it, or change `LEAFSHUTTER_LISTEN` and
   `LEAFSHUTTER_API_URL` in `.env` to a free port.
-- **Media tests fail with `vips is installed`:** install vips and exiftool
-  (see [What you need](#what-you-need)).
+- **Media tests fail with `vips is installed` or `ffmpeg is installed`:**
+  install vips, exiftool and FFmpeg (see [What you need](#what-you-need)).
 - **Media tests say the sandbox binary is missing:** run them through
   `just test-rust`, which builds it first.
 - **`cannot reach the database at DATABASE_URL`:** the database isn't running.

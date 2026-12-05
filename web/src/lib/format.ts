@@ -57,3 +57,12 @@ export function formatBytes(bytes: number, lang: Language): string {
 export function dateTimeFormat(lang: Language): Intl.DateTimeFormat {
   return new Intl.DateTimeFormat(lang, { dateStyle: 'medium', timeStyle: 'short' });
 }
+
+/** A video's length as players show it: "0:07", "12:05", "1:02:03". */
+export function formatDuration(seconds: number): string {
+  const total = Math.max(0, Math.round(seconds));
+  const h = Math.floor(total / 3600);
+  const m = Math.floor((total % 3600) / 60);
+  const s = String(total % 60).padStart(2, '0');
+  return h > 0 ? `${h}:${String(m).padStart(2, '0')}:${s}` : `${m}:${s}`;
+}

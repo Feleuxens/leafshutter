@@ -1,6 +1,7 @@
 ---
 // HDR and video badges, on photos (over the image) or in panels.
 import { t } from '../../i18n';
+import { formatDuration } from '../../lib/format';
 import Icon from './Icon.astro';
 
 interface Props {
@@ -12,10 +13,7 @@ interface Props {
 
 const { kind, duration, onPhoto = false } = Astro.props;
 const lang = Astro.locals.lang;
-const time =
-  duration === undefined
-    ? undefined
-    : `${Math.floor(duration / 60)}:${String(Math.round(duration % 60)).padStart(2, '0')}`;
+const time = duration === undefined ? undefined : formatDuration(duration);
 const label =
   kind === 'hdr' ? t(lang, 'badge.hdr') : t(lang, 'badge.video', { duration: time ?? '' });
 ---

@@ -69,28 +69,27 @@ export function ServerSettings({ lang, initial: info }: Props) {
     setStatus({ kind: 'ok', text: tr('server.saved') });
   }
 
-  const field = (label: string, value: Value, current: string, set: (v: string) => void) => (
-    <label className="ls-field" key={label}>
-      <span className="ls-field-label">{label}</span>
-      {value.env ? (
-        <>
-          <input value={String(value.value)} readOnly aria-readonly="true" />
-          <span className="ls-field-hint">{tr('server.fixedBy', { variable: value.env })}</span>
-        </>
-      ) : (
-        <>
-          <input
-            value={current}
-            inputMode="numeric"
-            onChange={(e) => set(e.target.value.replace(/\D/g, ''))}
-          />
-          <span className="ls-field-hint">
-            {tr('server.default', { value: String(value.default) })}
-          </span>
-        </>
-      )}
-    </label>
-  );
+  // A value the environment fixes is shown as text: there is nothing to edit.
+  const field = (label: string, value: Value, current: string, set: (v: string) => void) =>
+    value.env ? (
+      <div className="ls-field" key={label}>
+        <span className="ls-field-label">{label}</span>
+        <span className="ls-field-value">{String(value.value)}</span>
+        <span className="ls-field-hint">{tr('server.fixedBy', { variable: value.env })}</span>
+      </div>
+    ) : (
+      <label className="ls-field" key={label}>
+        <span className="ls-field-label">{label}</span>
+        <input
+          value={current}
+          inputMode="numeric"
+          onChange={(e) => set(e.target.value.replace(/\D/g, ''))}
+        />
+        <span className="ls-field-hint">
+          {tr('server.default', { value: String(value.default) })}
+        </span>
+      </label>
+    );
 
   return (
     <form className="ls-settings" onSubmit={(e) => void save(e)} noValidate>

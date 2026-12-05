@@ -1,6 +1,7 @@
 ---
-// The start page's intro: a label, a heading and a paragraph from the
-// settings. Hidden when all three are empty.
+// The start page's intro: a heading, a short line and a paragraph from the
+// settings. Hidden when all three are empty. The short line follows the
+// heading: a label above a heading only repeats what the heading says.
 import { richText } from '../../lib/richtext';
 import type { Site } from '../../site';
 
@@ -16,8 +17,8 @@ const text = intro.text.trim();
 
 {(label || heading || text) && (
   <section class="ls-intro">
-    {label && <p class="ls-meta ls-intro-label">{label}</p>}
     {heading && <h2 class="ls-intro-heading">{heading}</h2>}
+    {label && <p class="ls-meta ls-intro-label">{label}</p>}
     {text && (
       <p class="ls-intro-text">
         {richText(text).map((piece) =>

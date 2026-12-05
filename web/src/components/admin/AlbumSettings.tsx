@@ -337,7 +337,11 @@ export function AlbumSettings({
         <button type="button" className="ls-button ls-button--danger" onClick={() => void trash()}>
           {tr('settings.trash')}
         </button>
-        <button type="button" className="ls-link-button" onClick={() => void trash(true)}>
+        <button
+          type="button"
+          className="ls-link-button ls-link-button--danger"
+          onClick={() => void trash(true)}
+        >
           {tr('settings.delete')}
         </button>
         <span className="ls-settings-dirty" aria-live="polite">

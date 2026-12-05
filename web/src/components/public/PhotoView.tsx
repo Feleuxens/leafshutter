@@ -102,7 +102,7 @@ export function PhotoView({ photo, albumTitle, links, lang, onClose, onPrevious,
       <div className="ls-photo-stage" onTouchStart={onTouchStart} onTouchEnd={onTouchEnd}>
         <div className="ls-photo-bar">
           <a
-            className="ls-button ls-button--icon ls-photo-close"
+            className="ls-button ls-button--ghost ls-button--icon ls-photo-close"
             href={links.close}
             onClick={follow(onClose)}
             aria-label={t(lang, 'photo.close')}
@@ -118,12 +118,12 @@ export function PhotoView({ photo, albumTitle, links, lang, onClose, onPrevious,
               url={links.self}
               label={t(lang, 'share.label')}
               copied={t(lang, 'share.copied')}
-              className="ls-button ls-button--icon"
+              className="ls-button ls-button--ghost ls-button--icon"
             />
             {/* The download button (#56) goes here. */}
             <button
               type="button"
-              className="ls-button ls-button--icon ls-photo-info-toggle"
+              className="ls-button ls-button--ghost ls-button--icon ls-photo-info-toggle"
               aria-pressed={details}
               aria-label={t(lang, 'photo.info')}
               onClick={() => setDetails((d) => !d)}

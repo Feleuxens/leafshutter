@@ -43,8 +43,8 @@ the README and in the admin sign-in page; operators replace it with their own.
 |---|---|---|---|
 | `--bg` | `#0d0d0e` | `#f6f6f4` | Page background |
 | `--surface` | `#141415` | `#ffffff` | Panels, sheets |
-| `--surface-2` | `#1f1f21` | `#ececea` | Chips, selected navigation |
-| `--border` | `#242426` | `#e2e2e0` | Dividers |
+| `--surface-2` | `#1f1f21` | `#ececea` | Secondary buttons, chips, choices, selected navigation |
+| `--border` | `#242426` | `#e2e2e0` | Form fields and table rules |
 | `--text` | `#ededed` | `#141414` | Body text |
 | `--text-muted` | `#a8a8a8` | `#5e5e5e` | Metadata, secondary text |
 | `--accent-select` | `#4c8dff` | `#1d5fd6` | Selection in the admin area |
@@ -57,11 +57,16 @@ in both modes.
 ### Type
 
 - **Inter** for interface and text; **IBM Plex Mono** for metadata lines (dates,
-  counts, camera data), set in capitals with slight letter spacing.
+  counts, camera data) at 12 px, in sentence case without extra letter
+  spacing. Admins can choose other fonts.
+- No small capitalised labels: section names, statuses and badges are in
+  sentence case at a readable size. Acronyms such as HDR stay as they are.
 - Fonts are served by the instance. Admins choose from a bundled set or upload
   their own.
 - Body 14–16 px; album titles on covers 16 px semibold; page titles
-  `clamp(28px, 4.5vw, 56px)`.
+  `clamp(28px, 4.5vw, 56px)`. Nothing meant to be read is smaller than 12 px.
+- Running text (descriptions, the intro) is in the full text colour; grey is
+  for metadata and hints.
 - Inputs use at least 16 px text, so phones don't zoom in on focus.
 
 ### Shape and spacing
@@ -71,13 +76,30 @@ in both modes.
 - Grid gaps are tight (3–6 px) so photos read as one surface.
 - Every touch target is at least 44 × 44 px.
 
+### Surfaces, not lines
+
+- Surfaces are told apart by a step in tone (`--bg`, `--surface`,
+  `--surface-2`), never by an outline or a divider. Cards, choices, chips, the
+  drop zone, the sidebar and panels are filled areas without a border.
+- Lines belong only to form fields and real tables.
+- Buttons are one flat fill: primary in the text colour, secondary in
+  `--surface-2`, danger tinted red. Ghost buttons have no fill at rest, for
+  tools over a busy area such as the photo view.
+- A selected choice is filled (tinted with the selection colour, or inverted
+  for chips), not outlined.
+- Shadows only on what floats: menus, dialogs, the phone bottom sheet.
+- No gradients, except the dark scrim that keeps text on photos readable.
+- No label above a heading. A heading says what the section is; supporting
+  information goes below it.
+
 ## Public pages
 
 ### Album overview
 
 - Header with site name or logo, navigation links and search.
-- Optional banner for the newest or a pinned album, with title and photo count.
-- Optional intro: small label, heading, paragraph. Hidden when empty.
+- Optional banner for the newest or a pinned album: the title, below it a
+  metadata line ("Newest album · date"), and a button with the photo count.
+- Optional intro: heading, a short line below it, paragraph. Hidden when empty.
 - Category filter as chips.
 - Square album tiles with the title and a metadata line over the photo.
 - Endless scrolling or page numbers (setting).
@@ -85,8 +107,8 @@ in both modes.
 ### Album page
 
 - Breadcrumb, title, metadata line (date, place, counts), description.
-- Actions: optional call-to-action button, album download (ZIP, when the album
-  allows downloads), share.
+- Actions sit beside the title, on phones too: optional call-to-action button,
+  album download (ZIP, when the album allows downloads), share.
 - Photos in **justified rows** of equal height, or in a **masonry** grid (a
   layout option); both keep each photo's aspect ratio. Badges for HDR and for
   videos (with duration).
@@ -114,6 +136,11 @@ in both modes.
   opens the album in the settings.
 - After logging in or out, the visitor returns to the page they came from.
 
+## Footer
+
+- The copyright line, centred, with the operator's links (imprint, privacy and
+  their own links) centred below it.
+
 ## Settings area
 
 - Everything a signed-in user manages, at `/settings`. Same colours and fonts as
@@ -124,17 +151,24 @@ in both modes.
   Email, Server), then the link to the site and the account. Categories, Tags and
   Statistics join when they exist.
 - **Server** shows the version, address, storage and running workers, and the
-  worker limits: a value an environment variable fixes is read-only and names
-  the variable; the others are editable.
+  worker limits: a value an environment variable fixes is shown as text and
+  names the variable; the others are editable fields.
+- **Album:** the title with two buttons, **Album settings** and **Upload
+  photos**. Below the metadata line, quieter links: **View on site** and **New
+  album inside**. Photos are square tiles.
 - **Bulk editing:** selection with checkboxes, Shift for ranges, Cmd/Ctrl+A for
-  all. A blue bar shows the count and the actions; a side panel edits the fields
+  all. The hint above the photos names the keys on a computer and tapping and
+  dragging on a touch screen. A blue bar shows the count and the actions; a side panel edits the fields
   of all selected photos. Empty fields keep each photo's own value.
 - **Upload:** target album, camera time zone and duplicate handling above the
   drop zone. The drop zone also accepts pasted files. The queue shows each file's
   capture time, detected HDR and colour space, and a clear status.
 - **Settings** are grouped in cards with plain labels and a sentence of
   explanation where a choice has consequences (visibility, metadata, search
-  engines).
+  engines). Every settings page has the same shape: cards of one width, then a
+  row with the status message and **Save** at its end.
+- Messages from the server (why an upload was refused, a device name) are
+  shown in the visitor's language.
 - **Phone:** selection by tapping and dragging, actions in a bottom bar, editing
   in a bottom sheet.
 

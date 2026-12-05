@@ -10,6 +10,7 @@ import {
   useMemo,
   useRef,
   useState,
+  useSyncExternalStore,
   type ChangeEvent,
   type DragEvent,
 } from 'react';
@@ -63,6 +64,9 @@ interface Job {
   duplicates: 'skip' | 'add';
 }
 
+/** For values that never change after the component starts. */
+const noSubscription = () => () => {};
+
 export function Uploader({ lang, albums: initialAlbums, album: initialAlbum }: Props) {
   const tr = useCallback(
     (key: MessageKey, values?: Record<string, string>) => t(lang, key, values),
@@ -76,6 +80,13 @@ export function Uploader({ lang, albums: initialAlbums, album: initialAlbum }: P
   const [duplicates, setDuplicates] = useState<'skip' | 'add'>('skip');
   const [entries, setEntries] = useState<Entry[]>([]);
   const [dragging, setDragging] = useState(false);
+  // The page is rendered on the server: until this component runs, a choice
+  // made in the selects would be reset when it takes over, so they wait.
+  const ready = useSyncExternalStore(
+    noSubscription,
+    () => true,
+    () => false,
+  );
   const jobs = useRef(new Map<string, Job>());
   const running = useRef(new Set<string>());
   const waiting = useRef<string[]>([]);
@@ -463,6 +474,7 @@ export function Uploader({ lang, albums: initialAlbums, album: initialAlbum }: P
           <span className="ls-field-label">{tr('upload.album')}</span>
           <select
             value={album}
+            disabled={!ready}
             onChange={(e) => {
               setAlbum(e.target.value);
               setAlbumError(undefined);
@@ -478,7 +490,7 @@ export function Uploader({ lang, albums: initialAlbums, album: initialAlbum }: P
         </label>
         <label className="ls-field">
           <span className="ls-field-label">{tr('upload.timeZone')}</span>
-          <select value={timeZone} onChange={(e) => setTimeZone(e.target.value)}>
+          <select value={timeZone} disabled={!ready} onChange={(e) => setTimeZone(e.target.value)}>
             <option value="">
               {albumZone
                 ? tr('upload.timeZone.album', { zone: albumZone })
@@ -495,6 +507,7 @@ export function Uploader({ lang, albums: initialAlbums, album: initialAlbum }: P
           <span className="ls-field-label">{tr('upload.duplicates')}</span>
           <select
             value={duplicates}
+            disabled={!ready}
             onChange={(e) => setDuplicates(e.target.value as 'skip' | 'add')}
           >
             <option value="skip">{tr('upload.duplicates.skip')}</option>
@@ -552,6 +565,7 @@ export function Uploader({ lang, albums: initialAlbums, album: initialAlbum }: P
           <button
             className="ls-button ls-button--primary"
             type="button"
+            disabled={!ready}
             onClick={() => filePicker.current?.click()}
           >
             {tr('upload.chooseFiles')}
@@ -559,6 +573,7 @@ export function Uploader({ lang, albums: initialAlbums, album: initialAlbum }: P
           <button
             className="ls-button ls-button--secondary"
             type="button"
+            disabled={!ready}
             onClick={() => folderPicker.current?.click()}
           >
             {tr('upload.chooseFolder')}

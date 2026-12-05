@@ -33,8 +33,10 @@ body {
   -moz-osx-font-smoothing: grayscale;
 }
 
+/* Pages grow to push the footer down; their rows keep their own height. */
 main {
   flex: 1;
+  align-content: start;
 }
 
 img,
@@ -185,7 +187,7 @@ textarea {
   width: 32px;
   height: 32px;
   padding: 5px;
-  border: 1px solid var(--border);
+  background: var(--surface-2);
   border-radius: 50%;
 }
 
@@ -211,7 +213,6 @@ textarea {
   margin: 0;
   padding: var(--space-2);
   list-style: none;
-  border: 1px solid var(--border);
   border-radius: 12px;
   background: var(--surface);
   box-shadow: 0 12px 32px rgb(0 0 0 / 0.22);
@@ -245,7 +246,6 @@ textarea {
   display: grid;
   padding: var(--space-2) var(--space-3) var(--space-3);
   margin-block-end: var(--space-1);
-  border-bottom: 1px solid var(--border);
 }
 
 .ls-profile-who span {
@@ -284,7 +284,6 @@ textarea {
   z-index: 10;
   min-width: 13rem;
   padding: var(--space-2);
-  border: 1px solid var(--border);
   border-radius: 12px;
   background: var(--surface);
   box-shadow: 0 12px 32px rgb(0 0 0 / 0.22);
@@ -334,16 +333,17 @@ textarea {
 
 /* Footer */
 .ls-footer {
-  border-top: 1px solid var(--border);
   margin-top: var(--space-8);
 }
 
+/* The copyright centred, the operator's links centred below it. */
 .ls-footer-inner {
   display: flex;
-  flex-wrap: wrap;
+  flex-direction: column;
   align-items: center;
-  justify-content: space-between;
-  gap: var(--space-2) var(--space-5);
+  justify-content: center;
+  gap: var(--space-2);
+  text-align: center;
   min-height: 4rem;
   padding-block: var(--space-4);
   color: var(--text-muted);
@@ -353,6 +353,7 @@ textarea {
 .ls-footer-links {
   display: flex;
   flex-wrap: wrap;
+  justify-content: center;
   gap: var(--space-1) var(--space-5);
 }
 
@@ -383,7 +384,6 @@ textarea {
   cursor: pointer;
   transition:
     background-color var(--duration) var(--ease),
-    border-color var(--duration) var(--ease),
     color var(--duration) var(--ease);
 }
 
@@ -402,35 +402,43 @@ textarea {
   background: color-mix(in srgb, var(--text) 86%, var(--bg));
 }
 
+/* Every button is one flat fill; none has an outline. */
 .ls-button--secondary {
-  border-color: color-mix(in srgb, var(--text) 28%, transparent);
+  color: var(--text);
+  background: var(--surface-2);
+}
+
+.ls-button--secondary:hover {
+  background: color-mix(in srgb, var(--text) 14%, var(--surface-2));
+}
+
+/* No fill at rest, for tools over a photo or a busy bar. */
+.ls-button--ghost {
   color: var(--text);
   background: transparent;
 }
 
-.ls-button--secondary:hover {
+.ls-button--ghost:hover {
   background: var(--surface-2);
 }
 
 .ls-button--danger {
-  border-color: color-mix(in srgb, var(--danger) 55%, transparent);
   color: var(--danger);
-  background: transparent;
+  background: color-mix(in srgb, var(--danger) 14%, var(--surface-2));
 }
 
 .ls-button--danger:hover {
-  background: color-mix(in srgb, var(--danger) 12%, transparent);
+  background: color-mix(in srgb, var(--danger) 24%, var(--surface-2));
 }
 
-/* On photos: white outline, readable over the gradient. */
+/* On photos: a white fill, readable over any picture. */
 .ls-button--on-photo {
-  border-color: rgb(255 255 255 / 0.55);
-  color: var(--on-photo);
-  background: rgb(0 0 0 / 0.12);
+  color: #111;
+  background: var(--on-photo);
 }
 
 .ls-button--on-photo:hover {
-  background: rgb(255 255 255 / 0.14);
+  background: rgb(255 255 255 / 0.85);
 }
 
 .ls-button--icon {
@@ -516,7 +524,6 @@ textarea {
   font-weight: 500;
   letter-spacing: var(--tracking-meta);
   line-height: 1;
-  text-transform: uppercase;
   font-variant-numeric: tabular-nums;
 }
 
@@ -558,7 +565,6 @@ textarea {
   font-size: var(--text-xs);
   letter-spacing: var(--tracking-meta);
   line-height: 1.6;
-  text-transform: uppercase;
   font-variant-numeric: tabular-nums;
 }
 
@@ -587,7 +593,6 @@ textarea {
   font-family: var(--font-mono);
   font-size: var(--text-xs);
   letter-spacing: var(--tracking-meta);
-  text-transform: uppercase;
   color: var(--text-muted);
 }
 
@@ -659,6 +664,13 @@ textarea {
   color: var(--text);
 }
 
+.ls-field-value {
+  display: flex;
+  align-items: center;
+  min-height: var(--touch);
+  font-variant-numeric: tabular-nums;
+}
+
 .ls-field textarea {
   min-height: 6rem;
   padding-block: var(--space-2);
@@ -686,12 +698,16 @@ textarea {
 /* --- Photos ---------------------------------------------------------------- */
 
 /* The blurred placeholder sits behind the photo until it arrives. */
+/* The photo's own shape, set by the page. Without specificity, so any frame
+   class (a square tile, a banner) sets another whatever the stylesheet order. */
+:where(.ls-picture) {
+  aspect-ratio: var(--ls-ratio, auto);
+}
+
 .ls-picture {
   display: block;
   position: relative;
   overflow: hidden;
-  /* The photo's own shape, set by the page; a frame can set another. */
-  aspect-ratio: var(--ls-ratio, auto);
   background: var(--surface-2) center / cover no-repeat;
 }
 

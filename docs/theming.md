@@ -23,8 +23,8 @@ or for one mode inside `@media (prefers-color-scheme: dark)`.
 |---|---|---|---|
 | `--bg` | `#f6f6f4` | `#0d0d0e` | Page background |
 | `--surface` | `#ffffff` | `#141415` | Panels, sheets, inputs |
-| `--surface-2` | `#ececea` | `#1f1f21` | Chips, selected navigation |
-| `--border` | `#e2e2e0` | `#242426` | Dividers |
+| `--surface-2` | `#ececea` | `#1f1f21` | Secondary buttons, chips, choices, selected navigation |
+| `--border` | `#e2e2e0` | `#242426` | Outlines of form fields and table rules |
 | `--text` | `#141414` | `#ededed` | Body text; filled buttons and the selected chip use it as background |
 | `--text-muted` | `#5e5e5e` | `#a8a8a8` | Metadata, secondary text |
 | `--accent-select` | `#1d5fd6` | `#4c8dff` | Selection in the admin area, focus rings |
@@ -51,12 +51,12 @@ small metadata text.
 | `--font-sans` | Inter | Interface and text |
 | `--font-mono` | IBM Plex Mono | Metadata lines, badges, breadcrumbs |
 | `--font-heading` | The text font | Page, album and photo titles, the site name |
-| `--text-xs` | 11 px | Metadata lines |
+| `--text-xs` | 12 px | Metadata lines |
 | `--text-sm` | 14 px | Navigation, buttons, chips |
 | `--text-base` | 16 px | Body text and inputs |
 | `--text-cover` | 16 px | Album titles on covers |
 | `--text-page-title` | 28–56 px, by screen width | Page titles |
-| `--tracking-meta` | `0.08em` | Letter spacing of metadata lines |
+| `--tracking-meta` | `0` | Letter spacing of metadata lines |
 | `--tracking-title` | `-0.025em` | Letter spacing of titles |
 
 Inputs never go below 16 px, so phones don't zoom in on focus.
@@ -87,7 +87,7 @@ Every public class starts with `ls-`.
 | `.ls-menu`, `.ls-menu-panel`, `.ls-menu-link` | The navigation menu on narrow screens |
 | `.ls-footer`, `.ls-footer-links` | The footer |
 | `.ls-button` | A button or a link shaped like one |
-| `.ls-button--primary`, `--secondary`, `--danger`, `--on-photo`, `--icon` | Button styles |
+| `.ls-button--primary`, `--secondary`, `--ghost`, `--danger`, `--on-photo`, `--icon` | Button styles |
 | `.ls-chips`, `.ls-chips--scroll`, `.ls-chip`, `.ls-chip--tag` | Filter chips and tags |
 | `.ls-badge`, `.ls-badge--hdr`, `.ls-badge--video`, `.ls-badge--on-photo` | HDR and video badges |
 | `.ls-meta`, `.ls-meta--on-photo` | A metadata line |

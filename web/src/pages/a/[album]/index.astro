@@ -93,6 +93,26 @@ const meta = albumMeta(album, lang);
         </ol>
       </nav>
       <h1 class="ls-page-title">{album.title}</h1>
+      <div class="ls-album-actions">
+        {/* The call-to-action and album download buttons (v1) go here. */}
+        {album.can_edit && (
+          <a
+            class="ls-button ls-button--secondary ls-button--icon"
+            href={`/settings/albums/${album.id}`}
+            aria-label={t(lang, 'profile.editAlbum')}
+            title={t(lang, 'profile.editAlbum')}
+          >
+            <Icon name="settings" />
+          </a>
+        )}
+        <ShareButton
+          client:idle
+          title={album.title}
+          url={here}
+          label={t(lang, 'share.label')}
+          copied={t(lang, 'share.copied')}
+        />
+      </div>
       <p class="ls-meta">
         {meta.length > 0 && <>{meta.join(' · ')} · </>}
         <span class="ls-album-by">
@@ -104,29 +124,7 @@ const meta = albumMeta(album, lang);
           )}
         </span>
       </p>
-      <div class="ls-album-intro">
-        {album.description && <p class="ls-album-description">{album.description}</p>}
-        <div class="ls-album-actions">
-          {/* The call-to-action and album download buttons (v1) go here. */}
-          {album.can_edit && (
-            <a
-              class="ls-button ls-button--secondary ls-button--icon"
-              href={`/settings/albums/${album.id}`}
-              aria-label={t(lang, 'profile.editAlbum')}
-              title={t(lang, 'profile.editAlbum')}
-            >
-              <Icon name="settings" />
-            </a>
-          )}
-          <ShareButton
-            client:idle
-            title={album.title}
-            url={here}
-            label={t(lang, 'share.label')}
-            copied={t(lang, 'share.copied')}
-          />
-        </div>
-      </div>
+      {album.description && <p class="ls-album-description">{album.description}</p>}
     </header>
 
     {children.length > 0 && (

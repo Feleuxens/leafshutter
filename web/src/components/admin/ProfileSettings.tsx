@@ -87,11 +87,9 @@ export function ProfileSettings({ lang, initial }: Props) {
   }
 
   return (
-    <div className="ls-profile-settings">
-      <section className="ls-admin-section" aria-labelledby="ls-avatar">
-        <h2 id="ls-avatar" className="ls-admin-subtitle">
-          {tr('profile.avatar')}
-        </h2>
+    <>
+      <section className="ls-card ls-settings-card" aria-labelledby="ls-avatar">
+        <h2 id="ls-avatar">{tr('profile.avatar')}</h2>
         <div className="ls-avatar-row">
           <div className="ls-avatar ls-avatar--large" aria-hidden="true">
             {profile.avatar ? (
@@ -128,69 +126,79 @@ export function ProfileSettings({ lang, initial }: Props) {
         </div>
       </section>
 
-      <form className="ls-form ls-admin-section" onSubmit={save}>
-        <label className="ls-field">
-          <span className="ls-field-label">{tr('account.name')}</span>
-          <input name="display_name" defaultValue={profile.display_name} maxLength={100} required />
-        </label>
-        <label className="ls-field">
-          <span className="ls-field-label">{tr('account.username')}</span>
-          <input
-            name="username"
-            defaultValue={profile.username}
-            autoCapitalize="none"
-            spellCheck={false}
-            pattern="[a-z0-9][a-z0-9_\-]{1,31}"
-            required
-          />
-          <span className="ls-field-hint">
-            {tr('profile.usernameHint', { username: profile.username })}
-          </span>
-        </label>
-        <label className="ls-field">
-          <span className="ls-field-label">{tr('profile.bio')}</span>
-          <textarea name="bio" defaultValue={profile.bio} maxLength={500} rows={3} />
-        </label>
-        <label className="ls-field">
-          <span className="ls-field-label">{tr('profile.website')}</span>
-          <input
-            name="website"
-            type="url"
-            inputMode="url"
-            placeholder="https://"
-            defaultValue={profile.website ?? ''}
-            maxLength={300}
-          />
-        </label>
-        <label className="ls-field">
-          <span className="ls-field-label">{tr('account.email')}</span>
-          <input
-            name="email"
-            type="email"
-            autoComplete="email"
-            value={email}
-            onChange={(e) => setEmail(e.target.value)}
-            required
-          />
-          <span className="ls-field-hint">{tr('account.emailHint')}</span>
-        </label>
-        {emailChanged && (
+      <form className="ls-settings" onSubmit={save}>
+        <section className="ls-card ls-settings-card" aria-labelledby="ls-profile-fields">
+          <h2 id="ls-profile-fields">{tr('profile.fields')}</h2>
           <label className="ls-field">
-            <span className="ls-field-label">{tr('profile.currentPassword')}</span>
+            <span className="ls-field-label">{tr('account.name')}</span>
             <input
-              name="current_password"
-              type="password"
-              autoComplete="current-password"
+              name="display_name"
+              defaultValue={profile.display_name}
+              maxLength={100}
               required
             />
-            <span className="ls-field-hint">{tr('profile.currentPasswordHint')}</span>
           </label>
-        )}
-        <StatusLine status={status} />
-        <button type="submit" className="ls-button ls-button--primary" disabled={busy}>
-          {tr('profile.save')}
-        </button>
+          <label className="ls-field">
+            <span className="ls-field-label">{tr('account.username')}</span>
+            <input
+              name="username"
+              defaultValue={profile.username}
+              autoCapitalize="none"
+              spellCheck={false}
+              pattern="[a-z0-9][a-z0-9_\-]{1,31}"
+              required
+            />
+            <span className="ls-field-hint">
+              {tr('profile.usernameHint', { username: profile.username })}
+            </span>
+          </label>
+          <label className="ls-field">
+            <span className="ls-field-label">{tr('profile.bio')}</span>
+            <textarea name="bio" defaultValue={profile.bio} maxLength={500} rows={3} />
+          </label>
+          <label className="ls-field">
+            <span className="ls-field-label">{tr('profile.website')}</span>
+            <input
+              name="website"
+              type="url"
+              inputMode="url"
+              placeholder="https://"
+              defaultValue={profile.website ?? ''}
+              maxLength={300}
+            />
+          </label>
+          <label className="ls-field">
+            <span className="ls-field-label">{tr('account.email')}</span>
+            <input
+              name="email"
+              type="email"
+              autoComplete="email"
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+              required
+            />
+            <span className="ls-field-hint">{tr('account.emailHint')}</span>
+          </label>
+          {emailChanged && (
+            <label className="ls-field">
+              <span className="ls-field-label">{tr('profile.currentPassword')}</span>
+              <input
+                name="current_password"
+                type="password"
+                autoComplete="current-password"
+                required
+              />
+              <span className="ls-field-hint">{tr('profile.currentPasswordHint')}</span>
+            </label>
+          )}
+        </section>
+        <div className="ls-settings-actions">
+          <StatusLine status={status} />
+          <button type="submit" className="ls-button ls-button--primary" disabled={busy}>
+            {tr('profile.save')}
+          </button>
+        </div>
       </form>
-    </div>
+    </>
   );
 }

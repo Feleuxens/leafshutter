@@ -43,6 +43,8 @@ export function AlbumList({ albums, rows, labels }: Props) {
   const tree = useMemo(() => buildTree(albums), [albums]);
   const shown = useMemo(() => filterTree(tree, filter), [tree, filter]);
   const filtering = filter.text.trim() !== '' || filter.level !== 'all';
+  // Without sub-albums there is nothing to expand, and no column for it.
+  const nested = tree.some((node) => node.children.length > 0);
 
   const toggle = (id: string) =>
     setOpen((current) => {
@@ -77,7 +79,7 @@ export function AlbumList({ albums, rows, labels }: Props) {
                   </svg>
                 </button>
               ) : (
-                <span className="ls-album-toggle" aria-hidden="true" />
+                nested && <span className="ls-album-toggle" aria-hidden="true" />
               )}
               <Thumb image={album.cover_image} sizes="64px" />
               <a className="ls-album-link" href={`/settings/albums/${album.id}`}>
@@ -102,7 +104,7 @@ export function AlbumList({ albums, rows, labels }: Props) {
   );
 
   return (
-    <div className="ls-album-list">
+    <div className="ls-album-list" data-flat={!nested || undefined}>
       <div className="ls-album-filters" role="search">
         <label className="ls-field">
           <span className="ls-field-label">{labels.filter}</span>

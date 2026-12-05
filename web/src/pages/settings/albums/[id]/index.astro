@@ -6,6 +6,7 @@ import { adminApi, albumPaths } from '../../../../admin/server';
 import { PhotoManager } from '../../../../components/admin/PhotoManager';
 import { LevelBadge } from '../../../../components/admin/LevelBadge';
 import { Thumb } from '../../../../components/admin/Thumb';
+import Icon from '../../../../components/ui/Icon.astro';
 import { t, tCount } from '../../../../i18n';
 import AdminLayout from '../../../../layouts/AdminLayout.astro';
 
@@ -70,20 +71,22 @@ const publicUrl =
       <a class="ls-button ls-button--secondary" href={`/settings/albums/${album.id}/settings`}>
         {t(lang, 'admin.album.settings')}
       </a>
-      {album.effective_visibility !== 'private' && (
-        <a class="ls-button ls-button--secondary" href={publicUrl}>
-          {t(lang, 'admin.album.view')}
-        </a>
-      )}
-      <a class="ls-button ls-button--secondary" href={`/settings/albums/new?parent=${album.id}`}>
-        + {t(lang, 'admin.albums.new')}
-      </a>
       <a class="ls-button ls-button--primary" href={`/settings/upload?album=${album.id}`}>
         + {t(lang, 'admin.album.upload')}
       </a>
     </div>
   </div>
-  <p class="ls-album-meta ls-admin-meta">{meta}</p>
+  <div class="ls-admin-meta">
+    <p class="ls-album-meta">{meta}</p>
+    {album.effective_visibility !== 'private' && (
+      <a class="ls-text-link" href={publicUrl}>
+        {t(lang, 'admin.album.view')} <Icon name="external" />
+      </a>
+    )}
+    <a class="ls-text-link" href={`/settings/albums/new?parent=${album.id}`}>
+      + {t(lang, 'admin.album.newChild')}
+    </a>
+  </div>
 
   {album.children.length > 0 && (
     <section class="ls-admin-section">

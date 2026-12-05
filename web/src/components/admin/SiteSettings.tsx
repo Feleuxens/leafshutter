@@ -394,19 +394,19 @@ export function SiteSettings({
         </div>
         <div className="ls-settings-grid" role="tabpanel">
           <label className="ls-field">
-            <span className="ls-field-label">{tr('site.intro.label')}</span>
-            <input
-              value={intro.label ?? ''}
-              maxLength={60}
-              onChange={(e) => setIntro({ label: e.target.value })}
-            />
-          </label>
-          <label className="ls-field">
             <span className="ls-field-label">{tr('site.intro.heading')}</span>
             <input
               value={intro.heading ?? ''}
               maxLength={160}
               onChange={(e) => setIntro({ heading: e.target.value })}
+            />
+          </label>
+          <label className="ls-field">
+            <span className="ls-field-label">{tr('site.intro.label')}</span>
+            <input
+              value={intro.label ?? ''}
+              maxLength={60}
+              onChange={(e) => setIntro({ label: e.target.value })}
             />
           </label>
           <label className="ls-field ls-settings-wide">

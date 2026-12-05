@@ -63,6 +63,9 @@
 
 .ls-intro p {
   margin: 0;
+}
+
+.ls-intro .ls-intro-label {
   color: var(--text-muted);
 }
 
@@ -175,35 +178,40 @@
   padding-bottom: var(--space-8);
 }
 
+/* The title with the album's actions beside it; the rest spans the width. */
 .ls-album-head {
   display: grid;
-  gap: var(--space-3);
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: var(--space-3) var(--space-4);
+}
+
+.ls-album-head > * {
+  grid-column: 1 / -1;
+}
+
+.ls-album-head > .ls-page-title {
+  grid-column: 1;
+}
+
+.ls-album-head > .ls-album-actions {
+  grid-column: 2;
+  grid-row: 2;
+  align-self: center;
 }
 
 .ls-album-head .ls-page-title {
   margin: 0;
 }
 
-.ls-album-intro {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: flex-end;
-  justify-content: space-between;
-  gap: var(--space-4);
-}
-
 .ls-album-description {
   max-width: 40rem;
   margin: 0;
-  color: var(--text-muted);
   white-space: pre-line;
 }
 
 .ls-album-actions {
   display: flex;
-  flex-wrap: wrap;
   gap: var(--space-2);
-  margin-inline-start: auto;
 }
 
 .ls-photo-grid {
@@ -402,10 +410,6 @@
   gap: var(--space-1);
 }
 
-.ls-photo-bar .ls-button--icon {
-  border-color: transparent;
-}
-
 .ls-photo-frame {
   container-type: size;
   display: grid;
@@ -429,7 +433,6 @@
   inset-block-start: 50%;
   translate: 0 -50%;
   background: color-mix(in srgb, var(--surface-2) 80%, transparent);
-  border-color: transparent;
 }
 
 .ls-photo-arrow--previous {
@@ -445,7 +448,6 @@
   flex-direction: column;
   gap: var(--space-4);
   padding: var(--space-5);
-  border-inline-start: 1px solid var(--border);
   background: var(--surface);
   overflow-y: auto;
 }
@@ -489,7 +491,6 @@
   font-family: var(--font-mono);
   font-size: var(--text-xs);
   letter-spacing: var(--tracking-meta);
-  text-transform: uppercase;
   color: var(--text-muted);
 }
 
@@ -541,7 +542,6 @@
     max-height: 70dvh;
     padding: var(--space-2) var(--page-padding) max(var(--space-4), env(safe-area-inset-bottom));
     border-inline-start: 0;
-    border-top: 1px solid var(--border);
     border-radius: 16px 16px 0 0;
   }
 
@@ -580,6 +580,8 @@
 .ls-site-name {
   display: inline-flex;
   flex-direction: column;
+  justify-content: center;
+  align-items: flex-start;
   gap: 2px;
 }
 
@@ -597,12 +599,10 @@
   font-size: var(--text-xs);
   font-weight: 400;
   letter-spacing: var(--tracking-meta);
-  text-transform: uppercase;
   color: var(--text-muted);
 }
 
 .ls-intro-label {
-  text-transform: uppercase;
   letter-spacing: var(--tracking-meta);
 }
 
@@ -689,7 +689,7 @@
   height: 2.5rem;
   overflow: hidden;
   border-radius: 50%;
-  background: var(--surface);
+  background: var(--surface-2);
   color: var(--text-muted);
   font-weight: 600;
 }

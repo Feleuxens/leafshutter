@@ -99,6 +99,7 @@ const empty = !banner && tiles.length === 0;
               className="ls-banner-cover"
             />
             <span class="ls-on-photo ls-banner-text">
+              <span class="ls-banner-title">{banner.title}</span>
               <span class="ls-meta ls-meta--on-photo">
                 {[
                   layout.banner === 'newest' ? t(lang, 'overview.newest') : '',
@@ -107,7 +108,6 @@ const empty = !banner && tiles.length === 0;
                   .filter(Boolean)
                   .join(' · ')}
               </span>
-              <span class="ls-banner-title">{banner.title}</span>
               <span class="ls-button ls-button--on-photo ls-banner-button">
                 {t(lang, 'overview.view', {
                   photos: tCount(lang, 'count.photos', banner.photo_count),

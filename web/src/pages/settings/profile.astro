@@ -22,6 +22,8 @@ if (!profile) return Astro.redirect('/settings', 302);
   <p class="ls-admin-lead">
     {t(lang, 'profile.lead')} <a href={`/u/${profile.username}`}>{t(lang, 'profile.view')}</a>
   </p>
-  <ProfileSettings client:load lang={lang} initial={profile} />
-  <SessionList client:load lang={lang} initial={sessions} />
+  <div class="ls-settings">
+    <ProfileSettings client:load lang={lang} initial={profile} />
+    <SessionList client:load lang={lang} initial={sessions} />
+  </div>
 </AdminLayout>

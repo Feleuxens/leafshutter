@@ -283,8 +283,10 @@ export function PhotoManager({ lang, album, items: initial, manual, targets }: P
       )}
       <StatusLine status={status} />
       <div className="ls-manager-body">
-        <div>
-          <p className="ls-field-hint">{tr(manual ? 'photos.hintManual' : 'photos.hint')}</p>
+        <div className="ls-manager-photos">
+          <p className="ls-field-hint">
+            {tr(touch ? 'photos.hintTouch' : manual ? 'photos.hintManual' : 'photos.hint')}
+          </p>
           <ul
             className="ls-admin-grid"
             role="list"

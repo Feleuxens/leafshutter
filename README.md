@@ -9,8 +9,7 @@ accurate, and visitors see only the metadata you choose.
 ## Get started
 
 Follow [Install Leafshutter](docs/install.md) to run it with Docker Compose
-behind your reverse proxy and sign in as the owner. Snippets for Caddy, nginx
-and Traefik are in `deploy/proxy/`.
+behind your reverse proxy and sign in as the owner.
 
 ## Features
 
@@ -63,12 +62,16 @@ explains why.
 
 ## Guides
 
-| I want to…                                  | Read                                          |
-| ------------------------------------------- | --------------------------------------------- |
-| Install Leafshutter with Docker Compose     | [Install Leafshutter](docs/install.md)        |
-| Choose an image tag or publish a release    | [Releases](docs/releases.md)                  |
-| Change the look with custom CSS             | [Theming reference](docs/theming.md)          |
-| Run Leafshutter from source and contribute  | [Development](docs/development.md)            |
+| I want to…                                      | Read                                          |
+| ----------------------------------------------- | --------------------------------------------- |
+| Install Leafshutter with Docker Compose         | [Install Leafshutter](docs/install.md)        |
+| Set up Caddy, nginx or Traefik in front of it   | [Reverse proxy](docs/reverse-proxy.md)        |
+| Look up an environment variable                 | [Configuration reference](docs/configuration.md) |
+| Back up my photos and restore them              | [Back up and restore](docs/backups.md)        |
+| Move to a new release, or go back               | [Update Leafshutter](docs/updates.md)         |
+| Choose an image tag or publish a release        | [Releases](docs/releases.md)                  |
+| Change the look with custom CSS                 | [Theming reference](docs/theming.md)          |
+| Run Leafshutter from source and contribute      | [Development](docs/development.md)            |
 
 ## Reference
 

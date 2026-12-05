@@ -1,16 +1,15 @@
 # Install Leafshutter
 
 At the end of this guide, Leafshutter runs on your server with Docker Compose,
-behind your reverse proxy, on your own domain, and you are signed in as the
-owner.
+behind your reverse proxy, on your own domain, and your first album with photos
+is online.
 
-You need:
+## What you need
 
-- a Linux server (x86-64) with Docker and the Compose plugin;
-- a domain pointing to the server;
-- a reverse proxy on the server. This guide uses Caddy, which gets TLS
-  certificates by itself. Snippets for nginx and Traefik are in
-  `deploy/proxy/`.
+- A Linux server (x86-64) with Docker and the Compose plugin.
+- A domain pointing to the server.
+- A reverse proxy on the server, such as Caddy, nginx or Traefik.
+  [Reverse proxy](reverse-proxy.md) has a complete configuration for each.
 
 ## 1. Get the Compose file
 
@@ -40,8 +39,11 @@ previews in messengers and canonical URLs use it, and photos name it as their
 copyright address unless you set another in the site settings.
 
 Keep a copy of `.env` with your backups. Without `LEAFSHUTTER_SECRET_KEY`,
-secret settings stored in the database can't be read; you would have to enter
-them again under **Settings**.
+the SMTP password stored in the database can't be read, and you have to enter
+it again under **Settings → Email**.
+
+These are all the settings a new instance needs. The
+[configuration reference](configuration.md) lists the others.
 
 ## 3. Start Leafshutter
 
@@ -56,27 +58,9 @@ command returns, `docker compose ps` should list `postgres`, `server`,
 
 ## 4. Put the reverse proxy in front
 
-Leafshutter listens on `127.0.0.1` only: the web app on port 4321, the API on
-8080 and uploads on 1080. Add the site to your Caddyfile, with your domain
-instead of `photos.example.com`:
-
-```caddyfile
-photos.example.com {
-	respond /api/internal/* 404
-	reverse_proxy /api/* 127.0.0.1:8080
-	reverse_proxy /media/* 127.0.0.1:8080
-	reverse_proxy /upload/* 127.0.0.1:1080 {
-		flush_interval -1
-	}
-	reverse_proxy 127.0.0.1:4321
-}
-```
-
-The same block is in `deploy/proxy/Caddyfile`. Reload Caddy:
-
-```sh
-sudo systemctl reload caddy
-```
+Leafshutter listens on `127.0.0.1` only. Add the configuration for your proxy
+from [Reverse proxy](reverse-proxy.md), with your domain, and reload the
+proxy as described there.
 
 Open `https://photos.example.com`. You should see **Set up Leafshutter**.
 
@@ -88,7 +72,23 @@ docker compose exec server leafshutter create-owner
 
 Answer the questions for name, username, email address and password. You
 should see `Created the owner account …`. Reload the page: it now shows your
-(still empty) gallery. Log in at `https://photos.example.com/login`.
+gallery, still empty.
+
+## 6. Upload your first photos
+
+1. Open `https://photos.example.com/login` and log in with your username or
+   email address and your password.
+2. Open **Settings → Upload**. Under **Target album**, choose
+   **+ New album …**.
+3. Enter a **Title** and choose the **Visibility**. **Private** keeps the album
+   hidden until you change it in the album settings. **Public** lists it on the
+   site, and visitors see each photo as soon as it is processed. Choose
+   **Create album**.
+4. Drop photos on the page, or choose **Choose files** or **Choose folder**.
+
+Each file shows **Uploading**, then **Processing**, then **Done**. If the
+connection drops, the upload continues where it stopped. When the files are
+done, open the start page: a public album appears there with its photos.
 
 ## Send email (optional)
 
@@ -121,22 +121,15 @@ docker compose exec server leafshutter reset-password your-username
 Enter the new password twice. You should see `Set a new password for …`.
 Every session of the account ends, so log in again with the new password.
 
-## Update
-
-Set the new version in `.env`, then:
-
-```sh
-docker compose pull
-docker compose up -d --wait
-```
-
-Migrations run before the server starts. Your photos and the database are in
-the Docker volumes `leafshutter_media`, `leafshutter_uploads` and
-`leafshutter_database`; `docker compose down` keeps them. Only
-`docker compose down --volumes` deletes them, together with all your photos.
-
 ## Hardware video encoding
 
 The worker section of `compose.yaml` contains commented-out lines for Intel
 (`/dev/dri`) and NVIDIA graphics. Enable them once video encoding uses
 hardware, to encode videos faster with less CPU.
+
+## Keep it running
+
+- [Back up and restore](backups.md): what to save and how to get it back.
+- [Update Leafshutter](updates.md): move to a new release, and go back if it
+  fails.
+- [Configuration reference](configuration.md): every environment variable.

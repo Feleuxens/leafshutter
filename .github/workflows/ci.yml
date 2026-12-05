@@ -184,6 +184,8 @@ jobs:
           persist-credentials: false
       - name: Tests (run `just test-scripts`)
         run: python3 -m unittest discover -s scripts/ci -v
+      - name: Configuration reference lists every variable (run `just check-config`)
+        run: python3 scripts/ci/check_config_reference.py
 
   # Pull requests and branches: the images must build; nothing is pushed.
   images-check:

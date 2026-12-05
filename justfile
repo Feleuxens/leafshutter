@@ -160,7 +160,11 @@ build:
     npm --prefix web run build
 
 # Everything CI runs, in order.
-check: lint test deny build
+check: lint check-config test deny build
+
+# Check that docs/configuration.md lists every environment variable the code reads.
+check-config:
+    python3 scripts/ci/check_config_reference.py
 
 # Stop the test database.
 test-db-down:

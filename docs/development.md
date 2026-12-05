@@ -187,11 +187,12 @@ Run the checks in this order and fix what each one reports before going on:
 2. `just prepare`, if you changed a SQL query or added a migration.
 3. `just fmt` formats the code, so formatting never fails the next step.
 4. `just lint` finds type errors, Clippy warnings and lint problems.
-5. `just test` runs the tests.
-6. `just deny`, if you added or updated a dependency.
-7. `just build` makes sure the release build and the web build succeed.
+5. `just check-config`, if you added or removed an environment variable.
+6. `just test` runs the tests.
+7. `just deny`, if you added or updated a dependency.
+8. `just build` makes sure the release build and the web build succeed.
 
-`just check` runs steps 4 to 7 in one go.
+`just check` runs steps 4 to 8 in one go.
 
 ## Continuous integration
 
@@ -217,6 +218,9 @@ CI also fails when:
 - `.sqlx/` differs from what `just prepare` produces;
 - a dependency has a licence that isn't allowed in `deny.toml`, or a known
   security advisory.
+- the code reads an environment variable that
+  [Configuration](configuration.md) doesn't list, or the page lists one that
+  nothing reads. Add or remove the row there.
 
 To accept a new licence, add it to `allow` in `deny.toml`. Leafshutter is
 AGPL-3.0, and the list holds only permissive licences and MPL-2.0 on purpose.

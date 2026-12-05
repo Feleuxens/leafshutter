@@ -277,7 +277,7 @@ unversioned, because Compose health checks and monitoring call them.
   now; arm64 follows. See [Releases](releases.md).
 - The Compose file (`deploy/compose.yaml`) runs server, worker, web, tusd and
   PostgreSQL, with a migration step before the server starts. Reverse proxy
-  snippets are in `deploy/proxy/`; see [Install](install.md). Hardware video
+  snippets are in [Reverse proxy](reverse-proxy.md). Hardware video
   encoding (Intel Quick Sync/VAAPI, NVIDIA) is enabled by passing the device to the
   worker; the Compose file contains the lines commented out.
 - Backups consist of a PostgreSQL dump and the originals directory.

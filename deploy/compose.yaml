@@ -1,6 +1,6 @@
 # Leafshutter with Docker Compose. Settings come from .env next to this file
-# (copy .env.example). Ports are published on 127.0.0.1 only: put your reverse
-# proxy in front, with a snippet from proxy/. See docs/install.md.
+# (copy .env.example). Ports are published on 127.0.0.1 only, for your reverse
+# proxy (docs/reverse-proxy.md).
 name: leafshutter
 
 x-leafshutter: &leafshutter

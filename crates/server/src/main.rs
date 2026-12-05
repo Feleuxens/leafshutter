@@ -21,6 +21,8 @@ mod settings;
 mod shutdown;
 mod storage;
 mod telemetry;
+#[cfg(test)]
+mod testing;
 mod trash;
 mod uploads;
 mod worker;

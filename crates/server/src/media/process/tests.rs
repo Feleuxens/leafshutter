@@ -7,26 +7,16 @@ use serde_json::json;
 use sqlx::PgPool;
 
 use super::*;
-use crate::api::AppState;
 use crate::api::album_tests::{User, set_visibility};
-use crate::media::tools::tests::{limits, make_jpeg};
+use crate::testing::{self, Fixture, fixture, test_image};
 
 /// Writes metadata into a test JPEG with exiftool (outside the sandbox: this
 /// is trusted test setup).
 fn tag(path: &Path, tags: &[&str]) {
-    let status = std::process::Command::new("exiftool")
-        .args(["-overwrite_original", "-q"])
-        .args(tags)
-        .arg(path)
-        .status()
-        .expect("exiftool is installed");
-    assert!(status.success());
-}
-
-struct Fixture {
-    state: AppState,
-    media: Arc<MediaContext>,
-    _dir: tempfile::TempDir,
+    let mut args = vec!["-overwrite_original", "-q"];
+    args.extend_from_slice(tags);
+    args.push(path.to_str().unwrap());
+    testing::exiftool(&args);
 }
 
 /// An item whose original is `file`, stored as the upload step would.
@@ -54,26 +44,6 @@ async fn item_from(f: &Fixture, user: &mut User, album: &str, file: &Path) -> (U
     (id, short)
 }
 
-fn fixture(db: &PgPool) -> Fixture {
-    let dir = tempfile::tempdir().unwrap();
-    let media = Arc::new(MediaContext {
-        storage: Storage {
-            root: dir.path().join("media"),
-        },
-        limits: crate::media::tools::LiveLimits::new(limits()),
-        settings: crate::settings::Settings::new(
-            db.clone(),
-            crate::settings::cipher::test_cipher(),
-        ),
-        public_url: None,
-    });
-    Fixture {
-        state: AppState::for_tests(db.clone()),
-        media,
-        _dir: dir,
-    }
-}
-
 async fn run_job(f: &Fixture, item: Uuid) -> anyhow::Result<()> {
     let ctx = JobContext::for_tests(f.state.db.clone(), json!({ "item": item }));
     process(ctx, Arc::clone(&f.media)).await
@@ -85,7 +55,7 @@ async fn processing_reads_and_keeps_all_metadata(db: PgPool) {
     let mut anna = User::new(&f.state, "anna", "editor").await;
     let album = anna.album("Event").await;
     let source = tempfile::tempdir().unwrap();
-    let jpeg = make_jpeg(source.path());
+    let jpeg = test_image(source.path(), "photo.jpg", 640, 480, &[]);
     tag(
         &jpeg,
         &[
@@ -160,7 +130,7 @@ async fn a_copyright_set_by_the_photographer_stays(db: PgPool) {
     let mut anna = User::new(&f.state, "anna", "editor").await;
     let album = anna.album("Event").await;
     let source = tempfile::tempdir().unwrap();
-    let jpeg = make_jpeg(source.path());
+    let jpeg = test_image(source.path(), "photo.jpg", 640, 480, &[]);
     tag(&jpeg, &["-Artist=From the file"]);
     let (id, _) = item_from(&f, &mut anna, &album, &jpeg).await;
     sqlx::query("UPDATE media_items SET copyright_creator = 'Set by hand' WHERE id = $1")
@@ -184,7 +154,7 @@ async fn a_damaged_file_fails_the_job_cleanly(db: PgPool) {
     let mut anna = User::new(&f.state, "anna", "editor").await;
     let album = anna.album("Event").await;
     let source = tempfile::tempdir().unwrap();
-    let jpeg = make_jpeg(source.path());
+    let jpeg = test_image(source.path(), "photo.jpg", 640, 480, &[]);
     let bytes = std::fs::read(&jpeg).unwrap();
     std::fs::write(&jpeg, &bytes[..bytes.len() / 3]).unwrap();
     let (id, _) = item_from(&f, &mut anna, &album, &jpeg).await;
@@ -210,7 +180,7 @@ async fn no_route_returns_raw_metadata(db: PgPool) {
     let album = anna.album("Event").await;
     set_visibility(&db, &album, "public").await;
     let source = tempfile::tempdir().unwrap();
-    let jpeg = make_jpeg(source.path());
+    let jpeg = test_image(source.path(), "photo.jpg", 640, 480, &[]);
     tag(
         &jpeg,
         &[
@@ -267,7 +237,7 @@ async fn the_capture_time_comes_from_the_file_and_the_zones(db: PgPool) {
     let source = tempfile::tempdir().unwrap();
 
     // EXIF with sub-seconds and an offset.
-    let with_offset = make_jpeg(source.path());
+    let with_offset = test_image(source.path(), "photo.jpg", 640, 480, &[]);
     tag(
         &with_offset,
         &[
@@ -287,7 +257,7 @@ async fn the_capture_time_comes_from_the_file_and_the_zones(db: PgPool) {
 
     // XMP DateCreated without offset (the Photomator case): the upload's zone.
     let dir2 = tempfile::tempdir().unwrap();
-    let xmp_only = make_jpeg(dir2.path());
+    let xmp_only = test_image(dir2.path(), "photo.jpg", 640, 480, &[]);
     tag(
         &xmp_only,
         &["-XMP-photoshop:DateCreated=2026:11:29 17:45:02"],
@@ -317,7 +287,7 @@ async fn the_capture_time_comes_from_the_file_and_the_zones(db: PgPool) {
         .await
         .unwrap();
     let dir3 = tempfile::tempdir().unwrap();
-    let no_time = make_jpeg(dir3.path());
+    let no_time = test_image(dir3.path(), "photo.jpg", 640, 480, &[]);
     let (c, _) = item_from(&f, &mut anna, &album, &no_time).await;
     sqlx::query("UPDATE media_items SET file_modified_at = '2026-05-17T08:00:00Z' WHERE id = $1")
         .bind(c)
@@ -339,7 +309,7 @@ async fn a_capture_time_set_by_hand_stays(db: PgPool) {
     let mut anna = User::new(&f.state, "anna", "editor").await;
     let album = anna.album("Event").await;
     let source = tempfile::tempdir().unwrap();
-    let jpeg = make_jpeg(source.path());
+    let jpeg = test_image(source.path(), "photo.jpg", 640, 480, &[]);
     tag(
         &jpeg,
         &[

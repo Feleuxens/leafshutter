@@ -25,35 +25,36 @@ const endless = layout.pagination !== 'pages';
 const page = pageFrom(Astro.url, endless ? 50 : 10_000);
 const api = visitorApi(Astro);
 
-// The banner. A chosen album shows only while visitors may see it listed.
-let banner: Album | undefined;
-let skip = 0;
-if (layout.banner === 'newest') {
-  const { data } = await api.GET('/api/v1/albums', { params: { query: { offset: 0, limit: 1 } } });
-  banner = data?.[0];
-  skip = banner ? 1 : 0;
-} else if (layout.banner === 'album' && layout.banner_album) {
-  const { data } = await api.GET('/api/v1/albums/{id}', {
-    params: { path: { id: layout.banner_album } },
-  });
-  banner = data && data.effective_visibility === 'public' ? data : undefined;
-}
-
 // The tiles: endless loads `page` pages at once (Back returns to the same
-// place); page numbers load just that page.
-const offset = skip + (endless ? 0 : (page - 1) * PAGE);
+// place); page numbers load just that page. With the newest album as the
+// banner, the list starts one album earlier: its first album is the banner.
+const newest = layout.banner === 'newest';
+const start = endless ? 0 : (page - 1) * PAGE;
 const limit = (endless ? page * PAGE : PAGE) + 1;
-const {
-  data: albums,
-  error,
-  response,
-} = await api.GET('/api/v1/albums', { params: { query: { offset, limit } } });
+// A chosen banner album shows only while visitors may see it listed.
+const chosen = layout.banner === 'album' && layout.banner_album;
+const [list, chosenAlbum] = await Promise.all([
+  api.GET('/api/v1/albums', {
+    params: { query: { offset: start, limit: limit + (newest ? 1 : 0) } },
+  }),
+  chosen ? api.GET('/api/v1/albums/{id}', { params: { path: { id: chosen } } }) : undefined,
+]);
+const { data: albums, error, response } = list;
 if (error || !albums) {
   Astro.locals.errorStatus = 503;
   return Astro.rewrite('/500');
 }
-const tiles = albums.slice(0, limit - 1);
-const hasMore = albums.length >= limit;
+const skip = newest && albums.length > 0 ? 1 : 0;
+const banner: Album | undefined = newest
+  ? start === 0
+    ? albums[0]
+    : undefined
+  : chosenAlbum?.data?.effective_visibility === 'public'
+    ? chosenAlbum.data
+    : undefined;
+const rest = albums.slice(skip);
+const tiles = rest.slice(0, limit - 1);
+const hasMore = rest.length >= limit;
 const total = Number.parseInt(response.headers.get('x-total-count') ?? '0', 10) - skip;
 const lastPage = Math.max(1, Math.ceil(total / PAGE));
 if (!endless && page > lastPage)

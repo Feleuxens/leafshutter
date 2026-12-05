@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { buildTree, dateRange, filterTree, type Album } from './albums';
+import { buildTree, filterTree, type Album } from './albums';
 
 const album = (
   id: string,
@@ -42,18 +42,5 @@ describe('album tree', () => {
         .album.id,
     ).toBe('c');
     expect(filterTree(buildTree(albums), { text: 'nothing', level: 'all' })).toEqual([]);
-  });
-
-  it('formats date ranges', () => {
-    const a = {
-      ...album('x', 'X', null),
-      first_capture: '2026-10-18T09:00:00Z',
-      last_capture: '2026-10-19T10:00:00Z',
-    };
-    expect(dateRange(a, 'en')).toMatch(/^Oct 18\s–\s19, 2026$/);
-    expect(dateRange({ ...album('y', 'Y', null), event_date: '2026-09-21' }, 'de')).toMatch(
-      /21\..*Sept.*2026/,
-    );
-    expect(dateRange(album('z', 'Z', null), 'en')).toBe('');
   });
 });

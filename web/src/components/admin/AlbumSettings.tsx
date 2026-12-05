@@ -8,6 +8,7 @@ import { useDraft } from '../../admin/draft';
 import { browserApi, csrfHeader } from '../../api/browser';
 import { t, type Language, type MessageKey } from '../../i18n';
 import { StatusLine, type Status } from './StatusLine';
+import { useCopy } from '../ui/useCopy';
 
 export interface SettingsValues {
   title: string;
@@ -64,7 +65,7 @@ export function AlbumSettings({
   const [secret, setSecret] = useState(initialSecret);
   const [status, setStatus] = useState<Status>();
   const [busy, setBusy] = useState(false);
-  const [copied, setCopied] = useState(false);
+  const [copied, copy] = useCopy();
 
   const set = <K extends keyof SettingsValues>(key: K, value: SettingsValues[K]) =>
     setValues((v) => ({ ...v, [key]: value }));
@@ -130,14 +131,7 @@ export function AlbumSettings({
   }
 
   async function copyLink() {
-    if (!link) return;
-    try {
-      await navigator.clipboard.writeText(link);
-      setCopied(true);
-      window.setTimeout(() => setCopied(false), 2500);
-    } catch {
-      window.prompt(tr('settings.copyLink'), link);
-    }
+    if (link) await copy(link, tr('settings.copyLink'));
   }
 
   async function renewLink() {

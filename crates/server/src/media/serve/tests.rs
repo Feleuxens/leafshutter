@@ -1,7 +1,5 @@
 //! Media delivery (#53): who gets which file, and how.
 
-use std::sync::Arc;
-
 use axum::body::Body;
 use axum::http::{Method, Request, StatusCode, header};
 use http_body_util::BodyExt;
@@ -10,50 +8,14 @@ use sqlx::PgPool;
 use tower::ServiceExt;
 
 use super::url;
-use crate::api::AppState;
-use crate::api::album_tests::{User, add_item, set_visibility};
+use crate::api::album_tests::{User, set_visibility};
 use crate::storage::{LOCAL_TARGET, Storage};
-
-const BYTES: &[u8] = b"0123456789abcdefghij";
-
-struct Fixture {
-    state: AppState,
-    _media: tempfile::TempDir,
-}
-
-fn fixture(db: &PgPool) -> Fixture {
-    let media = tempfile::tempdir().unwrap();
-    let mut state = AppState::for_tests(db.clone());
-    state.storage = Arc::new(Storage::new(media.path()).unwrap());
-    Fixture {
-        state,
-        _media: media,
-    }
-}
+use crate::testing::{BYTES, Fixture, fixture, stored_photo};
 
 /// A photo with an original and one 400 px JPEG derivative. Returns its short
 /// ID and the derivative's URL.
 async fn photo(f: &Fixture, album: &str) -> (String, String) {
-    let short = add_item(&f.state.db, album, "image", None).await;
-    for role in ["original", "derivative"] {
-        let relative = Storage::random_path("jpeg");
-        let source = tempfile::NamedTempFile::new().unwrap();
-        std::fs::write(source.path(), BYTES).unwrap();
-        f.state.storage.put(source.path(), &relative).unwrap();
-        sqlx::query(
-            "INSERT INTO media_files (id, item_id, role, item_version, generation, size, format, byte_size, storage_target_id, storage_path)
-             SELECT $1, id, $2, 1, 1, CASE WHEN $2 = 'derivative' THEN '400' END, 'jpeg', $3, $4, $5 FROM media_items WHERE short_id = $6",
-        )
-        .bind(crate::db::new_id())
-        .bind(role)
-        .bind(BYTES.len() as i64)
-        .bind(LOCAL_TARGET)
-        .bind(&relative)
-        .bind(&short)
-        .execute(&f.state.db)
-        .await
-        .unwrap();
-    }
+    let (short, _) = stored_photo(&f.state, album, None).await;
     let key: String = sqlx::query_scalar("SELECT media_key FROM media_items WHERE short_id = $1")
         .bind(&short)
         .fetch_one(&f.state.db)

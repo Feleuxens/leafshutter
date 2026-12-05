@@ -1,56 +1,17 @@
 //! The trash and purging (#26).
 
-use std::sync::Arc;
-
 use axum::http::{Method, StatusCode};
 use serde_json::Value;
 use sqlx::PgPool;
 
-use crate::api::AppState;
-use crate::api::album_tests::{User, add_item, set_visibility};
+use crate::api::album_tests::{User, set_visibility};
 use crate::api::auth_tests::Browser;
-use crate::storage::{LOCAL_TARGET, Storage};
-
-struct Fixture {
-    state: AppState,
-    _media: tempfile::TempDir,
-}
-
-fn fixture(db: &PgPool) -> Fixture {
-    let media = tempfile::tempdir().unwrap();
-    let mut state = AppState::for_tests(db.clone());
-    state.storage = Arc::new(Storage::new(media.path()).unwrap());
-    Fixture {
-        state,
-        _media: media,
-    }
-}
+use crate::testing::{Fixture, fixture, stored_photo};
 
 /// A photo with two stored files (original and a derivative). Returns its
 /// short ID and the files' absolute paths.
 async fn photo(f: &Fixture, album: &str) -> (String, Vec<std::path::PathBuf>) {
-    let short = add_item(&f.state.db, album, "image", Some("2026-05-17T12:00:00Z")).await;
-    let mut paths = Vec::new();
-    for role in ["original", "derivative"] {
-        let relative = Storage::random_path("jpeg");
-        let source = tempfile::NamedTempFile::new().unwrap();
-        std::fs::write(source.path(), b"bytes").unwrap();
-        f.state.storage.put(source.path(), &relative).unwrap();
-        sqlx::query(
-            "INSERT INTO media_files (id, item_id, role, item_version, generation, format, byte_size, storage_target_id, storage_path)
-             SELECT $1, id, $2, 1, 1, 'jpeg', 5, $3, $4 FROM media_items WHERE short_id = $5",
-        )
-        .bind(crate::db::new_id())
-        .bind(role)
-        .bind(LOCAL_TARGET)
-        .bind(&relative)
-        .bind(&short)
-        .execute(&f.state.db)
-        .await
-        .unwrap();
-        paths.push(f.state.storage.path(&relative).unwrap());
-    }
-    (short, paths)
+    stored_photo(&f.state, album, Some("2026-05-17T12:00:00Z")).await
 }
 
 fn media(id: &str) -> String {

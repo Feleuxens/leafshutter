@@ -1,6 +1,6 @@
 // Share: the device's share sheet where there is one, otherwise the link is
 // copied. The link is the page's own address, including an unlisted secret.
-import { useState } from 'react';
+import { useCopy } from '../ui/useCopy';
 
 interface Props {
   title: string;
@@ -17,7 +17,7 @@ export function ShareButton({
   className = 'ls-button ls-button--secondary ls-button--icon',
   url,
 }: Props) {
-  const [done, setDone] = useState(false);
+  const [done, copy] = useCopy();
   async function share() {
     const link = url ? new URL(url, window.location.href).href : window.location.href;
     if (navigator.share) {
@@ -28,13 +28,7 @@ export function ShareButton({
         if ((error as DOMException).name === 'AbortError') return;
       }
     }
-    try {
-      await navigator.clipboard.writeText(link);
-      setDone(true);
-      window.setTimeout(() => setDone(false), 2500);
-    } catch {
-      window.prompt(label, link);
-    }
+    await copy(link, label);
   }
   return (
     <button

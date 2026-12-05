@@ -8,10 +8,9 @@ use serde_json::json;
 use sqlx::PgPool;
 
 use super::*;
-use crate::api::AppState;
 use crate::api::album_tests::User;
-use crate::media::process::{MediaContext, process};
-use crate::media::tools::tests::limits;
+use crate::media::process::process;
+use crate::testing::{self, Fixture, fixture, test_image};
 
 #[test]
 fn sizes_never_exceed_the_original() {
@@ -37,93 +36,14 @@ fn colours_stay_or_become_p3() {
     assert_eq!(colour_for(Some("ProPhoto RGB")), Colour::ToP3);
 }
 
-/// Makes a test image with vips (trusted setup, outside the sandbox).
-fn image(dir: &Path, name: &str, width: u32, height: u32, extra: &[&str]) -> std::path::PathBuf {
-    let path = dir.join(name);
-    let raw = dir.join(format!("{name}.v"));
-    let ok = std::process::Command::new("vips")
-        .args([
-            "gaussnoise",
-            raw.to_str().unwrap(),
-            &width.to_string(),
-            &height.to_string(),
-        ])
-        .status()
-        .unwrap()
-        .success()
-        && std::process::Command::new("vips")
-            .args([
-                "colourspace",
-                raw.to_str().unwrap(),
-                dir.join(format!("{name}-rgb.v")).to_str().unwrap(),
-                "srgb",
-            ])
-            .status()
-            .unwrap()
-            .success();
-    assert!(ok);
-    let rgb = dir.join(format!("{name}-rgb.v"));
-    // Three bands from a one-band noise image.
-    let three = dir.join(format!("{name}-3.v"));
-    assert!(
-        std::process::Command::new("vips")
-            .args([
-                "bandjoin",
-                &format!("{} {} {}", rgb.display(), rgb.display(), rgb.display()),
-                three.to_str().unwrap()
-            ])
-            .status()
-            .unwrap()
-            .success()
-    );
-    let mut args = vec![
-        "copy".to_owned(),
-        three.display().to_string(),
-        path.display().to_string(),
-    ];
-    args.extend(extra.iter().map(|s| (*s).to_owned()));
-    assert!(
-        std::process::Command::new("vips")
-            .args(&args)
-            .status()
-            .unwrap()
-            .success(),
-        "cannot make {name}"
-    );
-    path
-}
-
 fn exif_profile(path: &Path) -> String {
-    let out = std::process::Command::new("exiftool")
-        .args(["-s3", "-ICC_Profile:ProfileDescription"])
-        .arg(path)
-        .output()
-        .unwrap();
-    String::from_utf8_lossy(&out.stdout).trim().to_owned()
-}
-
-struct Fixture {
-    state: AppState,
-    media: Arc<MediaContext>,
-    _dir: tempfile::TempDir,
-}
-
-fn fixture(db: &PgPool) -> Fixture {
-    let dir = tempfile::tempdir().unwrap();
-    let media = Arc::new(MediaContext {
-        storage: Storage::new(&dir.path().join("media")).unwrap(),
-        limits: crate::media::tools::LiveLimits::new(limits()),
-        settings: crate::settings::Settings::new(
-            db.clone(),
-            crate::settings::cipher::test_cipher(),
-        ),
-        public_url: None,
-    });
-    Fixture {
-        state: AppState::for_tests(db.clone()),
-        media,
-        _dir: dir,
-    }
+    testing::exiftool(&[
+        "-s3",
+        "-ICC_Profile:ProfileDescription",
+        path.to_str().unwrap(),
+    ])
+    .trim()
+    .to_owned()
 }
 
 /// Stores `file` as an item's original and runs the processing job.
@@ -198,7 +118,7 @@ async fn a_jpeg_gets_every_size_and_format_a_preview_and_a_placeholder(db: PgPoo
     let mut anna = User::new(&f.state, "anna", "editor").await;
     let album = anna.album("Event").await;
     let src = tempfile::tempdir().unwrap();
-    let jpeg = image(src.path(), "photo.jpg", 2000, 1200, &[]);
+    let jpeg = test_image(src.path(), "photo.jpg", 2000, 1200, &[]);
 
     let item = process_file(&f, &album, &jpeg).await;
     let made = derivatives(&db, item).await;
@@ -249,7 +169,7 @@ async fn orientation_is_applied_and_metadata_dropped(db: PgPool) {
     let mut anna = User::new(&f.state, "anna", "editor").await;
     let album = anna.album("Event").await;
     let src = tempfile::tempdir().unwrap();
-    let jpeg = image(src.path(), "rotated.jpg", 1200, 800, &[]);
+    let jpeg = test_image(src.path(), "rotated.jpg", 1200, 800, &[]);
     let tagged = std::process::Command::new("exiftool")
         .args([
             "-overwrite_original",
@@ -301,33 +221,21 @@ async fn colour_profiles_stay_or_become_p3(db: PgPool) {
     let src = tempfile::tempdir().unwrap();
 
     // sRGB stays sRGB; P3 stays P3.
-    let srgb_source = image(src.path(), "srgb.jpg", 900, 600, &[]);
+    let srgb_source = test_image(src.path(), "srgb.jpg", 900, 600, &[]);
     let srgb = src.path().join("srgb-tagged.jpg");
-    assert!(
-        std::process::Command::new("vips")
-            .args([
-                "icc_transform",
-                srgb_source.to_str().unwrap(),
-                srgb.to_str().unwrap(),
-                "srgb"
-            ])
-            .status()
-            .unwrap()
-            .success()
-    );
+    testing::vips(&[
+        "icc_transform",
+        srgb_source.to_str().unwrap(),
+        srgb.to_str().unwrap(),
+        "srgb",
+    ]);
     let p3 = src.path().join("p3.jpg");
-    assert!(
-        std::process::Command::new("vips")
-            .args([
-                "icc_transform",
-                srgb_source.to_str().unwrap(),
-                p3.to_str().unwrap(),
-                "p3"
-            ])
-            .status()
-            .unwrap()
-            .success()
-    );
+    testing::vips(&[
+        "icc_transform",
+        srgb_source.to_str().unwrap(),
+        p3.to_str().unwrap(),
+        "p3",
+    ]);
 
     for (file, label) in [(&srgb, "sRGB"), (&p3, "Display P3")] {
         let item = process_file(&f, &album, file).await;
@@ -349,10 +257,10 @@ async fn every_accepted_input_format_gives_the_same_set(db: PgPool) {
     let album = anna.album("Event").await;
     let src = tempfile::tempdir().unwrap();
     let mut inputs = vec![
-        image(src.path(), "a.png", 1000, 700, &[]),
-        image(src.path(), "a.webp", 1000, 700, &[]),
-        image(src.path(), "a.tif", 1000, 700, &[]),
-        image(src.path(), "a.avif", 1000, 700, &[]),
+        test_image(src.path(), "a.png", 1000, 700, &[]),
+        test_image(src.path(), "a.webp", 1000, 700, &[]),
+        test_image(src.path(), "a.tif", 1000, 700, &[]),
+        test_image(src.path(), "a.avif", 1000, 700, &[]),
     ];
     // HEIC can't be encoded by every vips build; the local fixture covers it.
     let heic = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../test-files/IMG_8021.HEIC");
@@ -390,13 +298,7 @@ async fn every_accepted_input_format_gives_the_same_set(db: PgPool) {
 fn band_means(path: &Path) -> Vec<f64> {
     let dir = tempfile::tempdir().unwrap();
     let csv = dir.path().join("stats.csv");
-    assert!(
-        std::process::Command::new("vips")
-            .args(["stats", path.to_str().unwrap(), csv.to_str().unwrap()])
-            .status()
-            .unwrap()
-            .success()
-    );
+    testing::vips(&["stats", path.to_str().unwrap(), csv.to_str().unwrap()]);
     let text = std::fs::read_to_string(csv).unwrap();
     // Rows: all bands, then band 1, 2, 3; column 5 is the mean.
     text.lines()
@@ -411,20 +313,14 @@ async fn p3_colours_come_through_unchanged(db: PgPool) {
     let mut anna = User::new(&f.state, "anna", "editor").await;
     let album = anna.album("Event").await;
     let src = tempfile::tempdir().unwrap();
-    let base = image(src.path(), "base.jpg", 1000, 800, &[]);
+    let base = test_image(src.path(), "base.jpg", 1000, 800, &[]);
     let p3 = src.path().join("p3.jpg");
-    assert!(
-        std::process::Command::new("vips")
-            .args([
-                "icc_transform",
-                base.to_str().unwrap(),
-                &format!("{}[Q=98]", p3.display()),
-                "p3"
-            ])
-            .status()
-            .unwrap()
-            .success()
-    );
+    testing::vips(&[
+        "icc_transform",
+        base.to_str().unwrap(),
+        &format!("{}[Q=98]", p3.display()),
+        "p3",
+    ]);
 
     let item = process_file(&f, &album, &p3).await;
     let made = derivatives(&db, item).await;
@@ -453,20 +349,14 @@ async fn adobe_rgb_becomes_p3(db: PgPool) {
     let mut anna = User::new(&f.state, "anna", "editor").await;
     let album = anna.album("Event").await;
     let src = tempfile::tempdir().unwrap();
-    let base = image(src.path(), "base.jpg", 1000, 800, &[]);
+    let base = test_image(src.path(), "base.jpg", 1000, 800, &[]);
     let tagged = src.path().join("adobe.jpg");
-    assert!(
-        std::process::Command::new("vips")
-            .args([
-                "icc_transform",
-                base.to_str().unwrap(),
-                tagged.to_str().unwrap(),
-                adobe.to_str().unwrap()
-            ])
-            .status()
-            .unwrap()
-            .success()
-    );
+    testing::vips(&[
+        "icc_transform",
+        base.to_str().unwrap(),
+        tagged.to_str().unwrap(),
+        adobe.to_str().unwrap(),
+    ]);
     assert!(exif_profile(&tagged).contains("Adobe"));
 
     let item = process_file(&f, &album, &tagged).await;
@@ -511,27 +401,19 @@ fn hdr_tools() -> bool {
     found
 }
 
-fn vips_cli(args: &[&str]) {
-    let status = std::process::Command::new("vips")
-        .args(args)
-        .status()
-        .unwrap();
-    assert!(status.success(), "vips {args:?}");
-}
-
 /// A linear-light (scRGB) image: a ramp from black to 4× SDR white, so the
 /// right part has highlights an SDR image can't hold. In vips's own format,
 /// which keeps every property.
 fn hdr_ramp(dir: &Path) -> std::path::PathBuf {
     let p = |n: &str| dir.join(n).display().to_string();
-    vips_cli(&["grey", &p("ramp.v"), "1200", "800"]);
-    vips_cli(&["linear", &p("ramp.v"), &p("bright.v"), "4", "0"]);
-    vips_cli(&[
+    testing::vips(&["grey", &p("ramp.v"), "1200", "800"]);
+    testing::vips(&["linear", &p("ramp.v"), &p("bright.v"), "4", "0"]);
+    testing::vips(&[
         "bandjoin",
         &format!("{} {} {}", p("bright.v"), p("bright.v"), p("bright.v")),
         &p("rgb.v"),
     ]);
-    vips_cli(&[
+    testing::vips(&[
         "copy",
         &p("rgb.v"),
         &p("scrgb.v"),
@@ -546,7 +428,7 @@ fn transfer_avif(dir: &Path, transfer: &str) -> std::path::PathBuf {
     let ramp = hdr_ramp(dir);
     let coded = dir.join(format!("{transfer}.v"));
     let out = dir.join(format!("{transfer}.avif"));
-    vips_cli(&[
+    testing::vips(&[
         "scRGB2CICP",
         ramp.to_str().unwrap(),
         coded.to_str().unwrap(),
@@ -557,7 +439,7 @@ fn transfer_avif(dir: &Path, transfer: &str) -> std::path::PathBuf {
         "--depth",
         "16",
     ]);
-    vips_cli(&[
+    testing::vips(&[
         "heifsave",
         coded.to_str().unwrap(),
         out.to_str().unwrap(),
@@ -573,7 +455,7 @@ fn transfer_avif(dir: &Path, transfer: &str) -> std::path::PathBuf {
 fn ultra_hdr_jpeg(dir: &Path) -> std::path::PathBuf {
     let ramp = hdr_ramp(dir);
     let out = dir.join("ultra-hdr.jpg");
-    vips_cli(&["uhdrsave", ramp.to_str().unwrap(), out.to_str().unwrap()]);
+    testing::vips(&["uhdrsave", ramp.to_str().unwrap(), out.to_str().unwrap()]);
     out
 }
 
@@ -705,7 +587,7 @@ async fn pq_and_hlg_images_get_a_tone_mapped_sdr_version_and_a_gain_map(db: PgPo
             .unwrap();
         let path = f.media.storage.path(&jpeg.path).unwrap();
         let p = |n: &str| src.path().join(n).display().to_string();
-        vips_cli(&[
+        testing::vips(&[
             "extract_area",
             path.to_str().unwrap(),
             &p("a.v"),
@@ -714,7 +596,7 @@ async fn pq_and_hlg_images_get_a_tone_mapped_sdr_version_and_a_gain_map(db: PgPo
             "50",
             "50",
         ]);
-        vips_cli(&[
+        testing::vips(&[
             "extract_area",
             path.to_str().unwrap(),
             &p("b.v"),
@@ -742,7 +624,7 @@ async fn sdr_photos_get_no_hdr_versions(db: PgPool) {
     let mut anna = User::new(&f.state, "anna", "editor").await;
     let album = anna.album("Event").await;
     let src = tempfile::tempdir().unwrap();
-    let jpeg = image(src.path(), "photo.jpg", 1200, 800, &[]);
+    let jpeg = test_image(src.path(), "photo.jpg", 1200, 800, &[]);
     let item = process_file(&f, &album, &jpeg).await;
     let (format, hdr_files): (Option<String>, i64) = sqlx::query_as(
         "SELECT m.hdr_format, (SELECT count(*) FROM media_files f WHERE f.item_id = m.id AND f.is_hdr)
@@ -783,21 +665,18 @@ async fn apple_gain_maps_become_iso_gain_maps(db: PgPool) {
 
 /// Copyright fields of a file as exiftool reads them back.
 fn copyright_tags(path: &Path) -> serde_json::Value {
-    let out = std::process::Command::new("exiftool")
-        .args([
-            "-json",
-            "-G1",
-            "-XMP-dc:Creator",
-            "-XMP-dc:Rights",
-            "-XMP-xmpRights:UsageTerms",
-            "-XMP-xmpRights:WebStatement",
-            "-IPTC:By-line",
-            "-IPTC:CopyrightNotice",
-        ])
-        .arg(path)
-        .output()
-        .unwrap();
-    let list: Vec<serde_json::Value> = serde_json::from_slice(&out.stdout).unwrap();
+    let out = testing::exiftool(&[
+        "-json",
+        "-G1",
+        "-XMP-dc:Creator",
+        "-XMP-dc:Rights",
+        "-XMP-xmpRights:UsageTerms",
+        "-XMP-xmpRights:WebStatement",
+        "-IPTC:By-line",
+        "-IPTC:CopyrightNotice",
+        path.to_str().unwrap(),
+    ]);
+    let list: Vec<serde_json::Value> = serde_json::from_str(&out).unwrap();
     list.into_iter().next().unwrap()
 }
 
@@ -816,7 +695,7 @@ async fn copyright_travels_with_every_file(db: PgPool) {
     .await
     .unwrap();
     let src = tempfile::tempdir().unwrap();
-    let mut inputs = vec![image(src.path(), "photo.jpg", 1000, 700, &[])];
+    let mut inputs = vec![test_image(src.path(), "photo.jpg", 1000, 700, &[])];
     if hdr_tools() {
         inputs.push(ultra_hdr_jpeg(src.path()));
     }

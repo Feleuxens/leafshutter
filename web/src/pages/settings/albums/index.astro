@@ -1,5 +1,5 @@
 ---
-import { dateRange } from '../../../admin/albums';
+import { albumDate } from '../../../lib/format';
 import { adminApi } from '../../../admin/server';
 import { AlbumList } from '../../../components/admin/AlbumList';
 import { t, tCount } from '../../../i18n';
@@ -11,7 +11,7 @@ const { data: albums = [] } = await adminApi(Astro).GET('/api/v1/admin/albums');
 const rows = Object.fromEntries(
   albums.map((album) => {
     const parts = [
-      dateRange(album, lang) || t(lang, 'admin.albums.noDate'),
+      albumDate(album, lang, 'short') || t(lang, 'admin.albums.noDate'),
       tCount(lang, 'count.photos', album.photo_count),
     ];
     if (album.video_count > 0) parts.push(tCount(lang, 'count.videos', album.video_count));

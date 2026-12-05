@@ -13,47 +13,12 @@ use tower::ServiceExt;
 use super::*;
 use crate::api::album_tests::User;
 use crate::media::tools::tests::limits;
-
-struct Fixture {
-    state: AppState,
-    media: Arc<MediaContext>,
-    _dir: tempfile::TempDir,
-}
-
-fn fixture(db: &PgPool) -> Fixture {
-    let dir = tempfile::tempdir().unwrap();
-    let mut state = AppState::for_tests(db.clone());
-    state.storage = Arc::new(Storage::new(dir.path()).unwrap());
-    let media = Arc::new(MediaContext {
-        storage: Storage::new(dir.path()).unwrap(),
-        limits: crate::media::tools::LiveLimits::new(limits()),
-        settings: state.settings.clone(),
-        public_url: None,
-    });
-    Fixture {
-        state,
-        media,
-        _dir: dir,
-    }
-}
+use crate::testing::{Fixture, fixture};
 
 /// A PNG made with vips (trusted setup, outside the sandbox).
 fn png(dir: &Path, width: u32, height: u32) -> Vec<u8> {
-    let path = dir.join(format!("{width}x{height}.png"));
-    let ok = std::process::Command::new("vips")
-        .args([
-            "black",
-            path.to_str().unwrap(),
-            &width.to_string(),
-            &height.to_string(),
-            "--bands",
-            "3",
-        ])
-        .status()
-        .unwrap()
-        .success();
-    assert!(ok);
-    std::fs::read(path).unwrap()
+    let name = format!("{width}x{height}.png");
+    std::fs::read(crate::testing::test_image(dir, &name, width, height, &[])).unwrap()
 }
 
 async fn put(user: &mut User, kind: &str, bytes: Vec<u8>) -> StatusCode {

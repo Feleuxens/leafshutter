@@ -2,11 +2,17 @@
 import type { Album } from '../admin/albums';
 import { tCount, type Language } from '../i18n';
 
-/** "18.10.2026" or "18.–19.10.2026": the event date, otherwise the capture range. */
-export function albumDate(album: Album, lang: Language): string {
+/** An album's date: the event date, otherwise the capture range, for
+ * example "18.–19.10.2026" (`numeric`, on the site) or "Oct 18 – 19, 2026"
+ * (`short`, in the settings). Days count in UTC, as capture times are stored. */
+export function albumDate(
+  album: Album,
+  lang: Language,
+  style: 'numeric' | 'short' = 'numeric',
+): string {
   const format = new Intl.DateTimeFormat(lang, {
-    day: '2-digit',
-    month: '2-digit',
+    day: style === 'numeric' ? '2-digit' : 'numeric',
+    month: style === 'numeric' ? '2-digit' : 'short',
     year: 'numeric',
     timeZone: 'UTC',
   });

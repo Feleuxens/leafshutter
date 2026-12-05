@@ -9,6 +9,7 @@ import { browserApi, csrfHeader } from '../../api/browser';
 import type { components } from '../../api/schema';
 import { messages, t, type Language, type MessageKey } from '../../i18n';
 import { dateTimeFormat } from '../../lib/format';
+import { useCopy } from '../ui/useCopy';
 
 type UserEntry = components['schemas']['UserEntry'];
 type Invite = components['schemas']['InviteEntry'];
@@ -42,7 +43,7 @@ export function UserManager({
     expires: string;
     emailedTo?: string;
   }>();
-  const [copied, setCopied] = useState(false);
+  const [copied, copyText] = useCopy();
   const [status, setStatus] = useState<string>();
   const [inviteRole, setInviteRole] = useState<Role>('viewer');
   const [days, setDays] = useState(7);
@@ -55,7 +56,6 @@ export function UserManager({
   const roleName = (r: string) => tr(`admin.role.${r}` as MessageKey);
 
   function show(label: string, data: components['schemas']['SecretLink'], emailedTo?: string) {
-    setCopied(false);
     setLink({
       label,
       url: new URL(data.path, window.location.origin).href,
@@ -144,9 +144,7 @@ export function UserManager({
   }
 
   async function copy() {
-    if (!link) return;
-    await navigator.clipboard.writeText(link.url).catch(() => undefined);
-    setCopied(true);
+    if (link) await copyText(link.url, link.label);
   }
 
   return (

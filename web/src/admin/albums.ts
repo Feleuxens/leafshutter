@@ -1,6 +1,5 @@
 // The admin album list: a tree from the flat list, filters, date ranges.
 import type { components } from '../api/schema';
-import type { Language } from '../i18n';
 
 export type Album = components['schemas']['Album'];
 export type Level = components['schemas']['VisibilityLevel'];
@@ -41,25 +40,4 @@ export function filterTree(nodes: AlbumNode[], filter: Filter): AlbumNode[] {
       return matches(node.album) || children.length > 0 ? [{ album: node.album, children }] : [];
     });
   return walk(nodes);
-}
-
-/** "18 Oct 2026", "18–19 Oct 2026", or the event date; empty without either. */
-export function dateRange(album: Album, lang: Language): string {
-  const day = (value: string) => new Date(value);
-  const first = album.first_capture
-    ? day(album.first_capture)
-    : album.event_date
-      ? day(album.event_date)
-      : undefined;
-  const last = album.last_capture ? day(album.last_capture) : first;
-  if (!first || !last) return '';
-  const format = new Intl.DateTimeFormat(lang, {
-    day: 'numeric',
-    month: 'short',
-    year: 'numeric',
-    timeZone: 'UTC',
-  });
-  return first.toDateString() === last.toDateString()
-    ? format.format(first)
-    : format.formatRange(first, last);
 }

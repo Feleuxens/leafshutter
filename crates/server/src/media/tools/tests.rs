@@ -26,17 +26,6 @@ pub(crate) fn limits() -> Limits {
     }
 }
 
-/// A small JPEG made by vips, outside the sandbox (it is trusted input).
-pub(crate) fn make_jpeg(dir: &Path) -> PathBuf {
-    let path = dir.join("photo.jpg");
-    let status = std::process::Command::new("vips")
-        .args(["gaussnoise", path.to_str().unwrap(), "640", "480"])
-        .status()
-        .expect("vips is installed");
-    assert!(status.success());
-    path
-}
-
 fn crc32(bytes: &[u8]) -> u32 {
     let mut crc = 0xFFFF_FFFFu32;
     for &b in bytes {
@@ -82,7 +71,7 @@ fn make_bomb(dir: &Path) -> PathBuf {
 #[tokio::test]
 async fn a_valid_image_reports_its_size_and_decodes() {
     let dir = tempfile::tempdir().unwrap();
-    let jpeg = make_jpeg(dir.path());
+    let jpeg = crate::testing::test_image(dir.path(), "photo.jpg", 640, 480, &[]);
     let work = tempfile::tempdir().unwrap();
     assert_eq!(
         check_pixels(&limits(), &jpeg, work.path()).await.unwrap(),
@@ -94,7 +83,7 @@ async fn a_valid_image_reports_its_size_and_decodes() {
 #[tokio::test]
 async fn a_truncated_file_fails_cleanly() {
     let dir = tempfile::tempdir().unwrap();
-    let jpeg = make_jpeg(dir.path());
+    let jpeg = crate::testing::test_image(dir.path(), "photo.jpg", 640, 480, &[]);
     let bytes = std::fs::read(&jpeg).unwrap();
     let truncated = dir.path().join("truncated.jpg");
     std::fs::write(&truncated, &bytes[..bytes.len() / 2]).unwrap();

@@ -17,14 +17,15 @@ use axum::body::Body;
 use axum::extract::{Path, State};
 use axum::http::{HeaderMap, HeaderValue, Method, StatusCode, header};
 use axum::response::{IntoResponse, Response};
-use leafshutter_core::permissions::viewer;
+use axum_extra::extract::CookieJar;
+use leafshutter_core::permissions::{Actor, viewer};
 use leafshutter_core::visibility::{Visibility, can_load_media};
 use tokio::io::{AsyncReadExt, AsyncSeekExt};
 use uuid::Uuid;
 
 use crate::albums::parse_visibility;
 use crate::api::AppState;
-use crate::auth::{MaybeUser, SessionUser};
+use crate::auth::SessionUser;
 
 /// Public files: a year in browsers (their URL changes with their content),
 /// a day in shared caches (so files of an album that became stricter leave
@@ -104,22 +105,11 @@ fn byte_range(headers: &HeaderMap, length: u64) -> Option<Result<(u64, u64), ()>
 
 pub async fn serve(
     State(state): State<AppState>,
-    MaybeUser(user): MaybeUser,
     Path((key, version_generation, file)): Path<(String, String, String)>,
     method: Method,
     headers: HeaderMap,
 ) -> Response {
-    match respond(
-        &state,
-        user.as_ref(),
-        &key,
-        &version_generation,
-        &file,
-        &method,
-        &headers,
-    )
-    .await
-    {
+    match respond(&state, &key, &version_generation, &file, &method, &headers).await {
         Ok(response) => response,
         Err(error) => {
             tracing::error!("cannot serve a media file: {error:#}");
@@ -131,7 +121,6 @@ pub async fn serve(
 #[allow(clippy::too_many_arguments)]
 async fn respond(
     state: &AppState,
-    user: Option<&SessionUser>,
     key: &str,
     version_generation: &str,
     file: &str,
@@ -189,19 +178,33 @@ async fn respond(
         return Ok(not_found());
     };
 
-    let actor = user.map(SessionUser::actor).transpose().ok().flatten();
     let effective = parse_visibility(&found.effective_visibility);
     // Album sharing (v1) isn't there yet.
-    let allowed = can_load_media(
-        effective,
-        found.effective_locked,
-        found.trashed,
-        &found.owner_id,
-        &viewer(actor.as_ref()),
-        false,
-    );
-    if !allowed {
-        return Ok(not_found());
+    let allowed_for = |actor: Option<&Actor<Uuid>>| {
+        can_load_media(
+            effective,
+            found.effective_locked,
+            found.trashed,
+            &found.owner_id,
+            &viewer(actor),
+            false,
+        )
+    };
+    // Whatever anyone may load needs no session: a signed-in user never may
+    // less. Only otherwise does the request's session count, so photos of
+    // public and unlisted albums cost no session lookup.
+    if !allowed_for(None) {
+        let jar = CookieJar::from_headers(headers);
+        let user = crate::auth::session_from_jar(state, &jar).await?;
+        let actor = user
+            .as_ref()
+            .map(SessionUser::actor)
+            .transpose()
+            .ok()
+            .flatten();
+        if !allowed_for(actor.as_ref()) {
+            return Ok(not_found());
+        }
     }
 
     let public = effective == Visibility::Public && !found.effective_locked;

@@ -564,3 +564,27 @@ fn walk(dir: &std::path::Path) -> Vec<std::path::PathBuf> {
     }
     found
 }
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn only_private_media_depends_on_the_session(db: PgPool) {
+    let f = fixture(&db);
+    let mut anna = User::new(&f.state, "anna", "editor").await;
+    let album = anna.album("Race").await;
+    set_visibility(&db, &album, "public").await;
+    let (_, url) = photo(&f, &album).await;
+    let stale = [("cookie", "__Host-ls_session=not-a-session")];
+    assert_eq!(
+        fetch(&f, None, &url, &stale).await.status,
+        StatusCode::OK,
+        "public: the cookie isn't even looked at"
+    );
+    set_visibility(&db, &album, "private").await;
+    assert_eq!(
+        fetch(&f, None, &url, &stale).await.status,
+        StatusCode::NOT_FOUND
+    );
+    assert_eq!(
+        fetch(&f, Some(&anna), &url, &[]).await.status,
+        StatusCode::OK
+    );
+}

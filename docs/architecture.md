@@ -110,6 +110,23 @@ HDR delivery off for the whole site (**Settings → Site**, card **Photos**) or
 for single photos in their album. The HDR files are then neither listed nor
 served, but kept, so turning it back on needs no processing.
 
+A video's HLS files are at `/media/{key}/{version}-{set}/hls/{name}`:
+`master.m3u8`, and below it each rendition's `index.m3u8`, `init.mp4` and
+segments. `{set}` is the rendition set's own generation, so a new poster
+doesn't change the video's URLs. The playlists refer to each other and to the
+segments by relative URLs, so one key and version cover them all. The access
+rules are those of images. Because a player asks for a segment every few
+seconds, the server keeps each set's file list and album settings, and the
+access decision per session, in memory for five seconds: a stricter album or
+a renewed key applies to running players within that time.
+
+The photo view shows a video's poster with a play button. Nothing of the
+video loads before the visitor presses it, and neither does hls.js: browsers
+that play HLS themselves (Safari) get the master playlist directly, the
+others hls.js's light build, loaded on demand. The quality menu offers Auto
+and every rendition; with native playback, a fixed quality plays that
+rendition's own playlist.
+
 Public files get a long browser cache lifetime (`immutable`), because their URL
 changes whenever their content does. Shared caches keep them for at most a day
 (`s-maxage`), so files of an album that became stricter leave proxy caches
@@ -157,6 +174,20 @@ highlight detail and mid-tones instead of clipping or greying them. The
 renditions use the same filter, so the poster matches the video.
 `crates/server/src/media/video.rs` describes the details.
 
+Once the poster is there, an `encode_video` job makes the HLS renditions:
+H.264 High with AAC stereo, fitting 1280 × 720, 1920 × 1080 and 3840 × 2160
+(turned for portrait videos), never larger than the source. Segments are fMP4
+of four seconds, with keyframes every two seconds by the clock, so they line
+up across renditions. Each rendition is a separate ffmpeg run with a time
+budget that grows with the video's length. The master playlist lists each
+rendition with the peak and average bitrate it actually reached. The quality
+target is constant; the setting `media.video_bitrates_kbps` caps each
+rendition's bitrate. Encodes run one at a time, by default, so photo
+processing never waits behind them. Every playlist and segment is a
+`media_files` row named by its path relative to the master playlist
+(`720/seg-00003.m4s`); a new encode replaces the old set only when it is
+complete. `crates/server/src/media/encode.rs` describes the details.
+
 Running the processing job again on a processed item, for a new poster moment
 for example, makes its derivatives as a new generation and deletes the old
 files once the new ones are in place, so the item always has an image.
@@ -167,7 +198,7 @@ variable when one is set, otherwise from the settings. It reports what it uses
 in the `workers` table, which the **Settings → Server** section shows, so a
 changed limit applies without a restart.
 
-Job kinds include: process image, process video, regenerate derivatives, purge
+Job kinds include: process image or video, encode video, regenerate derivatives, purge
 media, send email, build album archive, export user data, import from
 Chevereto.
 

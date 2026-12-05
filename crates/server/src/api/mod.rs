@@ -55,6 +55,8 @@ pub struct AppState {
     pub public_url: Option<Arc<str>>,
     /// Set once an owner exists; it never goes back.
     pub owner_known: Arc<AtomicBool>,
+    /// Recently looked-up HLS sets and access decisions.
+    pub hls: Arc<crate::media::hls::Cache>,
 }
 
 impl AppState {
@@ -74,6 +76,7 @@ impl AppState {
             storage: Arc::new(storage),
             public_url: public_url.map(Arc::from),
             owner_known: Arc::new(AtomicBool::new(false)),
+            hls: Arc::default(),
         }
     }
 
@@ -215,6 +218,11 @@ pub fn router(state: AppState) -> axum::Router {
         .route(
             "/media/avatars/{dir}/{file}",
             axum::routing::get(crate::avatars::serve),
+        )
+        // A video's HLS playlists and segments, access-checked like images.
+        .route(
+            "/media/{key}/{version}/hls/{*name}",
+            axum::routing::get(crate::media::hls::serve),
         )
         // Media files: access-checked derivatives, not part of the JSON API.
         .route(

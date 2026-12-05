@@ -188,6 +188,12 @@ configured trusted proxy.
   recognized as (MP4 or Matroska), so a file can't be read as a playlist or
   another format that refers to further files. The container image's FFmpeg
   is built without network protocols.
+- Video renditions keep no metadata from the upload: no location, no device
+  names, no creation time.
+- Video playlists and segments follow the same access rules as images, under
+  the video's media key. Access decisions for them are kept in memory for at
+  most five seconds, so a stricter album or a renewed key closes running
+  players within that time.
 - Derivatives are re-encoded, never copied from the upload.
 
 ## Web security

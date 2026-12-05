@@ -5,8 +5,9 @@
 //! with exiftool, keep it privately, fill in what follows from it, find HDR
 //! data, and make the derivatives (SDR, and gain-map versions for HDR
 //! photos). Videos: read their properties with ffprobe and reject those above
-//! the limits, read metadata like a photo's, and make the poster frame's
-//! derivatives (see [`super::video`]).
+//! the limits, read metadata like a photo's, make the poster frame's
+//! derivatives (see [`super::video`]), and queue the encode (see
+//! [`super::encode`]).
 //!
 //! Running the job again on a processed item (a new poster moment, for
 //! example) makes the derivatives as a new generation and deletes the old
@@ -193,6 +194,10 @@ pub async fn process(ctx: JobContext, media: Arc<MediaContext>) -> anyhow::Resul
     .await?;
     if generation != item.generation {
         delete_older_derivatives(&ctx, &media.storage, item_id, generation).await?;
+    }
+    if video.is_some() {
+        // The poster shows meanwhile; a new poster moment needs no new encode.
+        super::encode::queue(&ctx.db, item_id).await?;
     }
     ctx.set_progress(1.0).await?;
     Ok(())

@@ -4677,6 +4677,17 @@
           "total": {
             "type": "integer",
             "format": "int64"
+          },
+          "video": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/VideoStream",
+                "description": "Videos, once encoded: the HLS stream."
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         }
       },
@@ -5844,6 +5855,30 @@
           },
           "username": {
             "type": "string"
+          }
+        }
+      },
+      "VideoStream": {
+        "type": "object",
+        "description": "A video's HLS stream.",
+        "required": [
+          "playlist",
+          "width",
+          "height"
+        ],
+        "properties": {
+          "height": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "playlist": {
+            "type": "string",
+            "description": "The master playlist; its renditions and segments are relative to it."
+          },
+          "width": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Size of the largest rendition, as shown (upright)."
           }
         }
       },

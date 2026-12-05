@@ -1,0 +1,476 @@
+//! Rendition plans, playlists, and real encodes of generated videos (no
+//! videos are committed).
+
+use std::sync::Arc;
+
+use serde_json::json;
+use sqlx::PgPool;
+
+use super::*;
+use crate::api::album_tests::User;
+use crate::testing::{self, Fixture, fixture};
+
+fn sizes(width: u32, height: u32) -> Vec<(&'static str, u32, u32)> {
+    plan(width, height)
+        .into_iter()
+        .map(|r| (r.name, r.width, r.height))
+        .collect()
+}
+
+#[test]
+fn renditions_fit_their_box_and_never_upscale() {
+    assert_eq!(
+        sizes(3840, 2160),
+        [
+            ("720", 1280, 720),
+            ("1080", 1920, 1080),
+            ("2160", 3840, 2160)
+        ]
+    );
+    assert_eq!(
+        sizes(2160, 3840),
+        [
+            ("720", 720, 1280),
+            ("1080", 1080, 1920),
+            ("2160", 2160, 3840)
+        ],
+        "portrait"
+    );
+    assert_eq!(
+        sizes(1920, 1080),
+        [("720", 1280, 720), ("1080", 1920, 1080)]
+    );
+    assert_eq!(sizes(1280, 720), [("720", 1280, 720)]);
+    assert_eq!(sizes(640, 360), [("720", 640, 360)], "small: its own size");
+    assert_eq!(
+        sizes(3840, 1608),
+        [
+            ("720", 1280, 536),
+            ("1080", 1920, 804),
+            ("2160", 3840, 1608)
+        ],
+        "cinema widescreen keeps its 4K rendition"
+    );
+    assert_eq!(
+        sizes(1440, 1080),
+        [("720", 960, 720), ("1080", 1440, 1080)],
+        "4:3"
+    );
+    assert_eq!(
+        sizes(4096, 2160)[2],
+        ("2160", 3840, 2026),
+        "DCI 4K fits 3840 wide"
+    );
+    for (_, w, h) in sizes(1001, 777) {
+        assert!(w % 2 == 0 && h % 2 == 0, "even sizes: {w} × {h}");
+    }
+}
+
+#[test]
+fn levels_follow_size_and_frame_rate() {
+    assert_eq!(level(1280, 720, 30.0), 31);
+    assert_eq!(level(1280, 720, 60.0), 32);
+    assert_eq!(level(1920, 1080, 30.0), 40);
+    assert_eq!(level(1920, 1080, 60.0), 42);
+    assert_eq!(level(3840, 2160, 30.0), 51);
+    assert_eq!(level(3840, 2160, 60.0), 52);
+    assert_eq!(level(640, 360, 30.0), 30);
+}
+
+#[test]
+fn large_sources_get_fewer_threads_under_a_small_memory_limit() {
+    let lean = Threads {
+        decoder: 2,
+        filter: 1,
+        encoder: 4,
+    };
+    let full = |encoder| Threads {
+        decoder: 2,
+        filter: 2,
+        encoder,
+    };
+    assert_eq!(threads(3840, 2160, 2048, 16), lean);
+    assert_eq!(
+        threads(2160, 3840, 2048, 2).encoder,
+        2,
+        "never more than the cores"
+    );
+    assert_eq!(threads(3840, 2160, 3072, 16), full(8));
+    assert_eq!(threads(1920, 1080, 2048, 16), full(8), "1080p fits 2 GiB");
+    assert_eq!(threads(1920, 1080, 2048, 4), full(4));
+}
+
+#[test]
+fn bandwidth_comes_from_segment_sizes() {
+    let playlist = "#EXTM3U\n#EXT-X-MAP:URI=\"init.mp4\"\n\
+                    #EXTINF:4.000000,\nseg-00000.m4s\n\
+                    #EXTINF:4.000000,\nseg-00001.m4s\n\
+                    #EXTINF:0.500000,\nseg-00002.m4s\n#EXT-X-ENDLIST\n";
+    let size = |name: &str| match name {
+        "seg-00000.m4s" => Some(1_000_000),
+        "seg-00001.m4s" => Some(2_000_000),
+        "seg-00002.m4s" => Some(400_000),
+        _ => None,
+    };
+    let (peak, average) = bandwidth(playlist, size).unwrap();
+    assert_eq!(peak, 4_000_000, "the short last segment doesn't count");
+    assert_eq!(average, (3_400_000.0 * 8.0 / 8.5f64).ceil() as u64);
+    assert_eq!(bandwidth("#EXTM3U\n", size), None);
+    assert_eq!(
+        bandwidth("#EXTINF:4,\nmissing.m4s\n", size),
+        None,
+        "a missing segment is an error"
+    );
+}
+
+#[test]
+fn the_master_playlist_lists_each_rendition() {
+    let variant = |name, width, height, level, peak| Variant {
+        name,
+        width,
+        height,
+        frame_rate: 29.97,
+        level,
+        audio: true,
+        peak,
+        average: peak / 2,
+    };
+    let master = master_playlist(&[
+        variant("720", 1280, 720, 31, 3_000_000),
+        variant("1080", 1920, 1080, 40, 6_000_000),
+    ]);
+    assert_eq!(
+        master,
+        "#EXTM3U\n#EXT-X-VERSION:7\n#EXT-X-INDEPENDENT-SEGMENTS\n\
+         #EXT-X-STREAM-INF:BANDWIDTH=3000000,AVERAGE-BANDWIDTH=1500000,RESOLUTION=1280x720,FRAME-RATE=29.970,CODECS=\"avc1.64001f,mp4a.40.2\",VIDEO-RANGE=SDR\n720/index.m3u8\n\
+         #EXT-X-STREAM-INF:BANDWIDTH=6000000,AVERAGE-BANDWIDTH=3000000,RESOLUTION=1920x1080,FRAME-RATE=29.970,CODECS=\"avc1.640028,mp4a.40.2\",VIDEO-RANGE=SDR\n1080/index.m3u8\n"
+    );
+    let silent = Variant {
+        audio: false,
+        ..variant("720", 1280, 720, 31, 1)
+    };
+    assert!(master_playlist(&[silent]).contains("CODECS=\"avc1.64001f\""));
+}
+
+#[test]
+fn hdr_sources_are_tone_mapped_and_fast_ones_slowed() {
+    let probe = Probe {
+        stream: 0,
+        duration_ms: 1000,
+        width: 3840,
+        height: 2160,
+        frame_rate: Some(240.0),
+        rotation: 0,
+        video_codec: "hevc".into(),
+        audio_codec: None,
+        transfer: Transfer::Hlg,
+        matrix_known: true,
+        dolby_vision_profile: Some(8),
+    };
+    let r = &plan(3840, 2160)[0];
+    let f = filter(&probe, r);
+    assert!(f.starts_with("fps=60,"), "{f}");
+    assert!(f.contains("w=1280:h=720"), "{f}");
+    assert!(f.contains("intent=perceptual"), "{f}");
+    assert!(
+        f.contains(
+            "out_color_matrix=bt709:out_range=tv,format=yuv420p,setparams=color_primaries=bt709"
+        ),
+        "{f}"
+    );
+    let sdr = Probe {
+        transfer: Transfer::Sdr,
+        frame_rate: Some(29.97),
+        ..probe
+    };
+    assert!(!filter(&sdr, r).contains("intent"));
+    assert!(!filter(&sdr, r).starts_with("fps"));
+}
+
+/// A video item as the upload step stores it, processed already.
+async fn video_item(f: &Fixture, album: &str, file: &Path) -> Uuid {
+    let format = file.extension().unwrap().to_str().unwrap();
+    let path = Storage::random_path(format);
+    f.media.storage.put(file, &path).unwrap();
+    let short = crate::api::album_tests::add_item(&f.state.db, album, "video", None).await;
+    let id: Uuid = sqlx::query_scalar("SELECT id FROM media_items WHERE short_id = $1")
+        .bind(&short)
+        .fetch_one(&f.state.db)
+        .await
+        .unwrap();
+    sqlx::query(
+        "INSERT INTO media_files (id, item_id, role, item_version, generation, format, byte_size, storage_target_id, storage_path)
+         VALUES ($1, $2, 'original', 1, 1, $3, 1, $4, $5)",
+    )
+    .bind(crate::db::new_id())
+    .bind(id)
+    .bind(format)
+    .bind(LOCAL_TARGET)
+    .bind(&path)
+    .execute(&f.state.db)
+    .await
+    .unwrap();
+    id
+}
+
+async fn run_encode(f: &Fixture, item: Uuid) -> anyhow::Result<()> {
+    let ctx = JobContext::for_tests(f.state.db.clone(), json!({ "item": item }));
+    encode(ctx, Arc::clone(&f.media)).await
+}
+
+/// The stored rendition files: name → storage path.
+async fn files(db: &PgPool, item: Uuid) -> Vec<(String, String, i32)> {
+    sqlx::query_as(
+        "SELECT name, storage_path, generation FROM media_files
+         WHERE item_id = $1 AND name IS NOT NULL ORDER BY name",
+    )
+    .bind(item)
+    .fetch_all(db)
+    .await
+    .unwrap()
+}
+
+/// Reads a stored file as text.
+fn text(f: &Fixture, files: &[(String, String, i32)], name: &str) -> String {
+    let (_, path, _) = files.iter().find(|(n, _, _)| n == name).unwrap();
+    std::fs::read_to_string(f.media.storage.path(path).unwrap()).unwrap()
+}
+
+/// A rendition's init segment and first segment joined: a playable file.
+fn first_segment(
+    f: &Fixture,
+    files: &[(String, String, i32)],
+    rendition: &str,
+    dir: &Path,
+) -> PathBuf {
+    let read = |name: String| {
+        let (_, path, _) = files.iter().find(|(n, _, _)| *n == name).unwrap();
+        std::fs::read(f.media.storage.path(path).unwrap()).unwrap()
+    };
+    let mut bytes = read(format!("{rendition}/init.mp4"));
+    bytes.extend(read(format!("{rendition}/seg-00000.m4s")));
+    let out = dir.join(format!("{rendition}.mp4"));
+    std::fs::write(&out, bytes).unwrap();
+    out
+}
+
+/// ffprobe's view of a file (trusted test check, outside the sandbox).
+fn probe_file(path: &Path) -> Value {
+    let out = std::process::Command::new("ffprobe")
+        .args([
+            "-v",
+            "error",
+            "-print_format",
+            "json",
+            "-show_streams",
+            "-show_format",
+        ])
+        .arg(path)
+        .output()
+        .unwrap();
+    serde_json::from_slice(&out.stdout).unwrap()
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn a_video_becomes_aligned_hls_renditions_without_metadata(db: PgPool) {
+    let f = fixture(&db);
+    let mut anna = User::new(&f.state, "anna", "editor").await;
+    let album = anna.album("Event").await;
+    let source = tempfile::tempdir().unwrap();
+    let clip = testing::test_video(source.path(), "clip.mp4", 1920, 1080, 9.0);
+    // Recorded on its side, with a location.
+    let video = source.path().join("turned.mov");
+    testing::ffmpeg(&[
+        "-display_rotation",
+        "90",
+        "-i",
+        clip.to_str().unwrap(),
+        "-c",
+        "copy",
+        "-metadata",
+        "location=+48.1370+011.5750/",
+        video.to_str().unwrap(),
+    ]);
+    let id = video_item(&f, &album, &video).await;
+
+    run_encode(&f, id).await.unwrap();
+
+    let stored = files(&db, id).await;
+    let names: Vec<&str> = stored.iter().map(|(n, _, _)| n.as_str()).collect();
+    for name in [
+        "master.m3u8",
+        "720/index.m3u8",
+        "720/init.mp4",
+        "720/seg-00000.m4s",
+        "1080/index.m3u8",
+        "1080/init.mp4",
+    ] {
+        assert!(names.contains(&name), "{name} in {names:?}");
+    }
+    assert!(stored.iter().all(|(_, _, g)| *g == 1));
+
+    let master = text(&f, &stored, "master.m3u8");
+    assert!(master.contains("RESOLUTION=720x1280"), "portrait: {master}");
+    assert!(master.contains("RESOLUTION=1080x1920"), "{master}");
+    assert!(master.contains("mp4a.40.2"), "{master}");
+    let first = master.find("720/index.m3u8").unwrap();
+    assert!(
+        first < master.find("1080/index.m3u8").unwrap(),
+        "smallest first"
+    );
+
+    // The same segment boundaries in every rendition.
+    let durations = |name: &str| -> Vec<String> {
+        text(&f, &stored, name)
+            .lines()
+            .filter(|l| l.starts_with("#EXTINF"))
+            .map(str::to_owned)
+            .collect()
+    };
+    let small = durations("720/index.m3u8");
+    assert_eq!(small, durations("1080/index.m3u8"));
+    assert_eq!(small.len(), 3, "9 s in segments of 4 s: {small:?}");
+    assert!(small[0].starts_with("#EXTINF:4.0"), "{small:?}");
+    assert!(text(&f, &stored, "720/index.m3u8").contains("#EXT-X-MAP:URI=\"init.mp4\""));
+
+    // Upright, BT.709, no rotation flag, nothing from the source's metadata.
+    let init = first_segment(&f, &stored, "1080", source.path());
+    let info = probe_file(&init);
+    let v = &info["streams"][0];
+    assert_eq!(
+        (v["width"].as_u64(), v["height"].as_u64()),
+        (Some(1080), Some(1920))
+    );
+    assert_eq!(v["codec_name"], "h264");
+    assert_eq!(v["profile"], "High");
+    assert_eq!(v["color_transfer"], "bt709");
+    assert!(v.get("side_data_list").is_none(), "no display matrix: {v}");
+    // Laid out by their names, the playlists play: every variant decodes.
+    let layout = tempfile::tempdir().unwrap();
+    for (name, path, _) in &stored {
+        let target = layout.path().join(name);
+        std::fs::create_dir_all(target.parent().unwrap()).unwrap();
+        std::fs::copy(f.media.storage.path(path).unwrap(), target).unwrap();
+    }
+    let master_path = layout.path().join("master.m3u8");
+    testing::ffmpeg(&[
+        "-allowed_extensions",
+        "ALL",
+        "-i",
+        master_path.to_str().unwrap(),
+        "-map",
+        "0",
+        "-f",
+        "null",
+        "-",
+    ]);
+    let tags = testing::exiftool(&["-a", "-G", "-s", init.to_str().unwrap()]);
+    assert!(!tags.contains("GPS") && !tags.contains("48.137"), "{tags}");
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn a_new_encode_replaces_the_old_set(db: PgPool) {
+    let f = fixture(&db);
+    let mut anna = User::new(&f.state, "anna", "editor").await;
+    let album = anna.album("Event").await;
+    let source = tempfile::tempdir().unwrap();
+    let clip = testing::test_video(source.path(), "clip.mp4", 640, 360, 2.0);
+    let id = video_item(&f, &album, &clip).await;
+    run_encode(&f, id).await.unwrap();
+    let first = files(&db, id).await;
+    assert!(first.iter().any(|(n, _, _)| n == "720/index.m3u8"));
+
+    run_encode(&f, id).await.unwrap();
+    let second = files(&db, id).await;
+    assert!(second.iter().all(|(_, _, g)| *g == 2), "{second:?}");
+    assert_eq!(first.len(), second.len());
+    for (name, path, _) in first {
+        assert!(
+            !f.media.storage.path(&path).unwrap().exists(),
+            "old {name} deleted"
+        );
+    }
+}
+
+/// How many files the storage holds, in all its folders.
+fn stored_files(f: &Fixture) -> usize {
+    std::fs::read_dir(&f.media.storage.root)
+        .unwrap()
+        .flatten()
+        .filter(|e| e.path().is_dir())
+        .map(|d| std::fs::read_dir(d.path()).unwrap().count())
+        .sum()
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn a_failed_encode_leaves_no_files(db: PgPool) {
+    let f = fixture(&db);
+    let mut anna = User::new(&f.state, "anna", "editor").await;
+    let album = anna.album("Event").await;
+    let source = tempfile::tempdir().unwrap();
+    // Readable by ffprobe, but its video breaks off after the header.
+    let clip = testing::test_video(source.path(), "clip.mp4", 1920, 1080, 6.0);
+    let bytes = std::fs::read(&clip).unwrap();
+    let broken = source.path().join("broken.mp4");
+    std::fs::write(&broken, &bytes[..bytes.len() / 3]).unwrap();
+    let id = video_item(&f, &album, &broken).await;
+    let before = stored_files(&f);
+
+    let result = run_encode(&f, id).await;
+
+    assert!(files(&db, id).await.is_empty());
+    if result.is_err() {
+        assert_eq!(before, stored_files(&f), "no stored files left behind");
+    }
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn an_hlg_video_is_encoded_as_sdr(db: PgPool) {
+    if !testing::ffmpeg_tone_maps() {
+        return;
+    }
+    let f = fixture(&db);
+    let mut anna = User::new(&f.state, "anna", "editor").await;
+    let album = anna.album("Event").await;
+    let source = tempfile::tempdir().unwrap();
+    let clip = testing::test_hlg_video(source.path(), "hdr.mov", 1280, 720, 2.0);
+    let id = video_item(&f, &album, &clip).await;
+    run_encode(&f, id).await.unwrap();
+    let stored = files(&db, id).await;
+    let info = probe_file(&first_segment(&f, &stored, "720", source.path()));
+    let v = &info["streams"][0];
+    assert_eq!(v["color_transfer"], "bt709");
+    assert_eq!(v["color_primaries"], "bt709");
+    assert_eq!(v["pix_fmt"], "yuv420p");
+    let master = text(&f, &stored, "master.m3u8");
+    assert!(
+        !master.contains("mp4a"),
+        "no audio track, no audio codec: {master}"
+    );
+}
+
+/// A 4K HDR source through every rendition under the default memory limit
+/// per tool run. Slow, so not part of every test run:
+/// `cargo test --bin leafshutter four_k -- --ignored`.
+#[sqlx::test(migrations = "../../migrations")]
+#[ignore = "encodes 4K video for a while"]
+async fn four_k_hdr_fits_the_default_memory_limit(db: PgPool) {
+    if !testing::ffmpeg_tone_maps() {
+        return;
+    }
+    let f = fixture(&db);
+    let mut limits = f.media.limits.get();
+    limits.memory_mib = u64::from((crate::settings::TOOL_MEMORY_MIB.default)());
+    limits.timeout = Duration::from_secs(600);
+    f.media.limits.set(limits);
+    let mut anna = User::new(&f.state, "anna", "editor").await;
+    let album = anna.album("Event").await;
+    let source = tempfile::tempdir().unwrap();
+    let clip = testing::test_hlg_video(source.path(), "uhd.mov", 3840, 2160, 3.0);
+    let id = video_item(&f, &album, &clip).await;
+    let started = std::time::Instant::now();
+    run_encode(&f, id).await.unwrap();
+    eprintln!("4K HDR, 3 s, three renditions: {:?}", started.elapsed());
+    let master = text(&f, &files(&db, id).await, "master.m3u8");
+    assert!(master.contains("RESOLUTION=3840x2160"), "{master}");
+}

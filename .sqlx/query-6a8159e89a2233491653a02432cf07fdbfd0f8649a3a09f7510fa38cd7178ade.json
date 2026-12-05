@@ -1,0 +1,24 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT NOT EXISTS (SELECT 1 FROM media_files f JOIN media_items m ON m.id = f.item_id\n                              WHERE f.item_id = $1 AND f.name = 'master.m3u8' AND f.item_version = m.version)\n              AND NOT EXISTS (SELECT 1 FROM jobs WHERE kind = $2 AND payload->>'item' = $1::text\n                              AND status IN ('queued', 'running'))\n           AS \"needed!\"",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "needed!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "6a8159e89a2233491653a02432cf07fdbfd0f8649a3a09f7510fa38cd7178ade"
+}

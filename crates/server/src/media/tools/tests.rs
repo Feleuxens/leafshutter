@@ -22,6 +22,7 @@ pub(crate) fn limits() -> Limits {
         timeout: Duration::from_secs(20),
         memory_mib: 1024,
         max_pixels: 50_000_000,
+        cpu_seconds: None,
         sandbox,
     }
 }

@@ -3,7 +3,9 @@
 
 pub mod copyright;
 pub mod derivatives;
+pub mod encode;
 pub mod hdr;
+pub mod hls;
 pub mod images;
 pub mod process;
 pub mod sandbox;

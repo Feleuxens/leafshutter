@@ -63,6 +63,16 @@ pub struct Copyright {
     pub usage_terms: Option<String>,
 }
 
+/// A video's HLS stream.
+#[derive(Debug, Serialize, ToSchema)]
+pub struct VideoStream {
+    /// The master playlist; its renditions and segments are relative to it.
+    pub playlist: String,
+    /// Size of the largest rendition, as shown (upright).
+    pub width: i32,
+    pub height: i32,
+}
+
 #[derive(Debug, Serialize, ToSchema)]
 pub struct Photo {
     /// Short ID used in API paths and page URLs.
@@ -81,6 +91,8 @@ pub struct Photo {
     pub copyright: Copyright,
     /// Videos: length in milliseconds.
     pub duration_ms: Option<i32>,
+    /// Videos, once encoded: the HLS stream.
+    pub video: Option<VideoStream>,
     /// For videos, the poster frame.
     pub image: Option<Image>,
     /// Position in the album, from 1.
@@ -135,7 +147,8 @@ pub async fn get_photo(
     let item_id = order[index].0;
 
     let row = sqlx::query!(
-        r#"SELECT kind, title, description, alt_text, captured_at, capture_offset_minutes, duration_ms
+        r#"SELECT kind, title, description, alt_text, captured_at, capture_offset_minutes, duration_ms,
+                  media_key, version
            FROM media_items WHERE id = $1"#,
         item_id
     )
@@ -159,6 +172,23 @@ pub async fn get_photo(
     let image = crate::media::images::for_items(&state.db, &[item_id], state.hdr_delivery().await?)
         .await?
         .remove(&item_id);
+    // The newest complete rendition set of the current version.
+    let video = sqlx::query!(
+        r#"SELECT generation, width AS "width!", height AS "height!" FROM media_files
+           WHERE item_id = $1 AND item_version = $2 AND name = 'master.m3u8'
+             AND width IS NOT NULL AND height IS NOT NULL
+           ORDER BY generation DESC LIMIT 1"#,
+        item_id,
+        row.version,
+    )
+    .fetch_optional(&state.db)
+    .await?
+    .filter(|_| row.kind == "video")
+    .map(|set| VideoStream {
+        playlist: crate::media::hls::url(&row.media_key, row.version, set.generation),
+        width: set.width,
+        height: set.height,
+    });
     let alt = if row.alt_text.trim().is_empty() {
         row.title.clone()
     } else {
@@ -185,6 +215,7 @@ pub async fn get_photo(
             }
         },
         duration_ms: row.duration_ms,
+        video,
         image,
         position: i64::try_from(index).unwrap_or(0) + 1,
         total: i64::try_from(order.len()).unwrap_or(0),

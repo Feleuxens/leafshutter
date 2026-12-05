@@ -434,6 +434,77 @@
   object-fit: contain;
 }
 
+/* A video in the photo view: its poster with a play button, then the
+   player, at the poster's size. */
+.ls-video {
+  position: relative;
+  width: min(100cqw, 100cqh * var(--ar));
+}
+
+.ls-video .ls-photo-picture {
+  width: 100%;
+}
+
+.ls-video-element {
+  display: block;
+  width: 100%;
+  aspect-ratio: var(--ar);
+  background: #000;
+}
+
+.ls-video-play {
+  position: absolute;
+  inset: 50% auto auto 50%;
+  translate: -50% -50%;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: 3.5rem;
+  padding: 0 var(--space-4);
+  border: 0;
+  border-radius: 999px;
+  background: var(--badge-on-photo-bg);
+  color: var(--on-photo);
+  font-family: var(--font-mono);
+  font-size: 0.875rem;
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+}
+
+.ls-video-play .ls-icon {
+  width: 1.5rem;
+  height: 1.5rem;
+}
+
+.ls-video-play:focus-visible {
+  outline: 2px solid var(--on-photo);
+  outline-offset: 3px;
+}
+
+.ls-video-quality {
+  position: absolute;
+  inset-block-start: var(--space-2);
+  inset-inline-end: var(--space-2);
+}
+
+.ls-video-quality select {
+  min-height: 2rem;
+  padding: 0 var(--space-2);
+  border: 0;
+  border-radius: var(--radius-badge);
+  background: var(--badge-on-photo-bg);
+  color: var(--on-photo);
+  font-family: var(--font-mono);
+  font-size: 0.75rem;
+}
+
+.ls-video-note {
+  margin: var(--space-2) 0 0;
+  color: var(--text-muted);
+  font-size: 0.875rem;
+  text-align: center;
+}
+
 .ls-photo-arrow {
   position: absolute;
   inset-block-start: 50%;

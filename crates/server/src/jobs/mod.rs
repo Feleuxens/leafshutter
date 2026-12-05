@@ -24,6 +24,9 @@ pub use worker::{WorkerConfig, run};
 /// admin area (which shows them without a running worker).
 pub const STANDARD_CONCURRENCY: &[(&str, usize)] = &[
     (crate::uploads::accept::PROCESS_MEDIA, 2),
+    // Encodes take long and use every core: one at a time, so photos and
+    // posters keep being processed meanwhile.
+    (crate::media::encode::ENCODE_VIDEO, 1),
     (crate::avatars::PROCESS_AVATAR, 1),
     (crate::mail::SEND_EMAIL, 1),
     (crate::branding::PROCESS_BRANDING, 1),
@@ -135,6 +138,17 @@ impl Registry {
             {
                 let media = Arc::clone(&media);
                 move |ctx| crate::media::process::process(ctx, Arc::clone(&media))
+            },
+        );
+        registry.register(
+            crate::media::encode::ENCODE_VIDEO,
+            KindConfig {
+                concurrency: concurrency(crate::media::encode::ENCODE_VIDEO),
+                max_attempts: 2,
+            },
+            {
+                let media = Arc::clone(&media);
+                move |ctx| crate::media::encode::encode(ctx, Arc::clone(&media))
             },
         );
         registry.register(

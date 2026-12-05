@@ -18,6 +18,9 @@ pub struct Limits {
     pub memory_mib: u64,
     /// Largest image accepted, in pixels, checked before decoding.
     pub max_pixels: u64,
+    /// CPU time per tool run, when it differs from `timeout`: encoders use
+    /// several cores, so they spend more CPU time than wall-clock time.
+    pub cpu_seconds: Option<u64>,
     /// The `leafshutter` binary, which provides the `sandbox` subcommand.
     pub sandbox: PathBuf,
 }
@@ -31,6 +34,7 @@ impl Default for Limits {
             )),
             memory_mib: u64::from((crate::settings::TOOL_MEMORY_MIB.default)()),
             max_pixels: u64::from((crate::settings::MAX_MEGAPIXELS.default)()) * 1_000_000,
+            cpu_seconds: None,
             sandbox: std::env::current_exe().unwrap_or_else(|_| PathBuf::from("leafshutter")),
         }
     }
@@ -90,6 +94,24 @@ const MAX_OUTPUT: u64 = 64 * 1024 * 1024;
 
 /// Runs a tool in the sandbox and returns its standard output.
 pub async fn run(limits: &Limits, run: Run<'_>) -> Result<Vec<u8>, ToolError> {
+    execute(limits, run, None).await
+}
+
+/// Runs a tool in the sandbox and sends each line of its standard output as
+/// it comes, for tools that report progress (`ffmpeg -progress pipe:1`).
+pub async fn run_streaming(
+    limits: &Limits,
+    run: Run<'_>,
+    lines: tokio::sync::mpsc::UnboundedSender<String>,
+) -> Result<(), ToolError> {
+    execute(limits, run, Some(lines)).await.map(|_| ())
+}
+
+async fn execute(
+    limits: &Limits,
+    run: Run<'_>,
+    lines: Option<tokio::sync::mpsc::UnboundedSender<String>>,
+) -> Result<Vec<u8>, ToolError> {
     let mut command = Command::new(&limits.sandbox);
     command.arg("sandbox");
     for file in &run.read {
@@ -101,7 +123,13 @@ pub async fn run(limits: &Limits, run: Run<'_>) -> Result<Vec<u8>, ToolError> {
         .arg("--memory-mib")
         .arg(limits.memory_mib.to_string())
         .arg("--cpu-seconds")
-        .arg(limits.timeout.as_secs().max(1).to_string())
+        .arg(
+            limits
+                .cpu_seconds
+                .unwrap_or(limits.timeout.as_secs())
+                .max(1)
+                .to_string(),
+        )
         .arg("--")
         .arg(run.program)
         .args(&run.args)
@@ -114,6 +142,9 @@ pub async fn run(limits: &Limits, run: Run<'_>) -> Result<Vec<u8>, ToolError> {
         .env("VIPS_BLOCK_UNTRUSTED", "1")
         .env("HOME", run.write)
         .env("TMPDIR", run.write)
+        // glibc reserves address space for a malloc arena per thread; with
+        // many threads that alone can exceed the memory limit.
+        .env("MALLOC_ARENA_MAX", "2")
         .current_dir(run.write)
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
@@ -130,8 +161,26 @@ pub async fn run(limits: &Limits, run: Run<'_>) -> Result<Vec<u8>, ToolError> {
 
     let work = async {
         let (mut out, mut err) = (Vec::new(), Vec::new());
-        let (a, b) = tokio::join!(stdout.read_to_end(&mut out), stderr.read_to_end(&mut err));
-        a.and(b)?;
+        let read_out = async {
+            match &lines {
+                None => stdout.read_to_end(&mut out).await.map(|_| ()),
+                Some(sender) => {
+                    let mut reader = tokio::io::BufReader::new(&mut stdout);
+                    let mut line = String::new();
+                    loop {
+                        line.clear();
+                        if tokio::io::AsyncBufReadExt::read_line(&mut reader, &mut line).await? == 0
+                        {
+                            break Ok(());
+                        }
+                        // The receiver may have stopped listening; the tool goes on.
+                        let _ = sender.send(line.trim_end().to_owned());
+                    }
+                }
+            }
+        };
+        let (a, b) = tokio::join!(read_out, stderr.read_to_end(&mut err));
+        a.and(b.map(|_| ()))?;
         let status = child.wait().await?;
         Ok::<_, std::io::Error>((status, out, err))
     };

@@ -1561,6 +1561,7 @@ export interface components {
             title: string;
             /** Format: int64 */
             total: number;
+            video?: components["schemas"]["VideoStream"] | null;
         };
         /** @description Metadata a visitor may see. Every field the album's policy hides is null. */
         PhotoMetadata: {
@@ -1960,6 +1961,18 @@ export interface components {
             /** @description `owner`, `admin`, `editor` or `viewer`. */
             role: string;
             username: string;
+        };
+        /** @description A video's HLS stream. */
+        VideoStream: {
+            /** Format: int32 */
+            height: number;
+            /** @description The master playlist; its renditions and segments are relative to it. */
+            playlist: string;
+            /**
+             * Format: int32
+             * @description Size of the largest rendition, as shown (upright).
+             */
+            width: number;
         };
         /**
          * @description An album's visibility level.

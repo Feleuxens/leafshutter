@@ -11,6 +11,7 @@ import { metadataRows } from '../../lib/photo';
 import { LineIcon } from '../ui/LineIcon';
 import { Picture } from '../ui/Picture';
 import { ShareButton } from './ShareButton';
+import { VideoPlayer } from './VideoPlayer';
 
 export type Photo = components['schemas']['Photo'];
 
@@ -33,6 +34,8 @@ interface Props {
 }
 
 const SWIPE = 50;
+/** Height of a video's own control bar, where swipes don't navigate. */
+const CONTROLS = 72;
 
 export function PhotoView({ photo, albumTitle, links, lang, onClose, onPrevious, onNext }: Props) {
   const [details, setDetails] = useState(false);
@@ -52,7 +55,8 @@ export function PhotoView({ photo, albumTitle, links, lang, onClose, onPrevious,
     const onKey = (event: KeyboardEvent) => {
       if (event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey) return;
       const target = event.target as HTMLElement | null;
-      if (target?.closest('input, textarea, select')) return;
+      // A focused video uses the arrow keys to seek.
+      if (target?.closest('input, textarea, select, video')) return;
       const go = (handler: (() => void) | undefined, href: string | undefined) => {
         if (handler) handler();
         else if (href) window.location.assign(href);
@@ -76,6 +80,15 @@ export function PhotoView({ photo, albumTitle, links, lang, onClose, onPrevious,
 
   function onTouchStart(event: TouchEvent) {
     const t0 = event.touches[0];
+    // A video's own controls sit along its bottom edge: dragging there seeks.
+    const target = event.target as HTMLElement;
+    if (target instanceof HTMLVideoElement) {
+      const rect = target.getBoundingClientRect();
+      if (t0.clientY > rect.bottom - CONTROLS) {
+        touch.current = null;
+        return;
+      }
+    }
     touch.current = { x: t0.clientX, y: t0.clientY };
   }
 
@@ -134,13 +147,24 @@ export function PhotoView({ photo, albumTitle, links, lang, onClose, onPrevious,
         </div>
 
         <div className="ls-photo-frame" style={{ '--ar': ratio } as React.CSSProperties}>
-          <Picture
-            image={photo.image}
-            alt={photo.alt}
-            sizes="(max-width: 60rem) 100vw, calc(100vw - 20rem)"
-            eager
-            className="ls-photo-picture"
-          />
+          {photo.kind === 'video' ? (
+            <VideoPlayer
+              key={photo.id}
+              lang={lang}
+              stream={photo.video}
+              image={photo.image}
+              alt={photo.alt}
+              durationMs={photo.duration_ms}
+            />
+          ) : (
+            <Picture
+              image={photo.image}
+              alt={photo.alt}
+              sizes="(max-width: 60rem) 100vw, calc(100vw - 20rem)"
+              eager
+              className="ls-photo-picture"
+            />
+          )}
         </div>
 
         {links.previous && (

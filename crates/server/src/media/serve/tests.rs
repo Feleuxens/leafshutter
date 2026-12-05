@@ -24,14 +24,19 @@ async fn photo(f: &Fixture, album: &str) -> (String, String) {
     (short, url(&key, 1, 1, "400", "jpeg", false))
 }
 
-struct Reply {
-    status: StatusCode,
-    headers: axum::http::HeaderMap,
-    body: Vec<u8>,
+pub(crate) struct Reply {
+    pub status: StatusCode,
+    pub headers: axum::http::HeaderMap,
+    pub body: Vec<u8>,
 }
 
 /// Requests a media URL, as an anonymous visitor or with a user's cookies.
-async fn fetch(f: &Fixture, user: Option<&User>, url: &str, extra: &[(&str, &str)]) -> Reply {
+pub(crate) async fn fetch(
+    f: &Fixture,
+    user: Option<&User>,
+    url: &str,
+    extra: &[(&str, &str)],
+) -> Reply {
     let mut request = Request::builder().method(Method::GET).uri(url);
     if let Some(user) = user {
         let cookie = user

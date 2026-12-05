@@ -119,15 +119,16 @@ These apply to the worker. Each can also be changed under
 
 | Variable | Default | Example | What it does |
 |---|---|---|---|
-| `LEAFSHUTTER_WORKER_CONCURRENCY` | `process_media=2`, every other kind `1` | `process_media=4,send_email=1` | Jobs of each kind the worker runs at the same time. Kinds: `process_media`, `process_avatar`, `process_branding`, `send_email`. Kinds you list are fixed; the others stay editable. |
-| `LEAFSHUTTER_TOOL_TIMEOUT` | `120` | `300` | Seconds one run of `vips`, `exiftool` or another media tool may take before it is stopped. |
-| `LEAFSHUTTER_TOOL_MEMORY_MIB` | `2048` | `4096` | Memory one tool run may use, in MiB. Enforced on Linux. |
+| `LEAFSHUTTER_WORKER_CONCURRENCY` | `process_media=2`, every other kind `1` | `process_media=4,send_email=1` | Jobs of each kind the worker runs at the same time. Kinds: `process_media`, `encode_video`, `process_avatar`, `process_branding`, `send_email`. Kinds you list are fixed; the others stay editable. |
+| `LEAFSHUTTER_TOOL_TIMEOUT` | `120` | `300` | Seconds one run of `vips`, `exiftool` or another media tool may take before it is stopped. Video encodes get this plus 30 seconds per second of video. |
+| `LEAFSHUTTER_TOOL_MEMORY_MIB` | `2048` | `4096` | Memory one tool run may use, in MiB. Enforced on Linux. Below `3072`, videos larger than 1080p are encoded with fewer threads, which is slower. |
 | `LEAFSHUTTER_MAX_PIXELS` | `200000000` | `100000000` | Largest image accepted, in pixels, checked before any tool decodes it. |
 | `LEAFSHUTTER_WORKER_SHUTDOWN_GRACE` | `30` | `120` | Seconds running jobs may take to finish when the worker stops. After that they are cancelled and go back to the queue. |
 
-If photos fail with a message that a tool took too long or reached its memory
-limit, raise the timeout or the memory, or let the worker run fewer
-`process_media` jobs at once.
+If photos or videos fail with a message that a tool took too long or reached
+its memory limit, raise the timeout or the memory, or let the worker run fewer
+`process_media` jobs at once. Each `encode_video` job uses every core it can,
+so keep it at `1` unless the server has many.
 
 ## Logging
 

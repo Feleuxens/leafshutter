@@ -43,7 +43,7 @@ struct MediaFile {
     trashed: bool,
 }
 
-fn not_found() -> Response {
+pub(crate) fn not_found() -> Response {
     let mut response = StatusCode::NOT_FOUND.into_response();
     response
         .headers_mut()
@@ -178,37 +178,91 @@ async fn respond(
         return Ok(not_found());
     };
 
-    let effective = parse_visibility(&found.effective_visibility);
-    // Album sharing (v1) isn't there yet.
-    let allowed_for = |actor: Option<&Actor<Uuid>>| {
+    let access = Access {
+        owner_id: found.owner_id,
+        visibility: parse_visibility(&found.effective_visibility),
+        locked: found.effective_locked,
+        trashed: found.trashed,
+    };
+    if !allowed(state, &access, headers).await? {
+        return Ok(not_found());
+    }
+    let file = StoredFile {
+        id: found.file_id,
+        storage_path: found.storage_path,
+        byte_size: found.byte_size,
+    };
+    deliver(state, &file, mime, access.public(), method, headers).await
+}
+
+/// Who may load an item's files: its album's stored effective settings.
+#[derive(Debug, Clone)]
+pub(crate) struct Access {
+    pub owner_id: Uuid,
+    pub visibility: Visibility,
+    pub locked: bool,
+    pub trashed: bool,
+}
+
+impl Access {
+    pub fn allows(&self, actor: Option<&Actor<Uuid>>) -> bool {
+        // Album sharing (v1) isn't there yet.
         can_load_media(
-            effective,
-            found.effective_locked,
-            found.trashed,
-            &found.owner_id,
+            self.visibility,
+            self.locked,
+            self.trashed,
+            &self.owner_id,
             &viewer(actor),
             false,
         )
-    };
-    // Whatever anyone may load needs no session: a signed-in user never may
-    // less. Only otherwise does the request's session count, so photos of
-    // public and unlisted albums cost no session lookup.
-    if !allowed_for(None) {
-        let jar = CookieJar::from_headers(headers);
-        let user = crate::auth::session_from_jar(state, &jar).await?;
-        let actor = user
-            .as_ref()
-            .map(SessionUser::actor)
-            .transpose()
-            .ok()
-            .flatten();
-        if !allowed_for(actor.as_ref()) {
-            return Ok(not_found());
-        }
     }
 
-    let public = effective == Visibility::Public && !found.effective_locked;
-    let etag = format!("\"{}\"", found.file_id.simple());
+    /// Anyone may load it, without a session: shared caches may keep it.
+    pub fn public(&self) -> bool {
+        self.visibility == Visibility::Public && !self.locked && !self.trashed
+    }
+}
+
+/// Whether the request may load files with `access`. Whatever anyone may
+/// load needs no session: a signed-in user never may less. Only otherwise
+/// does the request's session count, so files of public and unlisted albums
+/// cost no session lookup.
+pub(crate) async fn allowed(
+    state: &AppState,
+    access: &Access,
+    headers: &HeaderMap,
+) -> anyhow::Result<bool> {
+    if access.allows(None) {
+        return Ok(true);
+    }
+    let jar = CookieJar::from_headers(headers);
+    let user = crate::auth::session_from_jar(state, &jar).await?;
+    let actor = user
+        .as_ref()
+        .map(SessionUser::actor)
+        .transpose()
+        .ok()
+        .flatten();
+    Ok(access.allows(actor.as_ref()))
+}
+
+/// A stored file to send.
+pub(crate) struct StoredFile {
+    pub id: Uuid,
+    pub storage_path: String,
+    pub byte_size: i64,
+}
+
+/// Sends a file the request may load: cache headers, ETag, ranges.
+pub(crate) async fn deliver(
+    state: &AppState,
+    file: &StoredFile,
+    mime: &'static str,
+    public: bool,
+    method: &Method,
+    headers: &HeaderMap,
+) -> anyhow::Result<Response> {
+    let etag = format!("\"{}\"", file.id.simple());
     let mut base = HeaderMap::new();
     base.insert(header::CONTENT_TYPE, HeaderValue::from_static(mime));
     base.insert(header::ETAG, HeaderValue::from_str(&etag)?);
@@ -235,16 +289,16 @@ async fn respond(
         return Ok((StatusCode::NOT_MODIFIED, base).into_response());
     }
 
-    let path = state.storage.path(&found.storage_path)?;
+    let path = state.storage.path(&file.storage_path)?;
     let mut opened = match tokio::fs::File::open(&path).await {
         Ok(f) => f,
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
-            tracing::warn!(file = %found.file_id, "a media file is missing from storage");
+            tracing::warn!(file = %file.id, "a media file is missing from storage");
             return Ok(not_found());
         }
         Err(e) => return Err(e.into()),
     };
-    let length = u64::try_from(found.byte_size)?;
+    let length = u64::try_from(file.byte_size)?;
 
     let (status, start, count) = match byte_range(headers, length) {
         None => (StatusCode::OK, 0, length),
@@ -273,4 +327,4 @@ async fn respond(
 }
 
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;

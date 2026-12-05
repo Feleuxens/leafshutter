@@ -136,12 +136,13 @@ async fn processing_reads_and_keeps_all_metadata(db: PgPool) {
     assert_eq!(normalized["camera_serial"], "SERIAL-CAMERA-123");
     assert_eq!(normalized["gps"]["latitude"], 50.9375);
 
-    let (w, h): (Option<i32>, Option<i32>) =
-        sqlx::query_as("SELECT width, height FROM media_files WHERE item_id = $1")
-            .bind(id)
-            .fetch_one(&db)
-            .await
-            .unwrap();
+    let (w, h): (Option<i32>, Option<i32>) = sqlx::query_as(
+        "SELECT width, height FROM media_files WHERE item_id = $1 AND role = 'original'",
+    )
+    .bind(id)
+    .fetch_one(&db)
+    .await
+    .unwrap();
     assert_eq!((w, h), (Some(640), Some(480)));
     let (creator, notice, processed): (
         Option<String>,
@@ -604,4 +605,39 @@ async fn an_hlg_video_is_recorded_as_hdr(db: PgPool) {
             .unwrap();
     assert_eq!(hdr.as_deref(), Some("hlg"));
     assert!(!derivatives(&db, id, 1).await.is_empty());
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn a_processed_video_queues_one_encode(db: PgPool) {
+    let f = fixture(&db);
+    let mut anna = User::new(&f.state, "anna", "editor").await;
+    let album = anna.album("Event").await;
+    let source = tempfile::tempdir().unwrap();
+    let clip = testing::test_video(source.path(), "clip.mp4", 320, 240, 2.0);
+    let id = video_from(&f, &album, &clip).await;
+    let encodes = || async {
+        sqlx::query_scalar::<_, i64>(
+            "SELECT count(*) FROM jobs WHERE kind = 'encode_video' AND payload->>'item' = $1::text",
+        )
+        .bind(id)
+        .fetch_one(&db)
+        .await
+        .unwrap()
+    };
+
+    run_job(&f, id).await.unwrap();
+    assert_eq!(encodes().await, 1);
+
+    // A new poster moment runs processing again, but the encode is waiting.
+    run_job(&f, id).await.unwrap();
+    assert_eq!(encodes().await, 1);
+
+    // Once encoded, a new poster needs no new encode.
+    sqlx::query("DELETE FROM jobs").execute(&db).await.unwrap();
+    let ctx = JobContext::for_tests(db.clone(), json!({ "item": id }));
+    crate::media::encode::encode(ctx, Arc::clone(&f.media))
+        .await
+        .unwrap();
+    run_job(&f, id).await.unwrap();
+    assert_eq!(encodes().await, 0);
 }

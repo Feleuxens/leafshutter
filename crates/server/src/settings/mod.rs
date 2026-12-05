@@ -139,6 +139,34 @@ pub const MAX_VIDEO_MINUTES: Setting<u32> = Setting {
     check: |&v| whole_number_between(1, 600, v),
 };
 
+/// The renditions videos are encoded to, by name.
+pub const RENDITIONS: [&str; 3] = ["720", "1080", "2160"];
+
+/// The highest video bitrate of each rendition, in kbit/s. Encoding aims for
+/// a constant quality and stays below this; HLS players see the peak each
+/// rendition actually reached.
+pub const VIDEO_BITRATES: Setting<std::collections::BTreeMap<String, u32>> = Setting {
+    key: "media.video_bitrates_kbps",
+    description: "Highest video bitrate per rendition in kbit/s, for example {\"720\": 3500, \"1080\": 7000, \"2160\": 16000}",
+    default: || {
+        [("720", 3500), ("1080", 7000), ("2160", 16000)]
+            .into_iter()
+            .map(|(k, v)| (k.to_owned(), v))
+            .collect()
+    },
+    check: |rates| {
+        for (name, &kbps) in rates {
+            if !RENDITIONS.contains(&name.as_str()) {
+                return Err(format!(
+                    "{name:?} is not a rendition; use 720, 1080 or 2160"
+                ));
+            }
+            whole_number_between(300, 100_000, kbps).map_err(|m| format!("{name}: {m}"))?;
+        }
+        Ok(())
+    },
+};
+
 /// The largest video accepted: its long edge in pixels (3840 is 4K UHD).
 pub const MAX_VIDEO_LONG_EDGE: Setting<u32> = Setting {
     key: "uploads.max_video_long_edge",
@@ -749,6 +777,7 @@ pub static ALL: &[&dyn Definition] = &[
     &MAX_VIDEO_MEGABYTES,
     &MAX_VIDEO_MINUTES,
     &MAX_VIDEO_LONG_EDGE,
+    &VIDEO_BITRATES,
 ];
 
 /// Stored values read at one moment; see [`Settings::snapshot`].

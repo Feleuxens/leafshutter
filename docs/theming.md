@@ -139,6 +139,7 @@ has `aria-current="page"`, the selected filter chip `aria-current="true"` or
 | `.ls-photo-view`, `.ls-photo-stage`, `.ls-photo-frame` | The layout: photo area and frame |
 | `.ls-photo-bar`, `.ls-photo-position`, `.ls-photo-arrow` | Close, position and arrows |
 | `.ls-photo-info`, `.ls-photo-title`, `.ls-photo-meta`, `.ls-photo-copyright` | The info panel; on phones a bottom sheet |
+| `.ls-video`, `.ls-video-play`, `.ls-video-element`, `.ls-video-quality`, `.ls-video-note` | A video: its poster with the play button, the player, the quality menu, and notes such as "still being prepared" |
 
 ## Example
 

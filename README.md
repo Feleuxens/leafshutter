@@ -25,6 +25,13 @@ behind your reverse proxy and sign in as the owner.
   can be regenerated at any time.
 - Copyright details from the site settings travel with every photo.
 
+**Videos**
+
+- Upload MP4, MOV, MKV and WebM videos. They stream in every browser and
+  adapt to the visitor's connection, from 720p up to 4K.
+- HDR videos from iPhones and cameras are tone-mapped for every screen, so
+  they keep their brightness and colours.
+
 **Albums and sharing**
 
 - Nest albums in sub-albums, choose a cover and a sort order.
@@ -62,16 +69,17 @@ explains why.
 
 ## Guides
 
-| I want to…                                      | Read                                          |
-| ----------------------------------------------- | --------------------------------------------- |
-| Install Leafshutter with Docker Compose         | [Install Leafshutter](docs/install.md)        |
-| Set up Caddy, nginx or Traefik in front of it   | [Reverse proxy](docs/reverse-proxy.md)        |
-| Look up an environment variable                 | [Configuration reference](docs/configuration.md) |
-| Back up my photos and restore them              | [Back up and restore](docs/backups.md)        |
-| Move to a new release, or go back               | [Update Leafshutter](docs/updates.md)         |
-| Choose an image tag or publish a release        | [Releases](docs/releases.md)                  |
-| Change the look with custom CSS                 | [Theming reference](docs/theming.md)          |
-| Run Leafshutter from source and contribute      | [Development](docs/development.md)            |
+| I want to…                                    | Read                                             |
+| --------------------------------------------- | ------------------------------------------------ |
+| Install Leafshutter with Docker Compose       | [Install Leafshutter](docs/install.md)           |
+| Set up Caddy, nginx or Traefik in front of it | [Reverse proxy](docs/reverse-proxy.md)           |
+| Look up an environment variable               | [Configuration reference](docs/configuration.md) |
+| Check which photo and video files work        | [Supported formats](docs/formats.md)             |
+| Back up my photos and restore them            | [Back up and restore](docs/backups.md)           |
+| Move to a new release, or go back             | [Update Leafshutter](docs/updates.md)            |
+| Choose an image tag or publish a release      | [Releases](docs/releases.md)                     |
+| Change the look with custom CSS               | [Theming reference](docs/theming.md)             |
+| Run Leafshutter from source and contribute    | [Development](docs/development.md)               |
 
 ## Reference
 

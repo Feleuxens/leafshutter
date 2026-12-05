@@ -1,0 +1,61 @@
+# Supported formats
+
+This page lists the photo and video files you can upload, and what
+Leafshutter makes from each of them. Use it to check whether a file will
+work before you upload it, and what visitors will get.
+
+Leafshutter recognizes a file by its content, not by its name. The original
+is always kept as you uploaded it; everything listed under "What visitors
+get" is made from it and can be made again at any time.
+
+## Photos
+
+Every photo gets web versions in each configured size that isn't larger than
+the original (by default 400, 800, 1600, 2400 and 3200 pixels on the long
+edge), in AVIF, WebP and JPEG. It also gets one JPEG preview for link
+previews and a tiny blurred placeholder that shows while the photo loads.
+
+| You upload | Recognized as | What visitors get | Notes |
+|---|---|---|---|
+| JPEG, PNG, WebP, AVIF, HEIC/HEIF, TIFF | SDR photo | Web versions in AVIF, WebP and JPEG | sRGB and Display P3 stay as they are. Adobe RGB, ProPhoto and other wide gamuts become Display P3. Photos without a colour profile are treated as sRGB. |
+| JPEG or HEIC with an Apple gain map (iPhone, Photomator) | HDR photo | The SDR web versions, plus an HDR gain-map JPEG in every size | The gain map is converted to the ISO 21496-1 format that browsers read. The SDR versions come from the photo's own SDR image. |
+| JPEG with an Ultra HDR or ISO 21496-1 gain map | HDR photo | The SDR web versions, plus an HDR gain-map JPEG in every size | The gain map is kept as it is. |
+| HEIC or AVIF with PQ or HLG and no gain map | HDR photo | Tone-mapped SDR web versions, plus an HDR gain-map JPEG in every size | libultrahdr tone-maps the SDR image and computes the gain map. |
+| Other HDR encodings, such as an HDR PNG or a gain map inside AVIF | SDR photo | Web versions in AVIF, WebP and JPEG | No HDR version. |
+| Camera RAW (CR2, CR3, DNG, NEF, ARW, ORF, RW2, RAF, X3F and others), SVG | Not accepted | — | The upload is refused with a message. Export RAW files as JPEG, HEIC or TIFF first. |
+
+HDR displays get the gain-map JPEG; every other display gets the SDR
+versions. To send everyone the SDR versions, turn off **Settings → Site →
+Show HDR photos in HDR on HDR displays**. For single photos, select them in
+the album and choose **Always in SDR**.
+
+Downloads of originals, and full-resolution JPEGs of HEIC photos, aren't
+available yet.
+
+## Videos
+
+Every video gets a poster: one frame, one second in by default, which shows in
+the album grid. Editors can choose another moment in the album's photo list.
+The poster gets the same sizes and formats as an SDR photo.
+
+Every video is also encoded for streaming (HLS): H.264 High video with AAC
+stereo audio, in renditions that fit 1280 × 720, 1920 × 1080 and
+3840 × 2160 (turned for portrait videos), never larger than the original. The
+player picks the rendition that suits the connection, and visitors can choose
+one themselves.
+
+| You upload | Recognized as | What visitors get | Notes |
+|---|---|---|---|
+| MP4, M4V or MOV with H.264, HEVC, AV1, ProRes or another codec FFmpeg decodes | SDR video | Poster, and H.264 renditions up to the original's size | The video is turned upright. Frame rates above 60 are reduced to 60. Any audio FFmpeg reads becomes AAC stereo. |
+| MKV or WebM with VP8, VP9, AV1, H.264 or HEVC | SDR video | Poster, and H.264 renditions up to the original's size | As above. |
+| HLG video (iPhone HDR), with or without Dolby Vision 8.4 | HDR video | Tone-mapped SDR poster, and SDR renditions | Tone-mapped with libplacebo's curve in FFmpeg, so highlights keep detail and colours don't turn grey. |
+| PQ video (HDR10), with or without Dolby Vision 8.1 | HDR video | Tone-mapped SDR poster, and SDR renditions | As above, using the mastering display's brightness when the file states it. |
+| Dolby Vision profile 5 | HDR video | Poster and SDR renditions | The colours may be wrong: the tone mapping doesn't apply Dolby Vision's own colour data. |
+| Videos longer than 15 minutes or larger than 4096 pixels on the long edge | Not accepted | — | Processing fails with a message that names the limit. An admin can raise both limits. |
+
+Videos keep none of their metadata in the streaming renditions: no location,
+no device names, no creation time. Like a photo's, the original's metadata is
+kept privately, and visitors see only what the album shows.
+
+HDR renditions for HDR displays and hardware-accelerated encoding are
+planned, not yet available.

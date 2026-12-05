@@ -342,6 +342,9 @@ pub struct MediaChanges {
     /// Show HDR photos in HDR (on HDR displays) or always in SDR. Has no
     /// effect on SDR photos.
     pub hdr: Option<bool>,
+    /// A category's slug to set on them, `none` for no category (whatever
+    /// their album's default), or an empty string for their album's default.
+    pub category: Option<String>,
 }
 
 #[derive(Debug, Deserialize, ToSchema)]
@@ -396,6 +399,13 @@ pub async fn edit_batch(
             "items: change at most 2000 at once".into(),
         ));
     }
+    // (category, none): a category, no category, or the album's.
+    let category: Option<(Option<Uuid>, bool)> = match changes.category.as_deref() {
+        None => None,
+        Some("") => Some((None, false)),
+        Some("none") => Some((None, true)),
+        Some(slug) => Some((Some(super::albums::category_id(&state, slug).await?), false)),
+    };
     // The target album: the user must be allowed to add photos to it.
     let target = match &changes.album {
         Some(album) => Some(album_for(&state, &user, album, AlbumAction::ManageMedia).await?),
@@ -411,12 +421,18 @@ pub async fn edit_batch(
             let mut tx = state.db.begin().await?;
             sqlx::query!(
                 "UPDATE media_items SET title = coalesce($2, title), description = coalesce($3, description),
-                        hdr_enabled = coalesce($4, hdr_enabled), updated_at = now()
+                        hdr_enabled = coalesce($4, hdr_enabled),
+                        category_id = CASE WHEN $5 THEN $6 ELSE category_id END,
+                        category_none = CASE WHEN $5 THEN $7 ELSE category_none END,
+                        updated_at = now()
                  WHERE id = $1",
                 item.id,
                 changes.title.as_deref().map(str::trim),
                 changes.description.as_deref(),
                 changes.hdr,
+                category.is_some(),
+                category.and_then(|c| c.0),
+                category.is_some_and(|c| c.1),
             )
             .execute(&mut *tx)
             .await?;

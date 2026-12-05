@@ -238,6 +238,297 @@
         }
       }
     },
+    "/api/v1/admin/categories": {
+      "get": {
+        "tags": [
+          "admin"
+        ],
+        "summary": "Every category, for admins and for editors choosing one.",
+        "operationId": "list_managed_categories",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ManagedCategory"
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "admin"
+        ],
+        "summary": "Creates a category at the end of the order.",
+        "operationId": "create_category",
+        "parameters": [
+          {
+            "name": "X-CSRF-Token",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NewCategory"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ManagedCategory"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The slug is taken",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/categories/order": {
+      "put": {
+        "tags": [
+          "admin"
+        ],
+        "summary": "Puts the categories in a new order.",
+        "operationId": "order_categories",
+        "parameters": [
+          {
+            "name": "X-CSRF-Token",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CategoryOrder"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ManagedCategory"
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Not every category, or unknown ones",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/categories/{slug}": {
+      "delete": {
+        "tags": [
+          "admin"
+        ],
+        "summary": "Deletes a category. Albums lose it as their default; photos that had it\nset go back to their album's default.",
+        "operationId": "delete_category",
+        "parameters": [
+          {
+            "name": "slug",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "X-CSRF-Token",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {},
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      },
+      "patch": {
+        "tags": [
+          "admin"
+        ],
+        "summary": "Changes a category's names, descriptions, slug or cover.",
+        "operationId": "update_category",
+        "parameters": [
+          {
+            "name": "slug",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "X-CSRF-Token",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CategoryChanges"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ManagedCategory"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The slug is taken",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/admin/email": {
       "get": {
         "tags": [
@@ -1843,6 +2134,18 @@
               "format": "int32",
               "minimum": 0
             }
+          },
+          {
+            "name": "category",
+            "in": "query",
+            "description": "Only albums with photos of this category (its slug).",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
           }
         ],
         "responses": {
@@ -2962,6 +3265,147 @@
         }
       }
     },
+    "/api/v1/categories": {
+      "get": {
+        "tags": [
+          "categories"
+        ],
+        "summary": "Categories with photos from public albums, in their order.",
+        "operationId": "list_categories",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Category"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/categories/{slug}": {
+      "get": {
+        "tags": [
+          "categories"
+        ],
+        "summary": "One category. Answers 404 for an unknown slug and for a category without\nphotos from public albums, so its page shows nothing private exists.",
+        "operationId": "get_category",
+        "parameters": [
+          {
+            "name": "slug",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Category"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/categories/{slug}/media": {
+      "get": {
+        "tags": [
+          "categories"
+        ],
+        "summary": "A category's photos and videos from public albums, newest first.",
+        "operationId": "list_category_media",
+        "parameters": [
+          {
+            "name": "slug",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "description": "Entries to skip.",
+            "required": false,
+            "schema": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "format": "int32",
+              "minimum": 0
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "description": "Entries to return, at most 200. Without it, all.",
+            "required": false,
+            "schema": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "format": "int32",
+              "minimum": 0
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "headers": {
+              "x-total-count": {
+                "schema": {
+                  "type": "integer",
+                  "format": "int64"
+                },
+                "description": "All photos of the category visitors see"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/CategoryItem"
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/invites/{token}": {
       "get": {
         "tags": [
@@ -3869,6 +4313,13 @@
             "type": "string",
             "format": "date-time"
           },
+          "default_category": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Slug of the category its photos have unless set otherwise."
+          },
           "description": {
             "type": "string"
           },
@@ -3980,6 +4431,13 @@
             ],
             "description": "Short ID of a photo in this album, or null for the first in sort order."
           },
+          "default_category": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Slug of the category its photos have unless set otherwise, or null\nfor none."
+          },
           "description": {
             "type": [
               "string",
@@ -4090,6 +4548,20 @@
             ],
             "format": "date-time"
           },
+          "category": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Slug of its effective category: its own, otherwise the album's."
+          },
+          "category_set": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "The photo has its own choice, a category or none, instead of its\nalbum's default. Only for those who may change the album."
+          },
           "color_space": {
             "type": [
               "string",
@@ -4180,6 +4652,157 @@
           "status": {
             "type": "string",
             "description": "`processing`, `ready` or `failed`."
+          }
+        }
+      },
+      "Category": {
+        "type": "object",
+        "description": "A category as visitors see it: only with photos from public albums.",
+        "required": [
+          "slug",
+          "names",
+          "descriptions",
+          "photos"
+        ],
+        "properties": {
+          "cover_image": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Image"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "descriptions": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            },
+            "propertyNames": {
+              "type": "string"
+            }
+          },
+          "names": {
+            "type": "object",
+            "description": "Name per UI language, for example `{\"en\": \"Running\", \"de\": \"Laufen\"}`.",
+            "additionalProperties": {
+              "type": "string"
+            },
+            "propertyNames": {
+              "type": "string"
+            }
+          },
+          "photos": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Photos and videos from public albums."
+          },
+          "slug": {
+            "type": "string"
+          }
+        }
+      },
+      "CategoryChanges": {
+        "type": "object",
+        "properties": {
+          "cover": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Short ID of the cover photo, or null for the newest public photo."
+          },
+          "descriptions": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "additionalProperties": {
+              "type": "string"
+            },
+            "propertyNames": {
+              "type": "string"
+            }
+          },
+          "names": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "additionalProperties": {
+              "type": "string"
+            },
+            "propertyNames": {
+              "type": "string"
+            }
+          },
+          "slug": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "A new slug; the old category page answers 404 afterwards."
+          }
+        }
+      },
+      "CategoryItem": {
+        "type": "object",
+        "description": "A photo or video on a category page.",
+        "required": [
+          "id",
+          "kind",
+          "title",
+          "album"
+        ],
+        "properties": {
+          "album": {
+            "type": "string",
+            "description": "The album's slug."
+          },
+          "duration_ms": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32"
+          },
+          "id": {
+            "type": "string",
+            "description": "Short ID; the photo page is `/a/{album}/{id}`."
+          },
+          "image": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Image"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "kind": {
+            "type": "string",
+            "description": "`image` or `video`."
+          },
+          "title": {
+            "type": "string"
+          }
+        }
+      },
+      "CategoryOrder": {
+        "type": "object",
+        "required": [
+          "slugs"
+        ],
+        "properties": {
+          "slugs": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Every category's slug, in the new order."
           }
         }
       },
@@ -4908,6 +5531,56 @@
           }
         }
       },
+      "ManagedCategory": {
+        "type": "object",
+        "description": "A category in the admin area.",
+        "required": [
+          "slug",
+          "names",
+          "descriptions",
+          "position",
+          "photos"
+        ],
+        "properties": {
+          "cover": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Short ID of the chosen cover photo."
+          },
+          "descriptions": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            },
+            "propertyNames": {
+              "type": "string"
+            }
+          },
+          "names": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            },
+            "propertyNames": {
+              "type": "string"
+            }
+          },
+          "photos": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Photos and videos in it, whatever their album's visibility."
+          },
+          "position": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "slug": {
+            "type": "string"
+          }
+        }
+      },
       "MediaBatch": {
         "type": "object",
         "required": [
@@ -4937,6 +5610,13 @@
               "null"
             ],
             "description": "Short ID of the album to move them to."
+          },
+          "category": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "A category's slug to set on them, `none` for no category (whatever\ntheir album's default), or an empty string for their album's default."
           },
           "description": {
             "type": [
@@ -5026,6 +5706,13 @@
           "title"
         ],
         "properties": {
+          "default_category": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Slug of the category its photos get unless set otherwise."
+          },
           "description": {
             "type": "string"
           },
@@ -5072,6 +5759,40 @@
                 "type": "null"
               }
             ]
+          }
+        }
+      },
+      "NewCategory": {
+        "type": "object",
+        "required": [
+          "names"
+        ],
+        "properties": {
+          "descriptions": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            },
+            "propertyNames": {
+              "type": "string"
+            }
+          },
+          "names": {
+            "type": "object",
+            "description": "Name per UI language; at least one.",
+            "additionalProperties": {
+              "type": "string"
+            },
+            "propertyNames": {
+              "type": "string"
+            }
+          },
+          "slug": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Without it, one is made from the name."
           }
         }
       },
@@ -5242,6 +5963,17 @@
             ],
             "description": "Local capture time, `HH:MM`, when shown."
           },
+          "category": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/PhotoCategory",
+                "description": "Its own category, otherwise its album's."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "copyright": {
             "$ref": "#/components/schemas/Copyright"
           },
@@ -5313,6 +6045,29 @@
                 "type": "null"
               }
             ]
+          }
+        }
+      },
+      "PhotoCategory": {
+        "type": "object",
+        "description": "A photo's effective category, with its names for the visitor's language.",
+        "required": [
+          "slug",
+          "names"
+        ],
+        "properties": {
+          "names": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            },
+            "propertyNames": {
+              "type": "string"
+            }
+          },
+          "slug": {
+            "type": "string",
+            "description": "The category page is `/c/{slug}`."
           }
         }
       },

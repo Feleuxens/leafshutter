@@ -1,6 +1,6 @@
 // The video badge of Badge.astro, for React islands: a play icon and the
 // length. Screen readers hear "Video, 1:05".
-import { t, type Language } from '../../i18n';
+import { t, type Language } from '../../i18n/public';
 import { formatDuration } from '../../lib/format';
 import { LineIcon } from './LineIcon';
 

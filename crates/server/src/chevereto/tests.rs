@@ -48,6 +48,7 @@ fn item(id: u32, album: Option<u32>, name: &str, extension: &str) -> Item {
         nsfw: false,
         expires: false,
         approved: true,
+        category_id: None,
     }
 }
 
@@ -132,7 +133,14 @@ fn snapshot() -> Snapshot {
             item(13, Some(3), "d", "jpg"),
             item(14, None, "e", "jpg"),
         ],
-        categories: 5,
+        categories: (1..=5)
+            .map(|id| super::read::Category {
+                id,
+                name: format!("Category {id}"),
+                url_key: format!("category-{id}"),
+                description: None,
+            })
+            .collect(),
         tags: 90,
         tagged_items: 12,
     }
@@ -167,7 +175,7 @@ fn the_report_counts_by_level_and_lists_what_is_lost() {
     assert!(text.contains("but the file is a video"), "{text}");
     assert!(text.contains("\"Family\" has a password"), "{text}");
     assert!(
-        text.contains("5 categories, and 90 tags on 12 files"),
+        text.contains("90 tags on 12 files") && text.contains("Categories: 5, brought over"),
         "{text}"
     );
 }
@@ -500,4 +508,125 @@ async fn the_worker_checks_and_copies_a_real_instance(db: sqlx::PgPool) {
         status.photos.copied + status.videos.copied,
         i64::from(total)
     );
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn categories_come_over_with_album_defaults(db: sqlx::PgPool) {
+    use std::collections::HashMap;
+
+    use super::import::import;
+
+    let f = crate::testing::fixture(&db);
+    let _owner = crate::api::album_tests::User::new(&f.state, "olga", "owner").await;
+    let owner_id: uuid::Uuid = sqlx::query_scalar("SELECT id FROM users WHERE username = 'olga'")
+        .fetch_one(&db)
+        .await
+        .unwrap();
+    let images = tempfile::tempdir().unwrap();
+    lay_out_images(images.path());
+    let mut snapshot = snapshot();
+    snapshot.categories[0].url_key = "running".into();
+    snapshot.categories[0].description = Some("On the road".into());
+    // Album 1: one photo each of categories 1 and 2 (a tie: the lower ID
+    // becomes the default). Album 2: category 2. Not in an album: category 3.
+    for (index, category) in [
+        (0, Some(1)),
+        (1, Some(2)),
+        (2, Some(2)),
+        (3, None),
+        (4, Some(3)),
+    ] {
+        snapshot.items[index].category_id = category;
+    }
+    // And a photo without a category in album 1, which has a default.
+    snapshot.items.push(item(16, Some(1), "d", "jpg"));
+    let no_users = HashMap::new();
+    let run = || {
+        import(
+            &db,
+            &f.media.storage,
+            &f.state.settings,
+            &snapshot,
+            images.path(),
+            &no_users,
+            owner_id,
+            None,
+        )
+    };
+    run().await.unwrap();
+
+    let categories: Vec<(String, serde_json::Value, serde_json::Value)> =
+        sqlx::query_as("SELECT slug, names, descriptions FROM categories ORDER BY position")
+            .fetch_all(&db)
+            .await
+            .unwrap();
+    assert_eq!(categories.len(), 5);
+    assert_eq!(categories[0].0, "running", "the URL key is the slug");
+    assert_eq!(
+        categories[0].1["de"], "Category 1",
+        "named in every language"
+    );
+    assert_eq!(categories[0].2["en"], "On the road");
+
+    let defaults: Vec<(String, Option<String>)> = sqlx::query_as(
+        "SELECT a.title, c.slug FROM albums a LEFT JOIN categories c ON c.id = a.default_category_id
+         ORDER BY a.title",
+    )
+    .fetch_all(&db)
+    .await
+    .unwrap();
+    assert_eq!(
+        defaults,
+        [
+            ("Album 1".into(), Some("running".into())),
+            ("Album 2".into(), Some("category-2".into())),
+            ("Family".into(), None),
+            (super::import::NOT_IN_AN_ALBUM.into(), None),
+        ]
+    );
+    let own: Vec<(String, Option<String>, Option<String>)> = sqlx::query_as(
+        "SELECT m.external_id, own.slug, eff.slug FROM media_items m
+         JOIN albums a ON a.id = m.album_id
+         LEFT JOIN categories own ON own.id = m.category_id
+         LEFT JOIN categories eff ON eff.id = coalesce(m.category_id, CASE WHEN m.category_none THEN NULL ELSE a.default_category_id END)
+         ORDER BY m.external_id",
+    )
+    .fetch_all(&db)
+    .await
+    .unwrap();
+    assert_eq!(
+        own,
+        [
+            ("chevereto:10".into(), None, Some("running".into())),
+            (
+                "chevereto:11".into(),
+                Some("category-2".into()),
+                Some("category-2".into())
+            ),
+            ("chevereto:12".into(), None, Some("category-2".into())),
+            ("chevereto:13".into(), None, None),
+            (
+                "chevereto:14".into(),
+                Some("category-3".into()),
+                Some("category-3".into())
+            ),
+            ("chevereto:16".into(), None, None),
+        ],
+        "only differing photos carry their own category"
+    );
+    let none: Vec<String> = sqlx::query_scalar(
+        "SELECT external_id FROM media_items WHERE category_none ORDER BY external_id",
+    )
+    .fetch_all(&db)
+    .await
+    .unwrap();
+    assert_eq!(none, ["chevereto:16"], "no category stays no category");
+
+    // A second run creates no categories twice.
+    run().await.unwrap();
+    let count: i64 = sqlx::query_scalar("SELECT count(*) FROM categories")
+        .fetch_one(&db)
+        .await
+        .unwrap();
+    assert_eq!(count, 5);
 }

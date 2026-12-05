@@ -115,6 +115,8 @@ has `aria-current="page"`, the selected filter chip `aria-current="true"` or
 | `.ls-banner`, `.ls-banner-title`, `.ls-banner-button` | The newest album, large |
 | `.ls-album-grid`, `.ls-album-tile`, `.ls-album-tile-title` | Square album tiles |
 | `.ls-album-head`, `.ls-album-description`, `.ls-album-actions` | The album page's title area |
+| `.ls-category-filter` | The row of category chips on the start page and on category pages |
+| `.ls-category` | A category page (`/c/{slug}`), with the album page's title area and grid classes |
 | `.ls-header-end` | The right end of the header: links, search and the profile circle |
 | `.ls-profile`, `.ls-profile-button`, `.ls-profile-menu` | The profile circle and its menu |
 | `.ls-picture` | A photo's frame; `--ls-ratio` holds the photo's own shape, which a frame can replace with its own `aspect-ratio` |
@@ -139,6 +141,7 @@ has `aria-current="page"`, the selected filter chip `aria-current="true"` or
 | `.ls-photo-view`, `.ls-photo-stage`, `.ls-photo-frame` | The layout: photo area and frame |
 | `.ls-photo-bar`, `.ls-photo-position`, `.ls-photo-arrow` | Close, position and arrows |
 | `.ls-photo-info`, `.ls-photo-title`, `.ls-photo-meta`, `.ls-photo-copyright` | The info panel; on phones a bottom sheet |
+| `.ls-photo-category` | The photo's category, a chip that leads to its page |
 | `.ls-video`, `.ls-video-play`, `.ls-video-element`, `.ls-video-quality`, `.ls-video-note` | A video: its poster with the play button, the player, the quality menu, and notes such as "still being prepared" |
 
 ## Example

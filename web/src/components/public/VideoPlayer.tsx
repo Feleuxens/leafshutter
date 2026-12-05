@@ -6,7 +6,7 @@
 import { useEffect, useRef, useState } from 'react';
 
 import type { components } from '../../api/schema';
-import { t, type Language } from '../../i18n';
+import { t, type Language } from '../../i18n/public';
 import { formatDuration } from '../../lib/format';
 import { label, variants, type Variant } from '../../lib/hls';
 import type { Image } from '../../lib/images';

@@ -20,6 +20,8 @@ export interface SettingsValues {
   sortOrder: 'capture_asc' | 'capture_desc' | 'manual';
   cover: string;
   visibility: Level;
+  /** Slug of the default category; empty for none. */
+  category: string;
 }
 
 interface Option {
@@ -37,6 +39,8 @@ interface Props {
   origin: string;
   parents: Option[];
   photos: Option[];
+  /** Categories to choose the default from: slug and name. */
+  categories: Option[];
   /** What goes to the trash with the album. */
   contents: { photos: number; albums: number };
 }
@@ -53,6 +57,7 @@ export function AlbumSettings({
   origin,
   parents,
   photos,
+  categories,
   contents,
 }: Props) {
   const tr = (key: MessageKey, values?: Record<string, string>) => t(lang, key, values);
@@ -95,6 +100,7 @@ export function AlbumSettings({
       if (values.timeZone !== saved.timeZone) changes.time_zone = values.timeZone || null;
       if (values.sortOrder !== saved.sortOrder) changes.sort_order = values.sortOrder;
       if (values.cover !== saved.cover) changes.cover = values.cover || null;
+      if (values.category !== saved.category) changes.default_category = values.category || null;
       if (Object.keys(changes).length > 0) {
         const { error } = await api.PATCH('/api/v1/albums/{id}', {
           params: { path: { id: album }, header },
@@ -328,6 +334,18 @@ export function AlbumSettings({
                 </option>
               ))}
             </select>
+          </label>
+          <label className="ls-field">
+            <span className="ls-field-label">{tr('settings.category')}</span>
+            <select value={values.category} onChange={(e) => set('category', e.target.value)}>
+              <option value="">{tr('settings.categoryNone')}</option>
+              {categories.map((c) => (
+                <option key={c.id} value={c.id}>
+                  {c.label}
+                </option>
+              ))}
+            </select>
+            <span className="ls-field-hint">{tr('settings.categoryHint')}</span>
           </label>
         </div>
       </section>

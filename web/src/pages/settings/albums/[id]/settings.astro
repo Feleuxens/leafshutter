@@ -1,6 +1,7 @@
 ---
 // Album settings. Only for users who may change the album.
 import { adminApi, albumPaths } from '../../../../admin/server';
+import { categoryName } from '../../../../lib/categories';
 import { AlbumSettings } from '../../../../components/admin/AlbumSettings';
 import { t } from '../../../../i18n';
 import AdminLayout from '../../../../layouts/AdminLayout.astro';
@@ -8,11 +9,13 @@ import AdminLayout from '../../../../layouts/AdminLayout.astro';
 const lang = Astro.locals.lang;
 const id = Astro.params.id ?? '';
 const api = adminApi(Astro);
-const [{ data: album }, { data: managed = [] }, { data: items = [] }] = await Promise.all([
-  api.GET('/api/v1/albums/{id}', { params: { path: { id } } }),
-  api.GET('/api/v1/admin/albums'),
-  api.GET('/api/v1/albums/{id}/media', { params: { path: { id } } }),
-]);
+const [{ data: album }, { data: managed = [] }, { data: items = [] }, { data: categories = [] }] =
+  await Promise.all([
+    api.GET('/api/v1/albums/{id}', { params: { path: { id } } }),
+    api.GET('/api/v1/admin/albums'),
+    api.GET('/api/v1/albums/{id}/media', { params: { path: { id } } }),
+    api.GET('/api/v1/admin/categories'),
+  ]);
 if (!album || !album.can_edit) {
   return Astro.rewrite('/404');
 }
@@ -57,7 +60,9 @@ const initial = {
   sortOrder: album.sort_order,
   cover: album.cover && items.some((i) => i.id === album.cover) ? album.cover : '',
   visibility: album.visibility ?? 'private',
+  category: album.default_category ?? '',
 };
+const categoryOptions = categories.map((c) => ({ id: c.slug, label: categoryName(c.names, lang) }));
 ---
 
 <AdminLayout title={t(lang, 'settings.title')}>
@@ -84,6 +89,7 @@ const initial = {
     origin={Astro.url.origin}
     parents={parents}
     photos={photos}
+    categories={categoryOptions}
     contents={contents}
   />
 </AdminLayout>

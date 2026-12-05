@@ -1,6 +1,6 @@
 // Dates and counts for metadata lines, in the visitor's language.
 import type { Album } from '../admin/albums';
-import { tCount, type Language } from '../i18n';
+import { tCount, type Language } from '../i18n/public';
 
 /** An album's date: the event date, otherwise the capture range, for
  * example "18.–19.10.2026" (`numeric`, on the site) or "Oct 18 – 19, 2026"

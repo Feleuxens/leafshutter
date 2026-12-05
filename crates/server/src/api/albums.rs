@@ -124,6 +124,8 @@ pub struct Album {
     /// The level that applies, the strictest along the album path. Only for
     /// those who may change the album.
     pub effective: Option<VisibilityLevel>,
+    /// Slug of the category its photos have unless set otherwise.
+    pub default_category: Option<String>,
     #[serde(with = "time::serde::rfc3339")]
     pub created_at: OffsetDateTime,
     #[serde(with = "time::serde::rfc3339")]
@@ -153,6 +155,7 @@ pub(super) fn album_response(row: &AlbumRow, stats: Option<&Stats>, can_edit: bo
         can_edit,
         visibility: can_edit.then(|| albums::parse_visibility(&row.visibility).into()),
         effective: can_edit.then(|| albums::parse_visibility(&row.effective_visibility).into()),
+        default_category: row.default_category.clone(),
         created_at: row.created_at,
         updated_at: row.updated_at,
     }
@@ -321,6 +324,8 @@ pub struct NewAlbum {
     /// The album's own level. Without it, the album is private. An unlisted
     /// album gets its secret link at once.
     pub visibility: Option<VisibilityLevel>,
+    /// Slug of the category its photos get unless set otherwise.
+    pub default_category: Option<String>,
 }
 
 /// Creates an album. New albums are private unless the request names another
@@ -377,6 +382,22 @@ pub async fn create_album(
         },
     )
     .await?;
+    let row = match body.default_category.as_deref().filter(|c| !c.is_empty()) {
+        Some(slug) => {
+            let category = category_id(&state, slug).await?;
+            sqlx::query!(
+                "UPDATE albums SET default_category_id = $2 WHERE id = $1",
+                row.id,
+                category
+            )
+            .execute(&state.db)
+            .await?;
+            albums::by_id(&state.db, row.id)
+                .await?
+                .ok_or(ApiError::NotFound)?
+        }
+        None => row,
+    };
     tracing::info!(album = row.short_id, by = %user.user_id, visibility = albums::visibility_name(visibility), "album created");
     Ok((
         StatusCode::CREATED,
@@ -721,7 +742,7 @@ pub async fn restore_album(
 }
 
 /// `null` in JSON sets a field to null; a missing field leaves it unchanged.
-fn present<'de, D, T>(deserializer: D) -> Result<Option<Option<T>>, D::Error>
+pub(crate) fn present<'de, D, T>(deserializer: D) -> Result<Option<Option<T>>, D::Error>
 where
     D: Deserializer<'de>,
     T: Deserialize<'de>,
@@ -749,6 +770,19 @@ pub struct AlbumChanges {
     #[serde(default, deserialize_with = "present")]
     #[schema(value_type = Option<String>)]
     pub cover: Option<Option<String>>,
+    /// Slug of the category its photos have unless set otherwise, or null
+    /// for none.
+    #[serde(default, deserialize_with = "present")]
+    #[schema(value_type = Option<String>)]
+    pub default_category: Option<Option<String>>,
+}
+
+/// A category's ID from its slug, for album and photo changes.
+pub(super) async fn category_id(state: &AppState, slug: &str) -> Result<Uuid, ApiError> {
+    Ok(crate::categories::by_slug(&state.db, slug)
+        .await?
+        .ok_or_else(|| ApiError::Invalid(format!("category: there is no category {slug:?}")))?
+        .id)
 }
 
 /// Changes an album's title, description, time zone, sort order, event date
@@ -805,6 +839,11 @@ pub async fn update_album(
         Some(slug) if *slug != album.slug => Some(check_new_slug(&state, slug, album.id).await?),
         _ => None,
     };
+    let default_category: Option<Option<Uuid>> = match &changes.default_category {
+        Some(Some(slug)) => Some(Some(category_id(&state, slug).await?)),
+        Some(None) => Some(None),
+        None => None,
+    };
 
     let mut tx = state.db.begin().await?;
     if let Some(slug) = &new_slug {
@@ -829,6 +868,7 @@ pub async fn update_album(
              sort_order = coalesce($6, sort_order),
              event_date = CASE WHEN $7 THEN $8 ELSE event_date END,
              cover_item_id = CASE WHEN $9 THEN $10 ELSE cover_item_id END,
+             default_category_id = CASE WHEN $11 THEN $12 ELSE default_category_id END,
              updated_at = now()
          WHERE id = $1",
         album.id,
@@ -841,6 +881,8 @@ pub async fn update_album(
         event_date.flatten(),
         cover.is_some(),
         cover.flatten(),
+        default_category.is_some(),
+        default_category.flatten(),
     )
     .execute(&mut *tx)
     .await?;
@@ -857,22 +899,47 @@ pub async fn update_album(
     get,
     path = "/api/v1/albums",
     tag = "albums",
-    params(PageQuery),
+    params(PageQuery, OverviewQuery),
     responses((status = OK, body = Vec<Album>, headers(("x-total-count" = i64, description = "All public top-level albums, for page numbers"))))
 )]
 pub async fn list_public_albums(
     State(state): State<AppState>,
     MaybeUser(user): MaybeUser,
     Query(page): Query<PageQuery>,
+    Query(filter): Query<OverviewQuery>,
 ) -> Result<([(&'static str, String); 1], Json<Vec<Album>>), ApiError> {
+    // The category filter: albums with public photos of it, in them or in
+    // their child albums. An unknown category matches nothing.
+    let only = match filter.category.as_deref().filter(|c| !c.is_empty()) {
+        Some(slug) => Some(match crate::categories::by_slug(&state.db, slug).await? {
+            Some(category) => albums::top_level_with_category(&state.db, category.id).await?,
+            None => Vec::new(),
+        }),
+        None => None,
+    };
     let total = sqlx::query_scalar!(
         r#"SELECT count(*) AS "count!" FROM albums
-           WHERE parent_id IS NULL AND visibility = 'public' AND trashed_at IS NULL"#
+           WHERE parent_id IS NULL AND visibility = 'public' AND trashed_at IS NULL
+             AND ($1::uuid[] IS NULL OR id = ANY($1))"#,
+        only.as_deref(),
     )
     .fetch_one(&state.db)
     .await?;
-    let list = public_album_list(&state, user.as_ref(), None, Some(page.page())).await?;
+    let list = public_album_list(
+        &state,
+        user.as_ref(),
+        None,
+        only.as_deref(),
+        Some(page.page()),
+    )
+    .await?;
     Ok(([("x-total-count", total.to_string())], Json(list)))
+}
+
+#[derive(Debug, Deserialize, IntoParams)]
+pub struct OverviewQuery {
+    /// Only albums with photos of this category (its slug).
+    pub category: Option<String>,
 }
 
 /// Public top-level albums, of one owner if given: the homepage and profile
@@ -881,13 +948,14 @@ pub(super) async fn public_album_list(
     state: &AppState,
     visitor: Option<&SessionUser>,
     owner: Option<Uuid>,
+    only: Option<&[Uuid]>,
     page: Option<albums::Page>,
 ) -> Result<Vec<Album>, ApiError> {
     let page = page.unwrap_or(albums::Page {
         offset: 0,
         limit: None,
     });
-    let rows = albums::public_top_level(&state.db, owner, page).await?;
+    let rows = albums::public_top_level(&state.db, owner, only, page).await?;
     let actor = visitor.map(SessionUser::actor).transpose()?;
     // Top-level public albums are effectively public.
     let public = Effective {
@@ -1294,6 +1362,11 @@ pub struct AlbumItem {
     /// Videos: the chosen poster moment in milliseconds; null for the
     /// default. Only for those who may change the album.
     pub poster_time_ms: Option<i32>,
+    /// Slug of its effective category: its own, otherwise the album's.
+    pub category: Option<String>,
+    /// The photo has its own choice, a category or none, instead of its
+    /// album's default. Only for those who may change the album.
+    pub category_set: Option<bool>,
     /// For videos, the poster frame.
     pub image: Option<crate::media::images::Image>,
 }
@@ -1333,9 +1406,14 @@ pub async fn list_album_media(
         r#"SELECT m.id, m.short_id, m.kind, m.title, m.original_filename, m.captured_at,
                   m.processed_at IS NOT NULL AS "processed!", m.hdr_format IS NOT NULL AS "hdr!",
                   m.hdr_enabled, m.duration_ms, m.poster_time_ms,
+                  coalesce(pc.slug, ac.slug) AS category,
+                  (m.category_id IS NOT NULL OR m.category_none) AS "category_set!",
                   (SELECT o.color_space FROM media_files o
                    WHERE o.item_id = m.id AND o.role = 'original' AND o.item_version = m.version) AS color_space
            FROM media_items m JOIN media_item_order o ON o.item_id = m.id AND o.album_id = $1
+           JOIN albums a ON a.id = m.album_id
+           LEFT JOIN categories pc ON pc.id = m.category_id
+           LEFT JOIN categories ac ON ac.id = a.default_category_id AND NOT m.category_none
            WHERE m.album_id = $1 AND ($2 OR m.processed_at IS NOT NULL)
            ORDER BY o.position
            OFFSET $3 LIMIT $4"#,
@@ -1366,6 +1444,8 @@ pub async fn list_album_media(
                     hdr_enabled: album.can_edit.then_some(r.hdr_enabled),
                     duration_ms: r.duration_ms,
                     poster_time_ms: r.poster_time_ms.filter(|_| album.can_edit),
+                    category: r.category,
+                    category_set: album.can_edit.then_some(r.category_set),
                 })
                 .collect(),
         ),

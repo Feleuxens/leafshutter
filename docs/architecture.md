@@ -223,6 +223,19 @@ one exception: it is sent at once, so the admin sees the mail server's answer.
 Without a mail server, or without `LEAFSHUTTER_PUBLIC_URL` for the links, the
 admin area shows each link instead.
 
+## Categories
+
+A category groups photos across albums. A photo's effective category is its
+own (`media_items.category_id`); or none, when it is set to have none
+(`media_items.category_none`); otherwise its album's default
+(`albums.default_category_id`). Only explicit choices are stored on photos,
+so changing an album's default changes every photo that inherits it, and a
+moved photo keeps its own choice but otherwise takes the new album's.
+Deleting a category sends its photos back to their album's default. Category
+pages (`/c/{slug}`), the public category list and the start page's category
+filter cross albums, so they contain photos from effectively public albums
+only, never behind a password or in the trash (`crates/server/src/categories.rs`).
+
 ## Storage
 
 Media is stored through a storage interface. Local disk is the default; other

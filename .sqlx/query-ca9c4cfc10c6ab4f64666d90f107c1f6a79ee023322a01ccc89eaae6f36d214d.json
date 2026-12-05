@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT a.id, a.short_id, a.owner_id, u.username AS owner_username,\n                      u.display_name AS owner_name,\n                      (NOT u.deactivated AND EXISTS (\n                          SELECT 1 FROM albums o WHERE o.owner_id = a.owner_id AND o.parent_id IS NULL\n                             AND o.visibility = 'public' AND o.trashed_at IS NULL\n                      )) AS \"owner_has_profile!\",\n                      a.parent_id,\n                      p.short_id AS \"parent_short_id?\", a.slug, a.title, a.description,\n                      a.visibility, a.secret, a.password_hash IS NOT NULL AS \"has_password!\",\n                      a.time_zone, a.event_date, a.sort_order, a.created_at, a.updated_at,\n                      a.trashed_at, a.effective_visibility\n               FROM albums a JOIN users u ON u.id = a.owner_id\n               LEFT JOIN albums p ON p.id = a.parent_id WHERE a.parent_id = $1 AND a.trashed_at IS NULL\n         ORDER BY coalesce(a.event_date, a.created_at::date) DESC, a.created_at DESC, a.id",
+  "query": "SELECT a.id, a.short_id, a.owner_id, u.username AS owner_username,\n                      u.display_name AS owner_name,\n                      (NOT u.deactivated AND EXISTS (\n                          SELECT 1 FROM albums o WHERE o.owner_id = a.owner_id AND o.parent_id IS NULL\n                             AND o.visibility = 'public' AND o.trashed_at IS NULL\n                      )) AS \"owner_has_profile!\",\n                      a.parent_id,\n                      p.short_id AS \"parent_short_id?\", a.slug, a.title, a.description,\n                      a.visibility, a.secret, a.password_hash IS NOT NULL AS \"has_password!\",\n                      a.time_zone, a.event_date, a.sort_order, a.created_at, a.updated_at,\n                      a.trashed_at, a.effective_visibility, dc.slug AS \"default_category?\"\n               FROM albums a JOIN users u ON u.id = a.owner_id\n               LEFT JOIN albums p ON p.id = a.parent_id\n               LEFT JOIN categories dc ON dc.id = a.default_category_id WHERE a.id = $1",
   "describe": {
     "columns": [
       {
@@ -223,6 +223,17 @@
             "name": "effective_visibility"
           }
         }
+      },
+      {
+        "ordinal": 21,
+        "name": "default_category?",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "categories",
+            "name": "slug"
+          }
+        }
       }
     ],
     "parameters": {
@@ -238,7 +249,7 @@
       false,
       null,
       true,
-      false,
+      true,
       false,
       false,
       false,
@@ -251,8 +262,9 @@
       false,
       false,
       true,
-      false
+      false,
+      true
     ]
   },
-  "hash": "0717b3afe975e847901e968796592ffbbfe9d4f6214524fb5eb77e63cbdea7ca"
+  "hash": "ca9c4cfc10c6ab4f64666d90f107c1f6a79ee023322a01ccc89eaae6f36d214d"
 }

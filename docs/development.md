@@ -143,6 +143,16 @@ Run `just` to list every task.
 `just db-reset` cannot be undone. Your development data is gone afterwards;
 the next `just dev` creates an empty database and applies the migrations again.
 
+## Add a UI text
+
+Texts live in `web/src/i18n/`, in English and German. Texts that public
+pages' scripts use (album, photo view, video player, profile menu) are in
+`public.en.json` and `public.de.json`, so visitors' browsers load only those;
+all others are in `en.json` and `de.json`. Add a new text to both files of
+its pair. `npm run check` reports a public script that uses a text outside
+the public files, and the tests report a text that is missing in one
+language or is in both pairs.
+
 ## Change the API
 
 The web app talks to the server only through a generated client, so an API

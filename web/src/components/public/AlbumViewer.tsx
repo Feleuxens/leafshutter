@@ -5,7 +5,7 @@
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
 
 import { browserApi } from '../../api/browser';
-import { t, type Language } from '../../i18n';
+import { t, type Language } from '../../i18n/public';
 import { urlFor } from '../../lib/images';
 import { PhotoGrid, type Item } from './PhotoGrid';
 import type { Photo } from './PhotoView';

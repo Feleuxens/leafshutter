@@ -3,6 +3,7 @@
 // the actions for it. Only for users who may change the album.
 import { albumDate } from '../../../../lib/format';
 import { adminApi, albumPaths } from '../../../../admin/server';
+import { categoryName } from '../../../../lib/categories';
 import { PhotoManager } from '../../../../components/admin/PhotoManager';
 import { LevelBadge } from '../../../../components/admin/LevelBadge';
 import { Thumb } from '../../../../components/admin/Thumb';
@@ -13,11 +14,13 @@ import AdminLayout from '../../../../layouts/AdminLayout.astro';
 const lang = Astro.locals.lang;
 const id = Astro.params.id ?? '';
 const api = adminApi(Astro);
-const [{ data: album }, { data: items = [] }, { data: managed = [] }] = await Promise.all([
-  api.GET('/api/v1/albums/{id}', { params: { path: { id } } }),
-  api.GET('/api/v1/albums/{id}/media', { params: { path: { id } } }),
-  api.GET('/api/v1/admin/albums'),
-]);
+const [{ data: album }, { data: items = [] }, { data: managed = [] }, { data: categories = [] }] =
+  await Promise.all([
+    api.GET('/api/v1/albums/{id}', { params: { path: { id } } }),
+    api.GET('/api/v1/albums/{id}/media', { params: { path: { id } } }),
+    api.GET('/api/v1/admin/albums'),
+    api.GET('/api/v1/admin/categories'),
+  ]);
 if (!album || !album.can_edit) {
   return Astro.rewrite('/404');
 }
@@ -124,6 +127,8 @@ const publicUrl =
         items={items}
         manual={album.sort_order === 'manual'}
         targets={targets}
+        categories={categories.map((c) => ({ id: c.slug, label: categoryName(c.names, lang) }))}
+        albumCategory={album.default_category ?? null}
       />
     )}
   </section>

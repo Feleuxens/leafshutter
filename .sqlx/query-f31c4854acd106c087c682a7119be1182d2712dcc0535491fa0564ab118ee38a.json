@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT m.id, m.short_id, m.kind, m.title, m.original_filename, m.captured_at,\n                  m.processed_at IS NOT NULL AS \"processed!\", m.hdr_format IS NOT NULL AS \"hdr!\",\n                  m.hdr_enabled, m.duration_ms, m.poster_time_ms,\n                  (SELECT o.color_space FROM media_files o\n                   WHERE o.item_id = m.id AND o.role = 'original' AND o.item_version = m.version) AS color_space\n           FROM media_items m JOIN media_item_order o ON o.item_id = m.id AND o.album_id = $1\n           WHERE m.album_id = $1 AND ($2 OR m.processed_at IS NOT NULL)\n           ORDER BY o.position\n           OFFSET $3 LIMIT $4",
+  "query": "SELECT m.id, m.short_id, m.kind, m.title, m.original_filename, m.captured_at,\n                  m.processed_at IS NOT NULL AS \"processed!\", m.hdr_format IS NOT NULL AS \"hdr!\",\n                  m.hdr_enabled, m.duration_ms, m.poster_time_ms,\n                  coalesce(pc.slug, ac.slug) AS category,\n                  (m.category_id IS NOT NULL OR m.category_none) AS \"category_set!\",\n                  (SELECT o.color_space FROM media_files o\n                   WHERE o.item_id = m.id AND o.role = 'original' AND o.item_version = m.version) AS color_space\n           FROM media_items m JOIN media_item_order o ON o.item_id = m.id AND o.album_id = $1\n           JOIN albums a ON a.id = m.album_id\n           LEFT JOIN categories pc ON pc.id = m.category_id\n           LEFT JOIN categories ac ON ac.id = a.default_category_id AND NOT m.category_none\n           WHERE m.album_id = $1 AND ($2 OR m.processed_at IS NOT NULL)\n           ORDER BY o.position\n           OFFSET $3 LIMIT $4",
   "describe": {
     "columns": [
       {
@@ -116,6 +116,18 @@
       },
       {
         "ordinal": 11,
+        "name": "category",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 12,
+        "name": "category_set!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 13,
         "name": "color_space",
         "type_info": "Text",
         "origin": "Expression"
@@ -141,8 +153,10 @@
       false,
       true,
       true,
+      null,
+      null,
       null
     ]
   },
-  "hash": "9a6ee5b95b64b1c7c666a94be5d49fbb773b3df6fbc0409f05c80fe726f2100f"
+  "hash": "f31c4854acd106c087c682a7119be1182d2712dcc0535491fa0564ab118ee38a"
 }

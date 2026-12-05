@@ -78,6 +78,7 @@ folder.
    Photos: 2682 (22 in no album, 2103 public, 557 unlisted)
    Videos: 3 (3 unlisted)
    Files:  2685 of 2685 found and supported
+   Categories: 5, brought over
 
    Problems
      None.
@@ -182,7 +183,9 @@ Leafshutter username. Restart the worker afterwards.
 | Album title, description, parent album, creation date | The same |
 | Image (`image_type` 1) | Photo |
 | Video (`image_type` 2) | Video |
-| Categories, tags | Not brought over (they come in a later version) |
+| Category (name, URL key, description) | Category with the same name in every UI language, the URL key as address, and the description |
+| A photo's category | An album's default category is the one most of its photos have; photos with another keep theirs as their own, and photos without one get "No category" |
+| Tags | Not brought over (they come in a later version) |
 | Likes, views, followers, NSFW flags, expiry dates | Not brought over |
 | Chevereto's thumbnails and medium sizes (`.th`, `.md`, `.fr` files) | Not brought over; Leafshutter makes its own sizes from the originals |
 | Title, description and file name of a photo or video | The same |
@@ -204,8 +207,8 @@ from Chevereto's source code.
 | `chv_settings` | `setting_name`, `setting_value`: `upload_storage_mode` (`datefolder`), `upload_image_path` (`images`) |
 | `chv_users` | `user_id`, `user_username`, `user_name`, `user_is_private` |
 | `chv_albums` | `album_id`, `album_user_id`, `album_parent_id`, `album_name`, `album_description`, `album_privacy` (`public`, `password`, `private`, `private_but_link`, `custom`), `album_password`, `album_date_gmt` |
-| `chv_images` | `image_id`, `image_user_id`, `image_album_id`, `image_name`, `image_extension`, `image_original_filename`, `image_title`, `image_description`, `image_date` (local time), `image_date_gmt`, `image_size`, `image_width`, `image_height`, `image_duration` (seconds), `image_type` (1 image, 2 video), `image_storage_mode`, `image_storage_id`, `image_nsfw`, `image_expiration_date_gmt`, `image_is_approved` |
-| `chv_categories` | counted only |
+| `chv_images` | `image_id`, `image_user_id`, `image_album_id`, `image_name`, `image_extension`, `image_original_filename`, `image_title`, `image_description`, `image_date` (local time), `image_date_gmt`, `image_size`, `image_width`, `image_height`, `image_duration` (seconds), `image_type` (1 image, 2 video), `image_storage_mode`, `image_storage_id`, `image_nsfw`, `image_expiration_date_gmt`, `image_is_approved`, `image_category_id` |
+| `chv_categories` | `category_id`, `category_name`, `category_url_key`, `category_description` |
 | `chv_tags`, `chv_tags_files` | counted only (`tag_file_file_id`) |
 
 Videos are rows of `chv_images` too, told apart by `image_type`.

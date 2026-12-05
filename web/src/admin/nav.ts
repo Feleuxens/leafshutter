@@ -77,6 +77,12 @@ export const NAV: readonly NavItem[] = [
     group: 'admin',
   },
   {
+    href: '/settings/categories',
+    label: 'admin.nav.categories',
+    minimum: 'admin',
+    group: 'admin',
+  },
+  {
     href: '/settings/import',
     label: 'admin.nav.import',
     minimum: 'admin',

@@ -97,6 +97,62 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/categories": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Every category, for admins and for editors choosing one. */
+        get: operations["list_managed_categories"];
+        put?: never;
+        /** Creates a category at the end of the order. */
+        post: operations["create_category"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/categories/order": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Puts the categories in a new order. */
+        put: operations["order_categories"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/categories/{slug}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Deletes a category. Albums lose it as their default; photos that had it
+         *     set go back to their album's default.
+         */
+        delete: operations["delete_category"];
+        options?: never;
+        head?: never;
+        /** Changes a category's names, descriptions, slug or cover. */
+        patch: operations["update_category"];
+        trace?: never;
+    };
     "/api/v1/admin/email": {
         parameters: {
             query?: never;
@@ -955,6 +1011,60 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/categories": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Categories with photos from public albums, in their order. */
+        get: operations["list_categories"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/categories/{slug}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * One category. Answers 404 for an unknown slug and for a category without
+         *     photos from public albums, so its page shows nothing private exists.
+         */
+        get: operations["get_category"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/categories/{slug}/media": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** A category's photos and videos from public albums, newest first. */
+        get: operations["list_category_media"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/invites/{token}": {
         parameters: {
             query?: never;
@@ -1226,6 +1336,8 @@ export interface components {
             cover_image?: components["schemas"]["Image"] | null;
             /** Format: date-time */
             created_at: string;
+            /** @description Slug of the category its photos have unless set otherwise. */
+            default_category?: string | null;
             description: string;
             effective?: components["schemas"]["VisibilityLevel"] | null;
             /** @description `YYYY-MM-DD`. */
@@ -1262,6 +1374,11 @@ export interface components {
         AlbumChanges: {
             /** @description Short ID of a photo in this album, or null for the first in sort order. */
             cover?: string | null;
+            /**
+             * @description Slug of the category its photos have unless set otherwise, or null
+             *     for none.
+             */
+            default_category?: string | null;
             description?: string | null;
             /** @description `YYYY-MM-DD`, or null for none. */
             event_date?: string | null;
@@ -1294,6 +1411,13 @@ export interface components {
         AlbumItem: {
             /** Format: date-time */
             captured_at?: string | null;
+            /** @description Slug of its effective category: its own, otherwise the album's. */
+            category?: string | null;
+            /**
+             * @description The photo has its own choice, a category or none, instead of its
+             *     album's default. Only for those who may change the album.
+             */
+            category_set?: boolean | null;
             /**
              * @description The original's colour profile, for example `Display P3`, once
              *     processed. Only for those who may change the album.
@@ -1335,6 +1459,52 @@ export interface components {
             kind: string;
             /** @description `processing`, `ready` or `failed`. */
             status: string;
+        };
+        /** @description A category as visitors see it: only with photos from public albums. */
+        Category: {
+            cover_image?: components["schemas"]["Image"] | null;
+            descriptions: {
+                [key: string]: string;
+            };
+            /** @description Name per UI language, for example `{"en": "Running", "de": "Laufen"}`. */
+            names: {
+                [key: string]: string;
+            };
+            /**
+             * Format: int64
+             * @description Photos and videos from public albums.
+             */
+            photos: number;
+            slug: string;
+        };
+        CategoryChanges: {
+            /** @description Short ID of the cover photo, or null for the newest public photo. */
+            cover?: string | null;
+            descriptions?: {
+                [key: string]: string;
+            } | null;
+            names?: {
+                [key: string]: string;
+            } | null;
+            /** @description A new slug; the old category page answers 404 afterwards. */
+            slug?: string | null;
+        };
+        /** @description A photo or video on a category page. */
+        CategoryItem: {
+            /** @description The album's slug. */
+            album: string;
+            /** Format: int32 */
+            duration_ms?: number | null;
+            /** @description Short ID; the photo page is `/a/{album}/{id}`. */
+            id: string;
+            image?: components["schemas"]["Image"] | null;
+            /** @description `image` or `video`. */
+            kind: string;
+            title: string;
+        };
+        CategoryOrder: {
+            /** @description Every category's slug, in the new order. */
+            slugs: string[];
         };
         ChangePassword: {
             current_password: string;
@@ -1648,6 +1818,25 @@ export interface components {
             /** @description For a reset link: whose password it resets. */
             username?: string | null;
         };
+        /** @description A category in the admin area. */
+        ManagedCategory: {
+            /** @description Short ID of the chosen cover photo. */
+            cover?: string | null;
+            descriptions: {
+                [key: string]: string;
+            };
+            names: {
+                [key: string]: string;
+            };
+            /**
+             * Format: int64
+             * @description Photos and videos in it, whatever their album's visibility.
+             */
+            photos: number;
+            /** Format: int32 */
+            position: number;
+            slug: string;
+        };
         MediaBatch: {
             changes: components["schemas"]["MediaChanges"];
             /** @description Short IDs of the photos and videos. */
@@ -1660,6 +1849,11 @@ export interface components {
         MediaChanges: {
             /** @description Short ID of the album to move them to. */
             album?: string | null;
+            /**
+             * @description A category's slug to set on them, `none` for no category (whatever
+             *     their album's default), or an empty string for their album's default.
+             */
+            category?: string | null;
             description?: string | null;
             /**
              * @description Show HDR photos in HDR (on HDR displays) or always in SDR. Has no
@@ -1695,6 +1889,8 @@ export interface components {
             less_visible: boolean;
         };
         NewAlbum: {
+            /** @description Slug of the category its photos get unless set otherwise. */
+            default_category?: string | null;
             description?: string;
             /** @description `YYYY-MM-DD`. */
             event_date?: string | null;
@@ -1707,6 +1903,17 @@ export interface components {
             time_zone?: string | null;
             title: string;
             visibility?: components["schemas"]["VisibilityLevel"] | null;
+        };
+        NewCategory: {
+            descriptions?: {
+                [key: string]: string;
+            };
+            /** @description Name per UI language; at least one. */
+            names: {
+                [key: string]: string;
+            };
+            /** @description Without it, one is made from the name. */
+            slug?: string | null;
         };
         NewInvite: {
             /** @description Also send the link to this address. Needs email to be set up. */
@@ -1769,6 +1976,7 @@ export interface components {
             captured_date?: string | null;
             /** @description Local capture time, `HH:MM`, when shown. */
             captured_time?: string | null;
+            category?: components["schemas"]["PhotoCategory"] | null;
             copyright: components["schemas"]["Copyright"];
             description: string;
             /**
@@ -1794,6 +2002,14 @@ export interface components {
             /** Format: int64 */
             total: number;
             video?: components["schemas"]["VideoStream"] | null;
+        };
+        /** @description A photo's effective category, with its names for the visitor's language. */
+        PhotoCategory: {
+            names: {
+                [key: string]: string;
+            };
+            /** @description The category page is `/c/{slug}`. */
+            slug: string;
         };
         /** @description Metadata a visitor may see. Every field the album's policy hides is null. */
         PhotoMetadata: {
@@ -2432,6 +2648,222 @@ export interface operations {
                 content?: never;
             };
             403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    list_managed_categories: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ManagedCategory"][];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    create_category: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-CSRF-Token": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NewCategory"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ManagedCategory"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description The slug is taken */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    order_categories: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-CSRF-Token": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CategoryOrder"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ManagedCategory"][];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not every category, or unknown ones */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    delete_category: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-CSRF-Token": string;
+            };
+            path: {
+                slug: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    update_category: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-CSRF-Token": string;
+            };
+            path: {
+                slug: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CategoryChanges"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ManagedCategory"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description The slug is taken */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            422: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -3659,6 +4091,8 @@ export interface operations {
                 offset?: number | null;
                 /** @description Entries to return, at most 200. Without it, all. */
                 limit?: number | null;
+                /** @description Only albums with photos of this category (its slug). */
+                category?: string | null;
             };
             header?: never;
             path?: never;
@@ -4441,6 +4875,90 @@ export interface operations {
                 content?: never;
             };
             401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    list_categories: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Category"][];
+                };
+            };
+        };
+    };
+    get_category: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                slug: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Category"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    list_category_media: {
+        parameters: {
+            query?: {
+                /** @description Entries to skip. */
+                offset?: number | null;
+                /** @description Entries to return, at most 200. Without it, all. */
+                limit?: number | null;
+            };
+            header?: never;
+            path: {
+                slug: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    /** @description All photos of the category visitors see */
+                    "x-total-count"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CategoryItem"][];
+                };
+            };
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };

@@ -6,7 +6,8 @@
 import { useEffect, useRef, useState, type TouchEvent } from 'react';
 
 import type { components } from '../../api/schema';
-import { t, type Language } from '../../i18n';
+import { t, type Language } from '../../i18n/public';
+import { categoryName } from '../../lib/categories';
 import { metadataRows } from '../../lib/photo';
 import { LineIcon } from '../ui/LineIcon';
 import { Picture } from '../ui/Picture';
@@ -231,7 +232,14 @@ export function PhotoView({ photo, albumTitle, links, lang, onClose, onPrevious,
               ))}
             </dl>
           )}
-          {/* Category and tags (v1) go here. */}
+          {photo.category && (
+            <p className="ls-photo-category">
+              <a className="ls-chip" href={`/c/${photo.category.slug}`}>
+                {categoryName(photo.category.names, lang)}
+              </a>
+            </p>
+          )}
+          {/* Tags (v1) go here. */}
         </div>
         {copyright && <p className="ls-photo-copyright">{copyright}</p>}
       </aside>

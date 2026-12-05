@@ -7,6 +7,7 @@ mod api;
 mod auth;
 mod avatars;
 mod branding;
+mod categories;
 mod chevereto;
 mod config;
 mod db;

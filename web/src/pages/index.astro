@@ -3,6 +3,7 @@
 // the newest album, a chosen one, or nothing; the rest are square tiles,
 // with endless scrolling or page numbers (Settings → Appearance).
 import { AlbumGrid } from '../components/public/AlbumGrid';
+import Chip from '../components/ui/Chip.astro';
 import Intro from '../components/public/Intro.astro';
 import Pager from '../components/public/Pager.astro';
 import { Picture } from '../components/ui/Picture';
@@ -14,6 +15,7 @@ import BaseLayout from '../layouts/BaseLayout.astro';
 import { albumDate } from '../lib/format';
 import { pageFrom } from '../lib/pages';
 import { visitorApi } from '../lib/visitor';
+import { categoryName } from '../lib/categories';
 import { albumUrl } from '../site';
 import type { Album } from '../admin/albums';
 
@@ -24,21 +26,27 @@ const layout = info.layout;
 const endless = layout.pagination !== 'pages';
 const page = pageFrom(Astro.url, endless ? 50 : 10_000);
 const api = visitorApi(Astro);
+// The category filter: chips above the tiles (Settings → Appearance), and
+// with one chosen, only albums with public photos of that category.
+const category = (layout.category_filter && Astro.url.searchParams.get('category')) || undefined;
+const base = category ? `/?category=${encodeURIComponent(category)}` : '/';
 
 // The tiles: endless loads `page` pages at once (Back returns to the same
 // place); page numbers load just that page. With the newest album as the
 // banner, the list starts one album earlier: its first album is the banner.
-const newest = layout.banner === 'newest';
+const newest = layout.banner === 'newest' && !category;
 const start = endless ? 0 : (page - 1) * PAGE;
 const limit = (endless ? page * PAGE : PAGE) + 1;
 // A chosen banner album shows only while visitors may see it listed.
-const chosen = layout.banner === 'album' && layout.banner_album;
-const [list, chosenAlbum] = await Promise.all([
+const chosen = layout.banner === 'album' && !category && layout.banner_album;
+const [list, chosenAlbum, chips] = await Promise.all([
   api.GET('/api/v1/albums', {
-    params: { query: { offset: start, limit: limit + (newest ? 1 : 0) } },
+    params: { query: { offset: start, limit: limit + (newest ? 1 : 0), category } },
   }),
   chosen ? api.GET('/api/v1/albums/{id}', { params: { path: { id: chosen } } }) : undefined,
+  layout.category_filter ? api.GET('/api/v1/categories') : undefined,
 ]);
+const categories = chips?.data ?? [];
 const { data: albums, error, response } = list;
 if (error || !albums) {
   Astro.locals.errorStatus = 503;
@@ -58,16 +66,20 @@ const hasMore = rest.length >= limit;
 const total = Number.parseInt(response.headers.get('x-total-count') ?? '0', 10) - skip;
 const lastPage = Math.max(1, Math.ceil(total / PAGE));
 if (!endless && page > lastPage)
-  return Astro.redirect(lastPage === 1 ? '/' : `/?page=${lastPage}`, 302);
+  return Astro.redirect(
+    lastPage === 1 ? base : `${base}${base.includes('?') ? '&' : '?'}page=${lastPage}`,
+    302,
+  );
 const showBanner = banner && (endless || page === 1);
 const user = Astro.locals.user;
 const canCreate = user && atLeast(roleOf(user), 'editor');
-const empty = !banner && tiles.length === 0;
+// Nothing public at all; a filter that matches nothing says so by itself.
+const empty = !banner && tiles.length === 0 && !category;
 ---
 
 <BaseLayout
   title={info.name}
-  canonical={!endless && page > 1 ? `/?page=${page}` : '/'}
+  canonical={!endless && page > 1 ? `${base}${base.includes('?') ? '&' : '?'}page=${page}` : base}
   share={{
     title: info.name,
     description: info.subtitle || info.intro.text || info.name,
@@ -118,7 +130,27 @@ const empty = !banner && tiles.length === 0;
         )}
         {(endless || page === 1) && <Intro intro={info.intro} />}
         <h1 class="ls-visually-hidden">{info.name}</h1>
-        {/* The category filter (layout.category_filter) appears here once categories exist. */}
+        {categories.length > 0 && (
+          <nav
+            class="ls-chips ls-chips--scroll ls-category-filter"
+            aria-label={t(lang, 'categories.filter')}
+          >
+            <Chip href="/" selected={!category}>
+              {t(lang, 'categories.all')}
+            </Chip>
+            {categories.map((c) => (
+              <Chip
+                href={`/?category=${encodeURIComponent(c.slug)}`}
+                selected={c.slug === category}
+              >
+                {categoryName(c.names, lang)}
+              </Chip>
+            ))}
+          </nav>
+        )}
+        {category && tiles.length === 0 && (
+          <p class="ls-empty-line">{t(lang, 'categories.noAlbums')}</p>
+        )}
         {tiles.length > 0 && (
           <AlbumGrid
             client:visible
@@ -130,9 +162,10 @@ const empty = !banner && tiles.length === 0;
             lang={lang}
             titles={layout.tile_titles === 'below' ? 'below' : 'over'}
             endless={endless}
+            category={category}
           />
         )}
-        {!endless && <Pager current={page} last={lastPage} base="/" />}
+        {!endless && <Pager current={page} last={lastPage} base={base} />}
       </>
     )}
   </main>

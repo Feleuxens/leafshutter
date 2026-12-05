@@ -136,7 +136,7 @@ pub fn build(snapshot: &Snapshot, check: impl Fn(&Item) -> FileCheck) -> Report 
     let mut report = Report {
         users: snapshot.users.len(),
         private_users: snapshot.users.iter().filter(|u| u.is_private).count(),
-        categories: snapshot.categories,
+        categories: snapshot.categories.len() as u64,
         tags: snapshot.tags,
         tagged_items: snapshot.tagged_items,
         ..Report::default()
@@ -266,6 +266,9 @@ pub fn render(report: &Report, snapshot: &Snapshot, images: &Path, dry_run: bool
         "Files:  {} of {total} found and supported",
         report.found
     );
+    if report.categories > 0 {
+        let _ = writeln!(out, "Categories: {}, brought over", report.categories);
+    }
     let _ = writeln!(out);
 
     let _ = writeln!(out, "Problems");
@@ -303,10 +306,10 @@ pub fn render(report: &Report, snapshot: &Snapshot, images: &Path, dry_run: bool
             "Album {name:?} has a password or custom sharing: it becomes private."
         ));
     }
-    if report.categories > 0 || report.tags > 0 {
+    if report.tags > 0 {
         note(format!(
-            "{} categories, and {} tags on {} files: categories and tags come in a later version.",
-            report.categories, report.tags, report.tagged_items
+            "{} tags on {} files: tags come in a later version.",
+            report.tags, report.tagged_items
         ));
     }
     if report.private_users > 0 {

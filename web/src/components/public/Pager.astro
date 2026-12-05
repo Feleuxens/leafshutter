@@ -11,7 +11,9 @@ interface Props {
 
 const { current, last, base } = Astro.props;
 const lang = Astro.locals.lang;
-const href = (page: number) => (page === 1 ? base : `${base}?page=${page}`);
+// A base with a query of its own (a filter) gets the page appended to it.
+const href = (page: number) =>
+  page === 1 ? base : `${base}${base.includes('?') ? '&' : '?'}page=${page}`;
 const links = pageLinks(current, last);
 ---
 

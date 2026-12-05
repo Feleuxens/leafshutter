@@ -6,7 +6,7 @@ import { useEffect, useRef, useState } from 'react';
 
 import type { Album } from '../../admin/albums';
 import { browserApi } from '../../api/browser';
-import { t, type Language } from '../../i18n';
+import { t, type Language } from '../../i18n/public';
 import { albumMeta } from '../../lib/format';
 import { albumUrl } from '../../site';
 import { AlbumTile } from './AlbumTile';
@@ -22,6 +22,8 @@ interface Props {
   titles?: 'over' | 'below';
   /** Endless scrolling; with page numbers, the page shows a pager instead. */
   endless?: boolean;
+  /** The category filter: only albums with photos of it (its slug). */
+  category?: string;
 }
 
 const SIZES = '(max-width: 40rem) 50vw, (max-width: 64rem) 33vw, 20vw';
@@ -35,6 +37,7 @@ export function AlbumGrid({
   lang,
   titles = 'over',
   endless = true,
+  category,
 }: Props) {
   const [albums, setAlbums] = useState(initial);
   const [pages, setPages] = useState(initialPages);
@@ -61,7 +64,7 @@ export function AlbumGrid({
     setLoading(true);
     const offset = skip + albums.length;
     const { data } = await browserApi()
-      .GET('/api/v1/albums', { params: { query: { offset, limit: pageSize + 1 } } })
+      .GET('/api/v1/albums', { params: { query: { offset, limit: pageSize + 1, category } } })
       .catch(() => ({ data: undefined }));
     if (!data) {
       setFailed(true);

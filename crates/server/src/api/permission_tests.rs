@@ -26,6 +26,10 @@ const PUBLIC_ROUTES: &[(&str, &str)] = &[
     ("GET", "/api/v1/resolve"),
     // Same rules as the album it leads to; tested in old_link_tests.rs.
     ("GET", "/api/v1/old-links"),
+    // Public albums only; tested in category_tests.rs.
+    ("GET", "/api/v1/categories"),
+    ("GET", "/api/v1/categories/{slug}"),
+    ("GET", "/api/v1/categories/{slug}/media"),
     // The site's name, texts and links, for every page.
     ("GET", "/api/v1/site"),
     // The secret token in the link decides; tested in users/tests.rs.
@@ -71,6 +75,14 @@ fn empty_media_batch() -> Option<Value> {
 
 fn default_poster() -> Option<Value> {
     Some(json!({ "time_ms": null }))
+}
+
+fn empty_names() -> Option<Value> {
+    Some(json!({ "names": {} }))
+}
+
+fn no_categories() -> Option<Value> {
+    Some(json!({ "slugs": [] }))
 }
 
 fn redirect_to_nowhere() -> Option<Value> {
@@ -473,6 +485,59 @@ const PRIVATE_ROUTES: &[Case] = &[
         "/api/v1/admin/redirects",
         "GET",
         no_body,
+        [UNAUTHORIZED, FORBIDDEN, FORBIDDEN, S::OK, S::OK],
+    ),
+    (
+        "GET /api/v1/admin/categories",
+        "/api/v1/admin/categories",
+        "GET",
+        no_body,
+        [UNAUTHORIZED, FORBIDDEN, S::OK, S::OK, S::OK],
+    ),
+    (
+        "POST /api/v1/admin/categories",
+        "/api/v1/admin/categories",
+        "POST",
+        empty_names,
+        [
+            UNAUTHORIZED,
+            FORBIDDEN,
+            FORBIDDEN,
+            S::UNPROCESSABLE_ENTITY,
+            S::UNPROCESSABLE_ENTITY,
+        ],
+    ),
+    (
+        "PATCH /api/v1/admin/categories/{slug}",
+        "/api/v1/admin/categories/none",
+        "PATCH",
+        empty_object,
+        [
+            UNAUTHORIZED,
+            FORBIDDEN,
+            FORBIDDEN,
+            S::NOT_FOUND,
+            S::NOT_FOUND,
+        ],
+    ),
+    (
+        "DELETE /api/v1/admin/categories/{slug}",
+        "/api/v1/admin/categories/none",
+        "DELETE",
+        no_body,
+        [
+            UNAUTHORIZED,
+            FORBIDDEN,
+            FORBIDDEN,
+            S::NOT_FOUND,
+            S::NOT_FOUND,
+        ],
+    ),
+    (
+        "PUT /api/v1/admin/categories/order",
+        "/api/v1/admin/categories/order",
+        "PUT",
+        no_categories,
         [UNAUTHORIZED, FORBIDDEN, FORBIDDEN, S::OK, S::OK],
     ),
     (

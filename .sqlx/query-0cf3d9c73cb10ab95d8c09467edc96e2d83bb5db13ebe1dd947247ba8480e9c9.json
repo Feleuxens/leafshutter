@@ -1,0 +1,20 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE media_items SET title = coalesce($2, title), description = coalesce($3, description),\n                        hdr_enabled = coalesce($4, hdr_enabled),\n                        category_id = CASE WHEN $5 THEN $6 ELSE category_id END,\n                        category_none = CASE WHEN $5 THEN $7 ELSE category_none END,\n                        updated_at = now()\n                 WHERE id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text",
+        "Text",
+        "Bool",
+        "Bool",
+        "Uuid",
+        "Bool"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "0cf3d9c73cb10ab95d8c09467edc96e2d83bb5db13ebe1dd947247ba8480e9c9"
+}

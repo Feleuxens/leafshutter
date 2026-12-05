@@ -1,0 +1,17 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO categories (id, slug, names, descriptions, position)\n         VALUES ($1, $2, $3, $4, (SELECT coalesce(max(position), 0) + 1 FROM categories))",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text",
+        "Jsonb",
+        "Jsonb"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "9fd9cacb6fc978c82a3a04d3bce7685803848bf244bc5b746edf3226ea29db05"
+}

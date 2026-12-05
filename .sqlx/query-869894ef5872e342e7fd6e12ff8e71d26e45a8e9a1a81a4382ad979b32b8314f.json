@@ -1,0 +1,23 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT count(*) AS \"count!\" FROM albums\n           WHERE parent_id IS NULL AND visibility = 'public' AND trashed_at IS NULL\n             AND ($1::uuid[] IS NULL OR id = ANY($1))",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "count!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "UuidArray"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "869894ef5872e342e7fd6e12ff8e71d26e45a8e9a1a81a4382ad979b32b8314f"
+}

@@ -63,6 +63,14 @@ pub struct Copyright {
     pub usage_terms: Option<String>,
 }
 
+/// A photo's effective category, with its names for the visitor's language.
+#[derive(Debug, Serialize, ToSchema)]
+pub struct PhotoCategory {
+    /// The category page is `/c/{slug}`.
+    pub slug: String,
+    pub names: std::collections::BTreeMap<String, String>,
+}
+
 /// A video's HLS stream.
 #[derive(Debug, Serialize, ToSchema)]
 pub struct VideoStream {
@@ -91,6 +99,8 @@ pub struct Photo {
     pub copyright: Copyright,
     /// Videos: length in milliseconds.
     pub duration_ms: Option<i32>,
+    /// Its own category, otherwise its album's.
+    pub category: Option<PhotoCategory>,
     /// Videos, once encoded: the HLS stream.
     pub video: Option<VideoStream>,
     /// For videos, the poster frame.
@@ -172,6 +182,18 @@ pub async fn get_photo(
     let image = crate::media::images::for_items(&state.db, &[item_id], state.hdr_delivery().await?)
         .await?
         .remove(&item_id);
+    let category = sqlx::query!(
+        r#"SELECT c.slug, c.names FROM media_items m JOIN albums a ON a.id = m.album_id
+           JOIN categories c ON c.id = coalesce(m.category_id, CASE WHEN m.category_none THEN NULL ELSE a.default_category_id END)
+           WHERE m.id = $1"#,
+        item_id
+    )
+    .fetch_optional(&state.db)
+    .await?
+    .map(|c| PhotoCategory {
+        slug: c.slug,
+        names: serde_json::from_value(c.names).unwrap_or_default(),
+    });
     // The newest complete rendition set of the current version.
     let video = sqlx::query!(
         r#"SELECT generation, width AS "width!", height AS "height!" FROM media_files
@@ -215,6 +237,7 @@ pub async fn get_photo(
             }
         },
         duration_ms: row.duration_ms,
+        category,
         video,
         image,
         position: i64::try_from(index).unwrap_or(0) + 1,

@@ -1,0 +1,19 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE categories SET\n             names = coalesce($2, names),\n             descriptions = coalesce($3, descriptions),\n             slug = coalesce($4, slug),\n             cover_item_id = CASE WHEN $5 THEN $6 ELSE cover_item_id END\n         WHERE id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Jsonb",
+        "Jsonb",
+        "Text",
+        "Bool",
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "a3ff99acb60cf3e953890a8cd01eb15a07dccc3ad165959f42bd6b8bc6421eef"
+}

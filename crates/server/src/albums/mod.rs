@@ -56,6 +56,8 @@ pub struct AlbumRow {
     pub trashed_at: Option<OffsetDateTime>,
     /// Stored by [`refresh_effective`].
     pub effective_visibility: String,
+    /// Slug of the category its photos have unless set otherwise.
+    pub default_category: Option<String>,
 }
 
 macro_rules! select_albums {
@@ -72,9 +74,10 @@ macro_rules! select_albums {
                       p.short_id AS "parent_short_id?", a.slug, a.title, a.description,
                       a.visibility, a.secret, a.password_hash IS NOT NULL AS "has_password!",
                       a.time_zone, a.event_date, a.sort_order, a.created_at, a.updated_at,
-                      a.trashed_at, a.effective_visibility
+                      a.trashed_at, a.effective_visibility, dc.slug AS "default_category?"
                FROM albums a JOIN users u ON u.id = a.owner_id
-               LEFT JOIN albums p ON p.id = a.parent_id "# + $where_and_order,
+               LEFT JOIN albums p ON p.id = a.parent_id
+               LEFT JOIN categories dc ON dc.id = a.default_category_id "# + $where_and_order,
             $($arg),*
         )
     };
@@ -447,16 +450,44 @@ pub async fn create(db: &PgPool, album: &NewAlbum<'_>) -> sqlx::Result<AlbumRow>
 pub async fn public_top_level(
     db: impl PgExecutor<'_>,
     owner: Option<Uuid>,
+    only: Option<&[Uuid]>,
     page: Page,
 ) -> sqlx::Result<Vec<AlbumRow>> {
     select_albums!(
         "WHERE a.parent_id IS NULL AND a.visibility = 'public' AND a.trashed_at IS NULL
            AND ($3::uuid IS NULL OR a.owner_id = $3)
+           AND ($4::uuid[] IS NULL OR a.id = ANY($4))
          ORDER BY coalesce(a.event_date, a.created_at::date) DESC, a.created_at DESC, a.id
          OFFSET $1 LIMIT $2",
         page.offset,
         page.limit,
         owner,
+        only,
+    )
+    .fetch_all(db)
+    .await
+}
+
+/// Top-level albums with listable photos of a category in them or in their
+/// child albums, for the overview's category filter. Listable as on category
+/// pages (see `crate::categories`): effectively public, no password, not in
+/// the trash.
+pub async fn top_level_with_category(
+    db: impl PgExecutor<'_>,
+    category: Uuid,
+) -> sqlx::Result<Vec<Uuid>> {
+    sqlx::query_scalar!(
+        r#"WITH RECURSIVE up (id, parent_id) AS (
+               SELECT DISTINCT a.id, a.parent_id
+               FROM albums a JOIN media_items m ON m.album_id = a.id
+               WHERE coalesce(m.category_id, CASE WHEN m.category_none THEN NULL ELSE a.default_category_id END) = $1
+                 AND a.effective_visibility = 'public' AND NOT a.effective_locked
+                 AND NOT a.effective_trashed AND m.trashed_at IS NULL AND m.processed_at IS NOT NULL
+               UNION
+               SELECT p.id, p.parent_id FROM albums p JOIN up ON p.id = up.parent_id
+           )
+           SELECT id AS "id!" FROM up WHERE parent_id IS NULL"#,
+        category
     )
     .fetch_all(db)
     .await

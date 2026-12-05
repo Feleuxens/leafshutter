@@ -1,7 +1,7 @@
 // The photo view's metadata rows, formatted for the visitor's language.
 // Fields arrive already filtered by the album's metadata policy.
 import type { components } from '../api/schema';
-import { t, type Language } from '../i18n';
+import { t, type Language } from '../i18n/public';
 
 type Photo = components['schemas']['Photo'];
 

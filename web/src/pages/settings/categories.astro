@@ -1,0 +1,18 @@
+---
+// Settings → Categories: the categories that group photos across albums.
+import { adminApi } from '../../admin/server';
+import { CategoryManager } from '../../components/admin/CategoryManager';
+import { t } from '../../i18n';
+import AdminLayout from '../../layouts/AdminLayout.astro';
+
+const lang = Astro.locals.lang;
+const { data: categories = [] } = await adminApi(Astro).GET('/api/v1/admin/categories');
+---
+
+<AdminLayout title={t(lang, 'admin.nav.categories')}>
+  <div class="ls-admin-head">
+    <h1 class="ls-admin-title">{t(lang, 'admin.nav.categories')}</h1>
+  </div>
+  <p class="ls-admin-lead">{t(lang, 'categories.lead')}</p>
+  <CategoryManager client:load lang={lang} categories={categories} />
+</AdminLayout>

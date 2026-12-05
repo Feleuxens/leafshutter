@@ -1,7 +1,14 @@
 // UI texts. German and English are maintained with the code; other languages
-// come from translators as further files.
-import de from './de.json';
-import en from './en.json';
+// come from translators as further files. Texts that public pages' scripts
+// use live in `public.*.json` (see `./public`); the rest in `en.json` and
+// `de.json`. Here they are one set.
+import adminDe from './de.json';
+import adminEn from './en.json';
+import publicDe from './public.de.json';
+import publicEn from './public.en.json';
+
+const en = { ...publicEn, ...adminEn };
+const de = { ...publicDe, ...adminDe };
 
 export const messages = { en, de } as const;
 export type Language = keyof typeof messages;

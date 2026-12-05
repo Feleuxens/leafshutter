@@ -824,3 +824,13 @@
     gap: var(--space-3);
   }
 }
+
+/* Category chips: on the start page and on category pages. */
+.ls-category-filter {
+  margin-block: var(--space-4);
+}
+
+/* The photo view's category, a chip that leads to the category page. */
+.ls-photo-category {
+  margin: 0;
+}

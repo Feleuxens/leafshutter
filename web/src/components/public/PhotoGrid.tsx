@@ -8,7 +8,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 
 import { browserApi } from '../../api/browser';
 import type { components } from '../../api/schema';
-import { t, type Language } from '../../i18n';
+import { t, type Language } from '../../i18n/public';
 import { masonryStyle, MASONRY_COLUMNS, placeMasonry } from '../../lib/masonry';
 import { Picture } from '../ui/Picture';
 import { VideoBadge } from '../ui/VideoBadge';

@@ -1,0 +1,28 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT coalesce(m.category_id, CASE WHEN m.category_none THEN NULL ELSE a.default_category_id END) AS \"category!\", count(*) AS \"photos!\"\n           FROM media_items m JOIN albums a ON a.id = m.album_id\n           WHERE m.trashed_at IS NULL AND coalesce(m.category_id, CASE WHEN m.category_none THEN NULL ELSE a.default_category_id END) IS NOT NULL\n           GROUP BY 1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "category!",
+        "type_info": "Uuid",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 1,
+        "name": "photos!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": [
+      null,
+      null
+    ]
+  },
+  "hash": "797b1a74da4b6111474aafe21a6de532c38ba9d1f3f091b9a2582c617059a12c"
+}

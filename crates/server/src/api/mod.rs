@@ -15,6 +15,7 @@ use crate::settings::Settings;
 mod admin;
 pub(crate) mod albums;
 mod auth;
+mod categories;
 mod email;
 pub mod error;
 mod health;
@@ -35,6 +36,8 @@ pub(crate) mod album_media_tests;
 pub(crate) mod album_tests;
 #[cfg(test)]
 pub(crate) mod auth_tests;
+#[cfg(test)]
+mod category_tests;
 #[cfg(test)]
 mod import_tests;
 #[cfg(test)]
@@ -176,6 +179,18 @@ fn api_router() -> OpenApiRouter<AppState> {
             admin::add_redirect,
             admin::delete_redirect
         ))
+        .routes(routes!(categories::list_categories))
+        .routes(routes!(categories::get_category))
+        .routes(routes!(categories::list_category_media))
+        .routes(routes!(
+            categories::list_managed_categories,
+            categories::create_category
+        ))
+        .routes(routes!(
+            categories::update_category,
+            categories::delete_category
+        ))
+        .routes(routes!(categories::order_categories))
         .routes(routes!(imports::get_import))
         .routes(routes!(imports::check_import))
         .routes(routes!(imports::start_import))

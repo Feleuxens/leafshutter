@@ -30,15 +30,34 @@ interface Props {
   manual: boolean;
   /** Albums the photos can move to. */
   targets: { id: string; label: string }[];
+  /** Categories to choose from: slug and name. */
+  categories: { id: string; label: string }[];
+  /** The album's default category (slug), which photos inherit. */
+  albumCategory: string | null;
 }
 
-export function PhotoManager({ lang, album, items: initial, manual, targets }: Props) {
+/** The category choice that sends photos back to their album's default. */
+const INHERIT = '__album';
+/** The category choice for no category, whatever the album's default (the
+ * API's word for it). */
+const NONE = 'none';
+
+export function PhotoManager({
+  lang,
+  album,
+  items: initial,
+  manual,
+  targets,
+  categories,
+  albumCategory,
+}: Props) {
   const tr = (k: MessageKey, values?: Record<string, string>) => t(lang, k, values);
   const [items, setItems] = useState(initial);
   const [selection, setSelection] = useState<Selection>(EMPTY);
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
   const [hdr, setHdr] = useState<'' | 'on' | 'off'>('');
+  const [category, setCategory] = useState('');
   const [target, setTarget] = useState('');
   const [busy, setBusy] = useState(false);
   const [status, setStatus] = useState<Status>();
@@ -132,6 +151,13 @@ export function PhotoManager({ lang, album, items: initial, manual, targets }: P
                 ...i,
                 title: changes.title ?? i.title,
                 hdr_enabled: changes.hdr ?? i.hdr_enabled,
+                ...(changes.category === undefined
+                  ? {}
+                  : changes.category === ''
+                    ? { category: albumCategory, category_set: false }
+                    : changes.category === NONE
+                      ? { category: null, category_set: true }
+                      : { category: changes.category, category_set: true }),
               }
             : i,
         ),
@@ -148,7 +174,13 @@ export function PhotoManager({ lang, album, items: initial, manual, targets }: P
     if (title.trim()) changes.title = title.trim();
     if (description.trim()) changes.description = description.trim();
     if (hdr && hdrCount > 0) changes.hdr = hdr === 'on';
-    if (!changes.title && !changes.description && changes.hdr === undefined) {
+    if (category) changes.category = category === INHERIT ? '' : category;
+    if (
+      !changes.title &&
+      !changes.description &&
+      changes.hdr === undefined &&
+      changes.category === undefined
+    ) {
       setStatus({ kind: 'error', text: tr('photos.nothingToApply') });
       return;
     }
@@ -156,6 +188,7 @@ export function PhotoManager({ lang, album, items: initial, manual, targets }: P
     setTitle('');
     setDescription('');
     setHdr('');
+    setCategory('');
   }
 
   // For good, skipping the trash: the originals and every file made from them.
@@ -419,6 +452,28 @@ export function PhotoManager({ lang, album, items: initial, manual, targets }: P
                 <span className="ls-field-hint">
                   {tr('photos.hdrHint', { count: String(hdrCount) })}
                 </span>
+              </label>
+            )}
+            {categories.length > 0 && (
+              <label className="ls-field">
+                <span className="ls-field-label">{tr('photos.category')}</span>
+                <select value={category} onChange={(e) => setCategory(e.target.value)}>
+                  <option value="">{tr('photos.categoryKeep')}</option>
+                  <option value={INHERIT}>
+                    {tr('photos.categoryAlbum', {
+                      name:
+                        categories.find((c) => c.id === albumCategory)?.label ??
+                        tr('photos.categoryNone'),
+                    })}
+                  </option>
+                  <option value={NONE}>{tr('photos.categoryNoneOwn')}</option>
+                  {categories.map((c) => (
+                    <option key={c.id} value={c.id}>
+                      {c.label}
+                    </option>
+                  ))}
+                </select>
+                <span className="ls-field-hint">{tr('photos.categoryHint')}</span>
               </label>
             )}
             <p className="ls-field-hint">{tr('photos.emptyKeeps')}</p>

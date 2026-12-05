@@ -62,12 +62,23 @@ pub struct Item {
     pub nsfw: bool,
     pub expires: bool,
     pub approved: bool,
+    pub category_id: Option<u32>,
 }
 
 impl Item {
     pub fn is_video(&self) -> bool {
         self.kind == Some(2)
     }
+}
+
+/// A Chevereto category.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Category {
+    pub id: u32,
+    pub name: String,
+    /// Its URL key, such as `running`.
+    pub url_key: String,
+    pub description: Option<String>,
 }
 
 /// Everything the import needs from Chevereto.
@@ -78,7 +89,7 @@ pub struct Snapshot {
     pub users: Vec<User>,
     pub albums: Vec<Album>,
     pub items: Vec<Item>,
-    pub categories: u64,
+    pub categories: Vec<Category>,
     pub tags: u64,
     pub tagged_items: u64,
 }
@@ -245,7 +256,7 @@ pub async fn snapshot(connection: &mut MySqlConnection, prefix: &str) -> anyhow:
                     image_original_filename, image_title, image_description, image_date,
                     image_date_gmt, image_size, image_width, image_height, image_duration,
                     image_type, image_storage_mode, image_storage_id, image_nsfw,
-                    image_expiration_date_gmt IS NOT NULL, image_is_approved
+                    image_expiration_date_gmt IS NOT NULL, image_is_approved, image_category_id
              FROM {p}images ORDER BY image_id"
         ),
     )
@@ -272,6 +283,7 @@ pub async fn snapshot(connection: &mut MySqlConnection, prefix: &str) -> anyhow:
         nsfw: r.get::<u8, _>(17) != 0,
         expires: r.get::<i64, _>(18) != 0,
         approved: r.get::<u8, _>(19) != 0,
+        category_id: r.get(20),
     })
     .collect();
 
@@ -281,12 +293,23 @@ pub async fn snapshot(connection: &mut MySqlConnection, prefix: &str) -> anyhow:
         users,
         albums,
         items,
-        categories: count(
+        categories: rows(
             connection,
             &format!("{p}categories"),
-            &format!("SELECT count(*) FROM {p}categories"),
+            &format!(
+                "SELECT category_id, category_name, category_url_key, category_description
+                 FROM {p}categories ORDER BY category_id"
+            ),
         )
-        .await?,
+        .await?
+        .into_iter()
+        .map(|r| Category {
+            id: r.get(0),
+            name: r.get(1),
+            url_key: r.get(2),
+            description: r.get(3),
+        })
+        .collect(),
         tags: count(
             connection,
             &format!("{p}tags"),

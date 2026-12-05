@@ -8,6 +8,10 @@
 //! - Photos and videos keep title, description and file name. Their capture
 //!   time comes from the file; Chevereto's upload time is the fallback.
 //! - Items outside any album go to a private album "Not in an album".
+//! - Categories come over with their name (in every UI language), URL key as
+//!   slug, and description. A new album's default category is the one most
+//!   of its photos have; a photo gets its own category, or "none", only
+//!   where it differs, so the album's default carries the rest.
 //! - Albums and items remember their Chevereto ID, so a second run creates
 //!   only what is new: albums in `imported_albums` (source `chevereto`), items
 //!   in `media_items.external_id` (`chevereto:12`).
@@ -120,6 +124,7 @@ async fn create_album(
     level: Level,
     created: Option<OffsetDateTime>,
     external: &str,
+    default_category: Option<Uuid>,
 ) -> anyhow::Result<CreatedAlbum> {
     let secret =
         (level == Level::Unlisted).then(|| Secret::generate(&mut rand::rng()).expose().to_owned());
@@ -152,9 +157,11 @@ async fn create_album(
     .await?;
     let mut tx = db.begin().await?;
     sqlx::query!(
-        "UPDATE albums SET created_at = coalesce($2, created_at) WHERE id = $1",
+        "UPDATE albums SET created_at = coalesce($2, created_at), default_category_id = $3
+         WHERE id = $1",
         row.id,
         created,
+        default_category,
     )
     .execute(&mut *tx)
     .await?;
@@ -201,6 +208,26 @@ pub async fn import(
         .map(|u| (u.id, u.timezone.as_str()))
         .collect();
 
+    // Categories, then each album's default: the category most of its photos
+    // have (the lowest ID among equals).
+    let categories = import_categories(db, &snapshot.categories).await?;
+    let mut votes: HashMap<u32, HashMap<u32, usize>> = HashMap::new();
+    for item in &snapshot.items {
+        if let (Some(album), Some(category)) = (item.album_id, item.category_id) {
+            *votes.entry(album).or_default().entry(category).or_default() += 1;
+        }
+    }
+    let default_of = |album: u32| -> Option<Uuid> {
+        let counts = votes.get(&album)?;
+        let best = counts
+            .iter()
+            .max_by_key(|(id, n)| (**n, std::cmp::Reverse(**id)))?
+            .0;
+        categories.get(best).copied()
+    };
+    // Leafshutter's album defaults, to tell which photos need their own.
+    let mut album_defaults: HashMap<Uuid, Option<Uuid>> = HashMap::new();
+
     // Albums, parents first, so children find their parent.
     let mut albums: HashMap<u32, Uuid> = HashMap::new();
     let by_id: HashMap<u32, &Album> = snapshot.albums.iter().map(|a| (a.id, a)).collect();
@@ -210,6 +237,11 @@ pub async fn import(
         if let Some(id) = existing_album(db, &external).await? {
             albums.insert(album.id, id);
             outcome.albums_found += 1;
+            let default =
+                sqlx::query_scalar!("SELECT default_category_id FROM albums WHERE id = $1", id)
+                    .fetch_one(db)
+                    .await?;
+            album_defaults.insert(id, default);
             continue;
         }
         // A parent of another owner can't hold this album: it stays top-level.
@@ -218,6 +250,7 @@ pub async fn import(
             .filter(|p| by_id.get(p).is_some_and(|p| owner_of(p.user_id) == owner))
             .and_then(|p| albums.get(&p).copied());
         let (level, lossy) = level(album);
+        let default = default_of(album.id);
         let created = create_album(
             db,
             owner,
@@ -227,9 +260,11 @@ pub async fn import(
             level,
             Some(utc(album.date_gmt)),
             &external,
+            default,
         )
         .await?;
         albums.insert(album.id, created.id);
+        album_defaults.insert(created.id, default);
         outcome.albums_created += 1;
         if level == Level::Unlisted {
             outcome.unlisted.push((album.name.clone(), created.path));
@@ -277,6 +312,7 @@ pub async fn import(
                                 Level::Private,
                                 None,
                                 &no_album_id(owner),
+                                None,
                             )
                             .await?
                             .id
@@ -288,8 +324,20 @@ pub async fn import(
             },
         };
         let time_zone = item.user_id.and_then(|u| time_zone_of.get(&u).copied());
+        // Its own choice only where the album's default doesn't give it: its
+        // category, or none when it had none and the album has a default.
+        let own = item.category_id.and_then(|c| categories.get(&c).copied());
+        let default = album_defaults.get(&album).copied().flatten();
+        let category = match own {
+            Some(c) if Some(c) != default => (Some(c), false),
+            None if default.is_some() => (None, true),
+            _ => (None, false),
+        };
         let started = std::time::Instant::now();
-        let done = import_item(db, storage, images, item, owner, album, time_zone, &limit).await;
+        let done = import_item(
+            db, storage, images, item, owner, album, time_zone, category, &limit,
+        )
+        .await;
         let issue =
             |reason: &str| serde_json::json!([{ "id": item.id, "name": name, "reason": reason }]);
         match done {
@@ -364,6 +412,7 @@ async fn import_item<F, Fut>(
     owner: Uuid,
     album: Uuid,
     time_zone: Option<&str>,
+    category: (Option<Uuid>, bool),
     limit: &F,
 ) -> anyhow::Result<Done>
 where
@@ -433,7 +482,19 @@ where
         description: &description,
     };
     match insert_item(db, &new).await {
-        Ok(Created::New(_, id)) => Ok(Done::Imported(id, media_type.kind())),
+        Ok(Created::New(_, id)) => {
+            if category != (None, false) {
+                sqlx::query!(
+                    "UPDATE media_items SET category_id = $2, category_none = $3 WHERE id = $1",
+                    id,
+                    category.0,
+                    category.1,
+                )
+                .execute(db)
+                .await?;
+            }
+            Ok(Done::Imported(id, media_type.kind()))
+        }
         Ok(Created::Existing(_)) => {
             storage.delete(&storage_path)?;
             Ok(Done::Already)
@@ -445,4 +506,70 @@ where
             Err(error)
         }
     }
+}
+
+/// Chevereto's categories in Leafshutter, by Chevereto ID: found from an
+/// earlier run, or created now.
+async fn import_categories(
+    db: &PgPool,
+    categories: &[super::read::Category],
+) -> anyhow::Result<HashMap<u32, Uuid>> {
+    let mut found = HashMap::new();
+    for category in categories {
+        let external = category.id.to_string();
+        let known = sqlx::query_scalar!(
+            "SELECT category_id FROM imported_categories WHERE source = $1 AND external_id = $2",
+            SOURCE,
+            external
+        )
+        .fetch_optional(db)
+        .await?;
+        if let Some(id) = known {
+            found.insert(category.id, id);
+            continue;
+        }
+        let name: String = category.name.trim().chars().take(60).collect();
+        let name = if name.is_empty() {
+            format!("Category {}", category.id)
+        } else {
+            name
+        };
+        let names: std::collections::BTreeMap<String, String> = crate::categories::LANGUAGES
+            .iter()
+            .map(|l| ((*l).to_owned(), name.clone()))
+            .collect();
+        let descriptions: std::collections::BTreeMap<String, String> = category
+            .description
+            .as_deref()
+            .map(str::trim)
+            .filter(|d| !d.is_empty())
+            .map(|d| {
+                let d: String = d.chars().take(2000).collect();
+                crate::categories::LANGUAGES
+                    .iter()
+                    .map(|l| ((*l).to_owned(), d.clone()))
+                    .collect()
+            })
+            .unwrap_or_default();
+        // Chevereto's URL key as slug, when it is one and free.
+        let key = leafshutter_core::slug::Slug::parse(&category.url_key)
+            .ok()
+            .map(|s| s.as_str().to_owned())
+            .filter(|s| s != "order" && s != "none");
+        let slug = match key {
+            Some(key) if crate::categories::by_slug(db, &key).await?.is_none() => key,
+            _ => crate::categories::unique_slug(db, &name).await?,
+        };
+        let id = crate::categories::create(db, &slug, &names, &descriptions).await?;
+        sqlx::query!(
+            "INSERT INTO imported_categories (category_id, source, external_id) VALUES ($1, $2, $3)",
+            id,
+            SOURCE,
+            external
+        )
+        .execute(db)
+        .await?;
+        found.insert(category.id, id);
+    }
+    Ok(found)
 }

@@ -7,7 +7,7 @@ import { useEffect, useId, useRef, useState, type KeyboardEvent } from 'react';
 
 import { atLeast, roleOf } from '../../admin/nav';
 import { browserApi, csrfHeader, setCsrf } from '../../api/browser';
-import { t, type Language, type MessageKey } from '../../i18n';
+import { t, type Language, type PublicKey as MessageKey } from '../../i18n/public';
 import { LineIcon } from '../ui/LineIcon';
 
 export interface MenuUser {

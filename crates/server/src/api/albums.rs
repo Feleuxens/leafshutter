@@ -95,6 +95,10 @@ pub struct Album {
     pub description: String,
     /// Username of the album's owner.
     pub owner: String,
+    /// The owner's display name, shown as the album's photographer.
+    pub owner_name: String,
+    /// The owner has a public profile at `/u/{owner}` to link to.
+    pub owner_profile: bool,
     /// `YYYY-MM-DD`.
     pub event_date: Option<String>,
     /// IANA time zone for capture times without an offset; null for the site default.
@@ -134,6 +138,8 @@ pub(super) fn album_response(row: &AlbumRow, stats: Option<&Stats>, can_edit: bo
         title: row.title.clone(),
         description: row.description.clone(),
         owner: row.owner_username.clone(),
+        owner_name: row.owner_name.clone(),
+        owner_profile: row.owner_has_profile,
         event_date: row.event_date.and_then(|d| d.format(DATE_FORMAT).ok()),
         time_zone: row.time_zone.clone(),
         sort_order: SortOrder::parse(&row.sort_order),

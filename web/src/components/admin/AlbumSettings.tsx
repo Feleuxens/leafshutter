@@ -154,9 +154,14 @@ export function AlbumSettings({
     }
   }
 
-  async function trash() {
-    const message =
-      contents.photos + contents.albums === 0
+  async function trash(permanently = false) {
+    const message = permanently
+      ? tr('settings.deleteConfirm', {
+          title: saved.title,
+          photos: String(contents.photos),
+          albums: String(contents.albums),
+        })
+      : contents.photos === 0 && contents.albums === 0
         ? tr('settings.trashConfirmEmpty', { title: saved.title })
         : tr('settings.trashConfirm', {
             title: saved.title,
@@ -166,7 +171,11 @@ export function AlbumSettings({
     if (!window.confirm(message)) return;
     const { response } = await browserApi()
       .DELETE('/api/v1/albums/{id}', {
-        params: { path: { id: album }, header: await csrfHeader() },
+        params: {
+          path: { id: album },
+          query: permanently ? { permanently: true } : {},
+          header: await csrfHeader(),
+        },
       })
       .catch(() => ({ response: undefined }));
     if (response?.ok) {
@@ -337,6 +346,9 @@ export function AlbumSettings({
       <div className="ls-settings-actions">
         <button type="button" className="ls-button ls-button--danger" onClick={() => void trash()}>
           {tr('settings.trash')}
+        </button>
+        <button type="button" className="ls-link-button" onClick={() => void trash(true)}>
+          {tr('settings.delete')}
         </button>
         <span className="ls-settings-dirty" aria-live="polite">
           {dirty ? tr('settings.unsaved') : ''}

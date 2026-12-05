@@ -512,3 +512,54 @@ async fn hdr_versions_have_the_same_access_rules(db: PgPool) {
         StatusCode::NOT_FOUND
     );
 }
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn a_purged_photo_leaves_no_media_behind(db: PgPool) {
+    let f = fixture(&db);
+    let mut anna = User::new(&f.state, "anna", "editor").await;
+    let album = anna.album("Race").await;
+    set_visibility(&db, &album, "public").await;
+    let (short, sdr) = photo(&f, &album).await;
+    let hdr = add_hdr_version(&f, &short).await;
+    assert_eq!(fetch(&f, None, &sdr, &[]).await.status, StatusCode::OK);
+
+    // Deleted for good, skipping the trash.
+    let reply = anna
+        .call(
+            axum::http::Method::DELETE,
+            &format!("/api/v1/media/{short}?permanently=true"),
+            None,
+        )
+        .await;
+    assert_eq!(reply.status, StatusCode::NO_CONTENT, "{}", reply.body);
+    for url in [&sdr, &hdr] {
+        assert_eq!(
+            fetch(&f, Some(&anna), url, &[]).await.status,
+            StatusCode::NOT_FOUND,
+            "{url}"
+        );
+    }
+    let files: i64 = sqlx::query_scalar("SELECT count(*) FROM media_files")
+        .fetch_one(&db)
+        .await
+        .unwrap();
+    assert_eq!(files, 0, "no record left");
+    let left = walk(f.state.storage.root.as_path());
+    assert!(left.is_empty(), "stored files left: {left:?}");
+}
+
+/// Every file below `dir`.
+fn walk(dir: &std::path::Path) -> Vec<std::path::PathBuf> {
+    let mut found = Vec::new();
+    if let Ok(entries) = std::fs::read_dir(dir) {
+        for entry in entries.flatten() {
+            let path = entry.path();
+            if path.is_dir() {
+                found.extend(walk(&path));
+            } else {
+                found.push(path);
+            }
+        }
+    }
+    found
+}

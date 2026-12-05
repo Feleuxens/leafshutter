@@ -3341,6 +3341,8 @@
           "title",
           "description",
           "owner",
+          "owner_name",
+          "owner_profile",
           "sort_order",
           "photo_count",
           "video_count",
@@ -3417,6 +3419,14 @@
           "owner": {
             "type": "string",
             "description": "Username of the album's owner."
+          },
+          "owner_name": {
+            "type": "string",
+            "description": "The owner's display name, shown as the album's photographer."
+          },
+          "owner_profile": {
+            "type": "boolean",
+            "description": "The owner has a public profile at `/u/{owner}` to link to."
           },
           "parent": {
             "type": [

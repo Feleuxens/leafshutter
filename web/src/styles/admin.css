@@ -1601,3 +1601,20 @@ button.ls-album-toggle:hover:not(:disabled) {
   margin: 0;
   overflow-wrap: anywhere;
 }
+
+/* --- Sessions ------------------------------------------------------------------ */
+
+.ls-session {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2) var(--space-3);
+}
+
+.ls-session-about {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--space-1) var(--space-3);
+}

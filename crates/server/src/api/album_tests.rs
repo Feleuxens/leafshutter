@@ -759,3 +759,36 @@ async fn trashing_an_album_trashes_its_descendants_and_restoring_restores_them(d
         StatusCode::OK
     );
 }
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn albums_name_their_photographer_and_link_a_public_profile(db: PgPool) {
+    let state = AppState::for_tests(db.clone());
+    let mut anna = User::new(&state, "anna", "editor").await;
+    sqlx::query("UPDATE users SET display_name = 'Anna Schmidt' WHERE username = 'anna'")
+        .execute(&db)
+        .await
+        .unwrap();
+    let unlisted = anna.album("Training").await;
+    set_visibility(&db, &unlisted, "unlisted").await;
+    let reply = anna.get(&path(&unlisted)).await;
+    assert_eq!(reply.body["owner_name"], "Anna Schmidt");
+    assert_eq!(
+        reply.body["owner_profile"], false,
+        "no public album yet: no profile to link"
+    );
+
+    let public = anna.album("Races").await;
+    set_visibility(&db, &public, "public").await;
+    assert_eq!(anna.get(&path(&unlisted)).await.body["owner_profile"], true);
+
+    sqlx::query("UPDATE users SET deactivated = true WHERE username = 'anna'")
+        .execute(&db)
+        .await
+        .unwrap();
+    let mut visitor = crate::api::auth_tests::Browser::new(state.clone());
+    assert_eq!(
+        visitor.get(&path(&public)).await.body["owner_profile"],
+        false,
+        "deactivated: no profile"
+    );
+}

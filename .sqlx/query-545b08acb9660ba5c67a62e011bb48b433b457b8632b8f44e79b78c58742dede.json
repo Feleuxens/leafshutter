@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT a.id, a.short_id, a.owner_id, u.username AS owner_username, a.parent_id,\n                      p.short_id AS \"parent_short_id?\", a.slug, a.title, a.description,\n                      a.visibility, a.secret, a.password_hash IS NOT NULL AS \"has_password!\",\n                      a.time_zone, a.event_date, a.sort_order, a.created_at, a.updated_at,\n                      a.trashed_at, a.effective_visibility\n               FROM albums a JOIN users u ON u.id = a.owner_id\n               LEFT JOIN albums p ON p.id = a.parent_id WHERE ($2 OR a.owner_id = $1) AND a.trashed_at IS NULL\n         ORDER BY coalesce(a.event_date, a.created_at::date) DESC, a.created_at DESC, a.id",
+  "query": "SELECT a.id, a.short_id, a.owner_id, u.username AS owner_username,\n                      u.display_name AS owner_name,\n                      (NOT u.deactivated AND EXISTS (\n                          SELECT 1 FROM albums o WHERE o.owner_id = a.owner_id AND o.parent_id IS NULL\n                             AND o.visibility = 'public' AND o.trashed_at IS NULL\n                      )) AS \"owner_has_profile!\",\n                      a.parent_id,\n                      p.short_id AS \"parent_short_id?\", a.slug, a.title, a.description,\n                      a.visibility, a.secret, a.password_hash IS NOT NULL AS \"has_password!\",\n                      a.time_zone, a.event_date, a.sort_order, a.created_at, a.updated_at,\n                      a.trashed_at, a.effective_visibility\n               FROM albums a JOIN users u ON u.id = a.owner_id\n               LEFT JOIN albums p ON p.id = a.parent_id WHERE a.id = $1",
   "describe": {
     "columns": [
       {
@@ -49,6 +49,23 @@
       },
       {
         "ordinal": 4,
+        "name": "owner_name",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "users",
+            "name": "display_name"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "owner_has_profile!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 6,
         "name": "parent_id",
         "type_info": "Uuid",
         "origin": {
@@ -59,7 +76,7 @@
         }
       },
       {
-        "ordinal": 5,
+        "ordinal": 7,
         "name": "parent_short_id?",
         "type_info": "Text",
         "origin": {
@@ -70,7 +87,7 @@
         }
       },
       {
-        "ordinal": 6,
+        "ordinal": 8,
         "name": "slug",
         "type_info": "Text",
         "origin": {
@@ -81,7 +98,7 @@
         }
       },
       {
-        "ordinal": 7,
+        "ordinal": 9,
         "name": "title",
         "type_info": "Text",
         "origin": {
@@ -92,7 +109,7 @@
         }
       },
       {
-        "ordinal": 8,
+        "ordinal": 10,
         "name": "description",
         "type_info": "Text",
         "origin": {
@@ -103,7 +120,7 @@
         }
       },
       {
-        "ordinal": 9,
+        "ordinal": 11,
         "name": "visibility",
         "type_info": "Text",
         "origin": {
@@ -114,7 +131,7 @@
         }
       },
       {
-        "ordinal": 10,
+        "ordinal": 12,
         "name": "secret",
         "type_info": "Text",
         "origin": {
@@ -125,13 +142,13 @@
         }
       },
       {
-        "ordinal": 11,
+        "ordinal": 13,
         "name": "has_password!",
         "type_info": "Bool",
         "origin": "Expression"
       },
       {
-        "ordinal": 12,
+        "ordinal": 14,
         "name": "time_zone",
         "type_info": "Text",
         "origin": {
@@ -142,7 +159,7 @@
         }
       },
       {
-        "ordinal": 13,
+        "ordinal": 15,
         "name": "event_date",
         "type_info": "Date",
         "origin": {
@@ -153,7 +170,7 @@
         }
       },
       {
-        "ordinal": 14,
+        "ordinal": 16,
         "name": "sort_order",
         "type_info": "Text",
         "origin": {
@@ -164,7 +181,7 @@
         }
       },
       {
-        "ordinal": 15,
+        "ordinal": 17,
         "name": "created_at",
         "type_info": "Timestamptz",
         "origin": {
@@ -175,7 +192,7 @@
         }
       },
       {
-        "ordinal": 16,
+        "ordinal": 18,
         "name": "updated_at",
         "type_info": "Timestamptz",
         "origin": {
@@ -186,7 +203,7 @@
         }
       },
       {
-        "ordinal": 17,
+        "ordinal": 19,
         "name": "trashed_at",
         "type_info": "Timestamptz",
         "origin": {
@@ -197,7 +214,7 @@
         }
       },
       {
-        "ordinal": 18,
+        "ordinal": 20,
         "name": "effective_visibility",
         "type_info": "Text",
         "origin": {
@@ -210,8 +227,7 @@
     ],
     "parameters": {
       "Left": [
-        "Uuid",
-        "Bool"
+        "Uuid"
       ]
     },
     "nullable": [
@@ -219,8 +235,10 @@
       false,
       false,
       false,
-      true,
       false,
+      null,
+      true,
+      true,
       false,
       false,
       false,
@@ -236,5 +254,5 @@
       false
     ]
   },
-  "hash": "1bbb3f87c75dad3da4d99235a220ea258dcd6cc5c30fa9c478d81660e33c030d"
+  "hash": "545b08acb9660ba5c67a62e011bb48b433b457b8632b8f44e79b78c58742dede"
 }

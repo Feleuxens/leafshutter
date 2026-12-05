@@ -1080,6 +1080,10 @@ export interface components {
             last_capture?: string | null;
             /** @description Username of the album's owner. */
             owner: string;
+            /** @description The owner's display name, shown as the album's photographer. */
+            owner_name: string;
+            /** @description The owner has a public profile at `/u/{owner}` to link to. */
+            owner_profile: boolean;
             /** @description Short ID of the parent album; null at the top level. */
             parent?: string | null;
             /** Format: int64 */

@@ -36,6 +36,10 @@ pub struct AlbumRow {
     pub short_id: String,
     pub owner_id: Uuid,
     pub owner_username: String,
+    pub owner_name: String,
+    /// The owner has a public profile (the rule of `/u/{username}`: an
+    /// active account with at least one public top-level album).
+    pub owner_has_profile: bool,
     pub parent_id: Option<Uuid>,
     pub parent_short_id: Option<String>,
     pub slug: String,
@@ -58,7 +62,13 @@ macro_rules! select_albums {
     ($where_and_order:literal $(, $arg:expr)* $(,)?) => {
         sqlx::query_as!(
             AlbumRow,
-            r#"SELECT a.id, a.short_id, a.owner_id, u.username AS owner_username, a.parent_id,
+            r#"SELECT a.id, a.short_id, a.owner_id, u.username AS owner_username,
+                      u.display_name AS owner_name,
+                      (NOT u.deactivated AND EXISTS (
+                          SELECT 1 FROM albums o WHERE o.owner_id = a.owner_id AND o.parent_id IS NULL
+                             AND o.visibility = 'public' AND o.trashed_at IS NULL
+                      )) AS "owner_has_profile!",
+                      a.parent_id,
                       p.short_id AS "parent_short_id?", a.slug, a.title, a.description,
                       a.visibility, a.secret, a.password_hash IS NOT NULL AS "has_password!",
                       a.time_zone, a.event_date, a.sort_order, a.created_at, a.updated_at,

@@ -93,7 +93,17 @@ const meta = albumMeta(album, lang);
         </ol>
       </nav>
       <h1 class="ls-page-title">{album.title}</h1>
-      {meta.length > 0 && <p class="ls-meta">{meta.join(' · ')}</p>}
+      <p class="ls-meta">
+        {meta.length > 0 && <>{meta.join(' · ')} · </>}
+        <span class="ls-album-by">
+          {t(lang, 'album.by')}{' '}
+          {album.owner_profile ? (
+            <a href={`/u/${album.owner}`}>{album.owner_name}</a>
+          ) : (
+            album.owner_name
+          )}
+        </span>
+      </p>
       <div class="ls-album-intro">
         {album.description && <p class="ls-album-description">{album.description}</p>}
         <div class="ls-album-actions">

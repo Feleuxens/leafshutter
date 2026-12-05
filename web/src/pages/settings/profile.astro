@@ -2,11 +2,16 @@
 // The signed-in user's profile. Every role.
 import { adminApi } from '../../admin/server';
 import { ProfileSettings } from '../../components/admin/ProfileSettings';
+import { SessionList } from '../../components/admin/SessionList';
 import { t } from '../../i18n';
 import AdminLayout from '../../layouts/AdminLayout.astro';
 
 const lang = Astro.locals.lang;
-const { data: profile } = await adminApi(Astro).GET('/api/v1/profile');
+const api = adminApi(Astro);
+const [{ data: profile }, { data: sessions = [] }] = await Promise.all([
+  api.GET('/api/v1/profile'),
+  api.GET('/api/v1/auth/sessions'),
+]);
 if (!profile) return Astro.redirect('/settings', 302);
 ---
 
@@ -18,4 +23,5 @@ if (!profile) return Astro.redirect('/settings', 302);
     {t(lang, 'profile.lead')} <a href={`/u/${profile.username}`}>{t(lang, 'profile.view')}</a>
   </p>
   <ProfileSettings client:load lang={lang} initial={profile} />
+  <SessionList client:load lang={lang} initial={sessions} />
 </AdminLayout>

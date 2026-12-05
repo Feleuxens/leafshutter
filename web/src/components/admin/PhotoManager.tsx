@@ -149,6 +149,25 @@ export function PhotoManager({ lang, album, items: initial, manual, targets }: P
     setHdr('');
   }
 
+  // For good, skipping the trash: the originals and every file made from them.
+  async function deleteForGood() {
+    if (!window.confirm(tr('photos.deleteConfirm', { count: String(count) }))) return;
+    setBusy(true);
+    setStatus(undefined);
+    const { data } = await browserApi()
+      .POST('/api/v1/admin/trash/delete', {
+        params: { header: await csrfHeader() },
+        body: { items: chosen.map((i) => ({ kind: i.kind, id: i.id })) },
+      })
+      .catch(() => ({ data: undefined }));
+    setBusy(false);
+    report(data, 'photos.deleted');
+    if (!data) return;
+    const gone = new Set(data.done);
+    setItems((list) => list.filter((i) => !gone.has(i.id)));
+    setSelection({ ids: new Set([...selection.ids].filter((id) => !gone.has(id))) });
+  }
+
   async function setCover() {
     const [photo] = chosen;
     const { response } = await browserApi()
@@ -249,6 +268,14 @@ export function PhotoManager({ lang, album, items: initial, manual, targets }: P
               onClick={() => void batch({ trash: true }, 'photos.trashed')}
             >
               {tr('photos.trash')}
+            </button>
+            <button
+              type="button"
+              className="ls-link-button"
+              disabled={busy}
+              onClick={() => void deleteForGood()}
+            >
+              {tr('photos.delete')}
             </button>
           </span>
         </div>

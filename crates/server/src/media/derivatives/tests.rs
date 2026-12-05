@@ -734,3 +734,100 @@ async fn copyright_travels_with_every_file(db: PgPool) {
         }
     }
 }
+
+/// The copyright fields of every current derivative of an item, with the
+/// generation they belong to.
+async fn copyright_of_files(f: &Fixture, item: Uuid) -> Vec<(i32, String, serde_json::Value)> {
+    let files: Vec<(i32, String, String)> = sqlx::query_as(
+        "SELECT generation, format, storage_path FROM media_files
+         WHERE item_id = $1 AND role = 'derivative'",
+    )
+    .bind(item)
+    .fetch_all(&f.state.db)
+    .await
+    .unwrap();
+    files
+        .into_iter()
+        .map(|(generation, format, path)| {
+            let tags = copyright_tags(&f.media.storage.path(&path).unwrap());
+            (generation, format, tags)
+        })
+        .collect()
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn a_regeneration_writes_the_copyright_as_it_is_then(db: PgPool) {
+    let mut f = fixture(&db);
+    Arc::get_mut(&mut f.media).unwrap().public_url = Some("https://photos.example.com".into());
+    let mut anna = User::new(&f.state, "anna", "editor").await;
+    let album = anna.album("Race").await;
+    sqlx::query("UPDATE albums SET copyright_creator = 'Anna Müller' WHERE short_id = $1")
+        .bind(&album)
+        .execute(&db)
+        .await
+        .unwrap();
+    f.state
+        .settings
+        .set(
+            &crate::settings::COPYRIGHT_NOTICE,
+            &"© Old notice".to_owned(),
+            None,
+        )
+        .await
+        .unwrap();
+    let src = tempfile::tempdir().unwrap();
+    let item = process_file(
+        &f,
+        &album,
+        &test_image(src.path(), "photo.jpg", 900, 600, &[]),
+    )
+    .await;
+    for (_, format, tags) in copyright_of_files(&f, item).await {
+        assert_eq!(tags["XMP-dc:Creator"], "Anna Müller", "{format}");
+        assert_eq!(tags["XMP-dc:Rights"], "© Old notice", "{format}");
+    }
+
+    // The album and the site change their copyright; the files follow at
+    // the next regeneration (#44), which runs processing again.
+    sqlx::query("UPDATE albums SET copyright_creator = 'Anna Schmidt' WHERE short_id = $1")
+        .bind(&album)
+        .execute(&db)
+        .await
+        .unwrap();
+    f.state
+        .settings
+        .set(
+            &crate::settings::COPYRIGHT_NOTICE,
+            &"© New notice".to_owned(),
+            None,
+        )
+        .await
+        .unwrap();
+    f.state
+        .settings
+        .set(
+            &crate::settings::COPYRIGHT_URL,
+            &"https://example.org/licence".to_owned(),
+            None,
+        )
+        .await
+        .unwrap();
+    let ctx = crate::jobs::JobContext::for_tests(db.clone(), json!({ "item": item }));
+    process(ctx, Arc::clone(&f.media)).await.unwrap();
+
+    let files = copyright_of_files(&f, item).await;
+    assert!(!files.is_empty());
+    for (generation, format, tags) in files {
+        assert_eq!(generation, 2, "only the new generation is left");
+        assert_eq!(tags["XMP-dc:Creator"], "Anna Schmidt", "{format}");
+        assert_eq!(tags["XMP-dc:Rights"], "© New notice", "{format}");
+        assert_eq!(
+            tags["XMP-xmpRights:WebStatement"], "https://example.org/licence",
+            "{format}"
+        );
+        if format == "jpeg" {
+            assert_eq!(tags["IPTC:By-line"], "Anna Schmidt", "{format}");
+            assert_eq!(tags["IPTC:CopyrightNotice"], "© New notice", "{format}");
+        }
+    }
+}

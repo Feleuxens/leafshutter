@@ -429,6 +429,11 @@ async fn a_video_is_probed_and_gets_poster_derivatives(db: PgPool) {
         ],
     );
     let id = video_from(&f, &album, &video).await;
+    sqlx::query("UPDATE albums SET copyright_notice = '© Event photos' WHERE short_id = $1")
+        .bind(&album)
+        .execute(&db)
+        .await
+        .unwrap();
 
     run_job(&f, id).await.unwrap();
 
@@ -477,7 +482,8 @@ async fn a_video_is_probed_and_gets_poster_derivatives(db: PgPool) {
     for (size, width, height) in &sizes {
         assert!(height > width, "{size}: {width} × {height}");
     }
-    // The poster's files carry nothing of the video's metadata.
+    // The poster's files carry nothing of the video's metadata, but the
+    // copyright, like a photo's.
     let paths: Vec<String> = sqlx::query_scalar(
         "SELECT storage_path FROM media_files WHERE item_id = $1 AND role = 'derivative'",
     )
@@ -491,6 +497,10 @@ async fn a_video_is_probed_and_gets_poster_derivatives(db: PgPool) {
         assert!(
             !tags.contains("GPS") && !tags.contains("48.137") && !tags.contains("iPhone"),
             "{path}: {tags}"
+        );
+        assert!(
+            tags.contains("© Event photos"),
+            "{path}: copyright written: {tags}"
         );
     }
 

@@ -2,13 +2,18 @@
 // its own URL; moving between photos replaces it, so Back closes the view
 // and returns to the album where the visitor left it. Without JavaScript the
 // tiles are plain links to the photo pages.
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
 
 import { browserApi } from '../../api/browser';
 import { t, type Language } from '../../i18n';
 import { urlFor } from '../../lib/images';
 import { PhotoGrid, type Item } from './PhotoGrid';
-import { PhotoView, type Photo } from './PhotoView';
+import type { Photo } from './PhotoView';
+
+// The photo view (with the video player) loads when a photo is first opened,
+// not with the album page: the page stays within its JavaScript budget.
+const loadPhotoView = () => import('./PhotoView');
+const PhotoView = lazy(() => loadPhotoView().then((m) => ({ default: m.PhotoView })));
 
 interface Props {
   album: string;
@@ -83,6 +88,8 @@ export function AlbumViewer(props: Props) {
 
   const show = useCallback(
     async (id: string) => {
+      // Fetched alongside the photo's data, not after it.
+      void loadPhotoView();
       setOpen((current) => ({
         id,
         photo: current?.id === id ? current.photo : cache.current.get(id),
@@ -217,21 +224,29 @@ export function AlbumViewer(props: Props) {
           tabIndex={-1}
         >
           {photo ? (
-            <PhotoView
-              key={photo.id}
-              photo={photo}
-              albumTitle={albumTitle}
-              lang={lang}
-              links={{
-                close: back || base,
-                previous: photo.previous ? `${base}/${photo.previous}` : undefined,
-                next: photo.next ? `${base}/${photo.next}` : undefined,
-                self: `${base}/${photo.id}`,
-              }}
-              onClose={close}
-              onPrevious={() => move(photo.previous)}
-              onNext={() => move(photo.next)}
-            />
+            <Suspense
+              fallback={
+                <p className="ls-photo-loading ls-meta" role="status">
+                  {t(lang, 'photo.loading')}
+                </p>
+              }
+            >
+              <PhotoView
+                key={photo.id}
+                photo={photo}
+                albumTitle={albumTitle}
+                lang={lang}
+                links={{
+                  close: back || base,
+                  previous: photo.previous ? `${base}/${photo.previous}` : undefined,
+                  next: photo.next ? `${base}/${photo.next}` : undefined,
+                  self: `${base}/${photo.id}`,
+                }}
+                onClose={close}
+                onPrevious={() => move(photo.previous)}
+                onNext={() => move(photo.next)}
+              />
+            </Suspense>
           ) : (
             <p className="ls-photo-loading ls-meta" role="status">
               {open.failed ? t(lang, 'photo.failed') : t(lang, 'photo.loading')}

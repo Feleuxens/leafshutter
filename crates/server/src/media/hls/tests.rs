@@ -243,3 +243,35 @@ async fn the_photo_view_gets_the_newest_complete_set(db: PgPool) {
     let reply = fetch(&f, None, stream["playlist"].as_str().unwrap(), &[]).await;
     assert_eq!(reply.status, StatusCode::OK);
 }
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn a_purged_video_leaves_no_playlist_or_segment_behind(db: PgPool) {
+    let f = fixture(&db);
+    let mut anna = User::new(&f.state, "anna", "editor").await;
+    let album = anna.album("Race").await;
+    set_visibility(&db, &album, "public").await;
+    let (short, master) = video(&f, &album, 1).await;
+    let segment = sibling(&master, "720/seg-00000.m4s");
+    // The set is now in the cache.
+    assert_eq!(fetch(&f, None, &segment, &[]).await.status, StatusCode::OK);
+
+    let reply = anna
+        .call(
+            Method::DELETE,
+            &format!("/api/v1/media/{short}?permanently=true"),
+            None,
+        )
+        .await;
+    assert_eq!(reply.status, StatusCode::NO_CONTENT, "{}", reply.body);
+
+    // At once, cache or not: the files are gone.
+    for url in [&master, &segment] {
+        assert_eq!(
+            fetch(&f, Some(&anna), url, &[]).await.status,
+            StatusCode::NOT_FOUND,
+            "{url}"
+        );
+    }
+    let left = crate::media::serve::tests::walk(f.state.storage.root.as_path());
+    assert!(left.is_empty(), "stored files left: {left:?}");
+}

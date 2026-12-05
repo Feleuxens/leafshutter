@@ -477,6 +477,22 @@ async fn a_video_is_probed_and_gets_poster_derivatives(db: PgPool) {
     for (size, width, height) in &sizes {
         assert!(height > width, "{size}: {width} × {height}");
     }
+    // The poster's files carry nothing of the video's metadata.
+    let paths: Vec<String> = sqlx::query_scalar(
+        "SELECT storage_path FROM media_files WHERE item_id = $1 AND role = 'derivative'",
+    )
+    .bind(id)
+    .fetch_all(&db)
+    .await
+    .unwrap();
+    for path in paths {
+        let file = f.media.storage.path(&path).unwrap();
+        let tags = testing::exiftool(&["-a", "-G", "-s", file.to_str().unwrap()]);
+        assert!(
+            !tags.contains("GPS") && !tags.contains("48.137") && !tags.contains("iPhone"),
+            "{path}: {tags}"
+        );
+    }
 
     // QuickTime location counts as GPS data, kept private like a photo's.
     let (_, normalized) = crate::db::metadata::stored(&db, id).await.unwrap();

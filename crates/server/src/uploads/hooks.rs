@@ -95,12 +95,14 @@ impl HookResponse {
     }
 
     /// Refuses to create the upload.
-    pub fn reject(status: u16, code: &str, message: &str) -> Self {
+    /// The body has the shape of every API error: `error`, `message`, `params`.
+    pub fn reject(status: u16, notice: &crate::api::error::Notice) -> Self {
+        let mut body = serde_json::json!({ "error": notice.code, "message": notice.message });
+        if !notice.params.is_empty() {
+            body["params"] = serde_json::json!(notice.params);
+        }
         Self {
-            http_response: Some(Self::respond(
-                status,
-                &serde_json::json!({ "error": code, "message": message }),
-            )),
+            http_response: Some(Self::respond(status, &body)),
             reject_upload: true,
             change_file_info: None,
         }

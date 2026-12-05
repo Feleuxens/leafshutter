@@ -215,8 +215,12 @@ pub async fn sign_out(
 #[derive(Debug, Serialize, ToSchema)]
 pub struct SessionEntry {
     pub id: Uuid,
-    /// Browser and system, such as "Safari on iPhone".
+    /// Browser and system in English, such as "Safari on iPhone".
     pub device: String,
+    /// The browser, such as "Safari", when recognised.
+    pub browser: Option<&'static str>,
+    /// The system, such as "iPhone", when recognised.
+    pub system: Option<&'static str>,
     #[serde(with = "time::serde::rfc3339")]
     pub signed_in_at: OffsetDateTime,
     #[serde(with = "time::serde::rfc3339")]
@@ -241,12 +245,17 @@ pub async fn list_sessions(
     let rows = session::list(&state.db, user.user_id, idle).await?;
     Ok(Json(
         rows.into_iter()
-            .map(|row| SessionEntry {
-                id: row.id,
-                device: session::describe_device(row.user_agent.as_deref()),
-                signed_in_at: row.created_at,
-                last_used_at: row.last_used_at,
-                current: row.id == user.session_id,
+            .map(|row| {
+                let device = session::Device::from_user_agent(row.user_agent.as_deref());
+                SessionEntry {
+                    id: row.id,
+                    device: device.describe(),
+                    browser: device.browser,
+                    system: device.system,
+                    signed_in_at: row.created_at,
+                    last_used_at: row.last_used_at,
+                    current: row.id == user.session_id,
+                }
             })
             .collect(),
     ))

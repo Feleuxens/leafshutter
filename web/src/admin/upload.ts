@@ -96,24 +96,6 @@ export function hasGainMap(head: Uint8Array): boolean {
   );
 }
 
-/** The reason in a hook rejection body ("…" or {"message": "…"}). */
-export function rejection(body: string | undefined): string | undefined {
-  if (!body) return undefined;
-  try {
-    const parsed: unknown = JSON.parse(body);
-    if (parsed && typeof parsed === 'object') {
-      for (const key of ['reason', 'message']) {
-        const value = (parsed as Record<string, unknown>)[key];
-        if (typeof value === 'string' && value) return value;
-      }
-    }
-  } catch {
-    // Plain text.
-  }
-  const text = body.trim();
-  return text && text.length < 300 ? text : undefined;
-}
-
 export function formatBytes(bytes: number, lang: string): string {
   const units = ['B', 'KB', 'MB', 'GB', 'TB'];
   let value = bytes;

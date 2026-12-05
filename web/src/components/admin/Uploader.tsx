@@ -19,7 +19,6 @@ import {
   exifDate,
   formatBytes,
   hasGainMap,
-  rejection,
   STATUSES,
   summarize,
   wanted,
@@ -31,6 +30,7 @@ import { browserApi, csrf, csrfHeader } from '../../api/browser';
 import type { components } from '../../api/schema';
 import { t, type Language, type MessageKey } from '../../i18n';
 import { picture, type Image } from '../../lib/images';
+import { noticeFrom, noticeText } from '../../lib/notice';
 
 type UploadResult = components['schemas']['UploadResult'];
 
@@ -116,16 +116,16 @@ export function Uploader({ lang, albums: initialAlbums, album: initialAlbum }: P
                   status: 'duplicate',
                   item: result.item,
                   link: result.link,
-                  message: result.message,
+                  message: noticeText(lang, result),
                 }
               : e,
           ),
         );
       } else {
-        update(key, { status: 'error', message: result.reason });
+        update(key, { status: 'error', message: noticeText(lang, result) });
       }
     },
-    [tr, update],
+    [lang, tr, update],
   );
 
   const pump = useCallback(() => {
@@ -193,7 +193,8 @@ export function Uploader({ lang, albums: initialAlbums, album: initialAlbum }: P
         },
         onError(error) {
           const body = (error as tus.DetailedError).originalResponse?.getBody();
-          finish(key, undefined, rejection(body) ?? tr('upload.error.network'));
+          const notice = noticeFrom(body);
+          finish(key, undefined, notice ? noticeText(lang, notice) : tr('upload.error.network'));
           done();
         },
       });
@@ -212,7 +213,7 @@ export function Uploader({ lang, albums: initialAlbums, album: initialAlbum }: P
         void upload.abort(false).then(() => upload.start());
       }, 5000);
     }
-  }, [finish, tr, update]);
+  }, [finish, lang, tr, update]);
 
   useEffect(() => {
     next.current = pump;

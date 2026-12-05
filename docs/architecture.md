@@ -252,6 +252,13 @@ UI texts come from one translation file per language. German and English are
 maintained with the code; adding a language means adding a file. The default
 language is an admin setting; visitors get their browser language when available.
 
+The API speaks English. A message that reaches people as written, such as why
+an upload was refused, comes with a stable `code` and the values in it
+(`params`, such as the file name) next to the English `message`. The web app
+shows the translation of `notice.<code>` with those values, and the English
+message when a code has no translation yet. Error bodies use the same fields:
+`error` (the code), `message` and, where there are values, `params`.
+
 ## API and generated code
 
 The server describes its API with utoipa. `just gen` writes

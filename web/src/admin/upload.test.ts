@@ -1,14 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import {
-  exifDate,
-  formatBytes,
-  hasGainMap,
-  rejection,
-  summarize,
-  wanted,
-  type Entry,
-} from './upload';
+import { exifDate, formatBytes, hasGainMap, summarize, wanted, type Entry } from './upload';
 
 const entry = (status: Entry['status'], size: number, sent = 0): Entry => ({
   key: status + size,
@@ -52,15 +44,6 @@ describe('upload queue', () => {
     expect(hasGainMap(bytes('...<x hdrgm:Version="1.0"/>...'))).toBe(true);
     expect(hasGainMap(bytes('urn:com:apple:photo:2020:aux:hdrgainmap'))).toBe(true);
     expect(hasGainMap(bytes('plain jpeg'))).toBe(false);
-  });
-
-  it('extracts rejection reasons', () => {
-    expect(rejection('{"message":"RAW files are not supported."}')).toBe(
-      'RAW files are not supported.',
-    );
-    expect(rejection('{"status":"rejected","reason":"Too large"}')).toBe('Too large');
-    expect(rejection('upload too large')).toBe('upload too large');
-    expect(rejection('')).toBeUndefined();
   });
 
   it('formats sizes', () => {

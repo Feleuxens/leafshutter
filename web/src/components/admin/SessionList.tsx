@@ -23,6 +23,11 @@ export function SessionList({ lang, initial }: Props) {
   const [status, setStatus] = useState<Status>();
   const date = dateTimeFormat(lang);
   const others = sessions.filter((s) => !s.current);
+  // Browser and system come from the server; the words between them are ours.
+  const device = ({ browser, system }: Session) =>
+    browser && system
+      ? tr('sessions.device', { browser, system })
+      : (browser ?? system ?? tr('sessions.unknownDevice'));
 
   async function end(session: Session) {
     setBusy(true);
@@ -35,7 +40,7 @@ export function SessionList({ lang, initial }: Props) {
     setBusy(false);
     if (response?.ok) {
       setSessions((list) => list.filter((s) => s.id !== session.id));
-      setStatus({ kind: 'ok', text: tr('sessions.ended', { device: session.device }) });
+      setStatus({ kind: 'ok', text: tr('sessions.ended', { device: device(session) }) });
     } else {
       setStatus({ kind: 'error', text: tr('settings.failed') });
     }
@@ -65,7 +70,7 @@ export function SessionList({ lang, initial }: Props) {
         {sessions.map((session) => (
           <li key={session.id} className="ls-session">
             <span className="ls-session-about">
-              <strong>{session.device}</strong>
+              <strong>{device(session)}</strong>
               {session.current && (
                 <span className="ls-status ls-status--done">{tr('sessions.current')}</span>
               )}

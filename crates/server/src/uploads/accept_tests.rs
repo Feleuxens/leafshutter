@@ -164,24 +164,26 @@ async fn the_type_comes_from_the_content_not_the_name(db: PgPool) {
         (
             "drawing.jpg",
             b"<?xml version=\"1.0\"?><svg xmlns=\"http://www.w3.org/2000/svg\"></svg>",
-            "SVG",
+            "svg_not_accepted",
         ),
         (
             "photo.jpg",
             b"II*\0\x10\0\0\0CR\x02\0\0\0\0\0\0\0\0\0\0\0\0\0",
-            "RAW",
+            "raw_not_accepted",
         ),
         (
             "photo.jpg",
             b"just some text pretending to be a photo",
-            "isn't supported",
+            "unsupported_type",
         ),
     ];
     for (name, bytes, expected) in cases {
         let (result, _) = upload(&s, &mut anna, &album, name, bytes, json!({})).await;
         assert_eq!(result["status"], "rejected", "{name}");
+        assert_eq!(result["code"], expected, "{result}");
+        assert_eq!(result["params"]["filename"], name, "{result}");
         assert!(
-            result["reason"].as_str().unwrap().contains(expected),
+            result["message"].as_str().unwrap().starts_with(name),
             "{result}"
         );
     }
@@ -199,6 +201,8 @@ async fn identical_files_are_skipped_unless_the_upload_says_otherwise(db: PgPool
     let (first, _) = upload(&s, &mut anna, &album, "a.jpg", &bytes, json!({})).await;
     let (second, _) = upload(&s, &mut anna, &album, "copy.jpg", &bytes, json!({})).await;
     assert_eq!(second["status"], "duplicate");
+    assert_eq!(second["code"], "duplicate_file", "{second}");
+    assert!(second["params"]["filename"].is_string(), "{second}");
     assert_eq!(second["item"], first["item"]);
     assert_eq!(second["link"], first["link"]);
 
@@ -263,8 +267,14 @@ async fn the_real_type_decides_the_size_limit(db: PgPool) {
     // Declared as a video (larger limit), but it's a JPEG.
     let (result, _) = upload(&s, &mut anna, &album, "clip.mov", &big, json!({})).await;
     assert_eq!(result["status"], "rejected");
+    assert_eq!(result["code"], "too_large", "{result}");
+    assert_eq!(result["params"]["limit"], "1", "{result}");
+    assert_eq!(result["params"]["kind"], "photo", "{result}");
     assert!(
-        result["reason"].as_str().unwrap().contains("limit of 1 MB"),
+        result["message"]
+            .as_str()
+            .unwrap()
+            .contains("limit of 1 MB"),
         "{result}"
     );
 }

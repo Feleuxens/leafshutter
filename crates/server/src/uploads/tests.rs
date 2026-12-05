@@ -195,11 +195,17 @@ async fn declared_sizes_are_checked_against_the_limits(db: PgPool) {
     let mb = 1024 * 1024;
 
     let cases = [
-        (new_upload(&album, "big.jpg", 201 * mb), Some(422)),
+        (new_upload(&album, "big.jpg", 201 * mb), Some("too_large")),
         (new_upload(&album, "fits.jpg", 200 * mb), None),
         (new_upload(&album, "film.mov", 201 * mb), None),
-        (new_upload(&album, "film.mov", 10_241 * mb), Some(422)),
-        (new_upload(&album, "notes.txt", 10), Some(422)),
+        (
+            new_upload(&album, "film.mov", 10_241 * mb),
+            Some("too_large"),
+        ),
+        (
+            new_upload(&album, "notes.txt", 10),
+            Some("unsupported_type"),
+        ),
     ];
     for (upload, expected) in cases {
         let name = upload["MetaData"]["filename"].clone();
@@ -212,7 +218,7 @@ async fn declared_sizes_are_checked_against_the_limits(db: PgPool) {
         )
         .await;
         match expected {
-            Some(status) => assert_eq!(rejection(&body).0, status, "{name}"),
+            Some(code) => assert_eq!(rejection(&body), (422, code.to_owned()), "{name}"),
             None => assert!(body.get("RejectUpload").is_none(), "{name}: {body}"),
         }
     }

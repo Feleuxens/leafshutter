@@ -9,7 +9,9 @@ use std::io::Read;
 use std::path::Path;
 
 use leafshutter_core::ids::{Secret, ShortId};
-use leafshutter_core::media_type::{self, Kind, MediaType, Rejection};
+use std::collections::BTreeMap;
+
+use leafshutter_core::media_type::{self, Kind, MediaType};
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 use sha2::{Digest, Sha256};
@@ -20,6 +22,7 @@ use uuid::Uuid;
 use super::UploadOptions;
 use super::hooks::{HookRequest, HookResponse};
 use crate::api::AppState;
+use crate::api::error::Notice;
 use crate::jobs::queue::{self, NewJob};
 use crate::settings::{MAX_IMAGE_MEGABYTES, MAX_VIDEO_MEGABYTES};
 use crate::storage::{LOCAL_TARGET, Storage};
@@ -40,10 +43,41 @@ pub enum UploadResult {
     Duplicate {
         item: String,
         link: String,
+        /// `duplicate_file` or `duplicate_external_id`.
+        code: String,
         message: String,
+        #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+        params: BTreeMap<String, String>,
     },
-    /// The file isn't accepted.
-    Rejected { reason: String },
+    /// The file isn't accepted. Codes: `upload_expired`, `svg_not_accepted`,
+    /// `raw_not_accepted`, `unsupported_type`, `too_large`, `album_deleted`.
+    Rejected {
+        code: String,
+        #[serde(alias = "reason")]
+        message: String,
+        #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+        params: BTreeMap<String, String>,
+    },
+}
+
+impl UploadResult {
+    fn rejected(notice: Notice) -> Self {
+        Self::Rejected {
+            code: notice.code,
+            message: notice.message,
+            params: notice.params,
+        }
+    }
+
+    fn duplicate(item: String, link: String, notice: Notice) -> Self {
+        Self::Duplicate {
+            item,
+            link,
+            code: notice.code,
+            message: notice.message,
+            params: notice.params,
+        }
+    }
 }
 
 pub const PROCESS_MEDIA: &str = "process_media";
@@ -68,9 +102,11 @@ pub async fn pre_finish(state: &AppState, request: &HookRequest) -> anyhow::Resu
     .await?;
     let Some(upload) = upload else {
         // Not created through our pre-create hook, or already removed.
-        return Ok(respond(&UploadResult::Rejected {
-            reason: "this upload is unknown or expired; upload the file again".into(),
-        }));
+        return Ok(respond(&UploadResult::rejected(Notice::new(
+            "upload_expired",
+            "this upload is unknown or expired; upload the file again",
+            &[],
+        ))));
     };
     // tusd may call again after a timeout; answer with the first result.
     if let Some(result) = upload.result {
@@ -94,12 +130,6 @@ fn respond(result: &UploadResult) -> HookResponse {
     HookResponse {
         http_response: Some(HookResponse::respond(200, result)),
         ..HookResponse::default()
-    }
-}
-
-fn rejected(reason: impl Into<String>) -> UploadResult {
-    UploadResult::Rejected {
-        reason: reason.into(),
     }
 }
 
@@ -132,10 +162,9 @@ async fn accept(state: &AppState, upload: &Upload, path: &Path) -> anyhow::Resul
     let media_type: MediaType = match media_type::sniff(&head) {
         Ok(t) => t,
         Err(rejection) => {
-            return Ok(rejected(format!(
-                "{}: {}",
-                upload.filename,
-                rejection_message(&rejection)
+            return Ok(UploadResult::rejected(super::rejection_notice(
+                &upload.filename,
+                &rejection,
             )));
         }
     };
@@ -144,9 +173,10 @@ async fn accept(state: &AppState, upload: &Upload, path: &Path) -> anyhow::Resul
         Kind::Video => state.settings.get(&MAX_VIDEO_MEGABYTES).await?,
     };
     if size > u64::from(limit_mb) * 1024 * 1024 {
-        return Ok(rejected(format!(
-            "{} is larger than the limit of {limit_mb} MB",
-            upload.filename
+        return Ok(UploadResult::rejected(super::too_large(
+            &upload.filename,
+            media_type.kind() == Kind::Video,
+            limit_mb,
         )));
     }
 
@@ -157,7 +187,11 @@ async fn accept(state: &AppState, upload: &Upload, path: &Path) -> anyhow::Resul
     .fetch_optional(&state.db)
     .await?;
     let Some(album) = album else {
-        return Ok(rejected("the album was deleted while uploading"));
+        return Ok(UploadResult::rejected(Notice::new(
+            "album_deleted",
+            "the album was deleted while uploading",
+            &[],
+        )));
     };
     let link = |item: &str| format!("/a/{}/{item}", album.slug);
     let options = &upload.options.0;
@@ -166,11 +200,11 @@ async fn accept(state: &AppState, upload: &Upload, path: &Path) -> anyhow::Resul
     if let Some(external_id) = &options.external_id
         && let Some(existing) = find_external(state, album.owner_id, external_id).await?
     {
-        return Ok(UploadResult::Duplicate {
-            link: format!("/a/{}/{}", existing.1, existing.0),
-            item: existing.0,
-            message: "this file was uploaded before with the same ID".into(),
-        });
+        return Ok(UploadResult::duplicate(
+            existing.0.clone(),
+            format!("/a/{}/{}", existing.1, existing.0),
+            same_external_id(),
+        ));
     }
     if !options.add_duplicates {
         let same = sqlx::query_scalar!(
@@ -183,14 +217,18 @@ async fn accept(state: &AppState, upload: &Upload, path: &Path) -> anyhow::Resul
         .fetch_optional(&state.db)
         .await?;
         if let Some(item) = same {
-            return Ok(UploadResult::Duplicate {
-                link: link(&item),
-                item,
-                message: format!(
-                    "{} is identical to a file already in this album",
-                    upload.filename
+            return Ok(UploadResult::duplicate(
+                item.clone(),
+                link(&item),
+                Notice::new(
+                    "duplicate_file",
+                    format!(
+                        "{} is identical to a file already in this album",
+                        upload.filename
+                    ),
+                    &[("filename", &upload.filename)],
                 ),
-            });
+            ));
         }
     }
 
@@ -216,11 +254,11 @@ async fn accept(state: &AppState, upload: &Upload, path: &Path) -> anyhow::Resul
         }),
         Ok(Created::Existing((item, slug))) => {
             state.storage.delete(&storage_path)?;
-            Ok(UploadResult::Duplicate {
-                link: format!("/a/{slug}/{item}"),
-                item,
-                message: "this file was uploaded before with the same ID".into(),
-            })
+            Ok(UploadResult::duplicate(
+                item.clone(),
+                format!("/a/{slug}/{item}"),
+                same_external_id(),
+            ))
         }
         Err(e) => {
             if let Err(cleanup) = state.storage.delete(&storage_path) {
@@ -231,8 +269,12 @@ async fn accept(state: &AppState, upload: &Upload, path: &Path) -> anyhow::Resul
     }
 }
 
-fn rejection_message(rejection: &Rejection) -> String {
-    rejection.message()
+fn same_external_id() -> Notice {
+    Notice::new(
+        "duplicate_external_id",
+        "this file was uploaded before with the same ID",
+        &[],
+    )
 }
 
 async fn find_external(

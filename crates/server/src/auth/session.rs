@@ -189,45 +189,57 @@ pub async fn list(
     .await
 }
 
-/// A short description of the device from its user agent, such as
-/// "Safari on iPhone". Unknown parts are left out.
-pub fn describe_device(user_agent: Option<&str>) -> String {
-    let Some(ua) = user_agent else {
-        return "Unknown device".to_owned();
-    };
-    let browser = if ua.contains("Firefox/") {
-        Some("Firefox")
-    } else if ua.contains("Edg/") {
-        Some("Edge")
-    } else if ua.contains("Chrome/") || ua.contains("CriOS/") {
-        Some("Chrome")
-    } else if ua.contains("Safari/") {
-        Some("Safari")
-    } else if ua.starts_with("curl/") {
-        Some("curl")
-    } else {
-        None
-    };
-    let system = if ua.contains("iPhone") {
-        Some("iPhone")
-    } else if ua.contains("iPad") {
-        Some("iPad")
-    } else if ua.contains("Android") {
-        Some("Android")
-    } else if ua.contains("Mac OS X") || ua.contains("Macintosh") {
-        Some("Mac")
-    } else if ua.contains("Windows") {
-        Some("Windows")
-    } else if ua.contains("Linux") {
-        Some("Linux")
-    } else {
-        None
-    };
-    match (browser, system) {
-        (Some(b), Some(s)) => format!("{b} on {s}"),
-        (Some(b), None) => b.to_owned(),
-        (None, Some(s)) => s.to_owned(),
-        (None, None) => "Unknown device".to_owned(),
+/// The browser and system a user agent names, as far as it's recognisable.
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
+pub struct Device {
+    pub browser: Option<&'static str>,
+    pub system: Option<&'static str>,
+}
+
+impl Device {
+    pub fn from_user_agent(user_agent: Option<&str>) -> Self {
+        let Some(ua) = user_agent else {
+            return Self::default();
+        };
+        let browser = if ua.contains("Firefox/") {
+            Some("Firefox")
+        } else if ua.contains("Edg/") {
+            Some("Edge")
+        } else if ua.contains("Chrome/") || ua.contains("CriOS/") {
+            Some("Chrome")
+        } else if ua.contains("Safari/") {
+            Some("Safari")
+        } else if ua.starts_with("curl/") {
+            Some("curl")
+        } else {
+            None
+        };
+        let system = if ua.contains("iPhone") {
+            Some("iPhone")
+        } else if ua.contains("iPad") {
+            Some("iPad")
+        } else if ua.contains("Android") {
+            Some("Android")
+        } else if ua.contains("Mac OS X") || ua.contains("Macintosh") {
+            Some("Mac")
+        } else if ua.contains("Windows") {
+            Some("Windows")
+        } else if ua.contains("Linux") {
+            Some("Linux")
+        } else {
+            None
+        };
+        Self { browser, system }
+    }
+
+    /// In English, such as "Safari on iPhone".
+    pub fn describe(self) -> String {
+        match (self.browser, self.system) {
+            (Some(b), Some(s)) => format!("{b} on {s}"),
+            (Some(b), None) => b.to_owned(),
+            (None, Some(s)) => s.to_owned(),
+            (None, None) => "Unknown device".to_owned(),
+        }
     }
 }
 
@@ -242,12 +254,24 @@ mod tests {
         let firefox_linux =
             "Mozilla/5.0 (X11; Linux x86_64; rv:140.0) Gecko/20100101 Firefox/140.0";
         let edge_windows = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Safari/537.36 Edg/140.0.0.0";
-        assert_eq!(describe_device(Some(safari_iphone)), "Safari on iPhone");
-        assert_eq!(describe_device(Some(chrome_mac)), "Chrome on Mac");
-        assert_eq!(describe_device(Some(firefox_linux)), "Firefox on Linux");
-        assert_eq!(describe_device(Some(edge_windows)), "Edge on Windows");
-        assert_eq!(describe_device(Some("curl/8.0")), "curl");
-        assert_eq!(describe_device(None), "Unknown device");
+        assert_eq!(
+            Device::from_user_agent(Some(safari_iphone)).describe(),
+            "Safari on iPhone"
+        );
+        assert_eq!(
+            Device::from_user_agent(Some(chrome_mac)).describe(),
+            "Chrome on Mac"
+        );
+        assert_eq!(
+            Device::from_user_agent(Some(firefox_linux)).describe(),
+            "Firefox on Linux"
+        );
+        assert_eq!(
+            Device::from_user_agent(Some(edge_windows)).describe(),
+            "Edge on Windows"
+        );
+        assert_eq!(Device::from_user_agent(Some("curl/8.0")).describe(), "curl");
+        assert_eq!(Device::from_user_agent(None).describe(), "Unknown device");
     }
 
     #[test]

@@ -1208,8 +1208,15 @@ export interface components {
         ErrorBody: {
             /** @description A stable code for programs, such as `invalid_credentials`. */
             error: string;
-            /** @description A sentence for people. */
+            /** @description A sentence for people, in English. */
             message: string;
+            /**
+             * @description The values in the message, such as a file name, for showing it in
+             *     another language. Only for codes that have them.
+             */
+            params?: {
+                [key: string]: string;
+            };
         };
         /** @description A background job that ran out of attempts. */
         FailedJob: {
@@ -1671,9 +1678,11 @@ export interface components {
         };
         /** @description One of the user's active sessions. */
         SessionEntry: {
+            /** @description The browser, such as "Safari", when recognised. */
+            browser?: string | null;
             /** @description This is the session making the request. */
             current: boolean;
-            /** @description Browser and system, such as "Safari on iPhone". */
+            /** @description Browser and system in English, such as "Safari on iPhone". */
             device: string;
             /** Format: uuid */
             id: string;
@@ -1681,6 +1690,8 @@ export interface components {
             last_used_at: string;
             /** Format: date-time */
             signed_in_at: string;
+            /** @description The system, such as "iPhone", when recognised. */
+            system?: string | null;
         };
         /** @description Who is signed in, and the token to send in `X-CSRF-Token`. */
         SessionInfo: {
@@ -1843,13 +1854,22 @@ export interface components {
             /** @enum {string} */
             status: "accepted";
         } | {
+            /** @description `duplicate_file` or `duplicate_external_id`. */
+            code: string;
             item: string;
             link: string;
             message: string;
+            params?: {
+                [key: string]: string;
+            };
             /** @enum {string} */
             status: "duplicate";
         } | {
-            reason: string;
+            code: string;
+            message: string;
+            params?: {
+                [key: string]: string;
+            };
             /** @enum {string} */
             status: "rejected";
         };

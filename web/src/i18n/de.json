@@ -499,5 +499,16 @@
   "profile.save": "Profil speichern",
   "profile.saved": "Profil gespeichert.",
   "profile.albums": "Alben",
-  "profile.albumsBy": "Alben von {name}"
+  "profile.albumsBy": "Alben von {name}",
+  "notice.duplicate_file": "{filename} ist schon in diesem Album.",
+  "notice.duplicate_external_id": "Diese Datei wurde schon hochgeladen.",
+  "notice.upload_expired": "Dieser Upload ist abgelaufen. Füge die Datei erneut hinzu.",
+  "notice.svg_not_accepted": "{filename}: SVG-Zeichnungen werden nicht angenommen. Exportiere das Bild als JPEG, PNG oder WebP.",
+  "notice.raw_not_accepted": "{filename}: {format}-RAW-Dateien werden nicht angenommen. Exportiere das Foto in deinem RAW-Entwickler als JPEG, HEIC oder TIFF.",
+  "notice.unsupported_type": "{filename}: Dieser Dateityp wird nicht unterstützt. Lade Fotos als JPEG, PNG, WebP, AVIF, HEIC oder TIFF hoch und Videos als MP4, MOV, MKV oder WebM.",
+  "notice.too_large.photo": "{filename} ist größer als die Grenze von {limit} MB für Fotos.",
+  "notice.too_large.video": "{filename} ist größer als die Grenze von {limit} MB für Videos.",
+  "notice.album_deleted": "Das Album wurde während des Hochladens gelöscht.",
+  "sessions.device": "{browser} auf {system}",
+  "sessions.unknownDevice": "Unbekanntes Gerät"
 }

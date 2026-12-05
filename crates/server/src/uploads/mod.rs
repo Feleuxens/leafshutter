@@ -19,12 +19,13 @@ use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
 use axum_extra::extract::CookieJar;
 use leafshutter_core::ids::Secret;
+use leafshutter_core::media_type::Rejection;
 use leafshutter_core::permissions::AlbumAction;
 use serde::{Deserialize, Serialize};
 use sqlx::PgPool;
 
 use crate::api::AppState;
-use crate::api::error::ApiError;
+use crate::api::error::{ApiError, Notice};
 use crate::auth::session::constant_time_eq;
 use crate::settings::{MAX_IMAGE_MEGABYTES, MAX_VIDEO_MEGABYTES};
 
@@ -131,7 +132,38 @@ pub async fn hook(
     }
 }
 
+/// Why a file isn't accepted, from its content or name.
+pub(crate) fn rejection_notice(filename: &str, rejection: &Rejection) -> Notice {
+    let message = format!("{filename}: {}", rejection.message());
+    match rejection {
+        Rejection::Svg => Notice::new("svg_not_accepted", message, &[("filename", filename)]),
+        Rejection::Raw(format) => Notice::new(
+            "raw_not_accepted",
+            message,
+            &[("filename", filename), ("format", format)],
+        ),
+        Rejection::Unknown => Notice::new("unsupported_type", message, &[("filename", filename)]),
+    }
+}
+
+/// A file over the size limit for its kind.
+pub(crate) fn too_large(filename: &str, video: bool, limit_mb: u32) -> Notice {
+    let kind = if video { "videos" } else { "photos" };
+    Notice::new(
+        "too_large",
+        format!("{filename} is larger than the limit of {limit_mb} MB for {kind}"),
+        &[
+            ("filename", filename),
+            ("limit", &limit_mb.to_string()),
+            ("kind", if video { "video" } else { "photo" }),
+        ],
+    )
+}
+
 fn reject_for(error: ApiError) -> Result<HookResponse, anyhow::Error> {
+    if let ApiError::Refused(notice) = &error {
+        return Ok(HookResponse::reject(422, notice));
+    }
     let (status, code) = match &error {
         ApiError::Unauthorized => (401, "unauthorized"),
         ApiError::Csrf => (403, "csrf"),
@@ -141,7 +173,10 @@ fn reject_for(error: ApiError) -> Result<HookResponse, anyhow::Error> {
         ApiError::Internal(_) => return Err(anyhow::anyhow!("{error:#}")),
         _ => (400, "rejected"),
     };
-    Ok(HookResponse::reject(status, code, &error.to_string()))
+    Ok(HookResponse::reject(
+        status,
+        &Notice::new(code, error.to_string(), &[]),
+    ))
 }
 
 async fn pre_create(state: &AppState, request: &HookRequest) -> anyhow::Result<HookResponse> {
@@ -191,23 +226,17 @@ async fn check_new_upload(
         Some(size) if !upload.size_is_deferred => size,
         _ => return Err(ApiError::Invalid("the upload must declare its size".into())),
     };
-    let kind = declared_kind(meta("filetype"), &filename).ok_or_else(|| {
-        ApiError::Invalid(format!(
-            "{filename}: upload photos (JPEG, PNG, WebP, AVIF, HEIC, TIFF) or videos (MP4, MOV, MKV, WebM)"
-        ))
-    })?;
+    let kind = declared_kind(meta("filetype"), &filename)
+        .ok_or_else(|| ApiError::Refused(rejection_notice(&filename, &Rejection::Unknown)))?;
     let limit_mb = match kind {
         DeclaredKind::Image => state.settings.get(&MAX_IMAGE_MEGABYTES).await?,
         DeclaredKind::Video => state.settings.get(&MAX_VIDEO_MEGABYTES).await?,
     };
     if size > i64::from(limit_mb) * 1024 * 1024 {
-        return Err(ApiError::Invalid(format!(
-            "{filename} is larger than the limit of {limit_mb} MB for {}",
-            if kind == DeclaredKind::Image {
-                "photos"
-            } else {
-                "videos"
-            }
+        return Err(ApiError::Refused(too_large(
+            &filename,
+            kind == DeclaredKind::Video,
+            limit_mb,
         )));
     }
 

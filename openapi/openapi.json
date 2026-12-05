@@ -3811,7 +3811,17 @@
           },
           "message": {
             "type": "string",
-            "description": "A sentence for people."
+            "description": "A sentence for people, in English."
+          },
+          "params": {
+            "type": "object",
+            "description": "The values in the message, such as a file name, for showing it in\nanother language. Only for codes that have them.",
+            "additionalProperties": {
+              "type": "string"
+            },
+            "propertyNames": {
+              "type": "string"
+            }
           }
         }
       },
@@ -5004,13 +5014,20 @@
           "current"
         ],
         "properties": {
+          "browser": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The browser, such as \"Safari\", when recognised."
+          },
           "current": {
             "type": "boolean",
             "description": "This is the session making the request."
           },
           "device": {
             "type": "string",
-            "description": "Browser and system, such as \"Safari on iPhone\"."
+            "description": "Browser and system in English, such as \"Safari on iPhone\"."
           },
           "id": {
             "type": "string",
@@ -5023,6 +5040,13 @@
           "signed_in_at": {
             "type": "string",
             "format": "date-time"
+          },
+          "system": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The system, such as \"iPhone\", when recognised."
           }
         }
       },
@@ -5511,10 +5535,15 @@
             "required": [
               "item",
               "link",
+              "code",
               "message",
               "status"
             ],
             "properties": {
+              "code": {
+                "type": "string",
+                "description": "`duplicate_file` or `duplicate_external_id`."
+              },
               "item": {
                 "type": "string"
               },
@@ -5523,6 +5552,15 @@
               },
               "message": {
                 "type": "string"
+              },
+              "params": {
+                "type": "object",
+                "additionalProperties": {
+                  "type": "string"
+                },
+                "propertyNames": {
+                  "type": "string"
+                }
               },
               "status": {
                 "type": "string",
@@ -5534,14 +5572,27 @@
           },
           {
             "type": "object",
-            "description": "The file isn't accepted.",
+            "description": "The file isn't accepted. Codes: `upload_expired`, `svg_not_accepted`,\n`raw_not_accepted`, `unsupported_type`, `too_large`, `album_deleted`.",
             "required": [
-              "reason",
+              "code",
+              "message",
               "status"
             ],
             "properties": {
-              "reason": {
+              "code": {
                 "type": "string"
+              },
+              "message": {
+                "type": "string"
+              },
+              "params": {
+                "type": "object",
+                "additionalProperties": {
+                  "type": "string"
+                },
+                "propertyNames": {
+                  "type": "string"
+                }
               },
               "status": {
                 "type": "string",

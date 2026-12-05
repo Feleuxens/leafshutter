@@ -155,7 +155,7 @@ in both modes.
   names the variable; the others are editable fields.
 - **Album:** the title with two buttons, **Album settings** and **Upload
   photos**. Below the metadata line, quieter links: **View on site** and **New
-  album inside**. Photos are square tiles.
+  sub-album**. Photos are square tiles.
 - **Bulk editing:** selection with checkboxes, Shift for ranges, Cmd/Ctrl+A for
   all. The hint above the photos names the keys on a computer and tapping and
   dragging on a touch screen. A blue bar shows the count and the actions; a side panel edits the fields

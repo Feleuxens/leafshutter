@@ -126,7 +126,7 @@
   "admin.album.empty": "No photos in this album yet.",
   "admin.album.processing": "Processing …",
   "admin.album.children": "Albums inside",
-  "admin.album.newChild": "New album inside",
+  "admin.album.newChild": "New sub-album",
   "admin.album.photos": "Photos",
   "upload.title": "Upload",
   "upload.album": "Target album",

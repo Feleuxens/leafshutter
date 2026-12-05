@@ -126,7 +126,7 @@
   "admin.album.empty": "Noch keine Fotos in diesem Album.",
   "admin.album.processing": "Wird verarbeitet …",
   "admin.album.children": "Enthaltene Alben",
-  "admin.album.newChild": "Neues Album darin",
+  "admin.album.newChild": "Neues Unteralbum",
   "admin.album.photos": "Fotos",
   "upload.title": "Hochladen",
   "upload.album": "Ziel-Album",

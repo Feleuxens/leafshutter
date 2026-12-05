@@ -272,7 +272,7 @@ export function PhotoManager({ lang, album, items: initial, manual, targets }: P
             </button>
             <button
               type="button"
-              className="ls-link-button"
+              className="ls-link-button ls-link-button--danger"
               disabled={busy}
               onClick={() => void deleteForGood()}
             >

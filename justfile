@@ -5,8 +5,8 @@ set dotenv-load
 
 # `docker compose` (plugin) or `docker-compose` (standalone), whichever exists.
 compose := if `docker compose version >/dev/null 2>&1 && echo plugin || echo standalone` == "plugin" { "docker compose" } else { "docker-compose" }
+# The dev and test databases (services postgres and postgres-test).
 dev_db := compose + " -f deploy/compose.dev.yaml"
-test_db := compose + " -f deploy/compose.test.yaml"
 
 # tusd receives uploads. In development it runs natively, next to the server:
 # its file locking doesn't work on folders Docker shares from macOS.
@@ -91,13 +91,13 @@ _tusd:
 
 # Start the dev database and wait until it accepts connections.
 db-up:
-    {{dev_db}} up -d --wait
+    {{dev_db}} up -d --wait postgres
 
 # Stop the dev database and keep its data.
 db-down:
-    {{dev_db}} down
+    {{dev_db}} stop postgres
 
-# Delete the dev database and all its data.
+# Delete the dev database and all its data. Also stops the test database.
 db-reset:
     {{dev_db}} down --volumes
 
@@ -164,14 +164,15 @@ check: lint test deny build
 
 # Stop the test database.
 test-db-down:
-    {{test_db}} down
+    {{dev_db}} rm --stop --force postgres-test
 
 # Stop the dev and test databases. Dev data is kept.
-down: db-down test-db-down
+down:
+    {{dev_db}} down
 
 _require-env:
     @[ -f .env ] || { echo "error: .env is missing. Create it with: just setup" >&2; exit 1; }
 
 # CI provides its own database and sets LEAFSHUTTER_CI.
 _test-db-up:
-    @[ -n "${LEAFSHUTTER_CI:-}" ] || {{test_db}} up -d --wait
+    @[ -n "${LEAFSHUTTER_CI:-}" ] || {{dev_db}} up -d --wait postgres-test

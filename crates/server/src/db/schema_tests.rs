@@ -1,4 +1,4 @@
-//! Tests for the rules the baseline schema enforces by itself.
+//! Tests for the rules the schema enforces by itself.
 
 use leafshutter_core::metadata::MetadataPolicy;
 use serde_json::json;

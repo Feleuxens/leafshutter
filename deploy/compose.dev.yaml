@@ -1,27 +1,36 @@
-# Disposable PostgreSQL for development. Started by `just dev`, deleted by
-# `just db-reset`. Not for production: see the Compose file for deployments.
+# Databases for development, started by the justfile. Not for production:
+# deploy/compose.yaml is the file for deployments.
 name: leafshutter-dev
 
+x-postgres: &postgres
+  image: postgres:17-alpine
+  environment:
+    POSTGRES_USER: leafshutter
+    POSTGRES_PASSWORD: leafshutter
+    POSTGRES_DB: leafshutter
+    # ICU collation sorts text by language rules (Ä next to A), also on
+    # Alpine, which has no system locales.
+    POSTGRES_INITDB_ARGS: --locale-provider=icu --icu-locale=und
+  healthcheck:
+    test: [CMD-SHELL, 'pg_isready -U "$${POSTGRES_USER}" -d "$${POSTGRES_DB}"']
+    interval: 2s
+    timeout: 3s
+    retries: 15
+
 services:
+  # `just dev` and `just db-up`. `just db-reset` deletes its data. The ports
+  # aren't 5432, so they can't collide with another PostgreSQL.
   postgres:
-    image: postgres:17-alpine
-    environment:
-      POSTGRES_USER: leafshutter
-      POSTGRES_PASSWORD: leafshutter
-      POSTGRES_DB: leafshutter
-      # ICU collation sorts text by language rules (Ä next to A) on every
-      # image, including Alpine, which has no system locales.
-      POSTGRES_INITDB_ARGS: --locale-provider=icu --icu-locale=und
-    ports:
-      # Local only, and not 5432, so it can't collide with another PostgreSQL.
-      - "127.0.0.1:54329:5432"
-    volumes:
-      - postgres:/var/lib/postgresql/data
-    healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U leafshutter -d leafshutter"]
-      interval: 2s
-      timeout: 3s
-      retries: 15
+    <<: *postgres
+    ports: ["127.0.0.1:54329:5432"]
+    volumes: [postgres:/var/lib/postgresql/data]
+
+  # `just test`. Each test creates and drops its own database here; data
+  # lives in memory only.
+  postgres-test:
+    <<: *postgres
+    ports: ["127.0.0.1:54330:5432"]
+    tmpfs: [/var/lib/postgresql/data]
 
 volumes:
   postgres:

@@ -1,25 +1,20 @@
-# Leafshutter with Docker Compose: PostgreSQL, a one-off migration, the API
-# server, the worker, tusd for uploads, and the web app.
-#
-# Settings come from .env next to this file (copy .env.example). Every port
-# is published on 127.0.0.1 only: put your reverse proxy in front, with one of
-# the snippets in proxy/. See docs/install.md.
-
+# Leafshutter with Docker Compose. Settings come from .env next to this file
+# (copy .env.example). Ports are published on 127.0.0.1 only: put your reverse
+# proxy in front, with a snippet from proxy/. See docs/install.md.
 name: leafshutter
 
 x-leafshutter: &leafshutter
-  image: ghcr.io/feleuxens/leafshutter:${LEAFSHUTTER_VERSION:?set LEAFSHUTTER_VERSION in .env}
+  image: ghcr.io/feleuxens/leafshutter:${LEAFSHUTTER_VERSION:?Set LEAFSHUTTER_VERSION}
   restart: unless-stopped
-  environment: &environment
-    DATABASE_URL: postgres://leafshutter:${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}@postgres:5432/leafshutter
-    LEAFSHUTTER_SECRET_KEY: ${LEAFSHUTTER_SECRET_KEY:?set LEAFSHUTTER_SECRET_KEY in .env}
-    LEAFSHUTTER_HOOK_SECRET: ${LEAFSHUTTER_HOOK_SECRET:?set LEAFSHUTTER_HOOK_SECRET in .env}
-    # Requests reach the server from your proxy and from the web app; both
-    # come from Docker's private networks. The ports are published on
-    # 127.0.0.1 only, so nothing else can claim to be a proxy.
+  environment:
+    DATABASE_URL: postgres://leafshutter:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD}@postgres:5432/leafshutter
+    LEAFSHUTTER_SECRET_KEY: ${LEAFSHUTTER_SECRET_KEY:?Set LEAFSHUTTER_SECRET_KEY}
+    LEAFSHUTTER_HOOK_SECRET: ${LEAFSHUTTER_HOOK_SECRET:?Set LEAFSHUTTER_HOOK_SECRET}
+    LEAFSHUTTER_PUBLIC_URL: ${LEAFSHUTTER_PUBLIC_URL:?Set LEAFSHUTTER_PUBLIC_URL}
+    # Your proxy and the web app reach the server from Docker's private
+    # networks. The ports are on 127.0.0.1 only, so nothing else can claim to
+    # be a proxy.
     LEAFSHUTTER_TRUSTED_PROXIES: ${LEAFSHUTTER_TRUSTED_PROXIES:-10.0.0.0/8,172.16.0.0/12,192.168.0.0/16}
-    # The address visitors use: links in emails and the default copyright URL.
-    LEAFSHUTTER_PUBLIC_URL: ${LEAFSHUTTER_PUBLIC_URL:?set LEAFSHUTTER_PUBLIC_URL in .env}
   volumes:
     - media:/data/media
     - uploads:/data/uploads
@@ -30,29 +25,27 @@ services:
     restart: unless-stopped
     environment:
       POSTGRES_USER: leafshutter
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD}
       POSTGRES_DB: leafshutter
       # Sorting and search use ICU collations.
       POSTGRES_INITDB_ARGS: --locale-provider=icu --icu-locale=und
     volumes:
       - database:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD", "pg_isready", "-U", "leafshutter", "-d", "leafshutter"]
+      test: [CMD-SHELL, 'pg_isready -U "$${POSTGRES_USER}" -d "$${POSTGRES_DB}"']
       interval: 5s
       timeout: 5s
       retries: 20
 
-  # Applies database migrations, then exits. Everything else waits for it.
-  # It also creates the media and upload volumes with the right owner.
+  # Applies database migrations and exits; everything else waits for it. It
+  # also creates the media and upload volumes with the right owner.
   migrate:
     <<: *leafshutter
     command: migrate
     restart: "no"
-    healthcheck:
-      disable: true
+    healthcheck: {disable: true}
     depends_on:
-      postgres:
-        condition: service_healthy
+      postgres: {condition: service_healthy}
 
   server:
     <<: *leafshutter
@@ -60,28 +53,21 @@ services:
     ports:
       - 127.0.0.1:${LEAFSHUTTER_SERVER_PORT:-8080}:8080
     depends_on:
-      migrate:
-        condition: service_completed_successfully
+      migrate: {condition: service_completed_successfully}
 
   worker:
     <<: *leafshutter
     command: worker
     depends_on:
-      migrate:
-        condition: service_completed_successfully
-    # Hardware video encoding: enable the lines for your graphics hardware
-    # once video encoding uses it, to encode videos faster with less CPU.
-    # Intel Quick Sync and other VAAPI devices:
-    # devices:
-    #   - /dev/dri:/dev/dri
+      migrate: {condition: service_completed_successfully}
+    # Hardware video encoding, once video encoding uses it. Intel and VAAPI:
+    # devices: [/dev/dri:/dev/dri]
     # NVIDIA (needs the NVIDIA Container Toolkit on the host):
     # deploy:
     #   resources:
     #     reservations:
     #       devices:
-    #         - driver: nvidia
-    #           count: 1
-    #           capabilities: [gpu, video]
+    #         - {driver: nvidia, count: 1, capabilities: [gpu, video]}
 
   # Receives uploads and tells the server about them. Runs as Leafshutter's
   # user, so the server and worker can read and remove what it writes.
@@ -99,7 +85,7 @@ services:
       - -disable-cors
       - -show-greeting=false
       - -expose-metrics=false
-      - -hooks-http=http://server:8080/api/internal/tusd?secret=${LEAFSHUTTER_HOOK_SECRET:?set LEAFSHUTTER_HOOK_SECRET in .env}
+      - -hooks-http=http://server:8080/api/internal/tusd?secret=${LEAFSHUTTER_HOOK_SECRET:?Set LEAFSHUTTER_HOOK_SECRET}
       - -hooks-enabled-events=pre-create,pre-finish,post-finish,post-terminate
       - -hooks-http-timeout=300s
       - -hooks-http-size-limit=65536
@@ -108,23 +94,20 @@ services:
     ports:
       - 127.0.0.1:${LEAFSHUTTER_TUSD_PORT:-1080}:1080
     depends_on:
-      server:
-        condition: service_healthy
+      server: {condition: service_healthy}
 
   web:
-    image: ghcr.io/feleuxens/leafshutter-web:${LEAFSHUTTER_VERSION:?set LEAFSHUTTER_VERSION in .env}
+    image: ghcr.io/feleuxens/leafshutter-web:${LEAFSHUTTER_VERSION:?Set LEAFSHUTTER_VERSION}
     restart: unless-stopped
     environment:
       LEAFSHUTTER_API_URL: http://server:8080
-      # The address visitors use, for link previews and canonical URLs.
-      LEAFSHUTTER_PUBLIC_URL: ${LEAFSHUTTER_PUBLIC_URL:?set LEAFSHUTTER_PUBLIC_URL in .env}
+      LEAFSHUTTER_PUBLIC_URL: ${LEAFSHUTTER_PUBLIC_URL:?Set LEAFSHUTTER_PUBLIC_URL}
     ports:
       - 127.0.0.1:${LEAFSHUTTER_WEB_PORT:-4321}:4321
     depends_on:
-      server:
-        condition: service_healthy
+      server: {condition: service_healthy}
 
-# Your data. `docker compose down` keeps these; only `down --volumes` deletes them.
+# Your data. `docker compose down` keeps it; only `down --volumes` deletes it.
 volumes:
   database:
   media:

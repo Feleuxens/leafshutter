@@ -8,7 +8,7 @@ use std::path::{Path, PathBuf};
 use rand::Rng;
 use uuid::Uuid;
 
-/// The storage target that exists in every database (see the baseline
+/// The storage target that exists in every database (see the initial
 /// migration).
 pub const LOCAL_TARGET: Uuid = uuid::uuid!("019ae4a0-0000-7000-8000-000000000001");
 

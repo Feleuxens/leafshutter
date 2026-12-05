@@ -1,5 +1,4 @@
 ---
-import { atLeast, isRole } from '../../../admin/nav';
 import { dateRange } from '../../../admin/albums';
 import { adminApi } from '../../../admin/server';
 import { AlbumList } from '../../../components/admin/AlbumList';
@@ -8,9 +7,6 @@ import AdminLayout from '../../../layouts/AdminLayout.astro';
 
 const lang = Astro.locals.lang;
 const user = Astro.locals.user!;
-if (!atLeast(isRole(user.role) ? user.role : 'viewer', 'editor')) {
-  return Astro.redirect('/settings', 302);
-}
 const { data: albums = [] } = await adminApi(Astro).GET('/api/v1/admin/albums');
 const rows = Object.fromEntries(
   albums.map((album) => {

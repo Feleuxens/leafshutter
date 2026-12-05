@@ -10,5 +10,5 @@ interface Props {
 }
 
 export function Thumb({ image, sizes, className = 'ls-thumb', alt = '' }: Props) {
-  return <Picture image={image} sizes={sizes} alt={alt} className={className} framed />;
+  return <Picture image={image} sizes={sizes} alt={alt} className={className} />;
 }

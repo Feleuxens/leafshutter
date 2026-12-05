@@ -5,8 +5,9 @@
 // menu. Only sections the user's role may use are listed. The middleware
 // makes sure a user is signed in.
 import '../styles/admin.css';
-import { currentItem, isRole, navFor } from '../admin/nav';
+import { currentItem, navFor, roleOf } from '../admin/nav';
 import { SignOutButton } from '../components/admin/SignOutButton';
+import NavLinks from '../components/admin/NavLinks.astro';
 import Icon from '../components/ui/Icon.astro';
 import { t } from '../i18n';
 import BaseLayout from './BaseLayout.astro';
@@ -18,7 +19,7 @@ interface Props {
 const { title } = Astro.props;
 const lang = Astro.locals.lang;
 const user = Astro.locals.user!;
-const role = isRole(user.role) ? user.role : 'viewer';
+const role = roleOf(user);
 const items = navFor(role);
 const personal = items.filter((item) => item.group === 'personal');
 const administration = items.filter((item) => item.group === 'admin');
@@ -49,27 +50,11 @@ const brand = t(lang, 'admin.brand');
             <Icon name="menu" />
           </summary>
           <nav class="ls-admin-menu-panel" aria-label={t(lang, 'admin.label')}>
-            {personal.map((item) => (
-              <a
-                class="ls-admin-nav-link"
-                href={item.href}
-                aria-current={current === item.href ? 'page' : undefined}
-              >
-                {t(lang, item.label)}
-              </a>
-            ))}
+            <NavLinks items={personal} current={current} />
             {administration.length > 0 && (
               <p class="ls-admin-nav-group">{t(lang, 'admin.nav.administration')}</p>
             )}
-            {administration.map((item) => (
-              <a
-                class="ls-admin-nav-link"
-                href={item.href}
-                aria-current={current === item.href ? 'page' : undefined}
-              >
-                {t(lang, item.label)}
-              </a>
-            ))}
+            <NavLinks items={administration} current={current} />
             <a class="ls-admin-nav-link" href="/">
               {t(lang, 'admin.viewSite')} <Icon name="external" />
             </a>
@@ -85,30 +70,14 @@ const brand = t(lang, 'admin.brand');
         <span class="ls-admin-badge">{t(lang, 'admin.badge')}</span>
       </a>
       <nav class="ls-admin-nav" aria-label={t(lang, 'admin.label')}>
-        {personal.map((item) => (
-          <a
-            class="ls-admin-nav-link"
-            href={item.href}
-            aria-current={current === item.href ? 'page' : undefined}
-          >
-            {t(lang, item.label)}
-          </a>
-        ))}
+        <NavLinks items={personal} current={current} />
       </nav>
       {/* Administration, the site link and the account, at the bottom. */}
       <div class="ls-admin-sidebar-end">
         {administration.length > 0 && (
           <nav class="ls-admin-nav" aria-label={t(lang, 'admin.nav.administration')}>
             <p class="ls-admin-nav-group">{t(lang, 'admin.nav.administration')}</p>
-            {administration.map((item) => (
-              <a
-                class="ls-admin-nav-link"
-                href={item.href}
-                aria-current={current === item.href ? 'page' : undefined}
-              >
-                {t(lang, item.label)}
-              </a>
-            ))}
+            <NavLinks items={administration} current={current} />
           </nav>
         )}
         <a class="ls-admin-nav-link ls-admin-site-link" href="/">

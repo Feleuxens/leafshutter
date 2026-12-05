@@ -304,10 +304,7 @@ pub const SMTP_ENCRYPTION: Setting<String> = Setting {
     key: "smtp.encryption",
     description: "Connection encryption: starttls, tls or none",
     default: || "starttls".into(),
-    check: |value| match value.as_str() {
-        "starttls" | "tls" | "none" => Ok(()),
-        _ => Err("use starttls, tls or none".into()),
-    },
+    check: |value| one_of("encryption", value, &["starttls", "tls", "none"]),
 };
 
 pub const SMTP_USERNAME: Setting<String> = Setting {
@@ -736,6 +733,32 @@ pub static ALL: &[&dyn Definition] = &[
     &MAX_VIDEO_MEGABYTES,
 ];
 
+/// Stored values read at one moment; see [`Settings::snapshot`].
+pub struct Snapshot(std::collections::HashMap<String, Value>);
+
+impl Snapshot {
+    pub fn get<T: DeserializeOwned>(&self, setting: &Setting<T>) -> T {
+        decode(setting, self.0.get(setting.key).cloned())
+    }
+}
+
+/// A stored value, or the default when there is none or it isn't valid.
+fn decode<T: DeserializeOwned>(setting: &Setting<T>, stored: Option<Value>) -> T {
+    let Some(stored) = stored else {
+        return (setting.default)();
+    };
+    match serde_json::from_value::<T>(stored) {
+        Ok(value) if (setting.check)(&value).is_ok() => value,
+        _ => {
+            tracing::warn!(
+                setting = setting.key,
+                "stored value is invalid; using the default"
+            );
+            (setting.default)()
+        }
+    }
+}
+
 /// A secret value read from the store. `Debug` hides it.
 #[derive(Clone, PartialEq, Eq)]
 pub struct SecretText(String);
@@ -830,19 +853,20 @@ impl Settings {
         .fetch_optional(&self.db)
         .await?
         .flatten();
-        let Some(Json(stored)) = stored else {
-            return Ok((setting.default)());
-        };
-        match serde_json::from_value::<T>(stored) {
-            Ok(value) if (setting.check)(&value).is_ok() => Ok(value),
-            _ => {
-                tracing::warn!(
-                    setting = setting.key,
-                    "stored value is invalid; using the default"
-                );
-                Ok((setting.default)())
-            }
-        }
+        Ok(decode(setting, stored.map(|Json(v)| v)))
+    }
+
+    /// Every stored value at once, for code that reads many settings (the
+    /// site's look, for every page).
+    pub async fn snapshot(&self) -> Result<Snapshot, SettingsError> {
+        let rows = sqlx::query!(
+            r#"SELECT key, value AS "value!: Json<Value>" FROM settings WHERE value IS NOT NULL"#
+        )
+        .fetch_all(&self.db)
+        .await?;
+        Ok(Snapshot(
+            rows.into_iter().map(|r| (r.key, r.value.0)).collect(),
+        ))
     }
 
     #[cfg_attr(

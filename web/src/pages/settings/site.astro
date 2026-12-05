@@ -1,7 +1,6 @@
 ---
 // Site settings: identity, logo and favicon, intro, links, legal links, HDR.
 // Admins only.
-import { atLeast, isRole } from '../../admin/nav';
 import { adminApi } from '../../admin/server';
 import { SiteSettings, type SiteValues } from '../../components/admin/SiteSettings';
 import { t } from '../../i18n';
@@ -9,10 +8,6 @@ import AdminLayout from '../../layouts/AdminLayout.astro';
 import { DEFAULT_SITE } from '../../site';
 
 const lang = Astro.locals.lang;
-const user = Astro.locals.user!;
-if (!atLeast(isRole(user.role) ? user.role : 'viewer', 'admin')) {
-  return Astro.redirect('/settings', 302);
-}
 const api = adminApi(Astro);
 const [{ data: settings = [] }, { data: site = DEFAULT_SITE }, { data: assets = [] }] =
   await Promise.all([

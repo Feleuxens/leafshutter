@@ -7,6 +7,7 @@ import type { Level } from '../../admin/albums';
 import { useDraft } from '../../admin/draft';
 import { browserApi, csrfHeader } from '../../api/browser';
 import { t, type Language, type MessageKey } from '../../i18n';
+import { StatusLine, type Status } from './StatusLine';
 
 export interface SettingsValues {
   title: string;
@@ -61,7 +62,7 @@ export function AlbumSettings({
     initial,
   );
   const [secret, setSecret] = useState(initialSecret);
-  const [status, setStatus] = useState<{ kind: 'ok' | 'error'; text: string }>();
+  const [status, setStatus] = useState<Status>();
   const [busy, setBusy] = useState(false);
   const [copied, setCopied] = useState(false);
 
@@ -337,12 +338,7 @@ export function AlbumSettings({
         </div>
       </section>
 
-      <p
-        className={status?.kind === 'error' ? 'ls-form-error' : 'ls-settings-status'}
-        role="status"
-      >
-        {status?.text}
-      </p>
+      <StatusLine status={status} />
       <div className="ls-settings-actions">
         <button type="button" className="ls-button ls-button--danger" onClick={() => void trash()}>
           {tr('settings.trash')}

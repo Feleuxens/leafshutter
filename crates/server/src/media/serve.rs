@@ -174,16 +174,14 @@ async fn respond(
                               AND f.size = $4 AND f.format = $5 AND f.is_hdr = $6
            WHERE m.media_key = $1 AND m.version = $2 AND m.generation = $3
              -- HDR files only while HDR delivery is on for the instance and the photo.
-             AND (NOT f.is_hdr OR (m.hdr_enabled AND coalesce(
-                     (SELECT value FROM settings WHERE key = $7), to_jsonb($8::boolean)) = 'true'::jsonb))"#,
+             AND (NOT f.is_hdr OR (m.hdr_enabled AND $7))"#,
         key,
         version,
         generation,
         size,
         format,
         hdr,
-        crate::settings::HDR_DELIVERY.key,
-        (crate::settings::HDR_DELIVERY.default)(),
+        !hdr || state.settings.get(&crate::settings::HDR_DELIVERY).await?,
     )
     .fetch_optional(&state.db)
     .await?;

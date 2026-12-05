@@ -1,0 +1,24 @@
+---
+// The links of one group of settings sections, for the sidebar and the phone
+// menu alike.
+import type { NavItem } from '../../admin/nav';
+import { t } from '../../i18n';
+
+interface Props {
+  items: NavItem[];
+  current: string | undefined;
+}
+
+const { items, current } = Astro.props;
+const lang = Astro.locals.lang;
+---
+
+{items.map((item) => (
+  <a
+    class="ls-admin-nav-link"
+    href={item.href}
+    aria-current={current === item.href ? 'page' : undefined}
+  >
+    {t(lang, item.label)}
+  </a>
+))}

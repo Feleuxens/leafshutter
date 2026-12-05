@@ -18,7 +18,7 @@ use uuid::Uuid;
 
 use super::copyright::{self, Copyright};
 use super::hdr::{self, Hdr};
-use super::tools::{self, Limits, Run};
+use super::tools::{self, Limits, arg};
 use crate::settings::{
     DERIVATIVE_FORMATS, DERIVATIVE_SIZES, PREVIEW_SIZE, QUALITY_AVIF, QUALITY_JPEG, QUALITY_WEBP,
     Settings,
@@ -143,6 +143,7 @@ impl Plan {
 }
 
 /// One file made for an item.
+#[derive(Clone)]
 struct Made {
     size: String,
     format: Format,
@@ -151,29 +152,6 @@ struct Made {
     height: i32,
     /// A gain-map JPEG for HDR displays.
     hdr: bool,
-}
-
-async fn vips(
-    limits: &Limits,
-    input: &Path,
-    workdir: &Path,
-    args: Vec<String>,
-) -> anyhow::Result<()> {
-    tools::run(
-        limits,
-        Run {
-            program: "vips",
-            args,
-            read: vec![input.to_owned()],
-            write: workdir,
-        },
-    )
-    .await?;
-    Ok(())
-}
-
-fn s(path: &Path) -> String {
-    path.display().to_string()
 }
 
 /// Resizes `input` to `size` on the long edge (never up), applies the
@@ -187,57 +165,36 @@ async fn resized(
     size: u32,
     colour: Colour,
 ) -> anyhow::Result<PathBuf> {
-    let thumb = workdir.join(format!("{size}.tif"));
-    vips(
-        limits,
-        input,
-        workdir,
-        vec![
-            "thumbnail".into(),
-            s(input),
-            s(&thumb),
-            size.to_string(),
-            "--height".into(),
-            size.to_string(),
-            "--size".into(),
-            "down".into(),
-            "--fail-on".into(),
-            "truncated".into(),
-        ],
-    )
+    let file = |name: &str| workdir.join(format!("{size}{name}.tif"));
+    let (thumb, sharp, p3) = (file(""), file("-sharp"), file("-p3"));
+    let size = size.to_string();
+    let vips = async |args: &[&str]| tools::vips(limits, args, input, workdir).await;
+    vips(&[
+        "thumbnail",
+        &arg(input),
+        &arg(&thumb),
+        &size,
+        "--height",
+        &size,
+        "--size",
+        "down",
+        "--fail-on",
+        "truncated",
+    ])
     .await?;
     // Downscaling softens; a light unsharp mask restores the detail.
-    let sharp = workdir.join(format!("{size}-sharp.tif"));
-    vips(
-        limits,
-        input,
-        workdir,
-        vec![
-            "sharpen".into(),
-            s(&thumb),
-            s(&sharp),
-            "--sigma".into(),
-            "0.5".into(),
-            "--m2".into(),
-            "1".into(),
-        ],
-    )
+    vips(&[
+        "sharpen",
+        &arg(&thumb),
+        &arg(&sharp),
+        "--sigma",
+        "0.5",
+        "--m2",
+        "1",
+    ])
     .await?;
     if colour == Colour::ToP3 {
-        let p3 = workdir.join(format!("{size}-p3.tif"));
-        vips(
-            limits,
-            input,
-            workdir,
-            vec![
-                "icc_transform".into(),
-                s(&sharp),
-                s(&p3),
-                "p3".into(),
-                "--embedded".into(),
-            ],
-        )
-        .await?;
+        vips(&["icc_transform", &arg(&sharp), &arg(&p3), "p3", "--embedded"]).await?;
         return Ok(p3);
     }
     Ok(sharp)
@@ -262,74 +219,57 @@ pub async fn generate(
     hdr: Option<&Hdr>,
     copyright: &Copyright,
 ) -> anyhow::Result<()> {
-    let mut made = Vec::new();
-    for size in sizes_for(long_edge, &plan.sizes) {
+    // Resizes to `size`, then saves one file per format.
+    let make = async |size: u32, name: &str, formats: &[Format]| -> anyhow::Result<Vec<Made>> {
         let source = resized(limits, input, workdir, size, colour).await?;
         let (width, height) = tools::dimensions(limits, &source, workdir).await?;
-        for &format in &plan.formats {
-            let out = workdir.join(format!("{size}.{}", format.name()));
-            let target = format!("{}[{}]", s(&out), plan.save_options(format));
-            vips(
-                limits,
-                input,
-                workdir,
-                vec!["copy".into(), s(&source), target],
-            )
-            .await?;
+        let (width, height) = (i32::try_from(width)?, i32::try_from(height)?);
+        let mut made = Vec::new();
+        for &format in formats {
+            let out = workdir.join(format!("{name}.{}", format.name()));
+            let target = format!("{}[{}]", arg(&out), plan.save_options(format));
+            tools::vips(limits, &["copy", &arg(&source), &target], input, workdir).await?;
             made.push(Made {
-                size: size.to_string(),
+                size: name.to_owned(),
                 format,
                 path: out,
-                width: i32::try_from(width)?,
-                height: i32::try_from(height)?,
+                width,
+                height,
                 hdr: false,
             });
         }
+        Ok(made)
+    };
+
+    let mut made = Vec::new();
+    for size in sizes_for(long_edge, &plan.sizes) {
+        let files = make(size, &size.to_string(), &plan.formats).await?;
         if let Some(hdr) = hdr {
             // The SDR JPEG of this size is the base of the HDR version.
-            let base = workdir.join(format!("{size}.{}", Format::Jpeg.name()));
-            let out = hdr::derivative(
-                limits,
-                hdr,
-                &base,
-                (width, height),
-                plan.quality_jpeg,
-                workdir,
-                &size.to_string(),
-            )
-            .await?;
+            let base = files
+                .iter()
+                .find(|m| m.format == Format::Jpeg)
+                .expect("JPEG is always made");
+            let size = (base.width, base.height);
+            let path =
+                hdr::derivative(limits, hdr, &base.path, size, plan.quality_jpeg, workdir).await?;
             made.push(Made {
-                size: size.to_string(),
-                format: Format::Jpeg,
-                path: out,
-                width: i32::try_from(width)?,
-                height: i32::try_from(height)?,
+                path,
                 hdr: true,
+                ..base.clone()
             });
         }
+        made.extend(files);
     }
-
     // The preview for link previews and search engines: one JPEG.
-    let preview_size = plan.preview.min(long_edge.max(1));
-    let source = resized(limits, input, workdir, preview_size, colour).await?;
-    let (width, height) = tools::dimensions(limits, &source, workdir).await?;
-    let out = workdir.join("preview.jpeg");
-    let target = format!("{}[{}]", s(&out), plan.save_options(Format::Jpeg));
-    vips(
-        limits,
-        input,
-        workdir,
-        vec!["copy".into(), s(&source), target],
-    )
-    .await?;
-    made.push(Made {
-        size: "preview".into(),
-        format: Format::Jpeg,
-        path: out,
-        width: i32::try_from(width)?,
-        height: i32::try_from(height)?,
-        hdr: false,
-    });
+    made.extend(
+        make(
+            plan.preview.min(long_edge.max(1)),
+            "preview",
+            &[Format::Jpeg],
+        )
+        .await?,
+    );
 
     let files: Vec<PathBuf> = made.iter().map(|m| m.path.clone()).collect();
     copyright::write(limits, copyright, &files, workdir).await?;
@@ -350,38 +290,34 @@ pub async fn generate(
 
 /// A ThumbHash: about 25 bytes that decode to a blurred version of the image.
 async fn placeholder(limits: &Limits, input: &Path, workdir: &Path) -> anyhow::Result<Vec<u8>> {
-    let small = workdir.join("placeholder.tif");
-    let srgb = workdir.join("placeholder-srgb.tif");
-    let rgb = workdir.join("placeholder-rgb.tif");
-    let rgba = workdir.join("placeholder-rgba.tif");
-    let raw = workdir.join("placeholder.raw");
-    let steps: [Vec<String>; 5] = [
-        vec![
-            "thumbnail".into(),
-            s(input),
-            s(&small),
-            "100".into(),
-            "--height".into(),
-            "100".into(),
-            "--size".into(),
-            "down".into(),
+    let file = |name: &str| arg(&workdir.join(name));
+    let (small, srgb, rgb, rgba, raw) = (
+        file("placeholder.tif"),
+        file("placeholder-srgb.tif"),
+        file("placeholder-rgb.tif"),
+        file("placeholder-rgba.tif"),
+        file("placeholder.raw"),
+    );
+    let steps: [&[&str]; 5] = [
+        &[
+            "thumbnail",
+            &arg(input),
+            &small,
+            "100",
+            "--height",
+            "100",
+            "--size",
+            "down",
         ],
-        vec!["colourspace".into(), s(&small), s(&srgb), "srgb".into()],
-        vec![
-            "extract_band".into(),
-            s(&srgb),
-            s(&rgb),
-            "0".into(),
-            "--n".into(),
-            "3".into(),
-        ],
-        vec!["bandjoin_const".into(), s(&rgb), s(&rgba), "255".into()],
-        vec!["rawsave".into(), s(&rgba), s(&raw)],
+        &["colourspace", &small, &srgb, "srgb"],
+        &["extract_band", &srgb, &rgb, "0", "--n", "3"],
+        &["bandjoin_const", &rgb, &rgba, "255"],
+        &["rawsave", &rgba, &raw],
     ];
     for args in steps {
-        vips(limits, input, workdir, args).await?;
+        tools::vips(limits, args, input, workdir).await?;
     }
-    let (width, height) = tools::dimensions(limits, &rgba, workdir).await?;
+    let (width, height) = tools::dimensions(limits, Path::new(&rgba), workdir).await?;
     let pixels = std::fs::read(&raw)?;
     let (width, height) = (usize::try_from(width)?, usize::try_from(height)?);
     anyhow::ensure!(

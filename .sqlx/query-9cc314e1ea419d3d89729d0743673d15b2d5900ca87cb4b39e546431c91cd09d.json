@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT f.id AS file_id, f.storage_path, f.byte_size, a.owner_id, a.effective_visibility,\n                  a.effective_locked, (m.trashed_at IS NOT NULL OR a.effective_trashed) AS \"trashed!\"\n           FROM media_items m\n           JOIN albums a ON a.id = m.album_id\n           JOIN media_files f ON f.item_id = m.id AND f.role = 'derivative'\n                              AND f.item_version = m.version AND f.generation = m.generation\n                              AND f.size = $4 AND f.format = $5 AND f.is_hdr = $6\n           WHERE m.media_key = $1 AND m.version = $2 AND m.generation = $3\n             -- HDR files only while HDR delivery is on for the instance and the photo.\n             AND (NOT f.is_hdr OR (m.hdr_enabled AND coalesce(\n                     (SELECT value FROM settings WHERE key = $7), to_jsonb($8::boolean)) = 'true'::jsonb))",
+  "query": "SELECT f.id AS file_id, f.storage_path, f.byte_size, a.owner_id, a.effective_visibility,\n                  a.effective_locked, (m.trashed_at IS NOT NULL OR a.effective_trashed) AS \"trashed!\"\n           FROM media_items m\n           JOIN albums a ON a.id = m.album_id\n           JOIN media_files f ON f.item_id = m.id AND f.role = 'derivative'\n                              AND f.item_version = m.version AND f.generation = m.generation\n                              AND f.size = $4 AND f.format = $5 AND f.is_hdr = $6\n           WHERE m.media_key = $1 AND m.version = $2 AND m.generation = $3\n             -- HDR files only while HDR delivery is on for the instance and the photo.\n             AND (NOT f.is_hdr OR (m.hdr_enabled AND $7))",
   "describe": {
     "columns": [
       {
@@ -84,7 +84,6 @@
         "Text",
         "Text",
         "Bool",
-        "Text",
         "Bool"
       ]
     },
@@ -98,5 +97,5 @@
       null
     ]
   },
-  "hash": "14fb956d4393a1118efba627b6aa0b9ef7dd8c843b5ddd5d3b8273715d4761b4"
+  "hash": "9cc314e1ea419d3d89729d0743673d15b2d5900ca87cb4b39e546431c91cd09d"
 }

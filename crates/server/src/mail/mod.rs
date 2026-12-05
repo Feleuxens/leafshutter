@@ -59,11 +59,9 @@ pub struct Smtp {
 impl Smtp {
     /// The configured server, or `None` when email is off.
     pub async fn load(settings: &Settings) -> anyhow::Result<Option<Self>> {
-        let host = settings.get(&SMTP_HOST).await?.trim().to_owned();
-        let from = settings.get(&SMTP_FROM).await?.trim().to_owned();
-        if host.is_empty() || from.is_empty() {
+        let Some((host, from)) = host_and_sender(settings).await? else {
             return Ok(None);
-        }
+        };
         Ok(Some(Self {
             host,
             port: u16::try_from(settings.get(&SMTP_PORT).await?).unwrap_or(587),
@@ -118,10 +116,27 @@ impl Smtp {
     }
 }
 
-/// Whether email can be sent: a mail server is set up and links have an
-/// address to point to.
-pub async fn ready(settings: &Settings, public_url: Option<&str>) -> anyhow::Result<bool> {
-    Ok(public_url.is_some() && Smtp::load(settings).await?.is_some())
+async fn host_and_sender(settings: &Settings) -> anyhow::Result<Option<(String, String)>> {
+    let host = settings.get(&SMTP_HOST).await?.trim().to_owned();
+    let from = settings.get(&SMTP_FROM).await?.trim().to_owned();
+    Ok((!host.is_empty() && !from.is_empty()).then_some((host, from)))
+}
+
+/// A mail server and sender are set up. Reads no secret.
+pub async fn configured(settings: &Settings) -> anyhow::Result<bool> {
+    Ok(host_and_sender(settings).await?.is_some())
+}
+
+/// Where links in emails lead, when email can be sent: `None` without a
+/// mail server or without the site's public address.
+pub async fn link_base<'a>(
+    settings: &Settings,
+    public_url: Option<&'a str>,
+) -> anyhow::Result<Option<&'a str>> {
+    Ok(match public_url {
+        Some(url) if configured(settings).await? => Some(url),
+        _ => None,
+    })
 }
 
 /// Queues an email for the worker. The message is stored encrypted.
@@ -143,7 +158,8 @@ pub async fn enqueue(
     Ok(())
 }
 
-fn unseal(settings: &Settings, payload: &Value) -> anyhow::Result<Email> {
+/// The email in a `send_email` job's payload.
+pub(crate) fn unseal(settings: &Settings, payload: &Value) -> anyhow::Result<Email> {
     let field = |name: &str| -> anyhow::Result<&str> {
         payload
             .get(name)

@@ -6,6 +6,8 @@ import { useState } from 'react';
 import { browserApi, csrfHeader } from '../../api/browser';
 import type { components } from '../../api/schema';
 import { t, type Language, type MessageKey } from '../../i18n';
+import { StatusLine, type Status } from './StatusLine';
+import { dateTimeFormat } from '../../lib/format';
 
 type Session = components['schemas']['SessionEntry'];
 
@@ -18,8 +20,8 @@ export function SessionList({ lang, initial }: Props) {
   const tr = (k: MessageKey, values?: Record<string, string>) => t(lang, k, values);
   const [sessions, setSessions] = useState(initial);
   const [busy, setBusy] = useState(false);
-  const [status, setStatus] = useState<{ kind: 'ok' | 'error'; text: string }>();
-  const date = new Intl.DateTimeFormat(lang, { dateStyle: 'medium', timeStyle: 'short' });
+  const [status, setStatus] = useState<Status>();
+  const date = dateTimeFormat(lang);
   const others = sessions.filter((s) => !s.current);
 
   async function end(session: Session) {
@@ -97,12 +99,7 @@ export function SessionList({ lang, initial }: Props) {
           {tr('sessions.endOthers')}
         </button>
       )}
-      <p
-        className={status?.kind === 'error' ? 'ls-form-error' : 'ls-settings-status'}
-        role="status"
-      >
-        {status?.text}
-      </p>
+      <StatusLine status={status} />
     </section>
   );
 }

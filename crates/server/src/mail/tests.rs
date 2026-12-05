@@ -168,11 +168,7 @@ async fn a_refusing_server_fails_the_job_with_its_answer(db: sqlx::PgPool) {
 async fn without_a_server_or_sender_email_is_off(db: sqlx::PgPool) {
     let settings = Settings::new(db.clone(), crate::settings::cipher::test_cipher());
     assert!(Smtp::load(&settings).await.unwrap().is_none());
-    assert!(
-        !ready(&settings, Some("https://photos.example.test"))
-            .await
-            .unwrap()
-    );
+    assert!(!configured(&settings).await.unwrap());
     settings
         .set(&SMTP_HOST, &"smtp.example.test".to_owned(), None)
         .await
@@ -185,13 +181,11 @@ async fn without_a_server_or_sender_email_is_off(db: sqlx::PgPool) {
         .set(&SMTP_FROM, &"photos@example.test".to_owned(), None)
         .await
         .unwrap();
-    assert!(
-        ready(&settings, Some("https://photos.example.test"))
-            .await
-            .unwrap()
-    );
-    assert!(
-        !ready(&settings, None).await.unwrap(),
+    let site = Some("https://photos.example.test");
+    assert_eq!(link_base(&settings, site).await.unwrap(), site);
+    assert_eq!(
+        link_base(&settings, None).await.unwrap(),
+        None,
         "links need the public address"
     );
 }

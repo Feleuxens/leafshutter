@@ -151,15 +151,14 @@ const PRIVATE_ROUTES: &[Case] = &[
             S::NO_CONTENT,
         ],
     ),
-    // The overview: editors and up (editors see their own albums, no jobs).
+    // Admin area: admins and the owner only.
     (
         "GET /api/v1/admin/overview",
         "/api/v1/admin/overview",
         "GET",
         no_body,
-        [UNAUTHORIZED, FORBIDDEN, S::OK, S::OK, S::OK],
+        [UNAUTHORIZED, FORBIDDEN, FORBIDDEN, S::OK, S::OK],
     ),
-    // Admin area: admins and the owner only.
     (
         "GET /api/v1/admin/server",
         "/api/v1/admin/server",

@@ -1,17 +1,12 @@
 ---
 // Email: the mail server for invites and password resets, and a test
 // email. Admins only.
-import { atLeast, isRole } from '../../admin/nav';
 import { adminApi } from '../../admin/server';
 import { EmailSettings, type EmailValues } from '../../components/admin/EmailSettings';
 import { t } from '../../i18n';
 import AdminLayout from '../../layouts/AdminLayout.astro';
 
 const lang = Astro.locals.lang;
-const user = Astro.locals.user!;
-if (!atLeast(isRole(user.role) ? user.role : 'viewer', 'admin')) {
-  return Astro.redirect('/settings', 302);
-}
 const api = adminApi(Astro);
 const [{ data: settings = [] }, { data: status }] = await Promise.all([
   api.GET('/api/v1/admin/settings'),

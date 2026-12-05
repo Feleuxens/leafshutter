@@ -49,3 +49,15 @@ export async function sendFile(
   const message = (body as { message?: string } | undefined)?.message;
   return { ok: !!response?.ok, body, message };
 }
+
+/** Saves one admin setting. Resolves with nothing when saved, otherwise
+ * with the API's error text ('' when there is none). */
+export async function saveSetting(key: string, value: unknown): Promise<string | undefined> {
+  const { response, error } = await browserApi()
+    .PUT('/api/v1/admin/settings/{key}', {
+      params: { path: { key }, header: await csrfHeader() },
+      body: { value: value as never },
+    })
+    .catch(() => ({ response: undefined, error: undefined }));
+  return response?.ok ? undefined : (error?.message ?? '');
+}

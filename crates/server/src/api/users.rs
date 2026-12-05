@@ -193,25 +193,9 @@ pub async fn reset_link(
     Path(id): Path<Uuid>,
 ) -> Result<Json<SecretLink>, ApiError> {
     managed(&state, &user, id).await?;
-    let token = random_token();
     let expires_at = OffsetDateTime::now_utc() + time::Duration::hours(RESET_HOURS);
     let mut tx = state.db.begin().await?;
-    sqlx::query!(
-        "DELETE FROM password_resets WHERE user_id = $1 AND used_at IS NULL",
-        id
-    )
-    .execute(&mut *tx)
-    .await?;
-    sqlx::query!(
-        "INSERT INTO password_resets (id, user_id, token_hash, created_by, expires_at) VALUES ($1, $2, $3, $4, $5)",
-        crate::db::new_id(),
-        id,
-        hash_token(&token),
-        user.user_id,
-        expires_at,
-    )
-    .execute(&mut *tx)
-    .await?;
+    let token = issue_reset(&mut tx, id, Some(user.user_id), expires_at).await?;
     tx.commit().await?;
     tracing::info!(user = %id, by = %user.user_id, "password reset link made");
     Ok(Json(SecretLink {
@@ -219,6 +203,34 @@ pub async fn reset_link(
         expires_at,
         emailed: false,
     }))
+}
+
+/// Makes a reset link for a user; only the newest link works. Returns the
+/// token, which exists only here: the database keeps its hash.
+pub(crate) async fn issue_reset(
+    tx: &mut sqlx::PgConnection,
+    user: Uuid,
+    created_by: Option<Uuid>,
+    expires_at: OffsetDateTime,
+) -> sqlx::Result<String> {
+    let token = random_token();
+    sqlx::query!(
+        "DELETE FROM password_resets WHERE user_id = $1 AND used_at IS NULL",
+        user
+    )
+    .execute(&mut *tx)
+    .await?;
+    sqlx::query!(
+        "INSERT INTO password_resets (id, user_id, token_hash, created_by, expires_at) VALUES ($1, $2, $3, $4, $5)",
+        crate::db::new_id(),
+        user,
+        hash_token(&token),
+        created_by,
+        expires_at,
+    )
+    .execute(&mut *tx)
+    .await?;
+    Ok(token)
 }
 
 // --- Invites ------------------------------------------------------------------------
@@ -312,17 +324,14 @@ pub async fn create_invite(
         .transpose()?;
     let email_to = match to {
         Some(to) => {
-            let Some(public_url) = state.public_url.as_deref() else {
-                return Err(ApiError::Conflict(
-                    "email isn't set up: copy the link and send it yourself".into(),
-                ));
-            };
-            if crate::mail::Smtp::load(&state.settings).await?.is_none() {
-                return Err(ApiError::Conflict(
-                    "email isn't set up: copy the link and send it yourself".into(),
-                ));
-            }
-            Some((to, public_url.to_owned()))
+            let base = crate::mail::link_base(&state.settings, state.public_url.as_deref())
+                .await?
+                .ok_or_else(|| {
+                    ApiError::Conflict(
+                        "email isn't set up: copy the link and send it yourself".into(),
+                    )
+                })?;
+            Some((to, base.to_owned()))
         }
         None => None,
     };

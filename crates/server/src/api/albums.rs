@@ -251,7 +251,7 @@ pub(crate) async fn album_for(
 }
 
 async fn respond(state: &AppState, row: &AlbumRow, can_edit: bool) -> Result<Album, ApiError> {
-    let stats = albums::stats(&state.db, &[row.id]).await?;
+    let stats = albums::stats(&state.db, &[row.id], state.hdr_delivery().await?).await?;
     Ok(album_response(row, stats.get(&row.id), can_edit))
 }
 
@@ -469,7 +469,7 @@ pub async fn get_album(
         .collect();
     let mut ids: Vec<Uuid> = listed.iter().map(|r| r.id).collect();
     ids.push(opened.row.id);
-    let stats = albums::stats(&state.db, &ids).await?;
+    let stats = albums::stats(&state.db, &ids, state.hdr_delivery().await?).await?;
     let children = listed
         .iter()
         .map(|row| {
@@ -917,7 +917,7 @@ async fn list_response(
     can_edit: impl Fn(&AlbumRow) -> bool,
 ) -> Result<Json<Vec<Album>>, ApiError> {
     let ids: Vec<Uuid> = rows.iter().map(|r| r.id).collect();
-    let stats = albums::stats(&state.db, &ids).await?;
+    let stats = albums::stats(&state.db, &ids, state.hdr_delivery().await?).await?;
     Ok(Json(
         rows.iter()
             .map(|row| album_response(row, stats.get(&row.id), can_edit(row)))
@@ -1293,7 +1293,8 @@ pub async fn list_album_media(
     .fetch_all(&state.db)
     .await?;
     let ids: Vec<Uuid> = rows.iter().map(|r| r.id).collect();
-    let mut images = crate::media::images::for_items(&state.db, &ids).await?;
+    let mut images =
+        crate::media::images::for_items(&state.db, &ids, state.hdr_delivery().await?).await?;
     Ok((
         [("x-total-count", total.to_string())],
         Json(

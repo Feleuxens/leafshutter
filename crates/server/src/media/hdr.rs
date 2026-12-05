@@ -27,13 +27,13 @@
 //! file: the original's own base image, or libultrahdr's tone mapping for
 //! PQ and HLG. All SDR derivatives are made from it.
 
-use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
 
 use anyhow::Context;
 use serde_json::Value;
 
-use super::tools::{self, Limits, Run};
+use super::derivatives::Colour;
+use super::tools::{self, Limits, arg};
 
 /// How the original stores its HDR data.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -67,6 +67,8 @@ pub struct Hdr {
     /// The image whose pixels are the SDR rendition: the original, or a
     /// tone-mapped gain-map JPEG made from a PQ or HLG original.
     pub sdr: PathBuf,
+    /// The colour space of `sdr` when it isn't the original's.
+    pub sdr_colour: Option<Colour>,
     /// The gain map at full resolution, in ISO encoding, turned like the
     /// autorotated image. An 8-bit TIFF.
     pub gain_map: PathBuf,
@@ -185,10 +187,6 @@ struct Tools<'a> {
     dir: &'a Path,
 }
 
-fn s(path: &Path) -> String {
-    path.display().to_string()
-}
-
 /// `vips` prints numbers like `3.535058`; the sandbox sets the C locale.
 fn parse_number(out: &[u8]) -> anyhow::Result<f64> {
     let text = String::from_utf8_lossy(out);
@@ -198,35 +196,28 @@ fn parse_number(out: &[u8]) -> anyhow::Result<f64> {
 }
 
 impl Tools<'_> {
-    async fn run(&self, program: &str, args: Vec<String>) -> anyhow::Result<Vec<u8>> {
-        Ok(tools::run(
-            self.limits,
-            Run {
-                program,
-                args,
-                read: vec![self.input.to_owned()],
-                write: self.dir,
-            },
-        )
-        .await?)
+    async fn run(&self, program: &str, args: &[&str]) -> anyhow::Result<Vec<u8>> {
+        Ok(tools::tool(self.limits, program, args, self.input, self.dir).await?)
     }
 
     async fn vips(&self, args: &[&str]) -> anyhow::Result<Vec<u8>> {
-        self.run("vips", args.iter().map(|a| (*a).to_owned()).collect())
-            .await
+        self.run("vips", args).await
     }
 
-    fn path(&self, name: &str) -> PathBuf {
-        self.dir.join(name)
+    /// A file in the HDR work directory, as a path and as a tool argument.
+    fn file(&self, name: &str) -> (PathBuf, String) {
+        let path = self.dir.join(name);
+        let arg = arg(&path);
+        (path, arg)
     }
 
     /// The second image of a JPEG (MPF), written to `name`.
     async fn second_image(&self, source: &Path, name: &str) -> anyhow::Result<PathBuf> {
         let bytes = self
-            .run("exiftool", vec!["-b".into(), "-MPImage2".into(), s(source)])
+            .run("exiftool", &["-b", "-MPImage2", &arg(source)])
             .await?;
         anyhow::ensure!(!bytes.is_empty(), "the JPEG has no second image");
-        let path = self.path(name);
+        let (path, _) = self.file(name);
         std::fs::write(&path, bytes)?;
         Ok(path)
     }
@@ -234,10 +225,7 @@ impl Tools<'_> {
     /// Metadata of a file as exiftool reports it.
     async fn exif(&self, file: &Path) -> anyhow::Result<Value> {
         let out = self
-            .run(
-                "exiftool",
-                vec!["-json".into(), "-n".into(), "-G".into(), s(file)],
-            )
+            .run("exiftool", &["-json", "-n", "-G", &arg(file)])
             .await?;
         let mut list: Vec<Value> = serde_json::from_slice(&out)?;
         list.pop().context("exiftool returned nothing")
@@ -245,18 +233,15 @@ impl Tools<'_> {
 
     /// libultrahdr's view of a gain-map JPEG: its metadata-file lines, or
     /// `None` if it finds no gain map.
-    async fn probe(&self, file: &Path) -> anyhow::Result<Option<Vec<String>>> {
-        let out = self
-            .run(
-                "ultrahdr_app",
-                vec!["-m".into(), "1".into(), "-P".into(), "-j".into(), s(file)],
-            )
-            .await;
+    async fn probe(&self, file: &Path) -> Option<Vec<String>> {
         // ultrahdr_app fails on JPEGs without a gain map.
-        let Ok(out) = out else { return Ok(None) };
+        let out = self
+            .run("ultrahdr_app", &["-m", "1", "-P", "-j", &arg(file)])
+            .await
+            .ok()?;
         let text = String::from_utf8_lossy(&out);
         if !text.contains("Ultra HDR Image: Yes") {
-            return Ok(None);
+            return None;
         }
         let lines: Vec<String> = text
             .lines()
@@ -264,7 +249,7 @@ impl Tools<'_> {
             .filter(|l| l.starts_with("--"))
             .map(str::to_owned)
             .collect();
-        Ok((!lines.is_empty()).then_some(lines))
+        (!lines.is_empty()).then_some(lines)
     }
 
     async fn jpeg(&self, orientation: u8, raw: &Value) -> anyhow::Result<Option<Hdr>> {
@@ -272,17 +257,16 @@ impl Tools<'_> {
         let map_meta = self.exif(&map).await?;
         // The gain map's own XMP says whose it is.
         if map_meta.get("XMP:HDRGainMapVersion").is_some() {
-            let Some(headroom) = apple_headroom(
+            let headroom = apple_headroom(
                 number(&map_meta, "XMP:HDRGainMapHeadroom"),
                 number(raw, "MakerNotes:HDRHeadroom"),
                 number(raw, "MakerNotes:HDRGain"),
-            ) else {
-                anyhow::bail!("an Apple gain map without headroom");
-            };
+            )
+            .context("an Apple gain map without headroom")?;
             let oriented = self.orient(&map, orientation).await?;
             return self.apple(&oriented, headroom).await;
         }
-        let Some(lines) = self.probe(self.input).await? else {
+        let Some(lines) = self.probe(self.input).await else {
             return Ok(None); // A second image, but not a gain map.
         };
         let headroom = value_of(&lines, "--hdrCapacityMax")
@@ -291,14 +275,12 @@ impl Tools<'_> {
         if headroom < MIN_HEADROOM {
             return Ok(None);
         }
-        let oriented = self.orient(&map, orientation).await?;
-        let gain_map = self.path("gain-map.tif");
-        self.vips(&["copy", &s(&oriented), &s(&gain_map)]).await?;
+        let gain_map = self.orient(&map, orientation).await?;
         self.finish(
             Kind::GainMap,
             self.input.to_owned(),
             gain_map,
-            &lines,
+            lines.join("\n"),
             headroom,
         )
     }
@@ -319,14 +301,14 @@ impl Tools<'_> {
         };
         let mut current = map.to_owned();
         if flip {
-            let out = self.path("map-flipped.tif");
-            self.vips(&["flip", &s(&current), &s(&out), "horizontal"])
+            let (out, out_arg) = self.file("map-flipped.tif");
+            self.vips(&["flip", &arg(&current), &out_arg, "horizontal"])
                 .await?;
             current = out;
         }
         if let Some(angle) = angle {
-            let out = self.path("map-turned.tif");
-            self.vips(&["rot", &s(&current), &s(&out), angle]).await?;
+            let (out, out_arg) = self.file("map-turned.tif");
+            self.vips(&["rot", &arg(&current), &out_arg, angle]).await?;
             current = out;
         }
         Ok(current)
@@ -336,24 +318,16 @@ impl Tools<'_> {
         let headroom = headroom.context("an Apple HEIC without headroom")?;
         // heif-dec writes the primary image and every auxiliary image, turned
         // like the primary; Apple's gain map is one of them.
+        let (_, out) = self.file("heif.png");
         self.run(
             "heif-dec",
-            vec![
-                "--with-aux".into(),
-                "--no-colons".into(),
-                s(self.input),
-                s(&self.path("heif.png")),
-            ],
+            &["--with-aux", "--no-colons", &arg(self.input), &out],
         )
         .await?;
         let map = std::fs::read_dir(self.dir)?
             .filter_map(Result::ok)
             .map(|e| e.path())
-            .find(|p| {
-                p.file_name()
-                    .and_then(|n| n.to_str())
-                    .is_some_and(|n| n.contains("hdrgainmap"))
-            });
+            .find(|p| p.to_string_lossy().contains("hdrgainmap"));
         // Older iPhones wrote HDR metadata without a gain map: SDR then.
         let Some(map) = map else { return Ok(None) };
         self.apple(&map, headroom).await
@@ -365,104 +339,65 @@ impl Tools<'_> {
         if headroom < MIN_HEADROOM {
             return Ok(None);
         }
-        let p = |n: &str| s(&self.path(n));
-        let ln_h = headroom.ln();
-        let steps: Vec<Vec<String>> = vec![
-            vec!["extract_band".into(), s(map), p("g.tif"), "0".into()],
+        let p = |name: &str| self.file(name).1;
+        let (g, n, low, high0, high, dark, lin, boost, ln, iso) = (
+            p("g.tif"),
+            p("n.tif"),
+            p("low.tif"),
+            p("high0.tif"),
+            p("high.tif"),
+            p("dark.tif"),
+            p("lin.tif"),
+            p("boost.tif"),
+            p("ln.tif"),
+            p("iso.tif"),
+        );
+        let (gain_map, gain_map_arg) = self.file("gain-map.tif");
+        let steps: [&[&str]; 11] = [
+            &["extract_band", &arg(map), &g, "0"],
             // 0..255 → 0..1
-            vec![
-                "linear".into(),
-                p("g.tif"),
-                p("n.tif"),
-                num(1.0 / 255.0),
-                "0".into(),
-            ],
+            &["linear", &g, &n, &num(1.0 / 255.0), "0"],
             // Inverse Rec.709: v < 0.081 ? v / 4.5 : ((v + 0.099) / 1.099) ^ (1 / 0.45)
-            vec![
-                "linear".into(),
-                p("n.tif"),
-                p("low.tif"),
-                num(1.0 / 4.5),
-                "0".into(),
-            ],
-            vec![
-                "linear".into(),
-                p("n.tif"),
-                p("high0.tif"),
-                num(1.0 / 1.099),
-                num(0.099 / 1.099),
-            ],
-            vec![
-                "math2_const".into(),
-                p("high0.tif"),
-                p("high.tif"),
-                "pow".into(),
-                num(1.0 / 0.45),
-            ],
-            vec![
-                "relational_const".into(),
-                p("n.tif"),
-                p("dark.tif"),
-                "less".into(),
-                "0.081".into(),
-            ],
-            vec![
-                "ifthenelse".into(),
-                p("dark.tif"),
-                p("low.tif"),
-                p("high.tif"),
-                p("lin.tif"),
-            ],
+            &["linear", &n, &low, &num(1.0 / 4.5), "0"],
+            &["linear", &n, &high0, &num(1.0 / 1.099), &num(0.099 / 1.099)],
+            &["math2_const", &high0, &high, "pow", &num(1.0 / 0.45)],
+            &["relational_const", &n, &dark, "less", "0.081"],
+            &["ifthenelse", &dark, &low, &high, &lin],
             // ln(1 + (H - 1) * lin) / ln(H), back to 0..255
-            vec![
-                "linear".into(),
-                p("lin.tif"),
-                p("boost.tif"),
-                num(headroom - 1.0),
-                "1".into(),
-            ],
-            vec!["math".into(), p("boost.tif"), p("ln.tif"), "log".into()],
-            vec![
-                "linear".into(),
-                p("ln.tif"),
-                p("iso.tif"),
-                num(255.0 / ln_h),
-                "0.5".into(),
-            ],
-            vec![
-                "cast".into(),
-                p("iso.tif"),
-                p("gain-map.tif"),
-                "uchar".into(),
-            ],
+            &["linear", &lin, &boost, &num(headroom - 1.0), "1"],
+            &["math", &boost, &ln, "log"],
+            &["linear", &ln, &iso, &num(255.0 / headroom.ln()), "0.5"],
+            &["cast", &iso, &gain_map_arg, "uchar"],
         ];
         for args in steps {
-            self.run("vips", args).await?;
+            self.vips(args).await?;
         }
-        let lines = iso_lines(headroom, true);
         self.finish(
             Kind::Apple,
             self.input.to_owned(),
-            self.path("gain-map.tif"),
-            &lines,
+            gain_map,
+            iso_metadata(headroom),
             headroom,
         )
     }
 
     async fn transfer(&self, kind: Kind) -> anyhow::Result<Option<Hdr>> {
-        let p = |n: &str| s(&self.path(n));
+        let (_, linear) = self.file("linear.tif");
+        let (sdr, sdr_arg) = self.file("tone-mapped.jpg");
+        let (_, g) = self.file("g.tif");
+        let (_, rescaled) = self.file("rescaled.tif");
+        let (gain_map, gain_map_arg) = self.file("gain-map.tif");
         // Linear light, 1.0 = SDR white.
-        self.vips(&["CICP2scRGB", &s(self.input), &p("linear.tif")])
+        self.vips(&["CICP2scRGB", &arg(self.input), &linear])
             .await?;
-        let peak = parse_number(&self.vips(&["max", &p("linear.tif")]).await?)?;
-        if peak < MIN_HEADROOM {
+        if parse_number(&self.vips(&["max", &linear]).await?)? < MIN_HEADROOM {
             return Ok(None);
         }
         // libultrahdr tone-maps the SDR image and computes the gain map.
         self.vips(&[
             "uhdrsave",
-            &p("linear.tif"),
-            &p("tone-mapped.jpg"),
+            &linear,
+            &sdr_arg,
             "--Q",
             "95",
             "--gainmap-scale-factor",
@@ -471,10 +406,9 @@ impl Tools<'_> {
             "icc,gainmap",
         ])
         .await?;
-        let sdr = self.path("tone-mapped.jpg");
         let lines = self
             .probe(&sdr)
-            .await?
+            .await
             .context("libultrahdr wrote no gain map")?;
         let scale = value_of(&lines, "--maxContentBoost").context("no maximum boost")?;
         let min = value_of(&lines, "--minContentBoost").unwrap_or(1.0);
@@ -485,28 +419,22 @@ impl Tools<'_> {
         // The map is scaled for a 10,000-nit peak: rescale it to the
         // largest boost it actually holds.
         let map = self.second_image(&sdr, "map.jpg").await?;
-        self.vips(&["extract_band", &s(&map), &p("g.tif"), "0"])
-            .await?;
-        let top = parse_number(&self.vips(&["max", &p("g.tif")]).await?)?;
+        self.vips(&["extract_band", &arg(&map), &g, "0"]).await?;
+        let top = parse_number(&self.vips(&["max", &g]).await?)?;
         let headroom = (top / 255.0 * scale.ln()).exp();
         if top < 1.0 || headroom < MIN_HEADROOM {
             return Ok(None);
         }
-        self.run(
-            "vips",
-            vec![
-                "linear".into(),
-                p("g.tif"),
-                p("rescaled.tif"),
-                num(255.0 / top),
-                "0.5".into(),
-            ],
-        )
-        .await?;
-        self.vips(&["cast", &p("rescaled.tif"), &p("gain-map.tif"), "uchar"])
+        self.vips(&["linear", &g, &rescaled, &num(255.0 / top), "0.5"])
             .await?;
-        let lines = iso_lines(headroom, true);
-        self.finish(kind, sdr, self.path("gain-map.tif"), &lines, headroom)
+        self.vips(&["cast", &rescaled, &gain_map_arg, "uchar"])
+            .await?;
+        let mut hdr = self.finish(kind, sdr, gain_map, iso_metadata(headroom), headroom)?;
+        if let Some(hdr) = &mut hdr {
+            // libultrahdr's tone-mapped SDR image is Display P3.
+            hdr.sdr_colour = Some(Colour::Keep("Display P3"));
+        }
+        Ok(hdr)
     }
 
     fn finish(
@@ -514,14 +442,15 @@ impl Tools<'_> {
         kind: Kind,
         sdr: PathBuf,
         gain_map: PathBuf,
-        lines: &[String],
+        metadata_text: String,
         headroom: f64,
     ) -> anyhow::Result<Option<Hdr>> {
-        let metadata = self.path("gain-map.cfg");
-        std::fs::write(&metadata, lines.join("\n") + "\n")?;
+        let (metadata, _) = self.file("gain-map.cfg");
+        std::fs::write(&metadata, metadata_text + "\n")?;
         Ok(Some(Hdr {
             kind,
             sdr,
+            sdr_colour: None,
             gain_map,
             metadata,
             headroom,
@@ -546,17 +475,13 @@ fn value_of(lines: &[String], name: &str) -> Option<f64> {
         .reduce(f64::max)
 }
 
-/// Metadata for a one-channel ISO gain map from 1× to `headroom`×, with
-/// gamma 1 and no offsets.
-pub fn iso_lines(headroom: f64, use_base_colour_space: bool) -> Vec<String> {
-    let mut text = String::new();
-    let _ = write!(
-        text,
+/// The metadata file for a one-channel ISO gain map from 1× to
+/// `headroom`×, with gamma 1 and no offsets.
+pub fn iso_metadata(headroom: f64) -> String {
+    format!(
         "--maxContentBoost {headroom}\n--minContentBoost 1\n--gamma 1\n--offsetSdr 0\n\
-         --offsetHdr 0\n--hdrCapacityMin 1\n--hdrCapacityMax {headroom}\n--useBaseColorSpace {}",
-        u8::from(use_base_colour_space)
-    );
-    text.lines().map(str::to_owned).collect()
+         --offsetHdr 0\n--hdrCapacityMin 1\n--hdrCapacityMax {headroom}\n--useBaseColorSpace 1"
+    )
 }
 
 /// Makes the HDR version of one size: the SDR JPEG of that size, joined with
@@ -565,71 +490,47 @@ pub async fn derivative(
     limits: &Limits,
     hdr: &Hdr,
     sdr_jpeg: &Path,
-    (width, height): (u64, u64),
+    (width, height): (i32, i32),
     quality: u32,
     workdir: &Path,
-    name: &str,
 ) -> anyhow::Result<PathBuf> {
-    let map_tif = workdir.join(format!("{name}-map.tif"));
-    let map_jpg = workdir.join(format!("{name}-map.jpg"));
+    let name = sdr_jpeg
+        .file_stem()
+        .and_then(|n| n.to_str())
+        .unwrap_or("hdr");
+    let map = workdir.join(format!("{name}-map.jpg"));
     let out = workdir.join(format!("{name}-hdr.jpeg"));
-    let (map_w, map_h) = (width.div_ceil(2).max(1), height.div_ceil(2).max(1));
-    let read = vec![
-        hdr.gain_map.clone(),
-        sdr_jpeg.to_owned(),
-        hdr.metadata.clone(),
-    ];
-    let run = |program: &'static str, args: Vec<String>| {
-        tools::run(
-            limits,
-            Run {
-                program,
-                args,
-                read: read.clone(),
-                write: workdir,
-            },
-        )
+    let (map_w, map_h) = ((width + 1) / 2, (height + 1) / 2);
+    let run = async |program, args: &[&str]| {
+        tools::tool(limits, program, args, &hdr.gain_map, workdir).await
     };
     run(
         "vips",
-        vec![
-            "thumbnail".into(),
-            s(&hdr.gain_map),
-            s(&map_tif),
-            map_w.to_string(),
-            "--height".into(),
-            map_h.to_string(),
-            "--size".into(),
-            "force".into(),
-        ],
-    )
-    .await?;
-    run(
-        "vips",
-        vec![
-            "jpegsave".into(),
-            s(&map_tif),
-            s(&map_jpg),
-            "--Q".into(),
-            quality.to_string(),
-            "--keep".into(),
-            "none".into(),
+        &[
+            "thumbnail",
+            &arg(&hdr.gain_map),
+            &format!("{}[Q={quality},keep=none]", arg(&map)),
+            &map_w.max(1).to_string(),
+            "--height",
+            &map_h.max(1).to_string(),
+            "--size",
+            "force",
         ],
     )
     .await?;
     run(
         "ultrahdr_app",
-        vec![
-            "-m".into(),
-            "0".into(),
-            "-i".into(),
-            s(sdr_jpeg),
-            "-g".into(),
-            s(&map_jpg),
-            "-f".into(),
-            s(&hdr.metadata),
-            "-z".into(),
-            s(&out),
+        &[
+            "-m",
+            "0",
+            "-i",
+            &arg(sdr_jpeg),
+            "-g",
+            &arg(&map),
+            "-f",
+            &arg(&hdr.metadata),
+            "-z",
+            &arg(&out),
         ],
     )
     .await?;

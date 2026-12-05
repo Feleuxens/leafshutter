@@ -6,9 +6,10 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 
 import { useDraft } from '../../admin/draft';
-import { browserApi, csrfHeader, sendFile } from '../../api/browser';
+import { browserApi, csrfHeader, saveSetting, sendFile } from '../../api/browser';
 import type { components } from '../../api/schema';
 import { messages, t, type Language, type MessageKey } from '../../i18n';
+import { StatusLine, type Status } from './StatusLine';
 
 type Intro = components['schemas']['Intro'];
 type Link = components['schemas']['SiteLink'];
@@ -50,7 +51,7 @@ export function SiteSettings({
 }: Props) {
   const tr = (key: MessageKey, values?: Record<string, string>) => t(lang, key, values);
   const { values, setValues, saved, setSaved } = useDraft(STORAGE, initial);
-  const [status, setStatus] = useState<{ kind: 'ok' | 'error'; text: string }>();
+  const [status, setStatus] = useState<Status>();
   const [busy, setBusy] = useState(false);
   const [site, setSite] = useState(initialSite);
   const [assets, setAssets] = useState(initialAssets);
@@ -72,19 +73,12 @@ export function SiteSettings({
     event.preventDefault();
     setBusy(true);
     setStatus(undefined);
-    const header = await csrfHeader();
     for (const key of changed) {
-      // Success is 204 without a body: judge by the status.
-      const { response, error } = await browserApi()
-        .PUT('/api/v1/admin/settings/{key}', {
-          params: { path: { key }, header },
-          body: { value: values[key] as never },
-        })
-        .catch(() => ({ response: undefined, error: { message: tr('settings.failed') } }));
-      if (!response?.ok) {
+      const error = await saveSetting(key, values[key]);
+      if (error !== undefined) {
         setStatus({
           kind: 'error',
-          text: `${tr(`site.label.${key.replace(/^site\./, '')}` as MessageKey)}: ${error?.message ?? ''}`,
+          text: `${tr(`site.label.${key.replace(/^site\./, '')}` as MessageKey)}: ${error || tr('settings.failed')}`,
         });
         setBusy(false);
         return;
@@ -473,12 +467,7 @@ export function SiteSettings({
         <p className="ls-field-hint">{tr('site.hint.hdr')}</p>
       </section>
 
-      <p
-        className={status?.kind === 'error' ? 'ls-form-error' : 'ls-settings-status'}
-        role="status"
-      >
-        {status?.text}
-      </p>
+      <StatusLine status={status} />
       <div className="ls-settings-actions">
         <span className="ls-settings-dirty" aria-live="polite">
           {dirty ? tr('settings.unsaved') : ''}

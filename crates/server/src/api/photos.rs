@@ -153,7 +153,7 @@ pub async fn get_photo(
     let captured_time = local
         .filter(|_| policy.shows(MetadataField::CaptureTime))
         .map(|t| format!("{:02}:{:02}", t.hour(), t.minute()));
-    let image = crate::media::images::for_items(&state.db, &[item_id])
+    let image = crate::media::images::for_items(&state.db, &[item_id], state.hdr_delivery().await?)
         .await?
         .remove(&item_id);
     let alt = if row.alt_text.trim().is_empty() {

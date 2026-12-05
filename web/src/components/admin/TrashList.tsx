@@ -5,6 +5,7 @@ import { useState } from 'react';
 import { browserApi, csrfHeader } from '../../api/browser';
 import type { components } from '../../api/schema';
 import { t, type Language, type MessageKey } from '../../i18n';
+import { StatusLine, type Status } from './StatusLine';
 
 type Entry = components['schemas']['TrashEntry'];
 type Result = components['schemas']['TrashBatchResult'];
@@ -21,7 +22,7 @@ export function TrashList({ lang, entries: initial }: Props) {
   const [entries, setEntries] = useState(initial);
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [busy, setBusy] = useState(false);
-  const [status, setStatus] = useState<{ kind: 'ok' | 'error'; text: string }>();
+  const [status, setStatus] = useState<Status>();
   // The days left are counted from when the list was loaded.
   const [now] = useState(() => Date.now());
   const date = new Intl.DateTimeFormat(lang, { dateStyle: 'medium' });
@@ -117,12 +118,7 @@ export function TrashList({ lang, entries: initial }: Props) {
           {tr('trash.empty')}
         </button>
       </div>
-      <p
-        className={status?.kind === 'error' ? 'ls-form-error' : 'ls-settings-status'}
-        role="status"
-      >
-        {status?.text}
-      </p>
+      <StatusLine status={status} />
       {entries.length === 0 ? (
         <p className="ls-admin-lead">{tr('trash.nothing')}</p>
       ) : (

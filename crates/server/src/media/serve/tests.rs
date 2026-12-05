@@ -406,9 +406,10 @@ async fn lists_hdr(f: &Fixture, short: &str) -> bool {
         .fetch_one(&f.state.db)
         .await
         .unwrap();
-    let images = crate::media::images::for_items(&f.state.db, &[id])
-        .await
-        .unwrap();
+    let images =
+        crate::media::images::for_items(&f.state.db, &[id], f.state.hdr_delivery().await.unwrap())
+            .await
+            .unwrap();
     let image = &images[&id];
     assert!(
         image.sources.iter().any(|s| !s.hdr),

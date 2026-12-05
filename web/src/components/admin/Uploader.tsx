@@ -15,7 +15,6 @@ import {
 } from 'react';
 import * as tus from 'tus-js-client';
 
-import { READY } from '../../admin/nav';
 import {
   exifDate,
   formatBytes,
@@ -116,7 +115,7 @@ export function Uploader({ lang, albums: initialAlbums, album: initialAlbum }: P
                   ...e,
                   status: 'duplicate',
                   item: result.item,
-                  link: READY.publicAlbum ? result.link : `/settings/albums/${e.album}`,
+                  link: result.link,
                   message: result.message,
                 }
               : e,

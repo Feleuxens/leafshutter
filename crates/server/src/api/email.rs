@@ -13,7 +13,6 @@ use utoipa::ToSchema;
 
 use super::AppState;
 use super::error::{ApiError, ErrorBody};
-use crate::auth::session::{hash_token, random_token};
 use crate::auth::{ClientIp, CurrentUser};
 use crate::mail::{self, Smtp, templates};
 use crate::settings::SITE_NAME;
@@ -44,7 +43,7 @@ pub async fn email_status(
     CurrentUser(user): CurrentUser,
 ) -> Result<Json<EmailStatus>, ApiError> {
     user.permit(InstanceAction::ManageUsers)?;
-    let configured = Smtp::load(&state.settings).await?.is_some();
+    let configured = mail::configured(&state.settings).await?;
     let public_url = state.public_url.as_deref().map(str::to_owned);
     Ok(Json(EmailStatus {
         configured,
@@ -124,7 +123,9 @@ pub struct ResetByEmail {
 )]
 pub async fn reset_by_email(State(state): State<AppState>) -> Result<Json<ResetByEmail>, ApiError> {
     Ok(Json(ResetByEmail {
-        available: mail::ready(&state.settings, state.public_url.as_deref()).await?,
+        available: mail::link_base(&state.settings, state.public_url.as_deref())
+            .await?
+            .is_some(),
     }))
 }
 
@@ -185,12 +186,9 @@ pub(crate) async fn send_reset(
     address: &str,
     language: Option<&str>,
 ) -> anyhow::Result<()> {
-    let Some(public_url) = state.public_url.as_deref() else {
+    let Some(base) = mail::link_base(&state.settings, state.public_url.as_deref()).await? else {
         return Ok(());
     };
-    if Smtp::load(&state.settings).await?.is_none() {
-        return Ok(());
-    }
     let user = sqlx::query!(
         "SELECT id, email, display_name FROM users WHERE lower(email) = $1 AND NOT deactivated",
         address
@@ -201,33 +199,16 @@ pub(crate) async fn send_reset(
         return Ok(());
     };
 
-    let token = random_token();
     let expires_at = OffsetDateTime::now_utc() + time::Duration::minutes(EMAIL_RESET_MINUTES);
-    let site = state.settings.get(&SITE_NAME).await?;
+    let mut tx = state.db.begin().await?;
+    let token = super::users::issue_reset(&mut tx, user.id, None, expires_at).await?;
     let email = templates::password_reset(
         language.unwrap_or("en"),
         &user.email,
-        &site,
+        &state.settings.get(&SITE_NAME).await?,
         &user.display_name,
-        &format!("{public_url}/reset-password/{token}"),
+        &format!("{base}/reset-password/{token}"),
     );
-    let mut tx = state.db.begin().await?;
-    // Only the newest link works.
-    sqlx::query!(
-        "DELETE FROM password_resets WHERE user_id = $1 AND used_at IS NULL",
-        user.id
-    )
-    .execute(&mut *tx)
-    .await?;
-    sqlx::query!(
-        "INSERT INTO password_resets (id, user_id, token_hash, created_by, expires_at) VALUES ($1, $2, $3, NULL, $4)",
-        crate::db::new_id(),
-        user.id,
-        hash_token(&token),
-        expires_at,
-    )
-    .execute(&mut *tx)
-    .await?;
     mail::enqueue(&mut *tx, &state.settings, &email).await?;
     tx.commit().await?;
     tracing::info!(user = %user.id, "password reset link sent by email");

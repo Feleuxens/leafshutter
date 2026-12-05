@@ -1,0 +1,49 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT (SELECT count(*) FROM albums WHERE trashed_at IS NULL) AS \"albums!\",\n                  (SELECT count(*) FROM media_items WHERE trashed_at IS NULL AND kind = 'image') AS \"photos!\",\n                  (SELECT count(*) FROM media_items WHERE trashed_at IS NULL AND kind = 'video') AS \"videos!\",\n                  (SELECT coalesce(sum(byte_size), 0)::bigint FROM media_files) AS \"storage!\",\n                  (SELECT count(*) FROM jobs WHERE status = 'queued') AS \"waiting!\"",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "albums!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 1,
+        "name": "photos!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 2,
+        "name": "videos!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 3,
+        "name": "storage!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 4,
+        "name": "waiting!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": [
+      null,
+      null,
+      null,
+      null,
+      null
+    ]
+  },
+  "hash": "f3045d2009445168b8947f5b558516d587911f9cdf3ed812ffbad60ce1a908ca"
+}

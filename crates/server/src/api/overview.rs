@@ -1,8 +1,6 @@
-//! The admin overview (#74): is everything processed, and did anything fail?
-//!
-//! Editors see their own albums' counts and their recently changed albums.
-//! Admins see the whole instance and the background jobs (running, waiting
-//! and failed, with the photo each one is about).
+//! The Status section (#74), for admins: is everything processed, and did
+//! anything fail? Counts, background jobs (running, waiting and failed, with
+//! the photo each one is about) and the recently changed albums.
 
 use axum::Json;
 use axum::extract::State;
@@ -16,31 +14,23 @@ use super::AppState;
 use super::error::{ApiError, ErrorBody};
 use crate::auth::CurrentUser;
 
-/// What the overview shows.
+/// What the Status section shows.
 #[derive(Debug, Serialize, ToSchema)]
 pub struct Overview {
-    /// Albums, photos and videos not in the trash: all of them for admins,
-    /// the user's own for editors.
+    /// Albums, photos and videos not in the trash.
     pub albums: i64,
     pub photos: i64,
     pub videos: i64,
     /// Bytes used by the originals and every file made from them.
     pub storage_bytes: i64,
-    /// Background jobs; only for admins.
-    pub jobs: Option<Jobs>,
-    /// The most recently changed albums the user may change.
-    pub recent_albums: Vec<RecentAlbum>,
-}
-
-#[derive(Debug, Serialize, ToSchema)]
-pub struct Jobs {
-    /// Running now, with progress.
+    /// Jobs running now, with progress.
     pub running: Vec<JobEntry>,
-    /// How many wait to run, and the next of them.
+    /// How many jobs wait to run.
     pub waiting: i64,
-    pub next: Vec<JobEntry>,
-    /// Out of attempts, newest first.
+    /// Jobs out of attempts, newest first.
     pub failed: Vec<JobEntry>,
+    /// The most recently changed albums.
+    pub recent_albums: Vec<RecentAlbum>,
 }
 
 #[derive(Debug, Serialize, ToSchema)]
@@ -53,7 +43,7 @@ pub struct JobEntry {
     pub attempts: i32,
     /// The error of the last attempt.
     pub error: Option<String>,
-    /// When it was queued, started, or failed.
+    /// When it started or failed.
     #[serde(with = "time::serde::rfc3339")]
     pub at: OffsetDateTime,
     /// The photo or video the job is about, if any.
@@ -120,18 +110,16 @@ impl From<JobRow> for JobEntry {
 async fn jobs(state: &AppState, status: &str, limit: i64) -> Result<Vec<JobEntry>, ApiError> {
     let rows = sqlx::query_as!(
         JobRow,
-        r#"SELECT j.id, j.kind, j.progress, j.attempts, j.last_error,
-                  CASE WHEN j.status = 'queued' THEN j.created_at ELSE j.updated_at END AS "at!",
+        r#"SELECT j.id, j.kind, j.progress, j.attempts, j.last_error, j.updated_at AS at,
                   m.short_id AS "photo?",
                   coalesce(nullif(m.title, ''), m.original_filename) AS "name?",
                   a.short_id AS "album?"
            FROM jobs j
-           LEFT JOIN media_items m ON m.id::text = j.payload->>'item'
+           LEFT JOIN media_items m ON m.id = CASE WHEN j.payload->>'item' ~ '^[0-9a-f-]{36}$'
+                                                  THEN (j.payload->>'item')::uuid END
            LEFT JOIN albums a ON a.id = m.album_id
            WHERE j.status = $1
-           ORDER BY CASE WHEN j.status = 'queued' THEN j.priority END DESC,
-                    CASE WHEN j.status = 'queued' THEN j.run_after END,
-                    j.updated_at DESC, j.id
+           ORDER BY j.updated_at DESC, j.id
            LIMIT $2"#,
         status,
         limit
@@ -141,7 +129,7 @@ async fn jobs(state: &AppState, status: &str, limit: i64) -> Result<Vec<JobEntry
     Ok(rows.into_iter().map(JobEntry::from).collect())
 }
 
-/// Counts, background jobs and recently changed albums for the overview.
+/// Counts, background jobs and recently changed albums.
 #[utoipa::path(
     get,
     path = "/api/v1/admin/overview",
@@ -149,76 +137,47 @@ async fn jobs(state: &AppState, status: &str, limit: i64) -> Result<Vec<JobEntry
     responses(
         (status = OK, body = Overview),
         (status = UNAUTHORIZED, body = ErrorBody),
-        (status = FORBIDDEN, body = ErrorBody, description = "Viewers have no overview"),
+        (status = FORBIDDEN, body = ErrorBody),
     )
 )]
 pub async fn overview(
     State(state): State<AppState>,
     CurrentUser(user): CurrentUser,
 ) -> Result<Json<Overview>, ApiError> {
-    user.permit(InstanceAction::CreateAlbum)?;
-    let all = user.permit(InstanceAction::ManageJobs).is_ok();
-    // Albums the user may change: all for admins, their own for editors.
+    user.permit(InstanceAction::ManageJobs)?;
     let counts = sqlx::query!(
-        r#"WITH mine AS (
-               SELECT id FROM albums
-               WHERE trashed_at IS NULL AND ($1 OR owner_id = $2)
-           ), items AS (
-               SELECT m.id, m.kind FROM media_items m
-               WHERE m.trashed_at IS NULL AND m.album_id IN (SELECT id FROM mine)
-           )
-           SELECT (SELECT count(*) FROM mine) AS "albums!",
-                  (SELECT count(*) FROM items WHERE kind = 'image') AS "photos!",
-                  (SELECT count(*) FROM items WHERE kind = 'video') AS "videos!",
-                  (SELECT coalesce(sum(f.byte_size), 0)::bigint FROM media_files f
-                   JOIN media_items m ON m.id = f.item_id
-                   WHERE $1 OR m.owner_id = $2) AS "storage!""#,
-        all,
-        user.user_id,
+        r#"SELECT (SELECT count(*) FROM albums WHERE trashed_at IS NULL) AS "albums!",
+                  (SELECT count(*) FROM media_items WHERE trashed_at IS NULL AND kind = 'image') AS "photos!",
+                  (SELECT count(*) FROM media_items WHERE trashed_at IS NULL AND kind = 'video') AS "videos!",
+                  (SELECT coalesce(sum(byte_size), 0)::bigint FROM media_files) AS "storage!",
+                  (SELECT count(*) FROM jobs WHERE status = 'queued') AS "waiting!""#
     )
-    .fetch_one(&state.db)
-    .await?;
-    let recent_albums = sqlx::query!(
-        r#"SELECT a.short_id, a.title, a.visibility,
+    .fetch_one(&state.db);
+    let recent_albums = sqlx::query_as!(
+        RecentAlbum,
+        r#"SELECT a.short_id AS id, a.title, a.visibility,
                   greatest(a.updated_at, (SELECT max(m.created_at) FROM media_items m
                                           WHERE m.album_id = a.id)) AS "changed_at!"
            FROM albums a
-           WHERE a.trashed_at IS NULL AND ($1 OR a.owner_id = $2)
+           WHERE a.trashed_at IS NULL
            ORDER BY 4 DESC, a.id
-           LIMIT 6"#,
-        all,
-        user.user_id,
+           LIMIT 6"#
     )
-    .fetch_all(&state.db)
-    .await?
-    .into_iter()
-    .map(|r| RecentAlbum {
-        id: r.short_id,
-        title: r.title,
-        visibility: r.visibility,
-        changed_at: r.changed_at,
-    })
-    .collect();
-    let jobs = if all {
-        let waiting =
-            sqlx::query_scalar!(r#"SELECT count(*) AS "count!" FROM jobs WHERE status = 'queued'"#)
-                .fetch_one(&state.db)
-                .await?;
-        Some(Jobs {
-            running: jobs(&state, "running", 50).await?,
-            waiting,
-            next: jobs(&state, "queued", 10).await?,
-            failed: jobs(&state, "failed", 100).await?,
-        })
-    } else {
-        None
-    };
+    .fetch_all(&state.db);
+    let (counts, recent_albums, running, failed) = tokio::try_join!(
+        async { Ok::<_, ApiError>(counts.await?) },
+        async { Ok(recent_albums.await?) },
+        jobs(&state, "running", 50),
+        jobs(&state, "failed", 100),
+    )?;
     Ok(Json(Overview {
         albums: counts.albums,
         photos: counts.photos,
         videos: counts.videos,
         storage_bytes: counts.storage,
-        jobs,
+        running,
+        waiting: counts.waiting,
+        failed,
         recent_albums,
     }))
 }

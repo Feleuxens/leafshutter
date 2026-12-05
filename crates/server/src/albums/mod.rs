@@ -316,7 +316,12 @@ pub struct Stats {
     pub cover_image: Option<crate::media::images::Image>,
 }
 
-pub async fn stats(db: &PgPool, ids: &[Uuid]) -> sqlx::Result<HashMap<Uuid, Stats>> {
+/// `hdr_delivery`: the instance's HDR setting, for the cover images.
+pub async fn stats(
+    db: &PgPool,
+    ids: &[Uuid],
+    hdr_delivery: bool,
+) -> sqlx::Result<HashMap<Uuid, Stats>> {
     let rows = sqlx::query!(
         r#"SELECT s.album_id AS "album_id!", s.photo_count AS "photo_count!",
                   s.video_count AS "video_count!", s.first_capture, s.last_capture,
@@ -328,7 +333,7 @@ pub async fn stats(db: &PgPool, ids: &[Uuid]) -> sqlx::Result<HashMap<Uuid, Stat
     .fetch_all(db)
     .await?;
     let covers: Vec<Uuid> = rows.iter().filter_map(|r| r.cover_id).collect();
-    let mut images = crate::media::images::for_items(db, &covers).await?;
+    let mut images = crate::media::images::for_items(db, &covers, hdr_delivery).await?;
     Ok(rows
         .into_iter()
         .map(|r| {

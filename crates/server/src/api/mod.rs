@@ -77,6 +77,11 @@ impl AppState {
         }
     }
 
+    /// The instance's HDR delivery setting (photos can turn HDR off too).
+    pub async fn hdr_delivery(&self) -> Result<bool, crate::settings::SettingsError> {
+        self.settings.get(&crate::settings::HDR_DELIVERY).await
+    }
+
     /// Whether the instance still needs its owner account.
     pub async fn setup_required(&self) -> sqlx::Result<bool> {
         if self.owner_known.load(Ordering::Relaxed) {

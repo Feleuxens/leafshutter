@@ -59,25 +59,26 @@ pub struct SiteInfo {
     responses((status = OK, body = SiteInfo))
 )]
 pub async fn site_info(State(state): State<AppState>) -> Result<Json<SiteInfo>, ApiError> {
-    let s = &state.settings;
+    // Every page asks for this: one query for all settings.
+    let s = state.settings.snapshot().await?;
     let assets = branding::ready(&state.db).await?;
     Ok(Json(SiteInfo {
-        name: s.get(&settings::SITE_NAME).await?,
-        subtitle: s.get(&settings::SITE_SUBTITLE).await?,
-        language: s.get(&settings::SITE_LANGUAGE).await?,
+        name: s.get(&settings::SITE_NAME),
+        subtitle: s.get(&settings::SITE_SUBTITLE),
+        language: s.get(&settings::SITE_LANGUAGE),
         logo: assets
             .logo
             .map(|(url, width, height)| SiteLogo { url, width, height }),
         icons: assets.icons,
-        copyright_notice: s.get(&settings::COPYRIGHT_NOTICE).await?,
-        copyright_url: s.get(&settings::COPYRIGHT_URL).await?,
-        intro: s.get(&settings::SITE_INTRO).await?,
-        header_links: s.get(&settings::HEADER_LINKS).await?,
-        footer_links: s.get(&settings::FOOTER_LINKS).await?,
-        legal_notice_url: s.get(&settings::LEGAL_NOTICE_URL).await?,
-        privacy_url: s.get(&settings::PRIVACY_URL).await?,
-        theme: theme(&state).await?,
-        layout: s.get(&settings::SITE_LAYOUT).await?,
+        copyright_notice: s.get(&settings::COPYRIGHT_NOTICE),
+        copyright_url: s.get(&settings::COPYRIGHT_URL),
+        intro: s.get(&settings::SITE_INTRO),
+        header_links: s.get(&settings::HEADER_LINKS),
+        footer_links: s.get(&settings::FOOTER_LINKS),
+        legal_notice_url: s.get(&settings::LEGAL_NOTICE_URL),
+        privacy_url: s.get(&settings::PRIVACY_URL),
+        theme: theme(&state, &s).await?,
+        layout: s.get(&settings::SITE_LAYOUT),
     }))
 }
 
@@ -192,8 +193,7 @@ pub struct SiteTheme {
     pub uploaded_fonts: Vec<UploadedFont>,
 }
 
-pub(super) async fn theme(state: &AppState) -> Result<SiteTheme, ApiError> {
-    let s = &state.settings;
+pub(super) async fn theme(state: &AppState, s: &settings::Snapshot) -> Result<SiteTheme, ApiError> {
     let uploaded_fonts = sqlx::query!("SELECT id, name FROM site_fonts ORDER BY created_at")
         .fetch_all(&state.db)
         .await?
@@ -205,9 +205,9 @@ pub(super) async fn theme(state: &AppState) -> Result<SiteTheme, ApiError> {
         })
         .collect();
     Ok(SiteTheme {
-        palette: s.get(&settings::THEME_PALETTE).await?,
-        custom_palette: s.get(&settings::THEME_CUSTOM_PALETTE).await?,
-        fonts: s.get(&settings::THEME_FONTS).await?,
+        palette: s.get(&settings::THEME_PALETTE),
+        custom_palette: s.get(&settings::THEME_CUSTOM_PALETTE),
+        fonts: s.get(&settings::THEME_FONTS),
         uploaded_fonts,
     })
 }

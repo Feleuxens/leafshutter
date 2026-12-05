@@ -17,6 +17,7 @@ import { browserApi, csrfHeader } from '../../api/browser';
 import type { components } from '../../api/schema';
 import { t, type Language, type MessageKey } from '../../i18n';
 import { Thumb } from './Thumb';
+import { StatusLine, type Status } from './StatusLine';
 
 type Item = components['schemas']['AlbumItem'];
 
@@ -38,7 +39,7 @@ export function PhotoManager({ lang, album, items: initial, manual, targets }: P
   const [hdr, setHdr] = useState<'' | 'on' | 'off'>('');
   const [target, setTarget] = useState('');
   const [busy, setBusy] = useState(false);
-  const [status, setStatus] = useState<{ kind: 'ok' | 'error'; text: string }>();
+  const [status, setStatus] = useState<Status>();
   const [dragged, setDragged] = useState<string>();
   const touchDrag = useRef<{ start: string; before: Selection } | null>(null);
   const [sheetOpen, setSheetOpen] = useState(false);
@@ -280,12 +281,7 @@ export function PhotoManager({ lang, album, items: initial, manual, targets }: P
           </span>
         </div>
       )}
-      <p
-        className={status?.kind === 'error' ? 'ls-form-error' : 'ls-settings-status'}
-        role="status"
-      >
-        {status?.text}
-      </p>
+      <StatusLine status={status} />
       <div className="ls-manager-body">
         <div>
           <p className="ls-field-hint">{tr(manual ? 'photos.hintManual' : 'photos.hint')}</p>

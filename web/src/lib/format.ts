@@ -46,3 +46,8 @@ export function formatBytes(bytes: number, lang: Language): string {
     maximumFractionDigits: unit === 0 || value >= 100 ? 0 : 1,
   }).format(value);
 }
+
+/** Date and time, for example "5 Dec 2026, 14:03". */
+export function dateTimeFormat(lang: Language): Intl.DateTimeFormat {
+  return new Intl.DateTimeFormat(lang, { dateStyle: 'medium', timeStyle: 'short' });
+}

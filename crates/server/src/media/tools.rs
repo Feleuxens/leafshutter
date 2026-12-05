@@ -25,9 +25,12 @@ pub struct Limits {
 impl Default for Limits {
     fn default() -> Self {
         Self {
-            timeout: Duration::from_secs(120),
-            memory_mib: 2048,
-            max_pixels: 200_000_000,
+            // The settings' defaults; the worker replaces them at start.
+            timeout: Duration::from_secs(u64::from(
+                (crate::settings::TOOL_TIMEOUT_SECONDS.default)()
+            )),
+            memory_mib: u64::from((crate::settings::TOOL_MEMORY_MIB.default)()),
+            max_pixels: u64::from((crate::settings::MAX_MEGAPIXELS.default)()) * 1_000_000,
             sandbox: std::env::current_exe().unwrap_or_else(|_| PathBuf::from("leafshutter")),
         }
     }
@@ -160,6 +163,42 @@ pub async fn run(limits: &Limits, run: Run<'_>) -> Result<Vec<u8>, ToolError> {
     Err(ToolError::Failed { tool, message })
 }
 
+/// Runs `program` with `args` in the sandbox: it may read `input` and
+/// anything in `workdir`, and write only to `workdir`.
+pub async fn tool(
+    limits: &Limits,
+    program: &str,
+    args: &[&str],
+    input: &Path,
+    workdir: &Path,
+) -> Result<Vec<u8>, ToolError> {
+    run(
+        limits,
+        Run {
+            program,
+            args: args.iter().map(|a| (*a).to_owned()).collect(),
+            read: vec![input.to_owned()],
+            write: workdir,
+        },
+    )
+    .await
+}
+
+/// [`tool`] for `vips`.
+pub async fn vips(
+    limits: &Limits,
+    args: &[&str],
+    input: &Path,
+    workdir: &Path,
+) -> Result<Vec<u8>, ToolError> {
+    tool(limits, "vips", args, input, workdir).await
+}
+
+/// A path as a tool argument.
+pub fn arg(path: &Path) -> String {
+    path.display().to_string()
+}
+
 /// Width and height from the image header, without decoding the pixels.
 pub async fn dimensions(
     limits: &Limits,
@@ -170,7 +209,7 @@ pub async fn dimensions(
         limits,
         Run {
             program: "vipsheader",
-            args: vec![path_arg(input)],
+            args: vec![arg(input)],
             read: vec![input.to_owned()],
             write: workdir,
         },
@@ -225,10 +264,6 @@ pub async fn check_decodes(limits: &Limits, input: &Path, workdir: &Path) -> Res
     )
     .await
     .map(|_| ())
-}
-
-fn path_arg(path: &Path) -> String {
-    path.display().to_string()
 }
 
 #[cfg(test)]

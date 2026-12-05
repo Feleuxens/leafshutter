@@ -4,7 +4,7 @@ import { defineMiddleware } from 'astro:middleware';
 import { LEAFSHUTTER_API_URL } from 'astro:env/server';
 
 import { apiForVisitor } from './api/client';
-import { isRole, safeNext, settingsHome } from './admin/nav';
+import { atLeast, currentItem, NAV, roleOf, safeNext, settingsHome } from './admin/nav';
 import { isLanguage, pickLanguage } from './i18n';
 import { applyPreview, decodePreview } from './lib/preview';
 import { DEFAULT_SITE, siteFor, type SiteInfo } from './site';
@@ -84,7 +84,8 @@ export const onRequest = defineMiddleware(async (context, next) => {
   );
   // The live preview: unsaved settings, for admins only.
   const preview = decodePreview(context.url.searchParams.get('preview'));
-  const admin = context.locals.user?.role === 'admin' || context.locals.user?.role === 'owner';
+  const role = context.locals.user ? roleOf(context.locals.user) : undefined;
+  const admin = role !== undefined && atLeast(role, 'admin');
   if (preview && admin) siteInfo = applyPreview(siteInfo, preview);
   context.locals.site = siteFor(siteInfo, context.locals.lang);
 
@@ -105,9 +106,16 @@ export const onRequest = defineMiddleware(async (context, next) => {
   if (path === LOGIN_PATH && context.locals.user) {
     return context.redirect(safeNext(context.url.searchParams.get('next')), 302);
   }
-  if ((path === '/settings' || path === '/settings/') && context.locals.user) {
-    const role = context.locals.user.role;
-    return context.redirect(settingsHome(isRole(role) ? role : 'viewer'), 302);
+  if (inAdmin && role) {
+    // Each section's lowest role, from the navigation; the API checks too.
+    const section = NAV.find((item) => item.href === currentItem(path));
+    if (
+      path === '/settings' ||
+      path === '/settings/' ||
+      (section && !atLeast(role, section.minimum))
+    ) {
+      return context.redirect(settingsHome(role), 302);
+    }
   }
   let response: Response;
   try {

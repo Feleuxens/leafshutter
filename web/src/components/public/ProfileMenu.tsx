@@ -5,6 +5,7 @@
 // with the usual keys: Enter or Space opens it, arrows move, Escape closes.
 import { useEffect, useId, useRef, useState, type KeyboardEvent } from 'react';
 
+import { atLeast, roleOf } from '../../admin/nav';
 import { browserApi, csrfHeader, setCsrf } from '../../api/browser';
 import { t, type Language, type MessageKey } from '../../i18n';
 import { LineIcon } from '../ui/LineIcon';
@@ -21,8 +22,6 @@ interface Props {
   /** This page, to come back to after logging in or out. */
   here: string;
 }
-
-const EDITORS = ['editor', 'admin', 'owner'];
 
 function initials(name: string): string {
   const parts = name.trim().split(/\s+/).filter(Boolean);
@@ -63,10 +62,11 @@ export function ProfileMenu({ lang, user, here }: Props) {
     else if (event.key === 'ArrowUp') move(index - 1);
     else if (event.key === 'Home') move(0);
     else if (event.key === 'End') move(list.length - 1);
-    else if (event.key === 'Escape' || event.key === 'Tab') {
-      if (event.key === 'Escape') event.preventDefault();
+    else if (event.key === 'Tab') setOpen(false);
+    else if (event.key === 'Escape') {
+      event.preventDefault();
       setOpen(false);
-      if (event.key === 'Escape') button.current?.focus();
+      button.current?.focus();
     }
   }
 
@@ -79,7 +79,7 @@ export function ProfileMenu({ lang, user, here }: Props) {
     }
   }
 
-  const editor = user ? EDITORS.includes(user.role) : false;
+  const editor = user ? atLeast(roleOf(user), 'editor') : false;
   const loginHref = `/login?next=${encodeURIComponent(here)}`;
   return (
     <div className="ls-profile">

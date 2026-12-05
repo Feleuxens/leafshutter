@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT m.id, m.media_key, m.version, m.generation, m.placeholder,\n                  f.size AS \"size!\", f.format, f.width AS \"width!\", f.height AS \"height!\", f.is_hdr\n           FROM media_items m\n           JOIN media_files f ON f.item_id = m.id AND f.role = 'derivative'\n                              AND f.item_version = m.version AND f.generation = m.generation\n           WHERE m.id = ANY($1) AND m.processed_at IS NOT NULL\n             AND (f.size ~ '^[0-9]+$' OR f.size = 'preview') AND f.width IS NOT NULL AND f.height IS NOT NULL\n             -- HDR versions only while HDR delivery is on for the instance and the photo.\n             AND (NOT f.is_hdr OR (m.hdr_enabled AND coalesce(\n                     (SELECT value FROM settings WHERE key = $2), to_jsonb($3::boolean)) = 'true'::jsonb))\n           ORDER BY m.id, f.width, f.is_hdr, f.format",
+  "query": "SELECT m.id, m.media_key, m.version, m.generation, m.placeholder,\n                  f.size AS \"size!\", f.format, f.width AS \"width!\", f.height AS \"height!\", f.is_hdr\n           FROM media_items m\n           JOIN media_files f ON f.item_id = m.id AND f.role = 'derivative'\n                              AND f.item_version = m.version AND f.generation = m.generation\n           WHERE m.id = ANY($1) AND m.processed_at IS NOT NULL\n             AND (f.size ~ '^[0-9]+$' OR f.size = 'preview') AND f.width IS NOT NULL AND f.height IS NOT NULL\n             -- HDR versions only while HDR delivery is on for the instance and the photo.\n             AND (NOT f.is_hdr OR (m.hdr_enabled AND $2))\n           ORDER BY m.id, f.width, f.is_hdr, f.format",
   "describe": {
     "columns": [
       {
@@ -117,7 +117,6 @@
     "parameters": {
       "Left": [
         "UuidArray",
-        "Text",
         "Bool"
       ]
     },
@@ -134,5 +133,5 @@
       false
     ]
   },
-  "hash": "6eda9695373215b7c10c726520bbaada7866c7b9ddd3f36b13db24a89b21de8f"
+  "hash": "8270b182fe0dcbdd91b7581a23c26e689dec49f809a009f586e65b3dca83e32d"
 }

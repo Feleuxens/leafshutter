@@ -19,7 +19,7 @@
 
 .ls-banner-cover {
   width: 100%;
-  aspect-ratio: 2 / 1 !important;
+  aspect-ratio: 2 / 1;
 }
 
 .ls-banner-text {
@@ -88,7 +88,7 @@
 .ls-album-tile-cover {
   width: 100%;
   height: 100%;
-  aspect-ratio: 1 !important;
+  aspect-ratio: 1;
 }
 
 .ls-album-tile-cover img {
@@ -148,7 +148,7 @@
   }
 
   .ls-banner-cover {
-    aspect-ratio: 4 / 5 !important;
+    aspect-ratio: 4 / 5;
   }
 
   .ls-banner-text {
@@ -290,8 +290,8 @@
 }
 
 .ls-photo-grid[data-layout='masonry'] .ls-photo-tile .ls-picture {
-  /* The picture fills the tile; the inline aspect ratio would add height. */
-  aspect-ratio: auto !important;
+  /* The picture fills the tile. */
+  aspect-ratio: auto;
   height: 100%;
 }
 

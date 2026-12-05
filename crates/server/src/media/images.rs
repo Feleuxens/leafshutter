@@ -39,10 +39,12 @@ pub struct Image {
 }
 
 /// Images of processed items, by item ID. Items without derivatives (not yet
-/// processed, or videos) are missing from the result.
+/// processed, or videos) are missing from the result. `hdr_delivery` is the
+/// instance's HDR setting; photos can turn HDR off on their own too.
 pub async fn for_items(
     db: impl PgExecutor<'_>,
     items: &[Uuid],
+    hdr_delivery: bool,
 ) -> sqlx::Result<HashMap<Uuid, Image>> {
     let rows = sqlx::query!(
         r#"SELECT m.id, m.media_key, m.version, m.generation, m.placeholder,
@@ -53,12 +55,10 @@ pub async fn for_items(
            WHERE m.id = ANY($1) AND m.processed_at IS NOT NULL
              AND (f.size ~ '^[0-9]+$' OR f.size = 'preview') AND f.width IS NOT NULL AND f.height IS NOT NULL
              -- HDR versions only while HDR delivery is on for the instance and the photo.
-             AND (NOT f.is_hdr OR (m.hdr_enabled AND coalesce(
-                     (SELECT value FROM settings WHERE key = $2), to_jsonb($3::boolean)) = 'true'::jsonb))
+             AND (NOT f.is_hdr OR (m.hdr_enabled AND $2))
            ORDER BY m.id, f.width, f.is_hdr, f.format"#,
         items,
-        crate::settings::HDR_DELIVERY.key,
-        (crate::settings::HDR_DELIVERY.default)(),
+        hdr_delivery,
     )
     .fetch_all(db)
     .await?;

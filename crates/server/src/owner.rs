@@ -119,6 +119,28 @@ pub async fn hand_over(db: &PgPool, from: Uuid, to_username: &str) -> Result<Uui
     Ok(to)
 }
 
+/// A new password from standard input (`from_stdin`), or asked for twice in
+/// the terminal.
+fn read_new_password(from_stdin: bool, prompt: &str) -> anyhow::Result<String> {
+    if from_stdin {
+        let mut line = String::new();
+        std::io::stdin().lock().read_line(&mut line)?;
+        return Ok(line.trim_end_matches(['\r', '\n']).to_owned());
+    }
+    anyhow::ensure!(
+        std::io::stdin().is_terminal(),
+        "no terminal for the password prompt; use --password-stdin"
+    );
+    Ok(dialoguer::Password::new()
+        .with_prompt(format!(
+            "{prompt} (at least {} characters)",
+            password::MIN_LEN
+        ))
+        .with_confirmation("Repeat the password", "The passwords don't match")
+        .validate_with(|v: &String| password::check_new(v))
+        .interact()?)
+}
+
 /// `leafshutter create-owner`: asks for the missing details and creates the
 /// owner account.
 pub async fn run_command(args: &config::CreateOwner) -> anyhow::Result<()> {
@@ -126,11 +148,7 @@ pub async fn run_command(args: &config::CreateOwner) -> anyhow::Result<()> {
     if owner_exists(&db).await? {
         anyhow::bail!(OwnerError::AlreadyExists);
     }
-    let passwords = Passwords::new(
-        args.argon2.memory_kib,
-        args.argon2.iterations,
-        args.argon2.parallelism,
-    )?;
+    let passwords = args.argon2.passwords()?;
 
     let interactive = std::io::stdin().is_terminal();
     let ask = |prompt: &str,
@@ -154,24 +172,7 @@ pub async fn run_command(args: &config::CreateOwner) -> anyhow::Result<()> {
     let username = ask("Username", &args.username, check_username)?;
     let email = ask("Email", &args.email, check_email)?;
 
-    let password = if args.password_stdin {
-        let mut line = String::new();
-        std::io::stdin().lock().read_line(&mut line)?;
-        line.trim_end_matches(['\r', '\n']).to_owned()
-    } else {
-        anyhow::ensure!(
-            interactive,
-            "no terminal for the password prompt; use --password-stdin"
-        );
-        dialoguer::Password::new()
-            .with_prompt(format!(
-                "Password (at least {} characters)",
-                password::MIN_LEN
-            ))
-            .with_confirmation("Repeat the password", "The passwords don't match")
-            .validate_with(|v: &String| password::check_new(v))
-            .interact()?
-    };
+    let password = read_new_password(args.password_stdin, "Password")?;
 
     let owner = NewOwner {
         display_name,
@@ -233,29 +234,8 @@ pub async fn reset_password(
 /// reads it from standard input) and sets it.
 pub async fn reset_password_command(args: &config::ResetPassword) -> anyhow::Result<()> {
     let db = crate::db::connect(&args.database.database_url).await?;
-    let passwords = Passwords::new(
-        args.argon2.memory_kib,
-        args.argon2.iterations,
-        args.argon2.parallelism,
-    )?;
-    let new_password = if args.password_stdin {
-        let mut line = String::new();
-        std::io::stdin().lock().read_line(&mut line)?;
-        line.trim_end_matches(['\r', '\n']).to_owned()
-    } else {
-        anyhow::ensure!(
-            std::io::stdin().is_terminal(),
-            "no terminal for the password prompt; use --password-stdin"
-        );
-        dialoguer::Password::new()
-            .with_prompt(format!(
-                "New password (at least {} characters)",
-                password::MIN_LEN
-            ))
-            .with_confirmation("Repeat the password", "The passwords don't match")
-            .validate_with(|v: &String| password::check_new(v))
-            .interact()?
-    };
+    let passwords = args.argon2.passwords()?;
+    let new_password = read_new_password(args.password_stdin, "New password")?;
     let username = reset_password(&db, &passwords, &args.username, &new_password).await?;
     println!("Set a new password for {username}. Every session of the account has ended.");
     db.close().await;

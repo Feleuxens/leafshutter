@@ -191,6 +191,13 @@ pub struct Argon2 {
     pub parallelism: u32,
 }
 
+impl Argon2 {
+    /// The password hasher with these costs.
+    pub fn passwords(&self) -> anyhow::Result<crate::auth::password::Passwords> {
+        crate::auth::password::Passwords::new(self.memory_kib, self.iterations, self.parallelism)
+    }
+}
+
 #[derive(Args)]
 pub struct Worker {
     #[command(flatten)]
@@ -216,8 +223,8 @@ pub struct Worker {
 
     /// Seconds running jobs may take to finish after a stop signal before they
     /// are cancelled and returned to the queue.
-    #[arg(long, env = "LEAFSHUTTER_WORKER_SHUTDOWN_GRACE", default_value = "30", value_parser = parse_seconds)]
-    pub shutdown_grace: Seconds,
+    #[arg(long, env = "LEAFSHUTTER_WORKER_SHUTDOWN_GRACE", default_value_t = 30)]
+    pub shutdown_grace: u64,
     #[command(flatten)]
     pub public_url: PublicUrl,
     /// A file the worker touches every 30 seconds, for `leafshutter
@@ -255,22 +262,6 @@ pub struct ToolLimits {
     /// it fixes the value; otherwise a setting (default 200 megapixels).
     #[arg(long = "max-pixels", env = "LEAFSHUTTER_MAX_PIXELS")]
     pub max_pixels: Option<u64>,
-}
-
-#[derive(Debug, Clone, Copy)]
-pub struct Seconds(pub u64);
-
-impl From<Seconds> for std::time::Duration {
-    fn from(seconds: Seconds) -> Self {
-        Self::from_secs(seconds.0)
-    }
-}
-
-fn parse_seconds(input: &str) -> Result<Seconds, String> {
-    input
-        .parse()
-        .map(Seconds)
-        .map_err(|_| format!("expected a whole number of seconds, found {input:?}"))
 }
 
 /// Parallel jobs per kind, parsed from `kind=n,kind=n`.

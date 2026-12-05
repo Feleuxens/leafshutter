@@ -21,19 +21,18 @@ fn state_with_address(db: &PgPool) -> AppState {
     state
 }
 
-/// Runs every queued email job, as the worker would.
-async fn deliver(state: &AppState) {
-    let jobs: Vec<serde_json::Value> =
-        sqlx::query_scalar("DELETE FROM jobs WHERE kind = 'send_email' RETURNING payload")
+/// The queued emails, decrypted as the worker would. (Delivery itself is
+/// tested in `mail::tests`.)
+async fn queued(state: &AppState) -> Vec<crate::mail::Email> {
+    let payloads: Vec<serde_json::Value> =
+        sqlx::query_scalar("SELECT payload FROM jobs WHERE kind = 'send_email'")
             .fetch_all(&state.db)
             .await
             .unwrap();
-    for payload in jobs {
-        let ctx = crate::jobs::JobContext::for_tests(state.db.clone(), payload);
-        crate::mail::process(ctx, state.settings.clone())
-            .await
-            .unwrap();
-    }
+    payloads
+        .iter()
+        .map(|p| crate::mail::unseal(&state.settings, p).unwrap())
+        .collect()
 }
 
 /// Waits for the background work of "Forgot password" to queue its email.
@@ -50,28 +49,6 @@ async fn queued_emails(state: &AppState, expected: i64) -> i64 {
         tokio::time::sleep(Duration::from_millis(20)).await;
     }
     count
-}
-
-/// A received message with quoted-printable encoding undone (soft line
-/// breaks and `=XX` escapes), so links and words can be found.
-fn decoded(message: &str) -> String {
-    let joined = message.replace('\r', "").replace("=\n", "");
-    let bytes = joined.as_bytes();
-    let mut out = Vec::with_capacity(bytes.len());
-    let mut i = 0;
-    while i < bytes.len() {
-        if bytes[i] == b'='
-            && i + 2 < bytes.len()
-            && let Ok(byte) = u8::from_str_radix(&joined[i + 1..i + 3], 16)
-        {
-            out.push(byte);
-            i += 3;
-            continue;
-        }
-        out.push(bytes[i]);
-        i += 1;
-    }
-    String::from_utf8_lossy(&out).into_owned()
 }
 
 async fn forgot(browser: &mut Browser, email: &str) -> StatusCode {
@@ -180,14 +157,14 @@ async fn forgot_password_sends_a_link_that_works_once_for_an_hour(db: PgPool) {
     let minutes = (expires - time::OffsetDateTime::now_utc()).whole_minutes();
     assert!((58..=60).contains(&minutes), "{minutes} minutes");
 
-    deliver(&state).await;
-    let message = decoded(&smtp.messages().pop().unwrap());
-    assert!(message.contains("Neues Passwort"), "in the page's language");
-    let start = message.find(&format!("{SITE}/reset-password/")).unwrap();
-    let link: String = message[start..]
-        .chars()
-        .take_while(|c| !c.is_whitespace() && *c != '<' && *c != '"')
-        .collect();
+    let email = queued(&state).await.pop().unwrap();
+    assert_eq!(email.to, "anna@example.test");
+    assert!(
+        email.subject.contains("Neues Passwort"),
+        "in the page's language"
+    );
+    let start = email.text.find(&format!("{SITE}/reset-password/")).unwrap();
+    let link = email.text[start..].split_whitespace().next().unwrap();
     let token = link.rsplit('/').next().unwrap().to_owned();
     assert_eq!(token.len(), 43, "{link}");
 
@@ -279,11 +256,14 @@ async fn invites_can_be_sent_by_email(db: PgPool) {
     assert_eq!(reply.status, StatusCode::CREATED, "{}", reply.body);
     assert_eq!(reply.body["emailed"], true);
     let path = reply.body["path"].as_str().unwrap().to_owned();
-    deliver(&state).await;
-    let message = decoded(&smtp.messages().pop().unwrap());
-    assert!(message.contains("To: new@example.test"));
-    assert!(message.contains("Subject: Invitation to"));
-    assert!(message.contains(&format!("{SITE}{path}")), "{message}");
+    let email = queued(&state).await.pop().unwrap();
+    assert_eq!(email.to, "new@example.test");
+    assert!(email.subject.starts_with("Invitation to"));
+    assert!(
+        email.text.contains(&format!("{SITE}{path}")),
+        "{}",
+        email.text
+    );
 
     // Without an address: only the link, as before.
     let reply = chief

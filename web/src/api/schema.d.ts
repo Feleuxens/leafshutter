@@ -265,7 +265,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Counts, background jobs and recently changed albums for the overview. */
+        /** Counts, background jobs and recently changed albums. */
         get: operations["overview"];
         put?: never;
         post?: never;
@@ -1286,7 +1286,7 @@ export interface components {
         JobEntry: {
             /**
              * Format: date-time
-             * @description When it was queued, started, or failed.
+             * @description When it started or failed.
              */
             at: string;
             /** Format: int32 */
@@ -1311,18 +1311,6 @@ export interface components {
             id: string;
             /** @description Its title, else its file name. */
             name: string;
-        };
-        Jobs: {
-            /** @description Out of attempts, newest first. */
-            failed: components["schemas"]["JobEntry"][];
-            next: components["schemas"]["JobEntry"][];
-            /** @description Running now, with progress. */
-            running: components["schemas"]["JobEntry"][];
-            /**
-             * Format: int64
-             * @description How many wait to run, and the next of them.
-             */
-            waiting: number;
         };
         /** @description How the public pages are laid out. The defaults are the Darkroom design. */
         Layout: {
@@ -1472,19 +1460,21 @@ export interface components {
         NewPassword: {
             password: string;
         };
-        /** @description What the overview shows. */
+        /** @description What the Status section shows. */
         Overview: {
             /**
              * Format: int64
-             * @description Albums, photos and videos not in the trash: all of them for admins,
-             *     the user's own for editors.
+             * @description Albums, photos and videos not in the trash.
              */
             albums: number;
-            jobs?: components["schemas"]["Jobs"] | null;
+            /** @description Jobs out of attempts, newest first. */
+            failed: components["schemas"]["JobEntry"][];
             /** Format: int64 */
             photos: number;
-            /** @description The most recently changed albums the user may change. */
+            /** @description The most recently changed albums. */
             recent_albums: components["schemas"]["RecentAlbum"][];
+            /** @description Jobs running now, with progress. */
+            running: components["schemas"]["JobEntry"][];
             /**
              * Format: int64
              * @description Bytes used by the originals and every file made from them.
@@ -1492,6 +1482,11 @@ export interface components {
             storage_bytes: number;
             /** Format: int64 */
             videos: number;
+            /**
+             * Format: int64
+             * @description How many jobs wait to run.
+             */
+            waiting: number;
         };
         Photo: {
             /** @description The text for screen readers: alt text, otherwise title, otherwise empty. */
@@ -2543,7 +2538,6 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description Viewers have no overview */
             403: {
                 headers: {
                     [name: string]: unknown;

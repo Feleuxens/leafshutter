@@ -80,7 +80,7 @@ fn candidates_come_from_the_metadata() {
 
 #[test]
 fn metadata_lines_are_read_and_written() {
-    let lines = iso_lines(3.5, true);
+    let lines: Vec<String> = iso_metadata(3.5).lines().map(str::to_owned).collect();
     assert_eq!(value_of(&lines, "--maxContentBoost"), Some(3.5));
     assert_eq!(value_of(&lines, "--hdrCapacityMax"), Some(3.5));
     assert_eq!(value_of(&lines, "--useBaseColorSpace"), Some(1.0));

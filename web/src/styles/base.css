@@ -690,6 +690,8 @@ textarea {
   display: block;
   position: relative;
   overflow: hidden;
+  /* The photo's own shape, set by the page; a frame can set another. */
+  aspect-ratio: var(--ls-ratio, auto);
   background: var(--surface-2) center / cover no-repeat;
 }
 

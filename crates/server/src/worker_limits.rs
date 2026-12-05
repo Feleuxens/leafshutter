@@ -5,7 +5,7 @@
 //! changed setting applies without a restart, and reports what it uses in the
 //! `workers` table for the admin area's Server section.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap};
 use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
@@ -43,7 +43,7 @@ pub struct WorkerLimits {
 /// What the environment fixes.
 #[derive(Debug, Clone, Default)]
 pub struct Fixed {
-    pub concurrency: BTreeMap<String, usize>,
+    pub concurrency: HashMap<String, usize>,
     pub timeout_seconds: Option<u64>,
     pub memory_mib: Option<u64>,
     pub max_pixels: Option<u64>,
@@ -52,12 +52,7 @@ pub struct Fixed {
 impl Fixed {
     pub fn from_args(args: &config::Worker) -> Self {
         Self {
-            concurrency: args
-                .concurrency
-                .0
-                .iter()
-                .map(|(k, &v)| (k.clone(), v))
-                .collect(),
+            concurrency: args.concurrency.0.clone(),
             timeout_seconds: args.tools.timeout_seconds,
             memory_mib: args.tools.memory_mib,
             max_pixels: args.tools.max_pixels,
@@ -66,17 +61,10 @@ impl Fixed {
 }
 
 fn value(env: Option<u64>, variable: &str, stored: u64, default: u64) -> LimitValue {
-    match env {
-        Some(v) => LimitValue {
-            value: v,
-            default,
-            env: Some(variable.to_owned()),
-        },
-        None => LimitValue {
-            value: stored,
-            default,
-            env: None,
-        },
+    LimitValue {
+        value: env.unwrap_or(stored),
+        default,
+        env: env.map(|_| variable.to_owned()),
     }
 }
 
@@ -84,12 +72,12 @@ fn value(env: Option<u64>, variable: &str, stored: u64, default: u64) -> LimitVa
 pub async fn effective(
     settings: &Settings,
     fixed: &Fixed,
-    defaults: &BTreeMap<&'static str, usize>,
+    defaults: &[(&str, usize)],
 ) -> anyhow::Result<WorkerLimits> {
     let stored = settings.get(&WORKER_CONCURRENCY).await?;
     let concurrency = defaults
         .iter()
-        .map(|(&kind, &default)| {
+        .map(|&(kind, default)| {
             let env = fixed.concurrency.get(kind).map(|&v| v as u64);
             let saved = stored.get(kind).map_or(default as u64, |&v| u64::from(v));
             (
@@ -165,7 +153,7 @@ pub async fn refresh(
     limits: &LiveLimits,
     worker: &str,
 ) -> anyhow::Result<()> {
-    let current = effective(settings, fixed, registry.defaults()).await?;
+    let current = effective(settings, fixed, crate::jobs::STANDARD_CONCURRENCY).await?;
     apply(&current, fixed, registry, limits);
     report(db, worker, &current).await?;
     Ok(())

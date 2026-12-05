@@ -98,13 +98,10 @@ pub async fn process(ctx: JobContext, media: Arc<MediaContext>) -> anyhow::Resul
         )
         .execute(&ctx.db)
         .await?;
-        let colour = match &hdr {
-            // libultrahdr's tone-mapped SDR image is Display P3.
-            Some(h) if matches!(h.kind, super::hdr::Kind::Pq | super::hdr::Kind::Hlg) => {
-                super::derivatives::Colour::Keep("Display P3")
-            }
-            _ => super::derivatives::colour_for(normalized.color_profile.as_deref()),
-        };
+        let colour = hdr
+            .as_ref()
+            .and_then(|h| h.sdr_colour)
+            .unwrap_or_else(|| super::derivatives::colour_for(normalized.color_profile.as_deref()));
         let plan = super::derivatives::Plan::from_settings(&media.settings).await?;
         let copyright = super::copyright::for_item(
             &ctx.db,

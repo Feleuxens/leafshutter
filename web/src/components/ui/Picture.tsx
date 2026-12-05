@@ -12,21 +12,21 @@ interface Props {
   /** Above the fold: load right away and with high priority. */
   eager?: boolean;
   className?: string;
-  /** The frame's shape comes from CSS (a crop, as in admin thumbnails),
-   * not from the photo. */
-  framed?: boolean;
 }
 
-export function Picture({ image, sizes, alt, eager = false, className, framed = false }: Props) {
+export function Picture({ image, sizes, alt, eager = false, className }: Props) {
   const p = image ? picture(image) : undefined;
   const placeholder = placeholderUrl(image);
   return (
     <span
       className={className ? `ls-picture ${className}` : 'ls-picture'}
-      style={{
-        ...(placeholder ? { backgroundImage: `url(${placeholder})` } : {}),
-        ...(p && !framed ? { aspectRatio: `${p.width} / ${p.height}` } : {}),
-      }}
+      style={
+        {
+          ...(placeholder ? { backgroundImage: `url(${placeholder})` } : {}),
+          // The photo's shape; frames that crop set their own aspect-ratio.
+          ...(p ? { '--ls-ratio': `${p.width} / ${p.height}` } : {}),
+        } as React.CSSProperties
+      }
     >
       {p && (
         <picture>

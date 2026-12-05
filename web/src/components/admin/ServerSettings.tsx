@@ -3,10 +3,12 @@
 // others are settings, applied by the worker within half a minute.
 import { useState, type FormEvent } from 'react';
 
-import { browserApi, csrfHeader } from '../../api/browser';
+import { jobKindLabel } from '../../admin/jobs';
+import { saveSetting } from '../../api/browser';
 import type { components } from '../../api/schema';
 import { t, type Language, type MessageKey } from '../../i18n';
-import { formatBytes } from '../../lib/format';
+import { dateTimeFormat, formatBytes } from '../../lib/format';
+import { StatusLine, type Status } from './StatusLine';
 
 type Info = components['schemas']['ServerInfo'];
 type Value = components['schemas']['LimitValue'];
@@ -17,16 +19,14 @@ interface Props {
 }
 
 type Scalar = 'tool_timeout_seconds' | 'tool_memory_mib' | 'max_megapixels';
-const SCALARS: { key: Scalar; setting: string; min: number; max: number }[] = [
-  { key: 'tool_timeout_seconds', setting: 'worker.tool_timeout_seconds', min: 10, max: 7200 },
-  { key: 'tool_memory_mib', setting: 'worker.tool_memory_mib', min: 256, max: 65536 },
-  { key: 'max_megapixels', setting: 'worker.max_megapixels', min: 1, max: 2000 },
+const SCALARS: { key: Scalar; setting: string }[] = [
+  { key: 'tool_timeout_seconds', setting: 'worker.tool_timeout_seconds' },
+  { key: 'tool_memory_mib', setting: 'worker.tool_memory_mib' },
+  { key: 'max_megapixels', setting: 'worker.max_megapixels' },
 ];
-const KINDS = ['process_media', 'process_avatar', 'process_branding', 'send_email'];
 
-export function ServerSettings({ lang, initial }: Props) {
+export function ServerSettings({ lang, initial: info }: Props) {
   const tr = (key: MessageKey, values?: Record<string, string>) => t(lang, key, values);
-  const [info] = useState(initial);
   const limits = info.limits;
   const start = () => ({
     concurrency: Object.fromEntries(
@@ -40,21 +40,9 @@ export function ServerSettings({ lang, initial }: Props) {
   const [values, setValues] = useState(start);
   const [saved, setSaved] = useState(start);
   const [busy, setBusy] = useState(false);
-  const [status, setStatus] = useState<{ kind: 'ok' | 'error'; text: string }>();
-  const date = new Intl.DateTimeFormat(lang, { dateStyle: 'medium', timeStyle: 'short' });
+  const [status, setStatus] = useState<Status>();
+  const date = dateTimeFormat(lang);
   const dirty = JSON.stringify(values) !== JSON.stringify(saved);
-  const kindLabel = (kind: string) =>
-    KINDS.includes(kind) ? tr(`overview.kind.${kind}` as MessageKey) : kind;
-
-  async function put(key: string, value: unknown): Promise<string | undefined> {
-    const { response, error } = await browserApi()
-      .PUT('/api/v1/admin/settings/{key}', {
-        params: { path: { key }, header: await csrfHeader() },
-        body: { value: value as never },
-      })
-      .catch(() => ({ response: undefined, error: { message: tr('settings.failed') } }));
-    return response?.ok ? undefined : (error?.message ?? tr('settings.failed'));
-  }
 
   async function save(event: FormEvent) {
     event.preventDefault();
@@ -66,15 +54,15 @@ export function ServerSettings({ lang, initial }: Props) {
         .filter(([kind]) => !limits.concurrency[kind]?.env)
         .map(([kind, v]) => [kind, Number(v)]),
     );
-    let error = await put('worker.concurrency', concurrency);
+    let error = await saveSetting('worker.concurrency', concurrency);
     for (const scalar of SCALARS) {
-      if (error) break;
+      if (error !== undefined) break;
       if (limits[scalar.key].env || values[scalar.key] === saved[scalar.key]) continue;
-      error = await put(scalar.setting, Number(values[scalar.key]));
+      error = await saveSetting(scalar.setting, Number(values[scalar.key]));
     }
     setBusy(false);
-    if (error) {
-      setStatus({ kind: 'error', text: error });
+    if (error !== undefined) {
+      setStatus({ kind: 'error', text: error || tr('settings.failed') });
       return;
     }
     setSaved(values);
@@ -151,7 +139,7 @@ export function ServerSettings({ lang, initial }: Props) {
         <h3 className="ls-field-label">{tr('server.concurrency')}</h3>
         <div className="ls-settings-grid">
           {Object.entries(limits.concurrency).map(([kind, value]) =>
-            field(kindLabel(kind), value, values.concurrency[kind] ?? '', (v) =>
+            field(jobKindLabel(lang, kind), value, values.concurrency[kind] ?? '', (v) =>
               setValues((s) => ({ ...s, concurrency: { ...s.concurrency, [kind]: v } })),
             ),
           )}
@@ -166,12 +154,7 @@ export function ServerSettings({ lang, initial }: Props) {
         </div>
       </section>
 
-      <p
-        className={status?.kind === 'error' ? 'ls-form-error' : 'ls-settings-status'}
-        role="status"
-      >
-        {status?.text}
-      </p>
+      <StatusLine status={status} />
       <div className="ls-settings-actions">
         <span className="ls-settings-dirty" aria-live="polite">
           {dirty ? tr('settings.unsaved') : ''}

@@ -1,8 +1,6 @@
 //! The admin area's Server section: version, address, storage, the running
 //! workers, and the limits they use (see `worker_limits`).
 
-use std::collections::BTreeMap;
-
 use axum::Json;
 use axum::extract::State;
 use leafshutter_core::permissions::InstanceAction;
@@ -82,9 +80,8 @@ pub async fn server_info(
     let limits = match reported {
         Some(report) => report,
         None => {
-            let defaults: BTreeMap<&'static str, usize> =
-                crate::jobs::STANDARD_CONCURRENCY.iter().copied().collect();
-            worker_limits::effective(&state.settings, &Fixed::default(), &defaults).await?
+            let standard = crate::jobs::STANDARD_CONCURRENCY;
+            worker_limits::effective(&state.settings, &Fixed::default(), standard).await?
         }
     };
     Ok(Json(ServerInfo {

@@ -8,7 +8,7 @@ import Pager from '../components/public/Pager.astro';
 import { Picture } from '../components/ui/Picture';
 import SiteFooter from '../components/ui/SiteFooter.astro';
 import SiteHeader from '../components/ui/SiteHeader.astro';
-import { atLeast, isRole } from '../admin/nav';
+import { atLeast, roleOf } from '../admin/nav';
 import { t, tCount } from '../i18n';
 import BaseLayout from '../layouts/BaseLayout.astro';
 import { albumDate } from '../lib/format';
@@ -60,7 +60,7 @@ if (!endless && page > lastPage)
   return Astro.redirect(lastPage === 1 ? '/' : `/?page=${lastPage}`, 302);
 const showBanner = banner && (endless || page === 1);
 const user = Astro.locals.user;
-const canCreate = user && atLeast(isRole(user.role) ? user.role : 'viewer', 'editor');
+const canCreate = user && atLeast(roleOf(user), 'editor');
 const empty = !banner && tiles.length === 0;
 ---
 

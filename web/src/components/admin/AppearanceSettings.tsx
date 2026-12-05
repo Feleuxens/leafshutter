@@ -5,7 +5,7 @@
 import { useEffect, useMemo, useState, type ChangeEvent, type FormEvent } from 'react';
 
 import { useDraft } from '../../admin/draft';
-import { browserApi, csrfHeader, sendFile } from '../../api/browser';
+import { browserApi, csrfHeader, saveSetting, sendFile } from '../../api/browser';
 import type { components } from '../../api/schema';
 import { t, type Language, type MessageKey } from '../../i18n';
 import { encodePreview } from '../../lib/preview';
@@ -19,6 +19,7 @@ import {
   type Theme,
   type Token,
 } from '../../lib/theme';
+import { StatusLine, type Status } from './StatusLine';
 
 type Fonts = Theme['fonts'];
 type Layout = components['schemas']['Layout'];
@@ -46,7 +47,7 @@ export function AppearanceSettings({ lang, initial, uploaded: initialUploaded, a
   const tr = (key: MessageKey, values?: Record<string, string>) => t(lang, key, values);
   const { values, setValues, saved, dirty, commit } = useDraft(STORAGE, initial);
   const [uploaded, setUploaded] = useState(initialUploaded);
-  const [status, setStatus] = useState<{ kind: 'ok' | 'error'; text: string }>();
+  const [status, setStatus] = useState<Status>();
   const [busy, setBusy] = useState(false);
   const [fontName, setFontName] = useState('');
   const [fontFile, setFontFile] = useState<File>();
@@ -105,7 +106,6 @@ export function AppearanceSettings({ lang, initial, uploaded: initialUploaded, a
       return;
     setBusy(true);
     setStatus(undefined);
-    const header = await csrfHeader();
     const changes: [string, unknown][] = [];
     if (values.palette !== saved.palette) changes.push(['theme.palette', values.palette]);
     if (JSON.stringify(values.custom) !== JSON.stringify(saved.custom))
@@ -115,14 +115,9 @@ export function AppearanceSettings({ lang, initial, uploaded: initialUploaded, a
     if (JSON.stringify(values.layout) !== JSON.stringify(saved.layout))
       changes.push(['site.layout', values.layout]);
     for (const [key, value] of changes) {
-      const { response, error } = await browserApi()
-        .PUT('/api/v1/admin/settings/{key}', {
-          params: { path: { key }, header },
-          body: { value: value as never },
-        })
-        .catch(() => ({ response: undefined, error: { message: '' } }));
-      if (!response?.ok) {
-        setStatus({ kind: 'error', text: `${tr('settings.failed')} ${error?.message ?? ''}` });
+      const error = await saveSetting(key, value);
+      if (error !== undefined) {
+        setStatus({ kind: 'error', text: `${tr('settings.failed')} ${error}` });
         setBusy(false);
         return;
       }
@@ -438,12 +433,7 @@ export function AppearanceSettings({ lang, initial, uploaded: initialUploaded, a
           )}
         </section>
 
-        <p
-          className={status?.kind === 'error' ? 'ls-form-error' : 'ls-settings-status'}
-          role="status"
-        >
-          {status?.text}
-        </p>
+        <StatusLine status={status} />
         <div className="ls-settings-actions">
           <span className="ls-settings-dirty" aria-live="polite">
             {dirty ? tr('appearance.unsavedPreview') : ''}

@@ -3,10 +3,12 @@
 // While jobs run or wait, it refreshes itself every few seconds.
 import { useEffect, useState } from 'react';
 
+import { jobKindLabel } from '../../admin/jobs';
 import { browserApi, csrfHeader } from '../../api/browser';
 import type { components } from '../../api/schema';
 import { t, type Language, type MessageKey } from '../../i18n';
-import { formatBytes } from '../../lib/format';
+import { dateTimeFormat, formatBytes } from '../../lib/format';
+import { StatusLine, type Status } from './StatusLine';
 
 type Data = components['schemas']['Overview'];
 type Job = components['schemas']['JobEntry'];
@@ -17,17 +19,15 @@ interface Props {
 }
 
 const REFRESH_MS = 4000;
-const KINDS = ['process_media', 'process_avatar', 'process_branding', 'send_email'];
 
 export function Overview({ lang, initial }: Props) {
   const tr = (k: MessageKey, values?: Record<string, string>) => t(lang, k, values);
   const [data, setData] = useState(initial);
   const [busy, setBusy] = useState<string>();
-  const [status, setStatus] = useState<{ kind: 'ok' | 'error'; text: string }>();
+  const [status, setStatus] = useState<Status>();
   const number = new Intl.NumberFormat(lang);
-  const date = new Intl.DateTimeFormat(lang, { dateStyle: 'medium', timeStyle: 'short' });
-  const jobs = data.jobs;
-  const active = jobs ? jobs.running.length > 0 || jobs.waiting > 0 : false;
+  const date = dateTimeFormat(lang);
+  const active = data.running.length > 0 || data.waiting > 0;
 
   async function reload() {
     const { data: fresh } = await browserApi()
@@ -67,8 +67,7 @@ export function Overview({ lang, initial }: Props) {
     await reload();
   }
 
-  const kind = (job: Job) =>
-    KINDS.includes(job.kind) ? tr(`overview.kind.${job.kind}` as MessageKey) : job.kind;
+  const kind = (job: Job) => jobKindLabel(lang, job.kind);
   const subject = (job: Job) =>
     job.item ? (
       <a href={`/settings/albums/${job.item.album}`}>{job.item.name || job.item.id}</a>
@@ -94,49 +93,47 @@ export function Overview({ lang, initial }: Props) {
         ))}
       </dl>
 
-      {jobs && (
-        <section className="ls-card ls-overview-card" aria-labelledby="overview-processing">
-          <h2 id="overview-processing">{tr('overview.processing')}</h2>
-          {!active ? (
-            <p className="ls-field-hint">{tr('overview.allDone')}</p>
-          ) : (
-            <>
-              <ul className="ls-overview-list" role="list">
-                {jobs.running.map((job) => (
-                  <li key={job.id}>
-                    <span className="ls-overview-job">
-                      <span className="ls-status ls-status--processing">{kind(job)}</span>
-                      <span>{subject(job)}</span>
-                    </span>
-                    <span
-                      className="ls-progress"
-                      role="progressbar"
-                      aria-label={tr('overview.progress')}
-                      aria-valuemin={0}
-                      aria-valuemax={100}
-                      aria-valuenow={Math.round((job.progress ?? 0) * 100)}
-                    >
-                      <span style={{ width: `${Math.round((job.progress ?? 0) * 100)}%` }} />
-                    </span>
-                  </li>
-                ))}
-              </ul>
-              {jobs.waiting > 0 && (
-                <p className="ls-field-hint">
-                  {tr('overview.waiting', { count: number.format(jobs.waiting) })}
-                </p>
-              )}
-            </>
-          )}
-        </section>
-      )}
+      <section className="ls-card ls-overview-card" aria-labelledby="overview-processing">
+        <h2 id="overview-processing">{tr('overview.processing')}</h2>
+        {!active ? (
+          <p className="ls-field-hint">{tr('overview.allDone')}</p>
+        ) : (
+          <>
+            <ul className="ls-overview-list" role="list">
+              {data.running.map((job) => (
+                <li key={job.id}>
+                  <span className="ls-overview-job">
+                    <span className="ls-status ls-status--processing">{kind(job)}</span>
+                    <span>{subject(job)}</span>
+                  </span>
+                  <span
+                    className="ls-progress"
+                    role="progressbar"
+                    aria-label={tr('overview.progress')}
+                    aria-valuemin={0}
+                    aria-valuemax={100}
+                    aria-valuenow={Math.round((job.progress ?? 0) * 100)}
+                  >
+                    <span style={{ width: `${Math.round((job.progress ?? 0) * 100)}%` }} />
+                  </span>
+                </li>
+              ))}
+            </ul>
+            {data.waiting > 0 && (
+              <p className="ls-field-hint">
+                {tr('overview.waiting', { count: number.format(data.waiting) })}
+              </p>
+            )}
+          </>
+        )}
+      </section>
 
-      {jobs && jobs.failed.length > 0 && (
+      {data.failed.length > 0 && (
         <section className="ls-card ls-overview-card" aria-labelledby="overview-failed">
           <h2 id="overview-failed">{tr('overview.failed')}</h2>
           <p className="ls-field-hint">{tr('overview.failedHint')}</p>
           <ul className="ls-overview-list" role="list">
-            {jobs.failed.map((job) => (
+            {data.failed.map((job) => (
               <li key={job.id} className="ls-overview-failed">
                 <span className="ls-overview-job">
                   <span className="ls-status ls-status--error">{kind(job)}</span>
@@ -167,12 +164,7 @@ export function Overview({ lang, initial }: Props) {
           </ul>
         </section>
       )}
-      <p
-        className={status?.kind === 'error' ? 'ls-form-error' : 'ls-settings-status'}
-        role="status"
-      >
-        {status?.text}
-      </p>
+      <StatusLine status={status} />
 
       <section className="ls-card ls-overview-card" aria-labelledby="overview-recent">
         <h2 id="overview-recent">{tr('overview.recent')}</h2>

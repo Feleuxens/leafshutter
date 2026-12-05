@@ -11,8 +11,6 @@ export interface NavItem {
   /** `personal`: the user's own work, at the top. `admin`: the instance, at
    * the bottom under "Administration". */
   group: 'personal' | 'admin';
-  /** The item's screen exists. Items appear as their features are built. */
-  ready: boolean;
 }
 
 const RANK: Record<Role, number> = { viewer: 0, editor: 1, admin: 2, owner: 3 };
@@ -23,82 +21,70 @@ export const NAV: readonly NavItem[] = [
     label: 'admin.nav.profile',
     minimum: 'viewer',
     group: 'personal',
-    ready: true,
   },
   {
     href: '/settings/albums',
     label: 'admin.nav.albums',
     minimum: 'editor',
     group: 'personal',
-    ready: true,
   },
   {
     href: '/settings/upload',
     label: 'admin.nav.upload',
     minimum: 'editor',
     group: 'personal',
-    ready: true,
   },
   {
     href: '/settings/trash',
     label: 'admin.nav.trash',
     minimum: 'editor',
     group: 'personal',
-    ready: true,
   },
   {
     href: '/settings/status',
     label: 'admin.nav.status',
     minimum: 'admin',
     group: 'admin',
-    ready: true,
   },
   {
     href: '/settings/users',
     label: 'admin.nav.users',
     minimum: 'admin',
     group: 'admin',
-    ready: true,
   },
   {
     href: '/settings/site',
     label: 'admin.nav.site',
     minimum: 'admin',
     group: 'admin',
-    ready: true,
   },
   {
     href: '/settings/appearance',
     label: 'admin.nav.appearance',
     minimum: 'admin',
     group: 'admin',
-    ready: true,
   },
   {
     href: '/settings/email',
     label: 'admin.nav.email',
     minimum: 'admin',
     group: 'admin',
-    ready: true,
   },
   {
     href: '/settings/server',
     label: 'admin.nav.server',
     minimum: 'admin',
     group: 'admin',
-    ready: true,
   },
 ];
 
-/** Screens that other screens link to, once they exist. */
-export const READY = {
-  upload: NAV.find((item) => item.href === '/settings/upload')?.ready ?? false,
-  albumSettings: true,
-  publicAlbum: true,
-};
-
 export function isRole(value: string | undefined): value is Role {
   return value !== undefined && value in RANK;
+}
+
+/** A signed-in user's role; unknown values count as the lowest. */
+export function roleOf(user: { role: string }): Role {
+  return isRole(user.role) ? user.role : 'viewer';
 }
 
 /** Whether `role` reaches at least `minimum`. */
@@ -108,7 +94,7 @@ export function atLeast(role: Role, minimum: Role): boolean {
 
 /** The items a user with `role` sees. */
 export function navFor(role: Role): NavItem[] {
-  return NAV.filter((item) => item.ready && atLeast(role, item.minimum));
+  return NAV.filter((item) => atLeast(role, item.minimum));
 }
 
 /** The item that `pathname` belongs to, for `aria-current`. */

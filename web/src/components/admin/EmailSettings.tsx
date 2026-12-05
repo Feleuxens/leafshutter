@@ -2,8 +2,9 @@
 // the server's answer. The password is sent once and never shown again.
 import { useState, type FormEvent } from 'react';
 
-import { browserApi, csrfHeader } from '../../api/browser';
+import { browserApi, csrfHeader, saveSetting } from '../../api/browser';
 import { t, type Language, type MessageKey } from '../../i18n';
+import { StatusLine, type Status } from './StatusLine';
 
 export interface EmailValues {
   'smtp.host': string;
@@ -32,8 +33,8 @@ export function EmailSettings({ lang, initial, passwordSet: initialSet, publicUr
   const [password, setPassword] = useState('');
   const [passwordSet, setPasswordSet] = useState(initialSet);
   const [busy, setBusy] = useState(false);
-  const [status, setStatus] = useState<{ kind: 'ok' | 'error'; text: string }>();
-  const [test, setTest] = useState<{ kind: 'ok' | 'error'; text: string }>();
+  const [status, setStatus] = useState<Status>();
+  const [test, setTest] = useState<Status>();
 
   const changed = (Object.keys(values) as Key[]).filter((k) => values[k] !== saved[k]);
   const dirty = changed.length > 0 || password !== '';
@@ -41,39 +42,32 @@ export function EmailSettings({ lang, initial, passwordSet: initialSet, publicUr
   const set = <K extends Key>(key: K, value: EmailValues[K]) =>
     setValues((v) => ({ ...v, [key]: value }));
 
-  async function put(key: string, value: unknown): Promise<string | undefined> {
-    const { response, error } = await browserApi()
-      .PUT('/api/v1/admin/settings/{key}', {
-        params: { path: { key }, header: await csrfHeader() },
-        body: { value: value as never },
-      })
-      .catch(() => ({ response: undefined, error: { message: tr('settings.failed') } }));
-    return response?.ok ? undefined : (error?.message ?? tr('settings.failed'));
-  }
-
   async function save(event: FormEvent) {
     event.preventDefault();
     setBusy(true);
     setStatus(undefined);
-    for (const key of changed) {
-      const value = key === 'smtp.port' ? Number(values[key]) : values[key];
-      const error = await put(key, value);
-      if (error) {
-        setStatus({ kind: 'error', text: `${tr(`email.label.${key}` as MessageKey)}: ${error}` });
+    // The password is one more key, sent only when typed.
+    const keys: string[] = [...changed, ...(password ? ['smtp.password'] : [])];
+    for (const key of keys) {
+      const value =
+        key === 'smtp.password'
+          ? password
+          : key === 'smtp.port'
+            ? Number(values['smtp.port'])
+            : values[key as Key];
+      const error = await saveSetting(key, value);
+      if (error !== undefined) {
+        const label = tr(`email.label.${key}` as MessageKey);
+        setStatus({ kind: 'error', text: `${label}: ${error || tr('settings.failed')}` });
         setBusy(false);
         return;
       }
-      setSaved((s) => ({ ...s, [key]: values[key] }));
-    }
-    if (password !== '') {
-      const error = await put('smtp.password', password);
-      if (error) {
-        setStatus({ kind: 'error', text: `${tr('email.label.smtp.password')}: ${error}` });
-        setBusy(false);
-        return;
+      if (key === 'smtp.password') {
+        setPassword('');
+        setPasswordSet(true);
+      } else {
+        setSaved((s) => ({ ...s, [key]: values[key as Key] }));
       }
-      setPassword('');
-      setPasswordSet(true);
     }
     setStatus({ kind: 'ok', text: tr('site.saved') });
     setBusy(false);
@@ -214,20 +208,10 @@ export function EmailSettings({ lang, initial, passwordSet: initialSet, publicUr
             {tr(configured ? 'email.saveFirst' : 'email.notConfigured')}
           </p>
         )}
-        <p
-          className={test?.kind === 'error' ? 'ls-form-error' : 'ls-settings-status'}
-          role="status"
-        >
-          {test?.text}
-        </p>
+        <StatusLine status={test} />
       </section>
 
-      <p
-        className={status?.kind === 'error' ? 'ls-form-error' : 'ls-settings-status'}
-        role="status"
-      >
-        {status?.text}
-      </p>
+      <StatusLine status={status} />
       <div className="ls-settings-actions">
         <span className="ls-settings-dirty" aria-live="polite">
           {dirty ? tr('settings.unsaved') : ''}

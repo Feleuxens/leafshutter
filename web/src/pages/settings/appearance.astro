@@ -1,6 +1,5 @@
 ---
 // Appearance: layout, palette and fonts, with a live preview. Admins only.
-import { atLeast, isRole } from '../../admin/nav';
 import { adminApi } from '../../admin/server';
 import { AppearanceSettings } from '../../components/admin/AppearanceSettings';
 import { t } from '../../i18n';
@@ -8,10 +7,6 @@ import AdminLayout from '../../layouts/AdminLayout.astro';
 import { DEFAULT_SITE } from '../../site';
 
 const lang = Astro.locals.lang;
-const user = Astro.locals.user!;
-if (!atLeast(isRole(user.role) ? user.role : 'viewer', 'admin')) {
-  return Astro.redirect('/settings', 302);
-}
 const api = adminApi(Astro);
 const [{ data: site = DEFAULT_SITE }, { data: publicAlbums = [] }] = await Promise.all([
   api.GET('/api/v1/site'),

@@ -758,7 +758,7 @@
         "tags": [
           "admin"
         ],
-        "summary": "Counts, background jobs and recently changed albums for the overview.",
+        "summary": "Counts, background jobs and recently changed albums.",
         "operationId": "overview",
         "responses": {
           "200": {
@@ -780,7 +780,6 @@
             }
           },
           "403": {
-            "description": "Viewers have no overview",
             "content": {
               "application/json": {
                 "schema": {
@@ -4034,7 +4033,7 @@
           "at": {
             "type": "string",
             "format": "date-time",
-            "description": "When it was queued, started, or failed."
+            "description": "When it started or failed."
           },
           "attempts": {
             "type": "integer",
@@ -4095,42 +4094,6 @@
           "name": {
             "type": "string",
             "description": "Its title, else its file name."
-          }
-        }
-      },
-      "Jobs": {
-        "type": "object",
-        "required": [
-          "running",
-          "waiting",
-          "next",
-          "failed"
-        ],
-        "properties": {
-          "failed": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/JobEntry"
-            },
-            "description": "Out of attempts, newest first."
-          },
-          "next": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/JobEntry"
-            }
-          },
-          "running": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/JobEntry"
-            },
-            "description": "Running now, with progress."
-          },
-          "waiting": {
-            "type": "integer",
-            "format": "int64",
-            "description": "How many wait to run, and the next of them."
           }
         }
       },
@@ -4458,30 +4421,29 @@
       },
       "Overview": {
         "type": "object",
-        "description": "What the overview shows.",
+        "description": "What the Status section shows.",
         "required": [
           "albums",
           "photos",
           "videos",
           "storage_bytes",
+          "running",
+          "waiting",
+          "failed",
           "recent_albums"
         ],
         "properties": {
           "albums": {
             "type": "integer",
             "format": "int64",
-            "description": "Albums, photos and videos not in the trash: all of them for admins,\nthe user's own for editors."
+            "description": "Albums, photos and videos not in the trash."
           },
-          "jobs": {
-            "oneOf": [
-              {
-                "$ref": "#/components/schemas/Jobs",
-                "description": "Background jobs; only for admins."
-              },
-              {
-                "type": "null"
-              }
-            ]
+          "failed": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/JobEntry"
+            },
+            "description": "Jobs out of attempts, newest first."
           },
           "photos": {
             "type": "integer",
@@ -4492,7 +4454,14 @@
             "items": {
               "$ref": "#/components/schemas/RecentAlbum"
             },
-            "description": "The most recently changed albums the user may change."
+            "description": "The most recently changed albums."
+          },
+          "running": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/JobEntry"
+            },
+            "description": "Jobs running now, with progress."
           },
           "storage_bytes": {
             "type": "integer",
@@ -4502,6 +4471,11 @@
           "videos": {
             "type": "integer",
             "format": "int64"
+          },
+          "waiting": {
+            "type": "integer",
+            "format": "int64",
+            "description": "How many jobs wait to run."
           }
         }
       },

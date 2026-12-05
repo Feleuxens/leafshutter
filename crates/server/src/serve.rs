@@ -6,11 +6,7 @@ use crate::config;
 pub async fn run(serve: &config::Serve) -> anyhow::Result<()> {
     let cipher = serve.secret_key.cipher()?;
     let db = crate::db::lazy_pool(&serve.database.database_url)?;
-    let passwords = crate::auth::password::Passwords::new(
-        serve.argon2.memory_kib,
-        serve.argon2.iterations,
-        serve.argon2.parallelism,
-    )?;
+    let passwords = serve.argon2.passwords()?;
     let state = AppState::new(
         db.clone(),
         crate::settings::Settings::new(db, cipher),

@@ -42,8 +42,7 @@ const ROW_WIDE = 280;
 /** How wide a masonry column is shown, matching the column counts in public.css. */
 const MASONRY_SIZES = '(max-width: 40rem) 50vw, (max-width: 64rem) 34vw, 26vw';
 
-export function sizesFor(item: Item): string {
-  const ratio = item.image ? item.image.width / item.image.height : 1;
+function sizesFor(ratio: number): string {
   // Rows stretch photos by up to about a quarter to fill the width.
   return `(max-width: 40rem) ${Math.round(ROW_PHONE * ratio * 1.25)}px, ${Math.round(ROW_WIDE * ratio * 1.25)}px`;
 }
@@ -159,7 +158,7 @@ export function PhotoGrid({
             >
               <Picture
                 image={item.image}
-                sizes={masonry ? MASONRY_SIZES : sizesFor(item)}
+                sizes={masonry ? MASONRY_SIZES : sizesFor(ratio)}
                 alt={item.title}
                 eager={index < 6}
               />

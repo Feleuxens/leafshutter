@@ -1,17 +1,12 @@
 ---
 // Status: counts, running and failed jobs, recently changed albums. Admins
 // only.
-import { atLeast, isRole } from '../../admin/nav';
 import { adminApi } from '../../admin/server';
 import { Overview } from '../../components/admin/Overview';
 import { t } from '../../i18n';
 import AdminLayout from '../../layouts/AdminLayout.astro';
 
 const lang = Astro.locals.lang;
-const user = Astro.locals.user!;
-if (!atLeast(isRole(user.role) ? user.role : 'viewer', 'admin')) {
-  return Astro.redirect('/settings', 302);
-}
 const { data: overview } = await adminApi(Astro).GET('/api/v1/admin/overview');
 ---
 

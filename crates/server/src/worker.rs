@@ -43,7 +43,7 @@ pub async fn run(args: &config::Worker) -> anyhow::Result<()> {
     });
 
     let config = WorkerConfig {
-        shutdown_grace: args.shutdown_grace.into(),
+        shutdown_grace: std::time::Duration::from_secs(args.shutdown_grace),
         ..WorkerConfig::default()
     };
     tracing::info!(version = leafshutter_core::VERSION, "starting worker");

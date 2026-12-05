@@ -6,9 +6,7 @@ use sqlx::PgPool;
 
 use super::*;
 
-fn defaults() -> BTreeMap<&'static str, usize> {
-    BTreeMap::from([("process_media", 2), ("send_email", 1)])
-}
+const DEFAULTS: &[(&str, usize)] = &[("process_media", 2), ("send_email", 1)];
 
 #[sqlx::test(migrations = "../../migrations")]
 async fn the_environment_fixes_what_it_sets_and_settings_decide_the_rest(db: PgPool) {
@@ -16,7 +14,7 @@ async fn the_environment_fixes_what_it_sets_and_settings_decide_the_rest(db: PgP
     let none = Fixed::default();
 
     // Nothing set: the defaults.
-    let report = effective(&settings, &none, &defaults()).await.unwrap();
+    let report = effective(&settings, &none, DEFAULTS).await.unwrap();
     assert_eq!(report.concurrency["process_media"].value, 2);
     assert_eq!(report.tool_timeout_seconds.value, 120);
     assert_eq!(report.max_megapixels.value, 200);
@@ -35,7 +33,7 @@ async fn the_environment_fixes_what_it_sets_and_settings_decide_the_rest(db: PgP
         .set(&TOOL_TIMEOUT_SECONDS, &300, None)
         .await
         .unwrap();
-    let report = effective(&settings, &none, &defaults()).await.unwrap();
+    let report = effective(&settings, &none, DEFAULTS).await.unwrap();
     assert_eq!(report.concurrency["process_media"].value, 4);
     assert_eq!(report.concurrency["process_media"].default, 2);
     assert_eq!(report.concurrency["send_email"].value, 1);
@@ -43,12 +41,12 @@ async fn the_environment_fixes_what_it_sets_and_settings_decide_the_rest(db: PgP
 
     // The environment wins and says so.
     let fixed = Fixed {
-        concurrency: BTreeMap::from([("process_media".to_owned(), 8)]),
+        concurrency: std::collections::HashMap::from([("process_media".to_owned(), 8)]),
         timeout_seconds: Some(60),
         memory_mib: None,
         max_pixels: Some(50_000_000),
     };
-    let report = effective(&settings, &fixed, &defaults()).await.unwrap();
+    let report = effective(&settings, &fixed, DEFAULTS).await.unwrap();
     assert_eq!(report.concurrency["process_media"].value, 8);
     assert_eq!(
         report.concurrency["process_media"].env.as_deref(),

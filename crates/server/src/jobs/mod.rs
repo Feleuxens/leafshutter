@@ -4,7 +4,7 @@
 //! whose worker dies runs again once its lease expires, so this keeps lease
 //! expiry safe.
 
-use std::collections::{BTreeMap, HashMap};
+use std::collections::HashMap;
 use std::future::Future;
 use std::pin::Pin;
 use std::sync::Arc;
@@ -85,8 +85,6 @@ pub struct Registry {
     /// Parallel jobs per kind, as the worker loop reads them on every pass:
     /// shared, so a changed setting applies without a restart.
     limits: HashMap<&'static str, Arc<AtomicUsize>>,
-    /// The built-in number of parallel jobs per kind.
-    defaults: BTreeMap<&'static str, usize>,
 }
 
 impl Registry {
@@ -103,13 +101,7 @@ impl Registry {
         let handler: Handler = Arc::new(move |ctx| Box::pin(handler(ctx)));
         self.limits
             .insert(kind, Arc::new(AtomicUsize::new(config.concurrency.max(1))));
-        self.defaults.insert(kind, config.concurrency.max(1));
         self.kinds.insert(kind, (config, handler));
-    }
-
-    /// The built-in number of parallel jobs per kind.
-    pub fn defaults(&self) -> &BTreeMap<&'static str, usize> {
-        &self.defaults
     }
 
     /// Changes how many jobs of `kind` run at the same time, while the worker

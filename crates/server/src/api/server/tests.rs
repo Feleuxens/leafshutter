@@ -1,7 +1,5 @@
 //! The Server section: from a running worker, or from the settings.
 
-use std::collections::BTreeMap;
-
 use axum::http::StatusCode;
 use sqlx::PgPool;
 
@@ -37,8 +35,9 @@ async fn admins_see_what_the_running_worker_uses(db: PgPool) {
         timeout_seconds: Some(45),
         ..Fixed::default()
     };
-    let defaults = BTreeMap::from([("process_media", 2)]);
-    let used = effective(&state.settings, &fixed, &defaults).await.unwrap();
+    let used = effective(&state.settings, &fixed, &[("process_media", 2)])
+        .await
+        .unwrap();
     report(&db, "host-7", &used).await.unwrap();
     let reply = chief.get("/api/v1/admin/server").await;
     assert_eq!(reply.body["from_worker"], true);

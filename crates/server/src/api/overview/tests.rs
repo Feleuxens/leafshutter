@@ -38,7 +38,7 @@ async fn job(db: &PgPool, status: &str, item: Option<&str>, error: Option<&str>)
 }
 
 #[sqlx::test(migrations = "../../migrations")]
-async fn admins_see_everything_editors_their_own(db: PgPool) {
+async fn admins_see_counts_jobs_and_recent_albums(db: PgPool) {
     let state = AppState::for_tests(db.clone());
     let mut anna = User::new(&state, "anna", "editor").await;
     let mut ben = User::new(&state, "ben", "editor").await;
@@ -69,53 +69,28 @@ async fn admins_see_everything_editors_their_own(db: PgPool) {
         ),
         (Some(2), Some(2), Some(1))
     );
-    let jobs = &admin.body["jobs"];
-    assert_eq!(jobs["waiting"], 1);
+    assert_eq!(admin.body["waiting"], 1);
+    let running = &admin.body["running"][0];
     assert_eq!(
-        jobs["running"][0]["progress"]
-            .as_f64()
-            .map(|p| (p * 10.0).round()),
+        running["progress"].as_f64().map(|p| (p * 10.0).round()),
         Some(4.0)
     );
-    assert_eq!(jobs["running"][0]["item"]["id"], photo.as_str());
-    assert_eq!(jobs["running"][0]["item"]["album"], annas.as_str());
+    assert_eq!(running["item"]["id"], photo.as_str());
+    assert_eq!(running["item"]["album"], annas.as_str());
     assert_eq!(
-        jobs["failed"][0]["error"],
+        admin.body["failed"][0]["error"],
         "vips failed: not a known file format"
     );
-    assert_eq!(jobs["failed"][0]["item"]["id"], photo.as_str());
-    assert_eq!(
-        jobs["next"][0]["item"],
-        serde_json::Value::Null,
-        "a job without a photo"
-    );
+    assert_eq!(admin.body["failed"][0]["item"]["id"], photo.as_str());
     assert_eq!(admin.body["recent_albums"].as_array().unwrap().len(), 2);
 
-    // An editor: own albums only, no jobs.
-    let editor = ben.get("/api/v1/admin/overview").await;
-    assert_eq!(editor.status, StatusCode::OK);
-    assert_eq!(
-        (
-            editor.body["albums"].as_i64(),
-            editor.body["photos"].as_i64(),
-            editor.body["videos"].as_i64()
-        ),
-        (Some(1), Some(1), Some(0))
-    );
-    assert_eq!(editor.body["jobs"], serde_json::Value::Null);
-    let titles: Vec<&str> = editor.body["recent_albums"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .map(|a| a["title"].as_str().unwrap())
-        .collect();
-    assert_eq!(titles, ["Trip"]);
-
-    assert_eq!(
-        viewer
-            .call(Method::GET, "/api/v1/admin/overview", None)
-            .await
-            .status,
-        StatusCode::FORBIDDEN
-    );
+    // Status is for admins.
+    for user in [&mut ben, &mut viewer] {
+        assert_eq!(
+            user.call(Method::GET, "/api/v1/admin/overview", None)
+                .await
+                .status,
+            StatusCode::FORBIDDEN
+        );
+    }
 }

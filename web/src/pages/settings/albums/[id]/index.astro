@@ -2,7 +2,6 @@
 // One album in the admin area: its photos in a grid, its child albums, and
 // the actions for it. Only for users who may change the album.
 import { dateRange } from '../../../../admin/albums';
-import { READY } from '../../../../admin/nav';
 import { adminApi, albumPaths } from '../../../../admin/server';
 import { PhotoManager } from '../../../../components/admin/PhotoManager';
 import { LevelBadge } from '../../../../components/admin/LevelBadge';
@@ -68,12 +67,10 @@ const publicUrl =
       />
     </div>
     <div class="ls-admin-actions">
-      {READY.albumSettings && (
-        <a class="ls-button ls-button--secondary" href={`/settings/albums/${album.id}/settings`}>
-          {t(lang, 'admin.album.settings')}
-        </a>
-      )}
-      {READY.publicAlbum && album.effective_visibility !== 'private' && (
+      <a class="ls-button ls-button--secondary" href={`/settings/albums/${album.id}/settings`}>
+        {t(lang, 'admin.album.settings')}
+      </a>
+      {album.effective_visibility !== 'private' && (
         <a class="ls-button ls-button--secondary" href={publicUrl}>
           {t(lang, 'admin.album.view')}
         </a>
@@ -81,11 +78,9 @@ const publicUrl =
       <a class="ls-button ls-button--secondary" href={`/settings/albums/new?parent=${album.id}`}>
         + {t(lang, 'admin.albums.new')}
       </a>
-      {READY.upload && (
-        <a class="ls-button ls-button--primary" href={`/settings/upload?album=${album.id}`}>
-          + {t(lang, 'admin.album.upload')}
-        </a>
-      )}
+      <a class="ls-button ls-button--primary" href={`/settings/upload?album=${album.id}`}>
+        + {t(lang, 'admin.album.upload')}
+      </a>
     </div>
   </div>
   <p class="ls-album-meta ls-admin-meta">{meta}</p>

@@ -8,6 +8,7 @@ import type { Role } from '../../admin/nav';
 import { browserApi, csrfHeader } from '../../api/browser';
 import type { components } from '../../api/schema';
 import { messages, t, type Language, type MessageKey } from '../../i18n';
+import { dateTimeFormat } from '../../lib/format';
 
 type UserEntry = components['schemas']['UserEntry'];
 type Invite = components['schemas']['InviteEntry'];
@@ -47,7 +48,7 @@ export function UserManager({
   const [days, setDays] = useState(7);
   const [inviteEmail, setInviteEmail] = useState('');
   const [inviteLang, setInviteLang] = useState<Language>(lang);
-  const date = new Intl.DateTimeFormat(lang, { dateStyle: 'medium', timeStyle: 'short' });
+  const date = dateTimeFormat(lang);
   const assignable = below(role);
   // Admins may invite their own role too, never an owner.
   const invitable = RANKS.filter((r) => r !== 'owner' && RANKS.indexOf(r) <= RANKS.indexOf(role));

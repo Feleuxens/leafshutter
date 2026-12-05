@@ -6,6 +6,7 @@ import { useEffect, useState, type FormEvent } from 'react';
 import { browserApi, csrfHeader, sendFile } from '../../api/browser';
 import type { components } from '../../api/schema';
 import { t, type Language, type MessageKey } from '../../i18n';
+import { StatusLine, type Status } from './StatusLine';
 
 type Profile = components['schemas']['Profile'];
 
@@ -17,7 +18,7 @@ interface Props {
 export function ProfileSettings({ lang, initial }: Props) {
   const tr = (k: MessageKey, values?: Record<string, string>) => t(lang, k, values);
   const [profile, setProfile] = useState(initial);
-  const [status, setStatus] = useState<{ kind: 'ok' | 'error'; text: string }>();
+  const [status, setStatus] = useState<Status>();
   const [busy, setBusy] = useState(false);
   const [email, setEmail] = useState(initial.email);
   const emailChanged = email.trim().toLowerCase() !== profile.email.toLowerCase();
@@ -185,12 +186,7 @@ export function ProfileSettings({ lang, initial }: Props) {
             <span className="ls-field-hint">{tr('profile.currentPasswordHint')}</span>
           </label>
         )}
-        <p
-          className={status?.kind === 'error' ? 'ls-form-error' : 'ls-settings-status'}
-          role="status"
-        >
-          {status?.text}
-        </p>
+        <StatusLine status={status} />
         <button type="submit" className="ls-button ls-button--primary" disabled={busy}>
           {tr('profile.save')}
         </button>

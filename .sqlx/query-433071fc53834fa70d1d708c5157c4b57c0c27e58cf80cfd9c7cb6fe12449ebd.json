@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT j.id, j.kind, j.progress, j.attempts, j.last_error,\n                  CASE WHEN j.status = 'queued' THEN j.created_at ELSE j.updated_at END AS \"at!\",\n                  m.short_id AS \"photo?\",\n                  coalesce(nullif(m.title, ''), m.original_filename) AS \"name?\",\n                  a.short_id AS \"album?\"\n           FROM jobs j\n           LEFT JOIN media_items m ON m.id::text = j.payload->>'item'\n           LEFT JOIN albums a ON a.id = m.album_id\n           WHERE j.status = $1\n           ORDER BY CASE WHEN j.status = 'queued' THEN j.priority END DESC,\n                    CASE WHEN j.status = 'queued' THEN j.run_after END,\n                    j.updated_at DESC, j.id\n           LIMIT $2",
+  "query": "SELECT j.id, j.kind, j.progress, j.attempts, j.last_error, j.updated_at AS at,\n                  m.short_id AS \"photo?\",\n                  coalesce(nullif(m.title, ''), m.original_filename) AS \"name?\",\n                  a.short_id AS \"album?\"\n           FROM jobs j\n           LEFT JOIN media_items m ON m.id = CASE WHEN j.payload->>'item' ~ '^[0-9a-f-]{36}$'\n                                                  THEN (j.payload->>'item')::uuid END\n           LEFT JOIN albums a ON a.id = m.album_id\n           WHERE j.status = $1\n           ORDER BY j.updated_at DESC, j.id\n           LIMIT $2",
   "describe": {
     "columns": [
       {
@@ -60,9 +60,14 @@
       },
       {
         "ordinal": 5,
-        "name": "at!",
+        "name": "at",
         "type_info": "Timestamptz",
-        "origin": "Expression"
+        "origin": {
+          "Table": {
+            "table": "jobs",
+            "name": "updated_at"
+          }
+        }
       },
       {
         "ordinal": 6,
@@ -105,11 +110,11 @@
       true,
       false,
       true,
-      null,
+      false,
       false,
       null,
       false
     ]
   },
-  "hash": "5d30cd9fb82d9e4c4aea8d6ff64780e637d90817ed31773f273736a82f614cdb"
+  "hash": "433071fc53834fa70d1d708c5157c4b57c0c27e58cf80cfd9c7cb6fe12449ebd"
 }

@@ -193,6 +193,26 @@ async fn resized(
         "1",
     ])
     .await?;
+    // Older vips (8.15 in Ubuntu 24.04, which CI uses) drops the ICC profile
+    // when sharpening. Copy it back from the thumbnail, so the derivative keeps
+    // its profile and the P3 conversion reads the right source colours.
+    // Without a profile on the thumbnail, this changes nothing.
+    tools::tool(
+        limits,
+        "exiftool",
+        &[
+            "-q",
+            "-q",
+            "-overwrite_original",
+            "-tagsfromfile",
+            &arg(&thumb),
+            "-icc_profile",
+            &arg(&sharp),
+        ],
+        input,
+        workdir,
+    )
+    .await?;
     if colour == Colour::ToP3 {
         vips(&["icc_transform", &arg(&sharp), &arg(&p3), "p3", "--embedded"]).await?;
         return Ok(p3);

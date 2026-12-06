@@ -62,6 +62,8 @@ behind your reverse proxy and sign in as the owner.
 - Set your own site name, logo, colours and fonts, including your own WOFF2
   files.
 - Public profile pages for users with public albums.
+- Show your newest albums as tiles on your own website, or follow them
+  in a feed reader.
 - Interface in English and German.
 
 **Accounts**
@@ -88,6 +90,7 @@ explains why.
 | Apply new sizes or copyright to old photos    | [Regenerate photos](docs/regenerate.md)           |
 | Choose an image tag or publish a release      | [Releases](docs/releases.md)                      |
 | Change the look with custom CSS               | [Theming reference](docs/theming.md)              |
+| Show my newest albums on my own website       | [Show your albums on your website](docs/feeds.md) |
 | Call the API from a script or tool            | [Use the API from a script](docs/api-tokens.md)   |
 | Run Leafshutter from source and contribute    | [Development](docs/development.md)                |
 

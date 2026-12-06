@@ -344,6 +344,7 @@ backends (S3-compatible) can be added later and chosen per user.
 | `/c/{slug}`, `/t/{slug}` | Category and tag pages |
 | `/p/{slug}` | Editable pages |
 | `/media/…` | Media files (see [Media delivery](#media-delivery)) |
+| `/feed.atom`, `/embed.js` | The newest public albums for feed readers and other websites; the JSON feed is `/api/v1/feeds/albums` |
 | `/api/v1/…` | API |
 | `/api/health`, `/api/ready` | Health checks, unversioned |
 | `/upload/…` | tusd |

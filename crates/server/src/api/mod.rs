@@ -20,6 +20,7 @@ mod categories;
 mod check;
 mod email;
 pub mod error;
+mod feeds;
 mod health;
 mod imports;
 mod media;
@@ -349,6 +350,7 @@ fn api_router() -> OpenApiRouter<AppState> {
         .routes(routes!(photos::request_download))
         .routes(routes!(site::site_info))
         .routes(routes!(site::sitemap))
+        .routes(routes!(feeds::album_feed))
         .routes(routes!(site::branding_status))
         .routes(routes!(site::upload_branding, site::remove_branding))
         .routes(routes!(site::upload_font))

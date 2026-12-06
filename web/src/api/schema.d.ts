@@ -1320,6 +1320,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/feeds/albums": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The newest public albums, for other websites: title, date, counts, cover
+         *     and link. Browsers on the websites listed in the settings
+         *     (`feeds.allowed_origins`) may read it from scripts. The same albums as
+         *     `/feed.atom`.
+         */
+        get: operations["album_feed"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/invites/{token}": {
         parameters: {
             query?: never;
@@ -1841,6 +1863,17 @@ export interface components {
              */
             noindex: boolean;
         };
+        AlbumFeed: {
+            /** @description Newest first, in the start page's order. */
+            albums: components["schemas"]["FeedAlbum"][];
+            /** @description The site's name. */
+            title: string;
+            /**
+             * @description The site's address: absolute when `LEAFSHUTTER_PUBLIC_URL` is set,
+             *     otherwise `/`.
+             */
+            url: string;
+        };
         AlbumItem: {
             /** Format: date-time */
             captured_at?: string | null;
@@ -2120,6 +2153,49 @@ export interface components {
             id: string;
             kind: string;
             last_error?: string | null;
+        };
+        FeedAlbum: {
+            cover?: components["schemas"]["FeedCover"] | null;
+            /** @description `YYYY-MM-DD`: the album's date, else the day it was created. */
+            date: string;
+            description: string;
+            /** @description The album's slug; stays the same while the album keeps its address. */
+            id: string;
+            /** Format: int64 */
+            photo_count: number;
+            title: string;
+            /** Format: date-time */
+            updated_at: string;
+            /**
+             * @description The album's page: absolute when `LEAFSHUTTER_PUBLIC_URL` is set,
+             *     otherwise a path on the site.
+             */
+            url: string;
+            /** Format: int64 */
+            video_count: number;
+        };
+        /** @description An album's cover, in the sizes that load without the bot check. */
+        FeedCover: {
+            /** Format: int32 */
+            height: number;
+            /** @description ThumbHash, base64: a blurred preview shown while the image loads. */
+            placeholder?: string | null;
+            /** @description Smaller sizes in every format, smallest first, for `srcset`. */
+            sources: components["schemas"]["FeedImage"][];
+            /** @description The preview: a JPEG, 800 px on the long edge by default. */
+            url: string;
+            /** Format: int32 */
+            width: number;
+        };
+        FeedImage: {
+            /** @description `avif`, `webp` or `jpeg`. */
+            format: string;
+            url: string;
+            /**
+             * Format: int32
+             * @description Width in pixels.
+             */
+            width: number;
         };
         ForgotPassword: {
             /** @description The account's email address. */
@@ -6494,6 +6570,42 @@ export interface operations {
                 };
             };
             429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    album_feed: {
+        parameters: {
+            query?: {
+                /** @description How many albums, 1 to 50; 12 when not given. */
+                limit?: number | null;
+                /**
+                 * @description Only albums with photos of this category (its slug), as on the start
+                 *     page. An unknown category gives an empty feed.
+                 */
+                category?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AlbumFeed"];
+                };
+            };
+            /** @description `limit` outside 1 to 50 */
+            422: {
                 headers: {
                     [name: string]: unknown;
                 };

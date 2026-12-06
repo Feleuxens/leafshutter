@@ -847,6 +847,11 @@ button.ls-album-toggle:hover:not(:disabled) {
   overflow-wrap: anywhere;
 }
 
+/* Code to paste elsewhere keeps its line breaks. */
+.ls-link-box code.ls-link-box-code {
+  white-space: pre-wrap;
+}
+
 .ls-settings-note {
   margin: 0;
   font-size: var(--text-sm);

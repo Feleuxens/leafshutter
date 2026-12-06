@@ -63,6 +63,7 @@ const mode = Astro.locals.site?.colorMode;
     )}
     <title>{title}</title>
     <link rel="canonical" href={canonicalUrl} />
+    <link rel="alternate" type="application/atom+xml" title={siteName} href="/feed.atom" />
     {share && (
       <>
         <meta property="og:type" content="website" />

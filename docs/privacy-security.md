@@ -269,6 +269,26 @@ metadata, and stay.
   `sitemap.xml` lists the overview (when allowed) and the albums that may be
   indexed, nothing else.
 
+## Feeds and embeds
+
+- The JSON feed (`/api/v1/feeds/albums`), the Atom feed (`/feed.atom`) and
+  the embed (`/embed.js`) list the start page's albums: top-level albums
+  that are effectively public, without a password and not in the trash
+  (`crates/server/src/api/feeds.rs`, with
+  `leafshutter_core::visibility::in_cross_album_lists`). They are the same
+  for everyone, signed in or not.
+- They name an album's title, description, date (its own, or the day it
+  was created; never capture times), counts, link and cover. Covers are
+  the preview and the SDR sizes up to the preview size, which load without
+  the bot check.
+- Browsers on the websites listed under **Settings → Site → Show albums on
+  other websites** (`feeds.allowed_origins`) may read the JSON feed from
+  scripts: the answer names the request's `Origin` in
+  `Access-Control-Allow-Origin` only when it is listed exactly. Cookies are
+  never allowed along (no `Access-Control-Allow-Credentials`).
+- The embed builds its tiles with DOM methods in a shadow root, never from
+  HTML strings, and only follows `http` and `https` links.
+
 ## Bot protection
 
 Album pages, photo pages, downloads and media above the preview size are
@@ -300,8 +320,8 @@ work before any check, and so do link previews; signed-in users; and verified
 crawlers on album pages they may index. The check page carries the same
 OpenGraph tags as the page behind it, so messengers show link previews without
 solving the check. Requests with an API token skip it too, like signed-in
-users. An admin can turn the check off; feeds and embeds will be exempt when
-they exist.
+users. The album feeds and the embed need no check: they hold only public
+albums and covers up to the preview size. An admin can turn the check off.
 
 Requests are limited per client address (`crates/server/src/limits.rs`, in
 memory, per server process): every API request, sign-in, search, downloads

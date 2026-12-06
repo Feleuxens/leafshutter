@@ -50,6 +50,8 @@ const PUBLIC_ROUTES: &[(&str, &str)] = &[
     ("GET", "/api/v1/tags/{slug}/media"),
     // Indexable albums only; tested in crawlers/tests.rs.
     ("GET", "/api/v1/sitemap"),
+    // Public albums only, the same for everyone; tested in feeds/tests.rs.
+    ("GET", "/api/v1/feeds/albums"),
     // The bot check, for visitors before anything else; tested in check/tests.rs.
     ("GET", "/api/v1/check"),
     ("POST", "/api/v1/check"),

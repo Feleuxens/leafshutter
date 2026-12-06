@@ -190,3 +190,36 @@ fn every_default_passes_its_own_check() {
     keys.dedup();
     assert_eq!(keys.len(), ALL.len(), "setting keys must be unique");
 }
+
+#[test]
+fn feed_origins_are_bare_origins() {
+    for good in [
+        "https://www.example.com",
+        "http://localhost:8000",
+        "https://photos.example.co.uk:8443",
+        "http://[::1]:3000",
+        "http://192.168.1.10",
+    ] {
+        assert!(is_origin(good), "{good}");
+    }
+    for bad in [
+        "",
+        "www.example.com",
+        "https://www.example.com/",
+        "https://www.example.com/blog",
+        "https://Example.com",
+        "https://example.com:0",
+        "https://example.com:99999",
+        "https://example.com:",
+        "ftp://example.com",
+        "https://",
+        "https://exa mple.com",
+        "https://.example.com",
+        "https://example.com?x",
+        "*",
+    ] {
+        assert!(!is_origin(bad), "{bad}");
+    }
+    assert!((FEED_ORIGINS.check)(&vec!["https://a.example".into()]).is_ok());
+    assert!((FEED_ORIGINS.check)(&vec!["https://a.example/".into()]).is_err());
+}

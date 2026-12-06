@@ -1,10 +1,12 @@
 ---
-// Site settings: identity, logo and favicon, intro, links, legal links, HDR.
+// Site settings: identity, logo and favicon, intro, links, legal links, HDR,
+// album defaults, and showing albums on other websites.
 // Admins only.
 import { LEAFSHUTTER_PUBLIC_URL } from 'astro:env/server';
 
 import { adminApi } from '../../admin/server';
 import { AlbumDefaults, type AlbumDefaultValues } from '../../components/admin/AlbumDefaults';
+import { FeedSettings } from '../../components/admin/FeedSettings';
 import { SiteSettings, type SiteValues } from '../../components/admin/SiteSettings';
 import { t } from '../../i18n';
 import AdminLayout from '../../layouts/AdminLayout.astro';
@@ -13,12 +15,18 @@ import { DEFAULT_SITE } from '../../site';
 
 const lang = Astro.locals.lang;
 const api = adminApi(Astro);
-const [{ data: settings = [] }, { data: site = DEFAULT_SITE }, { data: assets = [] }] =
-  await Promise.all([
-    api.GET('/api/v1/admin/settings'),
-    api.GET('/api/v1/site'),
-    api.GET('/api/v1/admin/branding'),
-  ]);
+const [
+  { data: settings = [] },
+  { data: site = DEFAULT_SITE },
+  { data: assets = [] },
+  { data: categories = [] },
+] = await Promise.all([
+  api.GET('/api/v1/admin/settings'),
+  api.GET('/api/v1/site'),
+  api.GET('/api/v1/admin/branding'),
+  api.GET('/api/v1/admin/categories'),
+]);
+const origin = publicOrigin(LEAFSHUTTER_PUBLIC_URL, Astro.url);
 const value = (key: string) => settings.find((s) => s.key === key)?.value;
 const initial: SiteValues = {
   'site.name': (value('site.name') as string) ?? 'Leafshutter',
@@ -53,8 +61,16 @@ const albumDefaults: AlbumDefaultValues = {
       initial={initial}
       site={site}
       assets={assets}
-      origin={publicOrigin(LEAFSHUTTER_PUBLIC_URL, Astro.url)}
+      origin={origin}
     />
     <AlbumDefaults client:load lang={lang} initial={albumDefaults} />
+    <FeedSettings
+      client:load
+      lang={lang}
+      initial={(value('feeds.allowed_origins') as string[]) ?? []}
+      origin={origin}
+      publicUrlSet={!!LEAFSHUTTER_PUBLIC_URL}
+      categories={categories.map((c) => ({ slug: c.slug, names: c.names }))}
+    />
   </div>
 </AdminLayout>

@@ -4668,6 +4668,75 @@
         }
       }
     },
+    "/api/v1/feeds/albums": {
+      "get": {
+        "tags": [
+          "site"
+        ],
+        "summary": "The newest public albums, for other websites: title, date, counts, cover\nand link. Browsers on the websites listed in the settings\n(`feeds.allowed_origins`) may read it from scripts. The same albums as\n`/feed.atom`.",
+        "operationId": "album_feed",
+        "parameters": [
+          {
+            "name": "limit",
+            "in": "query",
+            "description": "How many albums, 1 to 50; 12 when not given.",
+            "required": false,
+            "schema": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "format": "int32",
+              "minimum": 0
+            }
+          },
+          {
+            "name": "category",
+            "in": "query",
+            "description": "Only albums with photos of this category (its slug), as on the start\npage. An unknown category gives an empty feed.",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AlbumFeed"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "`limit` outside 1 to 50",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {},
+          {
+            "session": []
+          },
+          {
+            "token": [
+              "albums:read"
+            ]
+          }
+        ]
+      }
+    },
     "/api/v1/invites/{token}": {
       "get": {
         "tags": [
@@ -6342,6 +6411,31 @@
         ],
         "description": "An album with its place in the tree."
       },
+      "AlbumFeed": {
+        "type": "object",
+        "required": [
+          "title",
+          "url",
+          "albums"
+        ],
+        "properties": {
+          "albums": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FeedAlbum"
+            },
+            "description": "Newest first, in the start page's order."
+          },
+          "title": {
+            "type": "string",
+            "description": "The site's name."
+          },
+          "url": {
+            "type": "string",
+            "description": "The site's address: absolute when `LEAFSHUTTER_PUBLIC_URL` is set,\notherwise `/`."
+          }
+        }
+      },
       "AlbumItem": {
         "type": "object",
         "required": [
@@ -7081,6 +7175,122 @@
               "string",
               "null"
             ]
+          }
+        }
+      },
+      "FeedAlbum": {
+        "type": "object",
+        "required": [
+          "id",
+          "title",
+          "description",
+          "url",
+          "date",
+          "updated_at",
+          "photo_count",
+          "video_count"
+        ],
+        "properties": {
+          "cover": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/FeedCover",
+                "description": "The cover, once it is processed."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "date": {
+            "type": "string",
+            "description": "`YYYY-MM-DD`: the album's date, else the day it was created."
+          },
+          "description": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string",
+            "description": "The album's slug; stays the same while the album keeps its address."
+          },
+          "photo_count": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "title": {
+            "type": "string"
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "url": {
+            "type": "string",
+            "description": "The album's page: absolute when `LEAFSHUTTER_PUBLIC_URL` is set,\notherwise a path on the site."
+          },
+          "video_count": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "FeedCover": {
+        "type": "object",
+        "description": "An album's cover, in the sizes that load without the bot check.",
+        "required": [
+          "url",
+          "width",
+          "height",
+          "sources"
+        ],
+        "properties": {
+          "height": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "placeholder": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "ThumbHash, base64: a blurred preview shown while the image loads."
+          },
+          "sources": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FeedImage"
+            },
+            "description": "Smaller sizes in every format, smallest first, for `srcset`."
+          },
+          "url": {
+            "type": "string",
+            "description": "The preview: a JPEG, 800 px on the long edge by default."
+          },
+          "width": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "FeedImage": {
+        "type": "object",
+        "required": [
+          "url",
+          "format",
+          "width"
+        ],
+        "properties": {
+          "format": {
+            "type": "string",
+            "description": "`avif`, `webp` or `jpeg`."
+          },
+          "url": {
+            "type": "string"
+          },
+          "width": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Width in pixels."
           }
         }
       },

@@ -559,6 +559,28 @@ pub async fn top_level_with_category(
     .await
 }
 
+/// The newest albums for feeds and embeds (#107): the start page's albums
+/// (top level, in its order) that anyone can open, so effectively public,
+/// without a password and not in the trash. `only` narrows them like the
+/// start page's category filter.
+pub async fn for_feed(
+    db: impl PgExecutor<'_>,
+    only: Option<&[Uuid]>,
+    limit: i64,
+) -> sqlx::Result<Vec<AlbumRow>> {
+    select_albums!(
+        "WHERE a.parent_id IS NULL AND a.effective_visibility = 'public'
+           AND NOT a.effective_locked AND NOT a.effective_trashed
+           AND ($2::uuid[] IS NULL OR a.id = ANY($2))
+         ORDER BY coalesce(a.event_date, a.created_at::date) DESC, a.created_at DESC, a.id
+         LIMIT $1",
+        limit,
+        only,
+    )
+    .fetch_all(db)
+    .await
+}
+
 /// Albums a user manages: their own, or every album for admins. Includes
 /// nested albums, not those in the trash.
 pub async fn managed_by(

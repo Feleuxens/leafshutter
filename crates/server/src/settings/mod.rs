@@ -590,6 +590,61 @@ pub fn check_url(url: &str) -> Result<(), String> {
     Ok(())
 }
 
+/// Whether `value` is a web origin as browsers send it in `Origin`:
+/// `https://` or `http://`, a lower-case host name or address, an optional
+/// port, and nothing after it.
+pub fn is_origin(value: &str) -> bool {
+    let Some(rest) = value
+        .strip_prefix("https://")
+        .or_else(|| value.strip_prefix("http://"))
+    else {
+        return false;
+    };
+    let (host, port) = match rest.rsplit_once(':') {
+        // An IPv6 address without a port ends in `]`.
+        Some((host, port)) if !port.ends_with(']') => (host, Some(port)),
+        _ => (rest, None),
+    };
+    let host_ok = if let Some(inner) = host.strip_prefix('[').and_then(|h| h.strip_suffix(']')) {
+        !inner.is_empty()
+            && inner
+                .chars()
+                .all(|c| c.is_ascii_hexdigit() || c == ':' || c == '.')
+    } else {
+        !host.is_empty()
+            && host.len() <= 253
+            && !host.starts_with(['.', '-'])
+            && !host.ends_with(['.', '-'])
+            && host
+                .chars()
+                .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '.' || c == '-')
+    };
+    let port_ok =
+        port.is_none_or(|p| !p.is_empty() && p.len() <= 5 && p.parse::<u16>().is_ok_and(|n| n > 0));
+    host_ok && port_ok
+}
+
+/// Websites whose pages may load the JSON feed of the newest albums with
+/// scripts, the embed among them (#107).
+pub const FEED_ORIGINS: Setting<Vec<String>> = Setting {
+    key: "feeds.allowed_origins",
+    description: "Websites that may show your newest albums with the embed or load the JSON feed in the browser, as addresses like https://www.example.com",
+    default: Vec::new,
+    check: |origins| {
+        if origins.len() > 20 {
+            return Err("list at most 20 websites".into());
+        }
+        for origin in origins {
+            if !is_origin(origin) {
+                return Err(format!(
+                    "{origin:?} is not a website address like https://www.example.com (no path, lower case)"
+                ));
+            }
+        }
+        Ok(())
+    },
+};
+
 pub const SITE_NAME: Setting<String> = Setting {
     key: "site.name",
     description: "The site's name, in the header, the browser tab and the footer",
@@ -899,6 +954,7 @@ pub static ALL: &[&dyn Definition] = &[
     &SEARCH_ENGINE_GOOGLE,
     &SEARCH_ENGINE_BING,
     &BLOCK_AI_CRAWLERS,
+    &FEED_ORIGINS,
     &THEME_PALETTE,
     &THEME_CUSTOM_PALETTE,
     &THEME_FONTS,

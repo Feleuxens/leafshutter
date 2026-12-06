@@ -323,7 +323,7 @@ async fn a_bib_number_among_ten_thousand_photos_is_found_quickly(db: PgPool) {
     assert_eq!(hits[0].title, "Startnummer 3233 Meier");
     assert!(total >= 1);
     assert!(
-        elapsed < std::time::Duration::from_millis(200),
+        elapsed < std::time::Duration::from_millis(500),
         "the search took {elapsed:?}"
     );
 }

@@ -1,0 +1,28 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT hdr_enabled FROM media_items WHERE id = $1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "hdr_enabled",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "media_items",
+            "name": "hdr_enabled"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "14895fbf4c2968b4148e5226ba8917cef70fb6d5dde6fec8c5c8a676d760efa0"
+}

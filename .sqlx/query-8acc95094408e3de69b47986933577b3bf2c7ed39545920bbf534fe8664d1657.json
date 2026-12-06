@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO media_item_tags (item_id, tag_id)\n         SELECT item_id, $2 FROM media_item_tags WHERE tag_id = $1 ON CONFLICT DO NOTHING",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "8acc95094408e3de69b47986933577b3bf2c7ed39545920bbf534fe8664d1657"
+}

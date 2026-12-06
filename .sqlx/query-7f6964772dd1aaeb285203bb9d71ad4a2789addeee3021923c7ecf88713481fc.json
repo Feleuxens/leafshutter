@@ -1,0 +1,64 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT f.id, f.storage_path, f.byte_size, f.format FROM media_files f\n                   JOIN media_items m ON m.id = f.item_id\n                   WHERE f.item_id = $1 AND f.role = 'derivative' AND f.format = 'jpeg'\n                     AND NOT f.is_hdr AND f.size ~ '^[0-9]+$'\n                     AND f.item_version = m.version AND f.generation = m.generation\n                   ORDER BY f.width * f.height DESC NULLS LAST LIMIT 1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "media_files",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "storage_path",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "media_files",
+            "name": "storage_path"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "byte_size",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "media_files",
+            "name": "byte_size"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "format",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "media_files",
+            "name": "format"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "7f6964772dd1aaeb285203bb9d71ad4a2789addeee3021923c7ecf88713481fc"
+}

@@ -1,0 +1,33 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT engine, network::text AS \"network!\" FROM crawler_ranges",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "engine",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "crawler_ranges",
+            "name": "engine"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "network!",
+        "type_info": "Text",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": [
+      false,
+      null
+    ]
+  },
+  "hash": "740bd4d62a3699ede6fefbcd729b109554ed1e40ce0be0c136d77e958f078522"
+}

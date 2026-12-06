@@ -1,0 +1,113 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT m.media_key, m.version, m.generation, f.format, f.width AS \"width!\",\n                  f.height AS \"height!\", f.is_hdr, f.byte_size\n           FROM media_items m\n           JOIN media_files f ON f.item_id = m.id AND f.role = 'derivative' AND f.size = 'full'\n                              AND f.item_version = m.version AND f.generation = m.generation\n           WHERE m.id = $1 AND f.width IS NOT NULL AND f.height IS NOT NULL\n             AND (NOT f.is_hdr OR (m.hdr_enabled AND $2))\n           ORDER BY f.is_hdr, f.format",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "media_key",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "media_items",
+            "name": "media_key"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "version",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "media_items",
+            "name": "version"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "generation",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "media_items",
+            "name": "generation"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "format",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "media_files",
+            "name": "format"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "width!",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "media_files",
+            "name": "width"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "height!",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "media_files",
+            "name": "height"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "is_hdr",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "media_files",
+            "name": "is_hdr"
+          }
+        }
+      },
+      {
+        "ordinal": 7,
+        "name": "byte_size",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "media_files",
+            "name": "byte_size"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Bool"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      true,
+      true,
+      false,
+      false
+    ]
+  },
+  "hash": "5a1e8a3355cb8eac166badb3cc05432deb74bc2b0b5141a82df4e30f1751671c"
+}

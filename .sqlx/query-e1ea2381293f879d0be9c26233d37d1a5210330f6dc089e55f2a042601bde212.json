@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT f.id AS file_id, f.storage_path, f.byte_size, a.owner_id, a.effective_visibility,\n                  a.effective_locked, (m.trashed_at IS NOT NULL OR a.effective_trashed) AS \"trashed!\"\n           FROM media_items m\n           JOIN albums a ON a.id = m.album_id\n           JOIN media_files f ON f.item_id = m.id AND f.role = 'derivative'\n                              AND f.item_version = m.version AND f.generation = m.generation\n                              AND f.size = $4 AND f.format = $5 AND f.is_hdr = $6\n           WHERE m.media_key = $1 AND m.version = $2 AND m.generation = $3\n             -- HDR files only while HDR delivery is on for the instance and the photo.\n             AND (NOT f.is_hdr OR (m.hdr_enabled AND $7))",
+  "query": "SELECT f.id AS file_id, f.storage_path, f.byte_size, a.owner_id, a.effective_visibility,\n                  a.effective_locked, (m.trashed_at IS NOT NULL OR a.effective_trashed) AS \"trashed!\",\n                  a.downloads\n           FROM media_items m\n           JOIN albums a ON a.id = m.album_id\n           JOIN media_files f ON f.item_id = m.id AND f.role = 'derivative'\n                              AND f.item_version = m.version AND f.generation = m.generation\n                              AND f.size = $4 AND f.format = $5 AND f.is_hdr = $6\n           WHERE m.media_key = $1 AND m.version = $2 AND m.generation = $3\n             -- HDR files only while HDR delivery is on for the instance and the photo.\n             AND (NOT f.is_hdr OR (m.hdr_enabled AND $7))",
   "describe": {
     "columns": [
       {
@@ -74,6 +74,17 @@
         "name": "trashed!",
         "type_info": "Bool",
         "origin": "Expression"
+      },
+      {
+        "ordinal": 7,
+        "name": "downloads",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "albums",
+            "name": "downloads"
+          }
+        }
       }
     ],
     "parameters": {
@@ -94,8 +105,9 @@
       false,
       false,
       false,
-      null
+      null,
+      false
     ]
   },
-  "hash": "9cc314e1ea419d3d89729d0743673d15b2d5900ca87cb4b39e546431c91cd09d"
+  "hash": "e1ea2381293f879d0be9c26233d37d1a5210330f6dc089e55f2a042601bde212"
 }

@@ -3743,6 +3743,85 @@
         }
       }
     },
+    "/api/v1/check": {
+      "get": {
+        "tags": [
+          "check"
+        ],
+        "summary": "A new challenge. Browsers solve it on the check page.",
+        "operationId": "challenge",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Challenge"
+                }
+              }
+            }
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "check"
+        ],
+        "summary": "Accepts a solved challenge and sets the check cookie, which identifies\nnobody and lasts the hours set in the settings.",
+        "operationId": "solve",
+        "parameters": [
+          {
+            "name": "X-CSRF-Token",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Solution"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Solved; the cookie is set"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/invites/{token}": {
       "get": {
         "tags": [
@@ -3830,85 +3909,6 @@
             "description": "Used, revoked, expired, or the username or email is taken",
             "content": {
               "application/json": {
-    "/api/v1/check": {
-      "get": {
-        "tags": [
-          "check"
-        ],
-        "summary": "A new challenge. Browsers solve it on the check page.",
-        "operationId": "challenge",
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Challenge"
-                }
-              }
-            }
-          },
-          "429": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorBody"
-                }
-              }
-            }
-          }
-        }
-      },
-      "post": {
-        "tags": [
-          "check"
-        ],
-        "summary": "Accepts a solved challenge and sets the check cookie, which identifies\nnobody and lasts the hours set in the settings.",
-        "operationId": "solve",
-        "parameters": [
-          {
-            "name": "X-CSRF-Token",
-            "in": "header",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/Solution"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "204": {
-            "description": "Solved; the cookie is set"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorBody"
-                }
-              }
-            }
-          },
-          "429": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorBody"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
                 "schema": {
                   "$ref": "#/components/schemas/ErrorBody"
                 }
@@ -4418,13 +4418,13 @@
         }
       }
     },
-    "/api/v1/tags/{slug}": {
-      "get": {
+    "/api/v1/profile/avatar": {
+      "put": {
         "tags": [
           "profile"
         ],
-        "summary": "One tag. Answers 404 for an unknown slug and for a tag without photos\nvisitors may see, so its page shows nothing private exists.",
-        "operationId": "get_tag",
+        "summary": "Uploads a new avatar, up to 10 MB, as the raw request body. The worker\nre-encodes it and removes its metadata; until then the old one stays.",
+        "operationId": "upload_avatar",
         "parameters": [
           {
             "name": "X-CSRF-Token",
@@ -4472,15 +4472,35 @@
             }
           }
         }
+      },
+      "delete": {
+        "tags": [
+          "profile"
+        ],
+        "summary": "Removes the avatar.",
+        "operationId": "remove_avatar",
+        "parameters": [
+          {
+            "name": "X-CSRF-Token",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {}
+        }
       }
     },
-    "/api/v1/tags/{slug}/media": {
+    "/api/v1/resolve": {
       "get": {
         "tags": [
-          "tags"
+          "albums"
         ],
-        "summary": "A tag's photos and videos from public albums, newest first.",
-        "operationId": "list_tag_media",
+        "summary": "Finds the album (and photo) behind a page URL, following redirects from\nold slugs. Answers 404 unless the visitor may open the target, so a\nredirect never reveals a non-public album.",
+        "operationId": "resolve",
         "parameters": [
           {
             "name": "slug",
@@ -4539,35 +4559,6 @@
       }
     },
     "/api/v1/search": {
-      "get": {
-        "tags": [
-          "uploads"
-        ],
-        "summary": "The uploader's defaults, for those who may upload.",
-        "operationId": "upload_defaults",
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/SearchResults"
-                }
-              }
-            }
-          },
-          "403": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorBody"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/v1/uploads/{id}": {
       "get": {
         "tags": [
           "search"
@@ -4866,7 +4857,7 @@
     "/api/v1/users/{username}": {
       "get": {
         "tags": [
-          "tags"
+          "profile"
         ],
         "summary": "A public profile: users with at least one public album. Everyone else,\nand deactivated users, answer 404. Never includes the email address.",
         "operationId": "public_profile",
@@ -4894,7 +4885,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/PublicTag"
+                  "$ref": "#/components/schemas/ErrorBody"
                 }
               }
             }
@@ -4934,7 +4925,6 @@
         "required": [
           "id",
           "slug",
-          "downloads",
           "title",
           "description",
           "owner",
@@ -4944,6 +4934,7 @@
           "photo_count",
           "video_count",
           "can_edit",
+          "downloads",
           "created_at",
           "updated_at"
         ],
@@ -4975,10 +4966,6 @@
             "format": "date-time"
           },
           "default_category": {
-          "downloads": {
-            "$ref": "#/components/schemas/DownloadSetting",
-            "description": "What visitors may download."
-          },
             "type": [
               "string",
               "null"
@@ -4987,6 +4974,10 @@
           },
           "description": {
             "type": "string"
+          },
+          "downloads": {
+            "$ref": "#/components/schemas/DownloadSetting",
+            "description": "What visitors may download."
           },
           "effective": {
             "oneOf": [
@@ -5058,6 +5049,13 @@
             "type": "integer",
             "format": "int64"
           },
+          "search_engines": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "The album's own choice for search engines; null: the site's\ndefault. Only for those who may change the album."
+          },
           "slug": {
             "type": "string",
             "description": "Used in page URLs: `/a/{slug}`."
@@ -5118,6 +5116,8 @@
             "type": [
               "string",
               "null"
+            ]
+          },
           "downloads": {
             "oneOf": [
               {
@@ -5127,8 +5127,6 @@
               {
                 "type": "null"
               }
-            ]
-          },
             ]
           },
           "event_date": {
@@ -5148,17 +5146,17 @@
             },
             "description": "The metadata visitors see, or null to show the same as the parent\nalbum (or the site's default). Applies to child albums without\ntheir own choice, at once."
           },
-          "slug": {
-            "type": [
-              "string",
-              "null"
           "search_engines": {
             "type": [
               "boolean",
               "null"
             ],
-            "description": "The album's own choice for search engines; null: the site's\ndefault. Only for those who may change the album."
+            "description": "Whether search engines may index the album, or null for the site's\ndefault. Only public albums without a password are ever indexed."
           },
+          "slug": {
+            "type": [
+              "string",
+              "null"
             ],
             "description": "A new URL slug. The old URL keeps working and redirects here."
           },
@@ -5176,15 +5174,6 @@
             "type": [
               "string",
               "null"
-            "headers": {
-              "x-total-count": {
-                "schema": {
-                  "type": "integer",
-                  "format": "int64"
-                },
-                "description": "All photos with the tag visitors see"
-              }
-            },
             ],
             "description": "IANA time zone name, or null for the site default."
           },
@@ -5249,13 +5238,6 @@
         "required": [
           "id",
           "kind",
-          "search_engines": {
-            "type": [
-              "boolean",
-              "null"
-            ],
-            "description": "Whether search engines may index the album, or null for the site's\ndefault. Only public albums without a password are ever indexed."
-          },
           "title",
           "processed",
           "hdr"
@@ -5345,6 +5327,16 @@
           "processed": {
             "type": "boolean",
             "description": "Derivatives exist; until then there is no image."
+          },
+          "tags": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/Tag"
+            },
+            "description": "Every tag, camera and lens included. Only for those who may change\nthe album."
           },
           "title": {
             "type": "string"
@@ -5552,6 +5544,41 @@
           }
         }
       },
+      "Challenge": {
+        "type": "object",
+        "description": "A challenge, as the browser receives it.",
+        "required": [
+          "algorithm",
+          "challenge",
+          "maxnumber",
+          "salt",
+          "signature"
+        ],
+        "properties": {
+          "algorithm": {
+            "type": "string",
+            "description": "Always `SHA-256`."
+          },
+          "challenge": {
+            "type": "string",
+            "description": "SHA-256 of `salt` followed by the secret number, in hex."
+          },
+          "maxnumber": {
+            "type": "integer",
+            "format": "int64",
+            "description": "The largest number to try.",
+            "minimum": 0
+          },
+          "salt": {
+            "type": "string",
+            "description": "Random, with `?expires=` and a Unix time."
+          },
+          "signature": {
+            "type": "string",
+            "description": "HMAC of `challenge`, in hex."
+          }
+        }
+      },
       "ChangePassword": {
         "type": "object",
         "required": [
@@ -5563,6 +5590,33 @@
             "type": "string"
           },
           "new_password": {
+            "type": "string"
+          }
+        }
+      },
+      "CheckPreview": {
+        "type": "object",
+        "description": "The link preview of a page behind the bot check.",
+        "required": [
+          "title",
+          "description"
+        ],
+        "properties": {
+          "description": {
+            "type": "string"
+          },
+          "image": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ImageSource",
+                "description": "The preview image, which needs no check."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "title": {
             "type": "string"
           }
         }
@@ -5638,6 +5692,34 @@
           }
         }
       },
+      "DownloadSetting": {
+        "type": "string",
+        "description": "What visitors may download from an album.",
+        "enum": [
+          "off",
+          "web",
+          "full"
+        ]
+      },
+      "DownloadState": {
+        "type": "object",
+        "description": "Whether a download is ready, with its address.",
+        "required": [
+          "ready"
+        ],
+        "properties": {
+          "ready": {
+            "type": "boolean",
+            "description": "The file is made; `url` loads it."
+          },
+          "url": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
       "EmailStatus": {
         "type": "object",
         "description": "Whether email works, for the admin area.",
@@ -5692,34 +5774,6 @@
             "type": "string",
             "description": "A sentence for people, in English."
           },
-      "DownloadSetting": {
-        "type": "string",
-        "description": "What visitors may download from an album.",
-        "enum": [
-          "off",
-          "web",
-          "full"
-        ]
-      },
-      "DownloadState": {
-        "type": "object",
-        "description": "Whether a download is ready, with its address.",
-        "required": [
-          "ready"
-        ],
-        "properties": {
-          "ready": {
-            "type": "boolean",
-            "description": "The file is made; `url` loads it."
-          },
-          "url": {
-            "type": [
-              "string",
-              "null"
-            ]
-          }
-        }
-      },
           "params": {
             "type": "object",
             "description": "The values in the message, such as a file name, for showing it in\nanother language. Only for codes that have them.",
@@ -5729,6 +5783,17 @@
             "propertyNames": {
               "type": "string"
             }
+          },
+          "preview": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/CheckPreview",
+                "description": "With `check_required`: what a link preview of the page shows, so the\ncheck page can carry the same preview."
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         }
       },
@@ -5784,6 +5849,38 @@
           }
         }
       },
+      "FullImage": {
+        "type": "object",
+        "description": "A photo in full resolution (#112): loaded only on request.",
+        "required": [
+          "width",
+          "height",
+          "sources",
+          "bytes"
+        ],
+        "properties": {
+          "bytes": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Size of the JPEG in bytes, so phones can show it before loading."
+          },
+          "height": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "sources": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ImageSource"
+            },
+            "description": "AVIF and JPEG, and the gain-map JPEG for HDR displays."
+          },
+          "width": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
       "HandOver": {
         "type": "object",
         "required": [
@@ -5807,16 +5904,6 @@
           }
         }
       },
-          "tags": {
-            "type": [
-              "array",
-              "null"
-            ],
-            "items": {
-              "$ref": "#/components/schemas/Tag"
-            },
-            "description": "Every tag, camera and lens included. Only for those who may change\nthe album."
-          },
       "HealthStatus": {
         "type": "string",
         "enum": [
@@ -5953,33 +6040,6 @@
           },
           "items_already": {
             "type": "integer",
-      "CheckPreview": {
-        "type": "object",
-        "description": "The link preview of a page behind the bot check.",
-        "required": [
-          "title",
-          "description"
-        ],
-        "properties": {
-          "description": {
-            "type": "string"
-          },
-          "image": {
-            "oneOf": [
-              {
-                "$ref": "#/components/schemas/ImageSource",
-                "description": "The preview image, which needs no check."
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "title": {
-            "type": "string"
-          }
-        }
-      },
             "format": "int32"
           },
           "items_total": {
@@ -6142,17 +6202,6 @@
             "type": "string",
             "format": "uuid"
           },
-          },
-          "preview": {
-            "oneOf": [
-              {
-                "$ref": "#/components/schemas/CheckPreview",
-                "description": "With `check_required`: what a link preview of the page shows, so the\ncheck page can carry the same preview."
-              },
-              {
-                "type": "null"
-              }
-            ]
           "item": {
             "oneOf": [
               {
@@ -6199,6 +6248,15 @@
             "description": "Its title, else its file name."
           }
         }
+      },
+      "Kind": {
+        "type": "string",
+        "description": "What a download is.",
+        "enum": [
+          "original",
+          "jpeg",
+          "web"
+        ]
       },
       "KindStats": {
         "type": "object",
@@ -6249,15 +6307,6 @@
           },
           "processing_seconds": {
             "type": "number",
-      "Kind": {
-        "type": "string",
-        "description": "What a download is.",
-        "enum": [
-          "original",
-          "jpeg",
-          "web"
-        ]
-      },
             "format": "double",
             "description": "Processing times of all files added up, in seconds. Larger than\n`wall_seconds` when jobs ran side by side."
           },
@@ -6376,6 +6425,50 @@
           }
         }
       },
+      "ListedPhoto": {
+        "type": "object",
+        "description": "A photo or video in a list across albums (tag pages, search).",
+        "required": [
+          "id",
+          "kind",
+          "title",
+          "album"
+        ],
+        "properties": {
+          "album": {
+            "type": "string",
+            "description": "The album's slug."
+          },
+          "duration_ms": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32"
+          },
+          "id": {
+            "type": "string",
+            "description": "Short ID; the photo page is `/a/{album}/{id}`."
+          },
+          "image": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Image"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "kind": {
+            "type": "string",
+            "description": "`image` or `video`."
+          },
+          "title": {
+            "type": "string"
+          }
+        }
+      },
       "ManagedCategory": {
         "type": "object",
         "description": "A category in the admin area.",
@@ -6426,6 +6519,32 @@
           }
         }
       },
+      "ManagedTag": {
+        "type": "object",
+        "description": "A tag in the admin area, with every photo counted.",
+        "required": [
+          "slug",
+          "name",
+          "kind",
+          "photos"
+        ],
+        "properties": {
+          "kind": {
+            "$ref": "#/components/schemas/TagKindName"
+          },
+          "name": {
+            "type": "string"
+          },
+          "photos": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Photos and videos with this tag, whatever their album's visibility."
+          },
+          "slug": {
+            "type": "string"
+          }
+        }
+      },
       "MediaBatch": {
         "type": "object",
         "required": [
@@ -6449,6 +6568,13 @@
         "type": "object",
         "description": "Changes for many photos and videos at once. Fields left out keep each\nitem's own value.",
         "properties": {
+          "add_tags": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Tags to add, by name; a name no tag has yet makes a new tag."
+          },
           "album": {
             "type": [
               "string",
@@ -6482,6 +6608,13 @@
               "$ref": "#/components/schemas/RemovalGroup"
             },
             "description": "Metadata to delete from their originals and the database, for good.\nRuns in the background; it can't be undone."
+          },
+          "remove_tags": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Tags to take off, by slug. Only tags editors added: camera and lens\ntags follow the metadata."
           },
           "title": {
             "type": [
@@ -6740,6 +6873,37 @@
           }
         }
       },
+      "Offer": {
+        "type": "object",
+        "description": "What a download offers, for the download menu.",
+        "required": [
+          "kind",
+          "format"
+        ],
+        "properties": {
+          "format": {
+            "type": "string",
+            "description": "The file format: `jpeg`, `heif`, `png`, `mp4`, `mov` and so on."
+          },
+          "height": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/Kind"
+          },
+          "width": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32"
+          }
+        }
+      },
       "Overview": {
         "type": "object",
         "description": "What the Status section shows.",
@@ -6810,6 +6974,8 @@
           "alt",
           "metadata",
           "copyright",
+          "tags",
+          "downloads",
           "position",
           "total"
         ],
@@ -6849,6 +7015,13 @@
           "description": {
             "type": "string"
           },
+          "downloads": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Offer"
+            },
+            "description": "What visitors may download, as the album allows; empty for none."
+          },
           "duration_ms": {
             "type": [
               "integer",
@@ -6856,6 +7029,17 @@
             ],
             "format": "int32",
             "description": "Videos: length in milliseconds."
+          },
+          "full_resolution": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/FullImage",
+                "description": "The photo in full resolution, to load on request: only for large\nphotos in albums that allow full-resolution downloads."
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "id": {
             "type": "string",
@@ -6873,37 +7057,6 @@
             ]
           },
           "kind": {
-      "Offer": {
-        "type": "object",
-        "description": "What a download offers, for the download menu.",
-        "required": [
-          "kind",
-          "format"
-        ],
-        "properties": {
-          "format": {
-            "type": "string",
-            "description": "The file format: `jpeg`, `heif`, `png`, `mp4`, `mov` and so on."
-          },
-          "height": {
-            "type": [
-              "integer",
-              "null"
-            ],
-            "format": "int32"
-          },
-          "kind": {
-            "$ref": "#/components/schemas/Kind"
-          },
-          "width": {
-            "type": [
-              "integer",
-              "null"
-            ],
-            "format": "int32"
-          }
-        }
-      },
             "type": "string",
             "description": "`image` or `video`."
           },
@@ -6928,6 +7081,13 @@
             ],
             "description": "Short IDs of the neighbours in the album's order."
           },
+          "tags": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Tag"
+            },
+            "description": "Its tags: editors' first, then camera and lens where the album's\nmetadata policy shows them."
+          },
           "title": {
             "type": "string"
           },
@@ -6941,52 +7101,6 @@
                 "$ref": "#/components/schemas/VideoStream",
                 "description": "Videos, once encoded: the HLS stream."
               },
-      "ListedPhoto": {
-        "type": "object",
-        "description": "A photo or video in a list across albums (tag pages, search).",
-        "required": [
-          "id",
-          "kind",
-          "title",
-          "album"
-        ],
-        "properties": {
-          "album": {
-            "type": "string",
-            "description": "The album's slug."
-          },
-          "duration_ms": {
-            "type": [
-              "integer",
-              "null"
-            ],
-            "format": "int32"
-          },
-          "id": {
-            "type": "string",
-            "description": "Short ID; the photo page is `/a/{album}/{id}`."
-          },
-          "image": {
-            "oneOf": [
-              {
-                "$ref": "#/components/schemas/Image"
-              },
-              {
-                "type": "null"
-              }
-          "tags",
-          "downloads",
-            ]
-          },
-          "kind": {
-            "type": "string",
-            "description": "`image` or `video`."
-          },
-          "title": {
-            "type": "string"
-          }
-        }
-      },
               {
                 "type": "null"
               }
@@ -7015,13 +7129,6 @@
             "type": "string",
             "description": "The category page is `/c/{slug}`."
           }
-          "downloads": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/Offer"
-            },
-            "description": "What visitors may download, as the album allows; empty for none."
-          },
         }
       },
       "PhotoMetadata": {
@@ -7129,32 +7236,6 @@
           "bio",
           "avatar_processing"
         ],
-      "ManagedTag": {
-        "type": "object",
-        "description": "A tag in the admin area, with every photo counted.",
-        "required": [
-          "slug",
-          "name",
-          "kind",
-          "photos"
-        ],
-        "properties": {
-          "kind": {
-            "$ref": "#/components/schemas/TagKindName"
-          },
-          "name": {
-            "type": "string"
-          },
-          "photos": {
-            "type": "integer",
-            "format": "int64",
-            "description": "Photos and videos with this tag, whatever their album's visibility."
-          },
-          "slug": {
-            "type": "string"
-          }
-        }
-      },
         "properties": {
           "avatar": {
             "type": [
@@ -7178,13 +7259,6 @@
             "type": "string"
           },
           "display_name": {
-          "add_tags": {
-            "type": "array",
-            "items": {
-              "type": "string"
-            },
-            "description": "Tags to add, by name; a name no tag has yet makes a new tag."
-          },
             "type": "string"
           },
           "email": {
@@ -7219,13 +7293,6 @@
           },
           "display_name": {
             "type": [
-          "remove_tags": {
-            "type": "array",
-            "items": {
-              "type": "string"
-            },
-            "description": "Tags to take off, by slug. Only tags editors added: camera and lens\ntags follow the metadata."
-          },
               "string",
               "null"
             ]
@@ -7294,6 +7361,32 @@
               "string",
               "null"
             ]
+          }
+        }
+      },
+      "PublicTag": {
+        "type": "object",
+        "description": "A tag as visitors see it: only with photos from public albums.",
+        "required": [
+          "slug",
+          "name",
+          "kind",
+          "photos"
+        ],
+        "properties": {
+          "kind": {
+            "$ref": "#/components/schemas/TagKindName"
+          },
+          "name": {
+            "type": "string"
+          },
+          "photos": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Photos and videos from public albums with this tag."
+          },
+          "slug": {
+            "type": "string"
           }
         }
       },
@@ -7448,6 +7541,35 @@
           "slug": {
             "type": "string",
             "description": "The album's current slug."
+          }
+        }
+      },
+      "SearchResults": {
+        "type": "object",
+        "required": [
+          "albums",
+          "photos",
+          "photo_total"
+        ],
+        "properties": {
+          "albums": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Album"
+            },
+            "description": "Matching albums, best first; on the first page only."
+          },
+          "photo_total": {
+            "type": "integer",
+            "format": "int64",
+            "description": "All matching photos and videos, for \"load more\"."
+          },
+          "photos": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ListedPhoto"
+            },
+            "description": "Matching photos and videos, best first."
           }
         }
       },
@@ -7696,6 +7818,7 @@
             "type": "boolean",
             "description": "robots.txt asks AI crawlers to stay away."
           },
+          "copyright_notice": {
             "type": "string",
             "description": "The footer's copyright line, and the fallback for photos without one."
           },
@@ -7726,6 +7849,10 @@
               "format": "int32",
               "minimum": 0
             }
+          },
+          "indexable": {
+            "type": "boolean",
+            "description": "Search engines may index the overview (the site's default allows\nthem, and at least one engine is allowed)."
           },
           "intro": {
             "type": "object",
@@ -7850,6 +7977,73 @@
           }
         }
       },
+      "Sitemap": {
+        "type": "object",
+        "required": [
+          "overview",
+          "albums"
+        ],
+        "properties": {
+          "albums": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SitemapAlbum"
+            },
+            "description": "Albums search engines may index: public, without a password,\nallowed by their own choice or the site's default."
+          },
+          "overview": {
+            "type": "boolean",
+            "description": "The overview is listed."
+          }
+        }
+      },
+      "SitemapAlbum": {
+        "type": "object",
+        "description": "A page in the sitemap.",
+        "required": [
+          "slug",
+          "updated_at"
+        ],
+        "properties": {
+          "slug": {
+            "type": "string"
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "Solution": {
+        "type": "object",
+        "description": "A solved challenge, as the browser sends it back.",
+        "required": [
+          "algorithm",
+          "challenge",
+          "number",
+          "salt",
+          "signature"
+        ],
+        "properties": {
+          "algorithm": {
+            "type": "string"
+          },
+          "challenge": {
+            "type": "string"
+          },
+          "number": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "salt": {
+            "type": "string"
+          },
+          "signature": {
+            "type": "string"
+          }
+        }
+      },
       "SortOrder": {
         "type": "string",
         "description": "How an album sorts its photos and videos.",
@@ -7858,6 +8052,66 @@
           "capture_desc",
           "manual"
         ]
+      },
+      "Tag": {
+        "type": "object",
+        "description": "A tag on a photo.",
+        "required": [
+          "slug",
+          "name",
+          "kind"
+        ],
+        "properties": {
+          "kind": {
+            "$ref": "#/components/schemas/TagKindName"
+          },
+          "name": {
+            "type": "string"
+          },
+          "slug": {
+            "type": "string",
+            "description": "The tag page is `/t/{slug}`."
+          }
+        }
+      },
+      "TagChanges": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "slug": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "A new address: `/t/{slug}`."
+          }
+        }
+      },
+      "TagKindName": {
+        "type": "string",
+        "description": "Where a tag comes from.",
+        "enum": [
+          "manual",
+          "camera",
+          "lens"
+        ]
+      },
+      "TagMerge": {
+        "type": "object",
+        "required": [
+          "into"
+        ],
+        "properties": {
+          "into": {
+            "type": "string",
+            "description": "The slug of the tag the photos move to. Both tags must be of the same\nkind."
+          }
+        }
       },
       "TestEmail": {
         "type": "object",
@@ -7972,32 +8226,6 @@
             "type": "string",
             "description": "`album`, `image` or `video`."
           },
-      "PublicTag": {
-        "type": "object",
-        "description": "A tag as visitors see it: only with photos from public albums.",
-        "required": [
-          "slug",
-          "name",
-          "kind",
-          "photos"
-        ],
-        "properties": {
-          "kind": {
-            "$ref": "#/components/schemas/TagKindName"
-          },
-          "name": {
-            "type": "string"
-          },
-          "photos": {
-            "type": "integer",
-            "format": "int64",
-            "description": "Photos and videos from public albums with this tag."
-          },
-          "slug": {
-            "type": "string"
-          }
-        }
-      },
           "name": {
             "type": "string",
             "description": "The album's title, or the photo's file name."
@@ -8030,10 +8258,6 @@
       },
       "TrashItem": {
         "type": "object",
-          "indexable": {
-            "type": "boolean",
-            "description": "Search engines may index the overview (the site's default allows\nthem, and at least one engine is allowed)."
-          },
         "description": "One entry of a batch on the trash.",
         "required": [
           "kind",
@@ -8071,35 +8295,6 @@
         "type": "object",
         "description": "What the uploader starts with.",
         "required": [
-      "SearchResults": {
-        "type": "object",
-        "required": [
-          "albums",
-          "photos",
-          "photo_total"
-        ],
-        "properties": {
-          "albums": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/Album"
-            },
-            "description": "Matching albums, best first; on the first page only."
-          },
-          "photo_total": {
-            "type": "integer",
-            "format": "int64",
-            "description": "All matching photos and videos, for \"load more\"."
-          },
-          "photos": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/ListedPhoto"
-            },
-            "description": "Matching photos and videos, best first."
-          }
-        }
-      },
           "remove_metadata"
         ],
         "properties": {
@@ -8157,73 +8352,6 @@
               "item": {
                 "type": "string"
               },
-      "Sitemap": {
-        "type": "object",
-        "required": [
-          "overview",
-          "albums"
-        ],
-        "properties": {
-          "albums": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/SitemapAlbum"
-            },
-            "description": "Albums search engines may index: public, without a password,\nallowed by their own choice or the site's default."
-          },
-          "overview": {
-            "type": "boolean",
-            "description": "The overview is listed."
-          }
-        }
-      },
-      "SitemapAlbum": {
-        "type": "object",
-        "description": "A page in the sitemap.",
-        "required": [
-          "slug",
-          "updated_at"
-        ],
-        "properties": {
-          "slug": {
-            "type": "string"
-          },
-          "updated_at": {
-            "type": "string",
-            "format": "date-time"
-          }
-        }
-      },
-      "Solution": {
-        "type": "object",
-        "description": "A solved challenge, as the browser sends it back.",
-        "required": [
-          "algorithm",
-          "challenge",
-          "number",
-          "salt",
-          "signature"
-        ],
-        "properties": {
-          "algorithm": {
-            "type": "string"
-          },
-          "challenge": {
-            "type": "string"
-          },
-          "number": {
-            "type": "integer",
-            "format": "int64",
-            "minimum": 0
-          },
-          "salt": {
-            "type": "string"
-          },
-          "signature": {
-            "type": "string"
-          }
-        }
-      },
               "link": {
                 "type": "string"
               },
@@ -8526,63 +8654,3 @@
     }
   }
 }
-      "Tag": {
-        "type": "object",
-        "description": "A tag on a photo.",
-        "required": [
-          "slug",
-          "name",
-          "kind"
-        ],
-        "properties": {
-          "kind": {
-            "$ref": "#/components/schemas/TagKindName"
-          },
-          "name": {
-            "type": "string"
-          },
-          "slug": {
-            "type": "string",
-            "description": "The tag page is `/t/{slug}`."
-          }
-        }
-      },
-      "TagChanges": {
-        "type": "object",
-        "properties": {
-          "name": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "slug": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "description": "A new address: `/t/{slug}`."
-          }
-        }
-      },
-      "TagKindName": {
-        "type": "string",
-        "description": "Where a tag comes from.",
-        "enum": [
-          "manual",
-          "camera",
-          "lens"
-        ]
-      },
-      "TagMerge": {
-        "type": "object",
-        "required": [
-          "into"
-        ],
-        "properties": {
-          "into": {
-            "type": "string",
-            "description": "The slug of the tag the photos move to. Both tags must be of the same\nkind."
-          }
-        }
-      },

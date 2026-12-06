@@ -38,6 +38,69 @@ pub struct Image {
     pub preview: Option<ImageSource>,
 }
 
+/// A photo in full resolution (#112): loaded only on request.
+#[derive(Debug, Clone, Serialize, ToSchema)]
+pub struct FullImage {
+    pub width: i32,
+    pub height: i32,
+    /// AVIF and JPEG, and the gain-map JPEG for HDR displays.
+    pub sources: Vec<ImageSource>,
+    /// Size of the JPEG in bytes, so phones can show it before loading.
+    pub bytes: i64,
+}
+
+/// An item's full-resolution derivative, if it has one.
+pub async fn full_resolution(
+    db: impl PgExecutor<'_>,
+    item: Uuid,
+    hdr_delivery: bool,
+) -> sqlx::Result<Option<FullImage>> {
+    let rows = sqlx::query!(
+        r#"SELECT m.media_key, m.version, m.generation, f.format, f.width AS "width!",
+                  f.height AS "height!", f.is_hdr, f.byte_size
+           FROM media_items m
+           JOIN media_files f ON f.item_id = m.id AND f.role = 'derivative' AND f.size = 'full'
+                              AND f.item_version = m.version AND f.generation = m.generation
+           WHERE m.id = $1 AND f.width IS NOT NULL AND f.height IS NOT NULL
+             AND (NOT f.is_hdr OR (m.hdr_enabled AND $2))
+           ORDER BY f.is_hdr, f.format"#,
+        item,
+        hdr_delivery,
+    )
+    .fetch_all(db)
+    .await?;
+    let Some(first) = rows.first() else {
+        return Ok(None);
+    };
+    let (width, height) = (first.width, first.height);
+    let bytes = rows
+        .iter()
+        .find(|r| r.format == "jpeg" && !r.is_hdr)
+        .map_or(0, |r| r.byte_size);
+    Ok(Some(FullImage {
+        width,
+        height,
+        bytes,
+        sources: rows
+            .iter()
+            .map(|r| ImageSource {
+                url: url(
+                    &r.media_key,
+                    r.version,
+                    r.generation,
+                    "full",
+                    &r.format,
+                    r.is_hdr,
+                ),
+                size: "full".into(),
+                format: r.format.clone(),
+                width: r.width,
+                hdr: r.is_hdr,
+            })
+            .collect(),
+    }))
+}
+
 /// Images of processed items, by item ID. Items without derivatives (not yet
 /// processed, or videos) are missing from the result. `hdr_delivery` is the
 /// instance's HDR setting; photos can turn HDR off on their own too.

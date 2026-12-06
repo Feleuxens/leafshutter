@@ -20,8 +20,8 @@ use super::copyright::{self, Copyright};
 use super::hdr::{self, Hdr};
 use super::tools::{self, Limits, arg};
 use crate::settings::{
-    DERIVATIVE_FORMATS, DERIVATIVE_SIZES, PREVIEW_SIZE, QUALITY_AVIF, QUALITY_JPEG, QUALITY_WEBP,
-    Settings,
+    DERIVATIVE_FORMATS, DERIVATIVE_SIZES, FULL_RESOLUTION_FROM, PREVIEW_SIZE, QUALITY_AVIF,
+    QUALITY_JPEG, QUALITY_WEBP, Settings,
 };
 use crate::storage::{LOCAL_TARGET, Storage};
 
@@ -102,6 +102,8 @@ pub struct Plan {
     pub quality_webp: u32,
     pub quality_jpeg: u32,
     pub preview: u32,
+    /// Longer edges than this get a full-resolution derivative.
+    pub full_from: u32,
 }
 
 impl Plan {
@@ -121,8 +123,14 @@ impl Plan {
         if !formats.contains(&Format::Jpeg) {
             formats.push(Format::Jpeg);
         }
+        let sizes = settings.get(&DERIVATIVE_SIZES).await?;
+        let full_from = match settings.get(&FULL_RESOLUTION_FROM).await? {
+            0 => sizes.iter().copied().max().unwrap_or(u32::MAX),
+            n => n,
+        };
         Ok(Self {
-            sizes: settings.get(&DERIVATIVE_SIZES).await?,
+            full_from,
+            sizes,
             formats,
             quality_avif: settings.get(&QUALITY_AVIF).await?,
             quality_webp: settings.get(&QUALITY_WEBP).await?,
@@ -247,7 +255,13 @@ pub async fn generate(
         let mut made = Vec::new();
         for &format in formats {
             let out = workdir.join(format!("{name}.{}", format.name()));
-            let target = format!("{}[{}]", arg(&out), plan.save_options(format));
+            let mut options = plan.save_options(format);
+            if name == "full" && format == Format::Avif {
+                // Full resolution is large: the fastest effort keeps the
+                // encoder within the tools' CPU limit.
+                options = options.replace("effort=4", "effort=0");
+            }
+            let target = format!("{}[{options}]", arg(&out));
             tools::vips(limits, &["copy", &arg(&source), &target], input, workdir).await?;
             made.push(Made {
                 size: name.to_owned(),
@@ -270,6 +284,26 @@ pub async fn generate(
                 .iter()
                 .find(|m| m.format == Format::Jpeg)
                 .expect("JPEG is always made");
+            let size = (base.width, base.height);
+            let path =
+                hdr::derivative(limits, hdr, &base.path, size, plan.quality_jpeg, workdir).await?;
+            made.push(Made {
+                path,
+                hdr: true,
+                ..base.clone()
+            });
+        }
+        made.extend(files);
+    }
+    // Full resolution, loaded only on request (#112): AVIF and JPEG, and
+    // the gain-map version for HDR photos.
+    if long_edge > plan.full_from {
+        let files = make(long_edge, "full", &[Format::Avif, Format::Jpeg]).await?;
+        if let Some(hdr) = hdr {
+            let base = files
+                .iter()
+                .find(|m| m.format == Format::Jpeg)
+                .expect("JPEG is made");
             let size = (base.width, base.height);
             let path =
                 hdr::derivative(limits, hdr, &base.path, size, plan.quality_jpeg, workdir).await?;

@@ -29,8 +29,18 @@ versions. To send everyone the SDR versions, turn off **Settings → Site →
 Show HDR photos in HDR on HDR displays**. For single photos, select them in
 the album and choose **Always in SDR**.
 
-Downloads of originals, and full-resolution JPEGs of HEIC photos, aren't
-available yet.
+Albums can offer downloads (album settings, **Downloads**):
+
+| Download | What visitors get |
+|---|---|
+| Original | Your file as uploaded, with the metadata the album hides removed. Not for MKV and WebM videos. |
+| JPEG, full size | HEIC and HEIF photos only: a full-size JPEG, with a gain map for HDR photos. |
+| Web size | Photos: the largest web version as a JPEG; HDR photos with a brighter SDR image and a gain map. Videos: the largest rendition up to 1080p as one MP4. |
+
+Photos larger than the largest web version also get a full-resolution version
+(AVIF and JPEG, plus a gain-map JPEG for HDR photos) that the photo view loads
+when a visitor asks for it, in albums that allow full-resolution downloads.
+Photos uploaded before this get it when their web versions are made again.
 
 ## Removing metadata
 

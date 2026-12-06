@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE tags SET name = coalesce($2, name), slug = coalesce($3, slug) WHERE id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "b7b3a86b3c4d2ccf5fa878b090e31cc96dfede3c4873007bb1d3dab87e0249cf"
+}

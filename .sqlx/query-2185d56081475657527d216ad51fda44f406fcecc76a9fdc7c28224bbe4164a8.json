@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO crawler_ranges (engine, network)\n         SELECT $1, n::cidr FROM unnest($2::text[]) AS n ON CONFLICT DO NOTHING",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text",
+        "TextArray"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "2185d56081475657527d216ad51fda44f406fcecc76a9fdc7c28224bbe4164a8"
+}

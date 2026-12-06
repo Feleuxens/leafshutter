@@ -10,7 +10,6 @@ import { t, type Language, type MessageKey } from '../../i18n';
 import { FieldChoices, RemovalChoices } from './MetadataChoices';
 import { StatusLine, type Status } from './StatusLine';
 
-export interface PrivacyValues {
 /** The setting `rate_limits`, requests per visitor address. */
 export interface RateLimits {
   api_per_minute: number;
@@ -20,6 +19,7 @@ export interface RateLimits {
   check_per_minute: number;
 }
 
+export interface PrivacyValues {
   'privacy.metadata_shown': Field[];
   'privacy.remove_metadata_on_upload': Removal[];
   'search_engines.default': boolean;
@@ -31,14 +31,6 @@ export interface RateLimits {
   rate_limits: RateLimits;
 }
 
-type Key = keyof PrivacyValues;
-
-interface Props {
-  lang: Language;
-  initial: PrivacyValues;
-}
-
-const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
 const LIMITS: (keyof RateLimits)[] = [
   'api_per_minute',
   'search_per_minute',
@@ -47,6 +39,14 @@ const LIMITS: (keyof RateLimits)[] = [
   'check_per_minute',
 ];
 
+type Key = keyof PrivacyValues;
+
+interface Props {
+  lang: Language;
+  initial: PrivacyValues;
+}
+
+const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
 
 export function PrivacySettings({ lang, initial }: Props) {
   const tr = (key: MessageKey, values?: Record<string, string>) => t(lang, key, values);

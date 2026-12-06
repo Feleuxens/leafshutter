@@ -216,6 +216,22 @@ pub const DERIVATIVE_SIZES: Setting<Vec<u32>> = Setting {
     },
 };
 
+/// Photos with a longer edge than this get a full-resolution derivative,
+/// loaded in the photo view only on request (#112). 0: larger than the
+/// largest derivative size.
+pub const FULL_RESOLUTION_FROM: Setting<u32> = Setting {
+    key: "media.full_resolution_from",
+    description: "Photos larger than this many pixels on the long edge can be loaded in full resolution in albums that allow full-resolution downloads; 0 for larger than the largest web size",
+    default: || 0,
+    check: |&v| {
+        if v == 0 {
+            Ok(())
+        } else {
+            whole_number_between(64, 100_000, v)
+        }
+    },
+};
+
 /// Formats of the derivatives, each in every size.
 pub const DERIVATIVE_FORMATS: Setting<Vec<String>> = Setting {
     key: "media.derivative_formats",
@@ -402,22 +418,6 @@ pub const REMOVE_METADATA_ON_UPLOAD: Setting<Vec<leafshutter_core::metadata::rem
         check: |_| Ok(()),
     };
 
-/// The size of the preview for link previews and search engines.
-pub const PREVIEW_SIZE: Setting<u32> = Setting {
-    key: "media.preview_size",
-    description: "Size of the preview image for link previews and search engines, in pixels on the long edge",
-    default: || 800,
-    check: |&v| whole_number_between(200, 2400, v),
-};
-
-/// The language for visitors whose browser asks for none Leafshutter has.
-pub const SITE_LANGUAGE: Setting<String> = Setting {
-    key: "site.language",
-    description: "Language for visitors whose browser prefers one the site doesn't have: en or de",
-    default: || "en".to_owned(),
-    check: |language| {
-        if matches!(language.as_str(), "en" | "de") {
-            Ok(())
 /// Camera and lens tags, made from the metadata (#99). Off: visitors see
 /// none, wherever the album's metadata policy would allow them.
 pub const AUTOMATIC_TAGS: Setting<bool> = Setting {
@@ -481,6 +481,22 @@ pub const RATE_LIMITS: Setting<crate::limits::RateLimits> = Setting {
     check: crate::limits::RateLimits::check,
 };
 
+/// The size of the preview for link previews and search engines.
+pub const PREVIEW_SIZE: Setting<u32> = Setting {
+    key: "media.preview_size",
+    description: "Size of the preview image for link previews and search engines, in pixels on the long edge",
+    default: || 800,
+    check: |&v| whole_number_between(200, 2400, v),
+};
+
+/// The language for visitors whose browser asks for none Leafshutter has.
+pub const SITE_LANGUAGE: Setting<String> = Setting {
+    key: "site.language",
+    description: "Language for visitors whose browser prefers one the site doesn't have: en or de",
+    default: || "en".to_owned(),
+    check: |language| {
+        if matches!(language.as_str(), "en" | "de") {
+            Ok(())
         } else {
             Err("use en or de".into())
         }
@@ -823,6 +839,14 @@ pub static ALL: &[&dyn Definition] = &[
     &SITE_LAYOUT,
     &METADATA_SHOWN,
     &REMOVE_METADATA_ON_UPLOAD,
+    &AUTOMATIC_TAGS,
+    &RATE_LIMITS,
+    &BOT_CHECK,
+    &BOT_CHECK_HOURS,
+    &SEARCH_ENGINES_DEFAULT,
+    &SEARCH_ENGINE_GOOGLE,
+    &SEARCH_ENGINE_BING,
+    &BLOCK_AI_CRAWLERS,
     &THEME_PALETTE,
     &THEME_CUSTOM_PALETTE,
     &THEME_FONTS,
@@ -837,16 +861,9 @@ pub static ALL: &[&dyn Definition] = &[
     &LEGAL_NOTICE_URL,
     &PRIVACY_URL,
     &DERIVATIVE_SIZES,
+    &FULL_RESOLUTION_FROM,
     &DERIVATIVE_FORMATS,
     &QUALITY_AVIF,
-    &AUTOMATIC_TAGS,
-    &RATE_LIMITS,
-    &BOT_CHECK,
-    &BOT_CHECK_HOURS,
-    &SEARCH_ENGINES_DEFAULT,
-    &SEARCH_ENGINE_GOOGLE,
-    &SEARCH_ENGINE_BING,
-    &BLOCK_AI_CRAWLERS,
     &QUALITY_WEBP,
     &QUALITY_JPEG,
     &PREVIEW_SIZE,
@@ -951,6 +968,11 @@ pub struct Settings {
 }
 
 impl Settings {
+    /// A key for one purpose, derived from `LEAFSHUTTER_SECRET_KEY`.
+    pub fn derived_key(&self, purpose: &str) -> [u8; 32] {
+        self.cipher.derived_key(purpose)
+    }
+
     pub fn new(db: PgPool, cipher: Cipher) -> Self {
         Self {
             db,
@@ -1039,11 +1061,6 @@ impl Settings {
             "INSERT INTO settings (key, value, updated_by) VALUES ($1, $2, $3)
              ON CONFLICT (key) DO UPDATE
              SET value = excluded.value, ciphertext = NULL, nonce = NULL, key_id = NULL,
-    /// A key for one purpose, derived from `LEAFSHUTTER_SECRET_KEY`.
-    pub fn derived_key(&self, purpose: &str) -> [u8; 32] {
-        self.cipher.derived_key(purpose)
-    }
-
                  updated_at = now(), updated_by = excluded.updated_by",
             key,
             Json(value) as _,

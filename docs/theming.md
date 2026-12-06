@@ -143,8 +143,8 @@ has `aria-current="page"`, the selected filter chip `aria-current="true"` or
 | `.ls-photo-bar`, `.ls-photo-position`, `.ls-photo-arrow` | Close, position and arrows |
 | `.ls-photo-info`, `.ls-photo-title`, `.ls-photo-meta`, `.ls-photo-copyright` | The info panel; on phones a bottom sheet |
 | `.ls-photo-category` | The photo's category, a chip that leads to its page |
-| `.ls-video`, `.ls-video-play`, `.ls-video-element`, `.ls-video-quality`, `.ls-video-note` | A video: its poster with the play button, the player, the quality menu, and notes such as "still being prepared" |
 | `.ls-photo-tags` | The photo's tags, chips (`.ls-chip--tag`) that lead to their pages |
+| `.ls-video`, `.ls-video-play`, `.ls-video-element`, `.ls-video-quality`, `.ls-video-note` | A video: its poster with the play button, the player, the quality menu, and notes such as "still being prepared" |
 
 ## Example
 

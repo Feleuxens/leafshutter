@@ -1,0 +1,64 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT f.name AS \"name!\", f.width AS \"width!\", f.height AS \"height!\", f.generation\n           FROM media_files f JOIN media_items m ON m.id = f.item_id\n           WHERE f.item_id = $1 AND f.role = 'playlist' AND f.item_version = m.version\n             AND f.name LIKE '%/index.m3u8' AND f.width IS NOT NULL AND f.height IS NOT NULL\n             AND f.generation = (SELECT max(g.generation) FROM media_files g\n                                 WHERE g.item_id = $1 AND g.name = 'master.m3u8'\n                                   AND g.item_version = m.version)",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "name!",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "media_files",
+            "name": "name"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "width!",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "media_files",
+            "name": "width"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "height!",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "media_files",
+            "name": "height"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "generation",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "media_files",
+            "name": "generation"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      true,
+      true,
+      true,
+      false
+    ]
+  },
+  "hash": "5f4dc7c47d2c8d697d094735c05835e9ee6c797e851758d8afadcd3fe2a7c72d"
+}

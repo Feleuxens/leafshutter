@@ -27,12 +27,12 @@ mod overview;
 mod photos;
 mod profile;
 mod request_id;
-mod server;
 mod search;
+mod server;
 mod site;
+pub(crate) mod tags;
 mod uploads;
 mod users;
-pub(crate) mod tags;
 
 #[cfg(test)]
 pub(crate) mod album_media_tests;
@@ -213,6 +213,13 @@ fn api_router() -> OpenApiRouter<AppState> {
             categories::delete_category
         ))
         .routes(routes!(categories::order_categories))
+        .routes(routes!(search::search))
+        .routes(routes!(check::challenge, check::solve))
+        .routes(routes!(tags::get_tag))
+        .routes(routes!(tags::list_tag_media))
+        .routes(routes!(tags::list_managed_tags))
+        .routes(routes!(tags::update_tag, tags::delete_tag))
+        .routes(routes!(tags::merge_tag))
         .routes(routes!(imports::get_import))
         .routes(routes!(imports::check_import))
         .routes(routes!(imports::start_import))
@@ -222,13 +229,6 @@ fn api_router() -> OpenApiRouter<AppState> {
         .routes(routes!(uploads::upload_result))
         .routes(routes!(uploads::upload_defaults))
         .routes(routes!(media::delete_item))
-        .routes(routes!(search::search))
-        .routes(routes!(check::challenge, check::solve))
-        .routes(routes!(tags::get_tag))
-        .routes(routes!(tags::list_tag_media))
-        .routes(routes!(tags::list_managed_tags))
-        .routes(routes!(tags::update_tag, tags::delete_tag))
-        .routes(routes!(tags::merge_tag))
         .routes(routes!(media::edit_batch))
         .routes(routes!(media::set_poster))
         .routes(routes!(media::restore_item))
@@ -252,8 +252,8 @@ fn api_router() -> OpenApiRouter<AppState> {
         .routes(routes!(photos::get_photo))
         .routes(routes!(photos::request_download))
         .routes(routes!(site::site_info))
-        .routes(routes!(site::branding_status))
         .routes(routes!(site::sitemap))
+        .routes(routes!(site::branding_status))
         .routes(routes!(site::upload_branding, site::remove_branding))
         .routes(routes!(site::upload_font))
         .routes(routes!(site::delete_font))
@@ -301,6 +301,10 @@ pub fn router(state: AppState) -> axum::Router {
             state.clone(),
             crate::auth::require_csrf,
         ))
+        .layer(axum::middleware::from_fn_with_state(
+            state.clone(),
+            crate::limits::limit_api,
+        ))
         .layer(axum::middleware::from_fn(request_id::request_id))
         .with_state(state)
 }
@@ -311,7 +315,3 @@ pub fn openapi() -> utoipa::openapi::OpenApi {
     doc.info.version = leafshutter_core::VERSION.to_owned();
     doc
 }
-        .layer(axum::middleware::from_fn_with_state(
-            state.clone(),
-            crate::limits::limit_api,
-        ))

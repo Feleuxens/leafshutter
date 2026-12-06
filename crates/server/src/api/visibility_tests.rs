@@ -392,7 +392,6 @@ async fn every_combination_of_levels_along_a_path(db: PgPool) {
                         && !in_overview.contains(&bottom.as_str())
                 );
 
-                // Clean up, so the overview only ever holds this case.
                 // A photo in Bottom, with a tag and a category: lists across
                 // albums show it only when Bottom is effectively public.
                 let photo = add_item(&db, &bottom, "image", None).await;
@@ -466,6 +465,7 @@ async fn every_combination_of_levels_along_a_path(db: PgPool) {
                     "admin's search {case}"
                 );
 
+                // Clean up, so the overview only ever holds this case.
                 anna.call(Method::DELETE, &path(&top), None).await;
             }
         }

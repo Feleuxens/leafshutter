@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO tag_sources (kind, source, tag_id) VALUES ($1, $2, $3)\n         ON CONFLICT (kind, source) DO NOTHING",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Text",
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "cda482e8073c7a375ba3156334c57e225ce2c4ea2e396c7b01beb5ea09bc653e"
+}

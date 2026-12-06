@@ -101,6 +101,14 @@ pub struct Photo {
     pub duration_ms: Option<i32>,
     /// Its own category, otherwise its album's.
     pub category: Option<PhotoCategory>,
+    /// Its tags: editors' first, then camera and lens where the album's
+    /// metadata policy shows them.
+    pub tags: Vec<super::tags::Tag>,
+    /// What visitors may download, as the album allows; empty for none.
+    pub downloads: Vec<crate::media::downloads::Offer>,
+    /// The photo in full resolution, to load on request: only for large
+    /// photos in albums that allow full-resolution downloads.
+    pub full_resolution: Option<crate::media::images::FullImage>,
     /// Videos, once encoded: the HLS stream.
     pub video: Option<VideoStream>,
     /// For videos, the poster frame.
@@ -132,21 +140,21 @@ pub async fn get_photo(
     MaybeUser(user): MaybeUser,
     Path((id, item)): Path<(String, String)>,
     Query(query): Query<AlbumQuery>,
+    headers: axum::http::HeaderMap,
 ) -> Result<Json<Photo>, ApiError> {
     ShortId::parse(&item).map_err(|_| ApiError::NotFound)?;
     let album = open_album(&state, user.as_ref(), &id, query.secret.as_deref()).await?;
+    if !crate::check::passed_as(&state, &headers, user.is_some()).await? {
+        return Err(check_required(&state, &album, &item).await?);
+    }
 
     // The album's order, as the grid shows it to this visitor.
     let order: Vec<(Uuid, String)> = sqlx::query!(
         r#"SELECT m.id, m.short_id
            FROM media_items m JOIN media_item_order o ON o.item_id = m.id AND o.album_id = $1
-    headers: axum::http::HeaderMap,
            WHERE m.album_id = $1 AND ($2 OR m.processed_at IS NOT NULL)
            ORDER BY o.position"#,
         album.row.id,
-    if !crate::check::passed_as(&state, &headers, user.is_some()).await? {
-        return Err(check_required(&state, &album, &item).await?);
-    }
         album.can_edit,
     )
     .fetch_all(&state.db)
@@ -186,6 +194,22 @@ pub async fn get_photo(
     let image = crate::media::images::for_items(&state.db, &[item_id], state.hdr_delivery().await?)
         .await?
         .remove(&item_id);
+    let downloads =
+        crate::media::downloads::offers(&state.db, item_id, &album.row.downloads).await?;
+    // Whoever can view the file can save it: only where full-resolution
+    // downloads are allowed anyway.
+    let full_resolution = if album.row.downloads == "full" {
+        crate::media::images::full_resolution(&state.db, item_id, state.hdr_delivery().await?)
+            .await?
+    } else {
+        None
+    };
+    let automatic = state.settings.get(&crate::settings::AUTOMATIC_TAGS).await?;
+    let tags = crate::tags::visible_on_item(&state.db, item_id, &policy, automatic)
+        .await?
+        .iter()
+        .map(Into::into)
+        .collect();
     let category = sqlx::query!(
         r#"SELECT c.slug, c.names FROM media_items m JOIN albums a ON a.id = m.album_id
            JOIN categories c ON c.id = coalesce(m.category_id, CASE WHEN m.category_none THEN NULL ELSE a.default_category_id END)
@@ -242,6 +266,9 @@ pub async fn get_photo(
         },
         duration_ms: row.duration_ms,
         category,
+        tags,
+        downloads,
+        full_resolution,
         video,
         image,
         position: i64::try_from(index).unwrap_or(0) + 1,
@@ -254,16 +281,6 @@ pub async fn get_photo(
     }))
 }
 
-/// The wall-clock time where the photo was taken.
-fn local_time(at: OffsetDateTime, offset_minutes: Option<i16>) -> OffsetDateTime {
-    let offset = offset_minutes
-        .and_then(|m| UtcOffset::from_whole_seconds(i32::from(m) * 60).ok())
-        .unwrap_or(UtcOffset::UTC);
-    at.to_offset(offset)
-}
-
-#[cfg(test)]
-mod tests;
 /// Whether a download is ready, with its address.
 #[derive(Debug, Serialize, ToSchema)]
 pub struct DownloadState {
@@ -381,3 +398,13 @@ async fn check_required(
     ))))
 }
 
+/// The wall-clock time where the photo was taken.
+fn local_time(at: OffsetDateTime, offset_minutes: Option<i16>) -> OffsetDateTime {
+    let offset = offset_minutes
+        .and_then(|m| UtcOffset::from_whole_seconds(i32::from(m) * 60).ok())
+        .unwrap_or(UtcOffset::UTC);
+    at.to_offset(offset)
+}
+
+#[cfg(test)]
+mod tests;

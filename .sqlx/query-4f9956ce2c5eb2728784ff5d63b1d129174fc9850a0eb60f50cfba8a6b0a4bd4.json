@@ -1,0 +1,42 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT name AS \"name!\", storage_path FROM media_files f\n           JOIN media_items m ON m.id = f.item_id\n           WHERE f.item_id = $1 AND f.item_version = m.version AND f.generation = $2\n             AND (f.name = $3 || '/init.mp4' OR f.name LIKE $3 || '/seg-%')\n           ORDER BY f.name",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "name!",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "media_files",
+            "name": "name"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "storage_path",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "media_files",
+            "name": "storage_path"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Int4",
+        "Text"
+      ]
+    },
+    "nullable": [
+      true,
+      false
+    ]
+  },
+  "hash": "4f9956ce2c5eb2728784ff5d63b1d129174fc9850a0eb60f50cfba8a6b0a4bd4"
+}

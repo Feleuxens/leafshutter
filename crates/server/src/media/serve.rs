@@ -45,8 +45,6 @@ struct MediaFile {
     trashed: bool,
 }
 
-pub(crate) fn not_found() -> Response {
-    let mut response = StatusCode::NOT_FOUND.into_response();
 /// For media that needs the bot check: 403, which also stops hotlinking.
 pub(crate) fn check_required() -> Response {
     let mut response = StatusCode::FORBIDDEN.into_response();
@@ -56,6 +54,8 @@ pub(crate) fn check_required() -> Response {
     response
 }
 
+pub(crate) fn not_found() -> Response {
+    let mut response = StatusCode::NOT_FOUND.into_response();
     response
         .headers_mut()
         .insert("x-robots-tag", HeaderValue::from_static("noindex"));
@@ -189,6 +189,10 @@ async fn respond(
     let Some(found) = found else {
         return Ok(not_found());
     };
+    // Full resolution only where full-resolution downloads are allowed (#112).
+    if size == "full" && found.downloads != "full" {
+        return Ok(not_found());
+    }
 
     let access = Access {
         owner_id: found.owner_id,
@@ -198,6 +202,13 @@ async fn respond(
     };
     if !allowed(state, &access, headers).await? {
         return Ok(not_found());
+    }
+    // Above the preview size, the bot check comes first (#93).
+    let preview_size = state.settings.get(&crate::settings::PREVIEW_SIZE).await?;
+    if crate::check::size_needs_check(size, preview_size)
+        && !crate::check::passed(state, headers).await?
+    {
+        return Ok(check_required());
     }
     let file = StoredFile {
         id: found.file_id,
@@ -272,8 +283,49 @@ async fn respond_download(
             .iter()
             .any(|o| o.kind == kind)
     {
+        return Ok(not_found());
+    }
+    if !crate::check::passed(state, headers).await? {
         return Ok(check_required());
     }
+    let row = crate::albums::by_id(&state.db, found.album_id)
+        .await?
+        .context("the album is gone")?;
+    let policy = row.metadata_policy(&state.metadata_default().await?);
+    let Some(file) = dl::ready(&state.db, found.id, kind, &dl::key_for(kind, &policy)).await?
+    else {
+        return Ok(not_found());
+    };
+    let mime = match file.format.as_str() {
+        "jpeg" => "image/jpeg",
+        "png" => "image/png",
+        "webp" => "image/webp",
+        "avif" => "image/avif",
+        "heif" => "image/heic",
+        "tiff" => "image/tiff",
+        "mp4" => "video/mp4",
+        "mov" => "video/quicktime",
+        _ => "application/octet-stream",
+    };
+    let name = dl::file_name(
+        &found.album_title,
+        &found.title,
+        &found.short_id,
+        &file.format,
+    );
+    let stored = StoredFile {
+        id: file.id,
+        storage_path: file.storage_path,
+        byte_size: file.byte_size,
+    };
+    // Never in shared caches: the album's setting may change.
+    let mut response = deliver(state, &stored, mime, false, method, headers).await?;
+    response.headers_mut().insert(
+        header::CONTENT_DISPOSITION,
+        HeaderValue::from_str(&dl::disposition(&name))?,
+    );
+    Ok(response)
+}
 
 /// Who may load an item's files: its album's stored effective settings.
 #[derive(Debug, Clone)]

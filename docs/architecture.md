@@ -103,6 +103,12 @@ Media URLs look like `/media/{key}/{version}-{generation}/{size}.{format}`:
   its original.
 - **Generation:** increases when the derivatives are regenerated.
 
+Sizes are the long edge in pixels, `preview` for link previews, and `full`
+for the full-resolution version, which is never among the sizes browsers pick
+from and is served only in albums that allow full-resolution downloads.
+Downloads are `/media/{key}/{version}-{generation}/download/{kind}` (`original`,
+`jpeg`, `web`), sent as attachments with a readable name.
+
 HDR photos get a second JPEG per size with an ISO 21496-1 gain map, at
 `/media/{key}/{version}-{generation}/{size}-hdr.jpeg`. Pages offer it with
 `media="(dynamic-range: high)"`, so only HDR displays load it. Admins can turn
@@ -236,12 +242,6 @@ pages (`/c/{slug}`), the public category list and the start page's category
 filter cross albums, so they contain photos from effectively public albums
 only, never behind a password or in the trash (`crates/server/src/categories.rs`).
 
-## Storage
-
-Media is stored through a storage interface. Local disk is the default; other
-backends (S3-compatible) can be added later and chosen per user.
-
-- **Originals** keep their image data unchanged. Only two things rewrite an
 ## Tags
 
 Tags describe what's in a photo. Editors add and remove them on a selection
@@ -259,6 +259,12 @@ Camera and lens tags** is on. Tag pages (`/t/{slug}`) cross albums like
 category pages: photos from effectively public albums only
 (`crates/server/src/tags.rs`).
 
+## Storage
+
+Media is stored through a storage interface. Local disk is the default; other
+backends (S3-compatible) can be added later and chosen per user.
+
+- **Originals** keep their image data unchanged. Only two things rewrite an
   original: replacing the photo (overwrites it and increments its version) and
   removing metadata on request (deletes tags without re-encoding).
   Photographers can remove metadata already during upload, before the original

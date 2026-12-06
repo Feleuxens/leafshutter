@@ -67,6 +67,14 @@ const share =
   share={share}
 >
   <main id="main">
-    <PhotoView client:idle photo={photo} albumTitle={album.title} links={links} lang={lang} />
+    <PhotoView
+      client:idle
+      photo={photo}
+      albumTitle={album.title}
+      links={links}
+      lang={lang}
+      album={album.id}
+      secret={param.secret}
+    />
   </main>
 </BaseLayout>

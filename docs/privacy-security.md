@@ -137,6 +137,25 @@ never carries an unlisted album's secret.
   JPEG with the gain map converted to ISO 21496-1. It is offered next to the
   original, never instead of it. It is a derivative: it carries only the
   colour profile, HDR data and copyright metadata, like web-size downloads.
+- The original download keeps only the fields the album shows, plus what the
+  image needs to look right and copyright (the same rules as removing
+  "everything" from an original); the result is checked like a removal. It is
+  stored per policy, so a changed policy makes a new file. Capture date and
+  time are one timestamp in the file: they stay only when the album shows
+  both. Videos' header times are set to zero when they don't. MKV and WebM
+  originals aren't offered.
+- Downloaded JPEGs of HDR photos (web size, and the full-size JPEG of HEIC
+  originals) get an SDR image adapted to the HDR version: in linear light,
+  the brightest channel goes through a curve that leaves everything up to
+  0.8 alone and rolls brighter values off into white, every channel scaled
+  alike to keep hues, and the gain map is recalculated so HDR displays show
+  the same picture (`crates/server/src/media/hdr.rs`, `adapted`).
+- Web-size videos are the largest rendition up to 1080p, remuxed from its
+  segments into one MP4 without metadata.
+- File names are the album's and the photo's title.
+- Very large photos can be loaded in full resolution in the photo view, only
+  in albums that allow full-resolution downloads (anyone who can view the
+  file can save it). That file is a derivative like the others.
 - Photographers can also remove metadata from the stored originals, on upload
   (for the whole batch, with a site default in **Settings → Privacy**) or
   later (for a selection in the album). Removed fields are deleted from the
@@ -183,7 +202,7 @@ metadata, and stay.
 ## Search engines and crawlers
 
 - Each album has an "allow search engines" setting, with a site-wide default
-  (off).
+  (off). Only public albums without a password are ever indexed.
 - Allowed crawlers (Google, Bing, each switchable) are recognized by their
   **published IP ranges**, which the worker downloads once a day, and only
   while some album may be indexed. A user agent alone proves nothing
@@ -196,6 +215,8 @@ metadata, and stay.
   always `noindex`. The overview may be indexed when the site's default allows
   search engines.
 - `robots.txt` excludes known AI crawlers by default, including `Google-Extended`.
+  `sitemap.xml` lists the overview (when allowed) and the albums that may be
+  indexed, nothing else.
 
 ## Bot protection
 
@@ -233,8 +254,6 @@ server logs once when it sees forwarded headers. Password pages and the
 removal form will be limited when they exist.
 
 ## Counters
-  `sitemap.xml` lists the overview (when allowed) and the albums that may be
-  indexed, nothing else.
 
 - Views, downloads and share-button uses are counted on the server.
 - No cookies, no stored IP addresses, no identifiers. Repeated views within a

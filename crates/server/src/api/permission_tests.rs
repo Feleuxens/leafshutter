@@ -41,8 +41,6 @@ const PUBLIC_ROUTES: &[(&str, &str)] = &[
     ("POST", "/api/v1/password-resets/{token}"),
     // Public albums decide; tested in profile/tests.rs.
     ("GET", "/api/v1/users/{username}"),
-    // "Forgot password": the same answer for everyone; tested in email/tests.rs.
-    ("GET", "/api/v1/auth/forgot-password"),
     // Public albums and the metadata policy decide; tested in tags/tests.rs.
     ("GET", "/api/v1/tags/{slug}"),
     ("GET", "/api/v1/tags/{slug}/media"),
@@ -53,6 +51,8 @@ const PUBLIC_ROUTES: &[(&str, &str)] = &[
     ("POST", "/api/v1/check"),
     // The search scope decides who finds what; tested in search/tests.rs.
     ("GET", "/api/v1/search"),
+    // "Forgot password": the same answer for everyone; tested in email/tests.rs.
+    ("GET", "/api/v1/auth/forgot-password"),
     ("POST", "/api/v1/auth/forgot-password"),
 ];
 
@@ -73,6 +73,10 @@ type Case = (
 fn viewer_invite() -> Option<Value> {
     Some(json!({ "role": "viewer" }))
 }
+fn merge_into() -> Option<Value> {
+    Some(json!({ "into": "other" }))
+}
+
 fn empty_object() -> Option<Value> {
     Some(json!({}))
 }
@@ -83,10 +87,6 @@ fn no_body() -> Option<Value> {
 
 fn empty_media_batch() -> Option<Value> {
     Some(json!({ "items": [], "changes": {} }))
-}
-
-fn merge_into() -> Option<Value> {
-    Some(json!({ "into": "other" }))
 }
 
 fn default_poster() -> Option<Value> {
@@ -550,18 +550,6 @@ const PRIVATE_ROUTES: &[Case] = &[
         ],
     ),
     (
-        "PUT /api/v1/admin/categories/order",
-        "/api/v1/admin/categories/order",
-        "PUT",
-        no_categories,
-        [UNAUTHORIZED, FORBIDDEN, FORBIDDEN, S::OK, S::OK],
-    ),
-    (
-        "GET /api/v1/admin/import",
-        "/api/v1/admin/import",
-        "GET",
-        no_body,
-    (
         "GET /api/v1/admin/tags",
         "/api/v1/admin/tags",
         "GET",
@@ -607,6 +595,18 @@ const PRIVATE_ROUTES: &[Case] = &[
             S::NOT_FOUND,
         ],
     ),
+    (
+        "PUT /api/v1/admin/categories/order",
+        "/api/v1/admin/categories/order",
+        "PUT",
+        no_categories,
+        [UNAUTHORIZED, FORBIDDEN, FORBIDDEN, S::OK, S::OK],
+    ),
+    (
+        "GET /api/v1/admin/import",
+        "/api/v1/admin/import",
+        "GET",
+        no_body,
         [UNAUTHORIZED, FORBIDDEN, FORBIDDEN, S::OK, S::OK],
     ),
     (

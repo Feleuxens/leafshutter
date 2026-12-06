@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "DELETE FROM media_item_tags mt USING tags t\n             WHERE t.id = mt.tag_id AND mt.item_id = $1 AND t.kind <> 'manual'\n               AND NOT (mt.tag_id = ANY($2))",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "UuidArray"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "68181dee3e81facdd34f2121cd7a5fffeaa5b7100080956de5a2f070e288dda5"
+}

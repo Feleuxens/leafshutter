@@ -93,10 +93,10 @@ export function AlbumSettings({
   // the path as loaded; after a move it is unknown until the page reloads.
   const samePath = values.parent === initial.parent && saved.parent === initial.parent;
   const inherited = samePath && RANK[effective] > RANK[values.visibility] ? effective : null;
+  const origin = (publicUrl ?? window.location.origin).replace(/\/+$/, '');
   const link = secret ? `${origin}/a/${saved.slug}~${secret}` : null;
 
   async function save(event: FormEvent) {
-  const origin = (publicUrl ?? window.location.origin).replace(/\/+$/, '');
     event.preventDefault();
     if (!values.title.trim()) {
       setStatus({ kind: 'error', text: tr('admin.newAlbum.titleRequired') });

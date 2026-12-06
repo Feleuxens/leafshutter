@@ -11,6 +11,8 @@ import { categoryName } from '../../lib/categories';
 import { copyrightLine, metadataRows } from '../../lib/photo';
 import { LineIcon } from '../ui/LineIcon';
 import { Picture } from '../ui/Picture';
+import { DownloadMenu } from './DownloadMenu';
+import { FullResolution } from './FullResolution';
 import { ShareButton } from './ShareButton';
 import { VideoPlayer } from './VideoPlayer';
 
@@ -28,11 +30,11 @@ interface Props {
   albumTitle: string;
   links: PhotoLinks;
   lang: Language;
-  /** In the overlay: handlers instead of following the links. */
-  onClose?: () => void;
   /** The album's short ID and unlisted secret, for downloads. */
   album: string;
   secret?: string;
+  /** In the overlay: handlers instead of following the links. */
+  onClose?: () => void;
   onPrevious?: () => void;
   onNext?: () => void;
 }
@@ -53,6 +55,12 @@ export function PhotoView({
   onNext,
 }: Props) {
   const [details, setDetails] = useState(false);
+  const [full, setFull] = useState(false);
+  const megabytes = photo.full_resolution
+    ? new Intl.NumberFormat(lang, { maximumFractionDigits: 1 }).format(
+        photo.full_resolution.bytes / 1e6,
+      )
+    : '';
   const touch = useRef<{ x: number; y: number } | null>(null);
   const hdr = photo.image?.sources.some((s) => s.hdr) ?? false;
   const rows = metadataRows(photo, lang);
@@ -273,8 +281,25 @@ export function PhotoView({
             </ul>
           )}
         </div>
+        {photo.full_resolution && (
+          <button
+            type="button"
+            className="ls-button ls-button--secondary ls-photo-full"
+            onClick={() => setFull(true)}
+          >
+            {t(lang, 'full.load', { size: `${megabytes} MB` })}
+          </button>
+        )}
         {copyright && <p className="ls-photo-copyright">{copyright}</p>}
       </aside>
+      {full && photo.full_resolution && (
+        <FullResolution
+          lang={lang}
+          full={photo.full_resolution}
+          alt={photo.alt}
+          onClose={() => setFull(false)}
+        />
+      )}
     </div>
   );
 }

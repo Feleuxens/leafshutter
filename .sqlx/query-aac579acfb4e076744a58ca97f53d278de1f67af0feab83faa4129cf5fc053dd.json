@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "DELETE FROM crawler_ranges WHERE engine = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "aac579acfb4e076744a58ca97f53d278de1f67af0feab83faa4129cf5fc053dd"
+}

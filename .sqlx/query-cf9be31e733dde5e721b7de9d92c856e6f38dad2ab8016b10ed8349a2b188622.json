@@ -1,0 +1,23 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT greatest(f.width, f.height) AS \"edge!\" FROM media_files f\n           JOIN media_items m ON m.id = f.item_id\n           WHERE f.item_id = $1 AND f.role = 'derivative' AND f.format = 'jpeg' AND NOT f.is_hdr\n             AND f.size ~ '^[0-9]+$' AND f.item_version = m.version AND f.generation = m.generation\n             AND f.width IS NOT NULL AND f.height IS NOT NULL\n           ORDER BY 1 DESC LIMIT 1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "edge!",
+        "type_info": "Int4",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "cf9be31e733dde5e721b7de9d92c856e6f38dad2ab8016b10ed8349a2b188622"
+}

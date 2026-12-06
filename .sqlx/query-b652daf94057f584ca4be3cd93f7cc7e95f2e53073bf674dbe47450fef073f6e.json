@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO media_item_tags (item_id, tag_id) SELECT $1, unnest($2::uuid[])\n             ON CONFLICT DO NOTHING",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "UuidArray"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "b652daf94057f584ca4be3cd93f7cc7e95f2e53073bf674dbe47450fef073f6e"
+}

@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT f.id, f.storage_path FROM media_files f JOIN media_items m ON m.id = f.item_id\n         WHERE f.item_id = $1 AND f.role = 'original' AND f.item_version < m.version",
+  "query": "SELECT f.id, f.storage_path FROM media_files f JOIN media_items m ON m.id = f.item_id\n         WHERE f.item_id = $1 AND f.role IN ('original', 'download') AND f.item_version < m.version",
   "describe": {
     "columns": [
       {
@@ -36,5 +36,5 @@
       false
     ]
   },
-  "hash": "da535e2a5cf5f344d4e4fed91fe62ecdc826c140b5814984a0ce31ff08404599"
+  "hash": "ef97d3dce2a6cd50eacad381f4d2b5cc2bdd45c3bbec6f584136ce967e21910b"
 }

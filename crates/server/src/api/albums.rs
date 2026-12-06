@@ -307,44 +307,6 @@ pub(super) async fn open_album(
     })
 }
 
-/// Loads an album for a change: 404 unless the user may know it exists, 403
-/// unless they may make the change.
-pub(crate) async fn album_for(
-    state: &AppState,
-    user: &SessionUser,
-    short_id: &str,
-    action: AlbumAction,
-) -> Result<Opened, ApiError> {
-    let (row, path, effective) = load(state, short_id).await?;
-    let actor = user.actor()?;
-    match check_album(Some(&actor), action, &facts(&row, &effective)) {
-        Decision::Allow => Ok(Opened {
-            row,
-            path,
-            effective,
-            can_edit: true,
-        }),
-        denied => Err(denied.into()),
-    }
-}
-
-async fn respond(state: &AppState, row: &AlbumRow, can_edit: bool) -> Result<Album, ApiError> {
-    let stats = albums::stats(&state.db, &[row.id], state.hdr_delivery().await?).await?;
-    let site_metadata = state.metadata_default().await?;
-    Ok(album_response(
-        row,
-        stats.get(&row.id),
-        can_edit,
-        &site_metadata,
-    ))
-}
-
-fn check_title(title: &str) -> Result<String, ApiError> {
-    let title = title.trim();
-    if title.is_empty() || title.chars().count() > 200 {
-        return Err(ApiError::Invalid("title: use 1 to 200 characters".into()));
-    }
-    Ok(title.to_owned())
 /// Whether search engines may index the album's page.
 pub(crate) async fn indexable(state: &AppState, row: &AlbumRow) -> Result<bool, ApiError> {
     Ok(crate::crawlers::indexable(
@@ -402,6 +364,44 @@ pub(super) async fn require_check(
     Err(ApiError::CheckRequired(preview))
 }
 
+/// Loads an album for a change: 404 unless the user may know it exists, 403
+/// unless they may make the change.
+pub(crate) async fn album_for(
+    state: &AppState,
+    user: &SessionUser,
+    short_id: &str,
+    action: AlbumAction,
+) -> Result<Opened, ApiError> {
+    let (row, path, effective) = load(state, short_id).await?;
+    let actor = user.actor()?;
+    match check_album(Some(&actor), action, &facts(&row, &effective)) {
+        Decision::Allow => Ok(Opened {
+            row,
+            path,
+            effective,
+            can_edit: true,
+        }),
+        denied => Err(denied.into()),
+    }
+}
+
+async fn respond(state: &AppState, row: &AlbumRow, can_edit: bool) -> Result<Album, ApiError> {
+    let stats = albums::stats(&state.db, &[row.id], state.hdr_delivery().await?).await?;
+    let site_metadata = state.metadata_default().await?;
+    Ok(album_response(
+        row,
+        stats.get(&row.id),
+        can_edit,
+        &site_metadata,
+    ))
+}
+
+fn check_title(title: &str) -> Result<String, ApiError> {
+    let title = title.trim();
+    if title.is_empty() || title.chars().count() > 200 {
+        return Err(ApiError::Invalid("title: use 1 to 200 characters".into()));
+    }
+    Ok(title.to_owned())
 }
 
 fn check_description(description: &str) -> Result<(), ApiError> {
@@ -585,9 +585,12 @@ pub async fn get_album(
     MaybeUser(user): MaybeUser,
     Path(id): Path<String>,
     Query(query): Query<AlbumQuery>,
+    ClientIp(ip): ClientIp,
+    headers: axum::http::HeaderMap,
 ) -> Result<Json<AlbumDetail>, ApiError> {
     let secret = query.secret.as_deref();
     let opened = open_album(&state, user.as_ref(), &id, secret).await?;
+    require_check(&state, &headers, user.as_ref(), ip, &opened).await?;
     let actor = user.as_ref().map(SessionUser::actor).transpose()?;
     let viewer = viewer(actor.as_ref());
     let presented = secret.and_then(|s| Secret::parse(s).ok());
@@ -623,12 +626,9 @@ pub async fn get_album(
     // may open. Unlisted children never appear.
     let children = albums::children(&state.db, opened.row.id).await?;
     let child_effective = albums::effective_with(&opened.path, &children);
-    ClientIp(ip): ClientIp,
-    headers: axum::http::HeaderMap,
     let listed: Vec<AlbumRow> = children
         .into_iter()
         .filter(|row| {
-    require_check(&state, &headers, user.as_ref(), ip, &opened).await?;
             let child = ChildAlbum {
                 id: row.id,
                 visibility: albums::parse_visibility(&row.visibility),
@@ -1549,6 +1549,9 @@ pub struct AlbumItem {
     /// The photo has its own choice, a category or none, instead of its
     /// album's default. Only for those who may change the album.
     pub category_set: Option<bool>,
+    /// Every tag, camera and lens included. Only for those who may change
+    /// the album.
+    pub tags: Option<Vec<super::tags::Tag>>,
     /// For videos, the poster frame.
     pub image: Option<crate::media::images::Image>,
 }
@@ -1573,9 +1576,12 @@ pub async fn list_album_media(
     Path(id): Path<String>,
     Query(query): Query<AlbumQuery>,
     Query(page): Query<PageQuery>,
+    ClientIp(ip): ClientIp,
+    headers: axum::http::HeaderMap,
 ) -> Result<([(&'static str, String); 1], Json<Vec<AlbumItem>>), ApiError> {
     let page = page.page();
     let album = open_album(&state, user.as_ref(), &id, query.secret.as_deref()).await?;
+    require_check(&state, &headers, user.as_ref(), ip, &album).await?;
     let total = sqlx::query_scalar!(
         r#"SELECT count(*) AS "count!" FROM media_items
            WHERE album_id = $1 AND trashed_at IS NULL AND ($2 OR processed_at IS NOT NULL)"#,
@@ -1612,6 +1618,11 @@ pub async fn list_album_media(
     // Visitors get the exact capture time only when the album shows both
     // date and time.
     let policy = album.row.metadata_policy(&state.metadata_default().await?);
+    let mut tags = if album.can_edit {
+        crate::tags::on_items(&state.db, &ids).await?
+    } else {
+        Default::default()
+    };
     let shows_capture = album.can_edit
         || (policy.shows(MetadataField::CaptureDate) && policy.shows(MetadataField::CaptureTime));
     Ok((
@@ -1626,29 +1637,13 @@ pub async fn list_album_media(
                     filename: album.can_edit.then_some(r.original_filename),
                     captured_at: r.captured_at.filter(|_| shows_capture),
                     processed: r.processed,
-    ClientIp(ip): ClientIp,
-    headers: axum::http::HeaderMap,
                     color_space: r.color_space.filter(|_| album.can_edit),
                     hdr: r.hdr,
                     hdr_enabled: album.can_edit.then_some(r.hdr_enabled),
-    require_check(&state, &headers, user.as_ref(), ip, &album).await?;
                     duration_ms: r.duration_ms,
                     poster_time_ms: r.poster_time_ms.filter(|_| album.can_edit),
                     category: r.category,
                     category_set: album.can_edit.then_some(r.category_set),
-                })
-                .collect(),
-        ),
-    ))
-}
-    /// Every tag, camera and lens included. Only for those who may change
-    /// the album.
-    pub tags: Option<Vec<super::tags::Tag>>,
-    let mut tags = if album.can_edit {
-        crate::tags::on_items(&state.db, &ids).await?
-    } else {
-        Default::default()
-    };
                     tags: album.can_edit.then(|| {
                         tags.remove(&r.id)
                             .unwrap_or_default()
@@ -1656,3 +1651,8 @@ pub async fn list_album_media(
                             .map(Into::into)
                             .collect()
                     }),
+                })
+                .collect(),
+        ),
+    ))
+}

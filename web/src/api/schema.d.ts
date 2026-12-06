@@ -1148,27 +1148,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/invites/{token}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** What an invite link is good for. Answers 404 for unknown tokens. */
-        get: operations["invite_state"];
-        put?: never;
-        /** Creates the account an invite was made for; the link stops working. */
-        post: operations["accept_invite"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/media/batch": {
-        parameters: {
-            query?: never;
     "/api/v1/check": {
         parameters: {
             query?: never;
@@ -1190,6 +1169,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/invites/{token}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** What an invite link is good for. Answers 404 for unknown tokens. */
+        get: operations["invite_state"];
+        put?: never;
+        /** Creates the account an invite was made for; the link stops working. */
+        post: operations["accept_invite"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/media/batch": {
+        parameters: {
+            query?: never;
             header?: never;
             path?: never;
             cookie?: never;
@@ -1361,6 +1361,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/search": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Albums and photos matching a search. Visitors who aren't signed in find
+         *     public content only; signed-in users also find their own albums, and
+         *     admins every private album. Other users' unlisted albums never appear.
+         */
+        get: operations["search"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/site": {
         parameters: {
             query?: never;
@@ -1398,12 +1419,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/uploads/{id}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-    "/api/v1/search": {
+    "/api/v1/tags/{slug}": {
         parameters: {
             query?: never;
             header?: never;
@@ -1411,11 +1427,10 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Albums and photos matching a search. Visitors who aren't signed in find
-         *     public content only; signed-in users also find their own albums, and
-         *     admins every private album. Other users' unlisted albums never appear.
+         * One tag. Answers 404 for an unknown slug and for a tag without photos
+         *     visitors may see, so its page shows nothing private exists.
          */
-        get: operations["search"];
+        get: operations["get_tag"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1424,6 +1439,45 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/tags/{slug}/media": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** A tag's photos and videos from public albums, newest first. */
+        get: operations["list_tag_media"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/uploads/defaults": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The uploader's defaults, for those who may upload. */
+        get: operations["upload_defaults"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/uploads/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
             cookie?: never;
         };
         /**
@@ -1481,6 +1535,8 @@ export interface components {
             /** @description Slug of the category its photos have unless set otherwise. */
             default_category?: string | null;
             description: string;
+            /** @description What visitors may download. */
+            downloads: components["schemas"]["DownloadSetting"];
             effective?: components["schemas"]["VisibilityLevel"] | null;
             /** @description `YYYY-MM-DD`. */
             event_date?: string | null;
@@ -1501,6 +1557,11 @@ export interface components {
             parent?: string | null;
             /** Format: int64 */
             photo_count: number;
+            /**
+             * @description The album's own choice for search engines; null: the site's
+             *     default. Only for those who may change the album.
+             */
+            search_engines?: boolean | null;
             /** @description Used in page URLs: `/a/{slug}`. */
             slug: string;
             sort_order: components["schemas"]["SortOrder"];
@@ -1523,6 +1584,7 @@ export interface components {
              */
             default_category?: string | null;
             description?: string | null;
+            downloads?: components["schemas"]["DownloadSetting"] | null;
             /** @description `YYYY-MM-DD`, or null for none. */
             event_date?: string | null;
             /**
@@ -1531,12 +1593,15 @@ export interface components {
              *     their own choice, at once.
              */
             metadata_shown?: components["schemas"]["MetadataFieldName"][] | null;
+            /**
+             * @description Whether search engines may index the album, or null for the site's
+             *     default. Only public albums without a password are ever indexed.
+             */
+            search_engines?: boolean | null;
             /** @description A new URL slug. The old URL keeps working and redirects here. */
             slug?: string | null;
             sort_order?: components["schemas"]["SortOrder"] | null;
             /** @description IANA time zone name, or null for the site default. */
-            /** @description What visitors may download. */
-            downloads: components["schemas"]["DownloadSetting"];
             time_zone?: string | null;
             title?: string | null;
         };
@@ -1584,12 +1649,6 @@ export interface components {
              */
             duration_ms?: number | null;
             /** @description The uploaded file's name. Only for those who may change the album. */
-            downloads?: components["schemas"]["DownloadSetting"] | null;
-            /**
-             * @description The album's own choice for search engines; null: the site's
-             *     default. Only for those who may change the album.
-             */
-            search_engines?: boolean | null;
             filename?: string | null;
             /** @description The photo has HDR data (a gain map, PQ or HLG). */
             hdr: boolean;
@@ -1611,6 +1670,11 @@ export interface components {
             poster_time_ms?: number | null;
             /** @description Derivatives exist; until then there is no image. */
             processed: boolean;
+            /**
+             * @description Every tag, camera and lens included. Only for those who may change
+             *     the album.
+             */
+            tags?: components["schemas"]["Tag"][] | null;
             title: string;
         };
         /** @description The metadata an album shows, for those who may change it. */
@@ -1621,11 +1685,6 @@ export interface components {
              */
             inherited: components["schemas"]["MetadataFieldName"][];
             /** @description The album's own choice; null: the same as `inherited`. */
-            /**
-             * @description Whether search engines may index the album, or null for the site's
-             *     default. Only public albums without a password are ever indexed.
-             */
-            search_engines?: boolean | null;
             own?: components["schemas"]["MetadataFieldName"][] | null;
         };
         BrandingAsset: {
@@ -1682,9 +1741,31 @@ export interface components {
             /** @description Every category's slug, in the new order. */
             slugs: string[];
         };
+        /** @description A challenge, as the browser receives it. */
+        Challenge: {
+            /** @description Always `SHA-256`. */
+            algorithm: string;
+            /** @description SHA-256 of `salt` followed by the secret number, in hex. */
+            challenge: string;
+            /**
+             * Format: int64
+             * @description The largest number to try.
+             */
+            maxnumber: number;
+            /** @description Random, with `?expires=` and a Unix time. */
+            salt: string;
+            /** @description HMAC of `challenge`, in hex. */
+            signature: string;
+        };
         ChangePassword: {
             current_password: string;
             new_password: string;
+        };
+        /** @description The link preview of a page behind the bot check. */
+        CheckPreview: {
+            description: string;
+            image?: components["schemas"]["ImageSource"] | null;
+            title: string;
         };
         Copyright: {
             creator?: string | null;
@@ -1705,6 +1786,17 @@ export interface components {
             light: {
                 [key: string]: string;
             };
+        };
+        /**
+         * @description What visitors may download from an album.
+         * @enum {string}
+         */
+        DownloadSetting: "off" | "web" | "full";
+        /** @description Whether a download is ready, with its address. */
+        DownloadState: {
+            /** @description The file is made; `url` loads it. */
+            ready: boolean;
+            url?: string | null;
         };
         /** @description Whether email works, for the admin area. */
         EmailStatus: {
@@ -1732,6 +1824,7 @@ export interface components {
             params?: {
                 [key: string]: string;
             };
+            preview?: components["schemas"]["CheckPreview"] | null;
         };
         /** @description A background job that ran out of attempts. */
         FailedJob: {
@@ -1750,11 +1843,20 @@ export interface components {
             /** @description `en` or `de`: the language of the page, and so of the email. */
             language?: string | null;
         };
+        /** @description A photo in full resolution (#112): loaded only on request. */
+        FullImage: {
             /**
-             * @description Every tag, camera and lens included. Only for those who may change
-             *     the album.
+             * Format: int64
+             * @description Size of the JPEG in bytes, so phones can show it before loading.
              */
-            tags?: components["schemas"]["Tag"][] | null;
+            bytes: number;
+            /** Format: int32 */
+            height: number;
+            /** @description AVIF and JPEG, and the gain-map JPEG for HDR displays. */
+            sources: components["schemas"]["ImageSource"][];
+            /** Format: int32 */
+            width: number;
+        };
         HandOver: {
             /** @description Username of the admin who becomes the owner. */
             username: string;
@@ -1787,17 +1889,6 @@ export interface components {
             size: string;
             url: string;
             /**
-        /**
-         * @description What visitors may download from an album.
-         * @enum {string}
-         */
-        DownloadSetting: "off" | "web" | "full";
-        /** @description Whether a download is ready, with its address. */
-        DownloadState: {
-            /** @description The file is made; `url` loads it. */
-            ready: boolean;
-            url?: string | null;
-        };
              * Format: int32
              * @description Width in pixels.
              */
@@ -1810,12 +1901,6 @@ export interface components {
              * @description Time the import has run so far, pauses left out, in seconds.
              */
             active_seconds: number;
-        /** @description The link preview of a page behind the bot check. */
-        CheckPreview: {
-            description: string;
-            image?: components["schemas"]["ImageSource"] | null;
-            title: string;
-        };
             /**
              * Format: double
              * @description Time spent copying, in seconds.
@@ -1873,7 +1958,6 @@ export interface components {
             /** @description Display name of the admin who made it. */
             created_by?: string | null;
             /** Format: date-time */
-            preview?: components["schemas"]["CheckPreview"] | null;
             expires_at: string;
             /** Format: uuid */
             id: string;
@@ -1918,6 +2002,11 @@ export interface components {
             /** @description Its title, else its file name. */
             name: string;
         };
+        /**
+         * @description What a download is.
+         * @enum {string}
+         */
+        Kind: "original" | "jpeg" | "web";
         /** @description Time totals of one kind of file. */
         KindStats: {
             /**
@@ -2002,11 +2091,6 @@ export interface components {
             photo_layout: string;
             /**
              * @description The profile circle at the top right, for visitors who aren't logged
-        /**
-         * @description What a download is.
-         * @enum {string}
-         */
-        Kind: "original" | "jpeg" | "web";
              *     in. Logged-in users always see theirs.
              * @default true
              */
@@ -2035,6 +2119,19 @@ export interface components {
             /** @description For a reset link: whose password it resets. */
             username?: string | null;
         };
+        /** @description A photo or video in a list across albums (tag pages, search). */
+        ListedPhoto: {
+            /** @description The album's slug. */
+            album: string;
+            /** Format: int32 */
+            duration_ms?: number | null;
+            /** @description Short ID; the photo page is `/a/{album}/{id}`. */
+            id: string;
+            image?: components["schemas"]["Image"] | null;
+            /** @description `image` or `video`. */
+            kind: string;
+            title: string;
+        };
         /** @description A category in the admin area. */
         ManagedCategory: {
             /** @description Short ID of the chosen cover photo. */
@@ -2054,6 +2151,17 @@ export interface components {
             position: number;
             slug: string;
         };
+        /** @description A tag in the admin area, with every photo counted. */
+        ManagedTag: {
+            kind: components["schemas"]["TagKindName"];
+            name: string;
+            /**
+             * Format: int64
+             * @description Photos and videos with this tag, whatever their album's visibility.
+             */
+            photos: number;
+            slug: string;
+        };
         MediaBatch: {
             changes: components["schemas"]["MediaChanges"];
             /** @description Short IDs of the photos and videos. */
@@ -2064,6 +2172,8 @@ export interface components {
          *     item's own value.
          */
         MediaChanges: {
+            /** @description Tags to add, by name; a name no tag has yet makes a new tag. */
+            add_tags?: string[];
             /** @description Short ID of the album to move them to. */
             album?: string | null;
             /**
@@ -2082,6 +2192,11 @@ export interface components {
              *     Runs in the background; it can't be undone.
              */
             remove_metadata?: components["schemas"]["RemovalGroup"][];
+            /**
+             * @description Tags to take off, by slug. Only tags editors added: camera and lens
+             *     tags follow the metadata.
+             */
+            remove_tags?: string[];
             title?: string | null;
             /** @description Move them to the trash. */
             trash?: boolean;
@@ -2169,6 +2284,16 @@ export interface components {
             /** @description The old link, as a path (`/album/43n`) or the old site's full URL. */
             path: string;
         };
+        /** @description What a download offers, for the download menu. */
+        Offer: {
+            /** @description The file format: `jpeg`, `heif`, `png`, `mp4`, `mov` and so on. */
+            format: string;
+            /** Format: int32 */
+            height?: number | null;
+            kind: components["schemas"]["Kind"];
+            /** Format: int32 */
+            width?: number | null;
+        };
         /** @description What the Status section shows. */
         Overview: {
             /**
@@ -2201,30 +2326,20 @@ export interface components {
             /** @description The text for screen readers: alt text, otherwise title, otherwise empty. */
             alt: string;
             /** @description Local capture date where it was taken, `YYYY-MM-DD`, when shown. */
-        /** @description A photo or video in a list across albums (tag pages, search). */
-        ListedPhoto: {
-            /** @description The album's slug. */
-            album: string;
-            /** Format: int32 */
-            duration_ms?: number | null;
-            /** @description Short ID; the photo page is `/a/{album}/{id}`. */
-            id: string;
-            image?: components["schemas"]["Image"] | null;
-            /** @description `image` or `video`. */
-            kind: string;
-            title: string;
-        };
             captured_date?: string | null;
             /** @description Local capture time, `HH:MM`, when shown. */
             captured_time?: string | null;
             category?: components["schemas"]["PhotoCategory"] | null;
             copyright: components["schemas"]["Copyright"];
             description: string;
+            /** @description What visitors may download, as the album allows; empty for none. */
+            downloads: components["schemas"]["Offer"][];
             /**
              * Format: int32
              * @description Videos: length in milliseconds.
              */
             duration_ms?: number | null;
+            full_resolution?: components["schemas"]["FullImage"] | null;
             /** @description Short ID used in API paths and page URLs. */
             id: string;
             image?: components["schemas"]["Image"] | null;
@@ -2239,6 +2354,11 @@ export interface components {
             position: number;
             /** @description Short IDs of the neighbours in the album's order. */
             previous?: string | null;
+            /**
+             * @description Its tags: editors' first, then camera and lens where the album's
+             *     metadata policy shows them.
+             */
+            tags: components["schemas"]["Tag"][];
             title: string;
             /** Format: int64 */
             total: number;
@@ -2267,39 +2387,16 @@ export interface components {
              */
             exposure_seconds?: number | null;
             /** Format: double */
-        /** @description A tag in the admin area, with every photo counted. */
-        ManagedTag: {
-            kind: components["schemas"]["TagKindName"];
-            name: string;
-            /**
-             * Format: int64
-             * @description Photos and videos with this tag, whatever their album's visibility.
-             */
-            photos: number;
-            slug: string;
-        };
             focal_length_mm?: number | null;
             /** Format: int32 */
             iso?: number | null;
             /**
              * Format: double
              * @description Shown only when the policy allows the GPS position.
-        /** @description What a download offers, for the download menu. */
-        Offer: {
-            /** @description The file format: `jpeg`, `heif`, `png`, `mp4`, `mov` and so on. */
-            format: string;
-            /** Format: int32 */
-            height?: number | null;
-            kind: components["schemas"]["Kind"];
-            /** Format: int32 */
-            width?: number | null;
-        };
              */
             latitude?: number | null;
             lens?: string | null;
             lens_serial?: string | null;
-            /** @description Tags to add, by name; a name no tag has yet makes a new tag. */
-            add_tags?: string[];
             /** Format: double */
             longitude?: number | null;
             software?: string | null;
@@ -2318,11 +2415,6 @@ export interface components {
             /** @description Why the last avatar upload couldn't be used. */
             avatar_error?: string | null;
             /** @description An uploaded avatar is waiting for the worker. */
-            /**
-             * @description Tags to take off, by slug. Only tags editors added: camera and lens
-             *     tags follow the metadata.
-             */
-            remove_tags?: string[];
             avatar_processing: boolean;
             bio: string;
             display_name: string;
@@ -2332,8 +2424,6 @@ export interface components {
         };
         ProfileChanges: {
             /** @description Up to 500 characters. */
-            /** @description What visitors may download, as the album allows; empty for none. */
-            downloads: components["schemas"]["Offer"][];
             bio?: string | null;
             current_password?: string | null;
             display_name?: string | null;
@@ -2354,6 +2444,17 @@ export interface components {
             redirect: boolean;
             username: string;
             website?: string | null;
+        };
+        /** @description A tag as visitors see it: only with photos from public albums. */
+        PublicTag: {
+            kind: components["schemas"]["TagKindName"];
+            name: string;
+            /**
+             * Format: int64
+             * @description Photos and videos from public albums with this tag.
+             */
+            photos: number;
+            slug: string;
         };
         Readiness: {
             status: components["schemas"]["ReadinessStatus"];
@@ -2414,6 +2515,17 @@ export interface components {
             redirect: boolean;
             /** @description The album's current slug. */
             slug: string;
+        };
+        SearchResults: {
+            /** @description Matching albums, best first; on the first page only. */
+            albums: components["schemas"]["Album"][];
+            /**
+             * Format: int64
+             * @description All matching photos and videos, for "load more".
+             */
+            photo_total: number;
+            /** @description Matching photos and videos, best first. */
+            photos: components["schemas"]["ListedPhoto"][];
         };
         SecretLink: {
             /** @description The link was also sent by email. */
@@ -2482,11 +2594,6 @@ export interface components {
         Setting: {
             default?: Record<string, never> | null;
             description: string;
-            /**
-             * @description Its tags: editors' first, then camera and lens where the album's
-             *     metadata policy shows them.
-             */
-            tags: components["schemas"]["Tag"][];
             /** @description A value is stored (for secrets: one is set). */
             is_set: boolean;
             key: string;
@@ -2507,6 +2614,8 @@ export interface components {
             password: string;
         };
         SiteInfo: {
+            /** @description robots.txt asks AI crawlers to stay away. */
+            block_ai_crawlers: boolean;
             /** @description The footer's copyright line, and the fallback for photos without one. */
             copyright_notice: string;
             /** @description Where downloaded files point for licensing; empty means the site. */
@@ -2517,6 +2626,11 @@ export interface components {
             icons: {
                 [key: string]: string;
             };
+            /**
+             * @description Search engines may index the overview (the site's default allows
+             *     them, and at least one engine is allowed).
+             */
+            indexable: boolean;
             /** @description The start page's intro per language. */
             intro: {
                 [key: string]: components["schemas"]["Intro"];
@@ -2556,11 +2670,59 @@ export interface components {
             palette: string;
             uploaded_fonts: components["schemas"]["UploadedFont"][];
         };
+        Sitemap: {
+            /**
+             * @description Albums search engines may index: public, without a password,
+             *     allowed by their own choice or the site's default.
+             */
+            albums: components["schemas"]["SitemapAlbum"][];
+            /** @description The overview is listed. */
+            overview: boolean;
+        };
+        /** @description A page in the sitemap. */
+        SitemapAlbum: {
+            slug: string;
+            /** Format: date-time */
+            updated_at: string;
+        };
+        /** @description A solved challenge, as the browser sends it back. */
+        Solution: {
+            algorithm: string;
+            challenge: string;
+            /** Format: int64 */
+            number: number;
+            salt: string;
+            signature: string;
+        };
         /**
          * @description How an album sorts its photos and videos.
          * @enum {string}
          */
         SortOrder: "capture_asc" | "capture_desc" | "manual";
+        /** @description A tag on a photo. */
+        Tag: {
+            kind: components["schemas"]["TagKindName"];
+            name: string;
+            /** @description The tag page is `/t/{slug}`. */
+            slug: string;
+        };
+        TagChanges: {
+            name?: string | null;
+            /** @description A new address: `/t/{slug}`. */
+            slug?: string | null;
+        };
+        /**
+         * @description Where a tag comes from.
+         * @enum {string}
+         */
+        TagKindName: "manual" | "camera" | "lens";
+        TagMerge: {
+            /**
+             * @description The slug of the tag the photos move to. Both tags must be of the same
+             *     kind.
+             */
+            into: string;
+        };
         TestEmail: {
             /** @description `en` or `de`: the language of the email. */
             language?: string | null;
@@ -2573,17 +2735,6 @@ export interface components {
             to: string;
         };
         /**
-        /** @description A tag as visitors see it: only with photos from public albums. */
-        PublicTag: {
-            kind: components["schemas"]["TagKindName"];
-            name: string;
-            /**
-             * Format: int64
-             * @description Photos and videos from public albums with this tag.
-             */
-            photos: number;
-            slug: string;
-        };
          * @description The fonts for headings and text: a bundled font's name, or
          *     `upload:<id>` for an uploaded one.
          */
@@ -2610,17 +2761,6 @@ export interface components {
              * @description Short ID: restore with `POST /api/v1/albums/{id}/restore` or
              *     `POST /api/v1/media/{id}/restore`.
              */
-        SearchResults: {
-            /** @description Matching albums, best first; on the first page only. */
-            albums: components["schemas"]["Album"][];
-            /**
-             * Format: int64
-             * @description All matching photos and videos, for "load more".
-             */
-            photo_total: number;
-            /** @description Matching photos and videos, best first. */
-            photos: components["schemas"]["ListedPhoto"][];
-        };
             id: string;
             /** @description `album`, `image` or `video`. */
             kind: string;
@@ -2666,8 +2806,6 @@ export interface components {
             /** @description The item's page: `/a/{slug}/{item}`. */
             link: string;
             /** @enum {string} */
-            /** @description robots.txt asks AI crawlers to stay away. */
-            block_ai_crawlers: boolean;
             status: "accepted";
         } | {
             /** @description `duplicate_file` or `duplicate_external_id`. */
@@ -2678,11 +2816,6 @@ export interface components {
             params?: {
                 [key: string]: string;
             };
-            /**
-             * @description Search engines may index the overview (the site's default allows
-             *     them, and at least one engine is allowed).
-             */
-            indexable: boolean;
             /** @enum {string} */
             status: "duplicate";
         } | {
@@ -2722,30 +2855,6 @@ export interface components {
             /** @description `owner`, `admin`, `editor` or `viewer`. */
             role: string;
             username: string;
-        Sitemap: {
-            /**
-             * @description Albums search engines may index: public, without a password,
-             *     allowed by their own choice or the site's default.
-             */
-            albums: components["schemas"]["SitemapAlbum"][];
-            /** @description The overview is listed. */
-            overview: boolean;
-        };
-        /** @description A page in the sitemap. */
-        SitemapAlbum: {
-            slug: string;
-            /** Format: date-time */
-            updated_at: string;
-        };
-        /** @description A solved challenge, as the browser sends it back. */
-        Solution: {
-            algorithm: string;
-            challenge: string;
-            /** Format: int64 */
-            number: number;
-            salt: string;
-            signature: string;
-        };
         };
         /** @description The signed-in user. */
         UserInfo: {
@@ -2869,30 +2978,6 @@ export interface operations {
             query?: never;
             header?: never;
             path?: never;
-        /** @description A tag on a photo. */
-        Tag: {
-            kind: components["schemas"]["TagKindName"];
-            name: string;
-            /** @description The tag page is `/t/{slug}`. */
-            slug: string;
-        };
-        TagChanges: {
-            name?: string | null;
-            /** @description A new address: `/t/{slug}`. */
-            slug?: string | null;
-        };
-        /**
-         * @description Where a tag comes from.
-         * @enum {string}
-         */
-        TagKindName: "manual" | "camera" | "lens";
-        TagMerge: {
-            /**
-             * @description The slug of the tag the photos move to. Both tags must be of the same
-             *     kind.
-             */
-            into: string;
-        };
             cookie?: never;
         };
         requestBody?: never;
@@ -4213,6 +4298,185 @@ export interface operations {
             };
         };
     };
+    list_managed_tags: {
+        parameters: {
+            query?: {
+                /** @description Only manual tags, for suggestions while typing. */
+                manual?: boolean;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ManagedTag"][];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    delete_tag: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-CSRF-Token": string;
+            };
+            path: {
+                slug: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    update_tag: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-CSRF-Token": string;
+            };
+            path: {
+                slug: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TagChanges"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ManagedTag"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Another tag has this slug */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    merge_tag: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-CSRF-Token": string;
+            };
+            path: {
+                slug: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TagMerge"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ManagedTag"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Different kinds, or the same tag */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
     list_trash: {
         parameters: {
             query?: never;
@@ -4227,7 +4491,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ManagedTag"][];
+                    "application/json": components["schemas"]["TrashEntry"][];
                 };
             };
             403: {
@@ -4480,10 +4744,7 @@ export interface operations {
     };
     create_album: {
         parameters: {
-            query?: {
-                /** @description Only manual tags, for suggestions while typing. */
-                manual?: boolean;
-            };
+            query?: never;
             header: {
                 "X-CSRF-Token": string;
             };
@@ -4513,186 +4774,6 @@ export interface operations {
                 };
             };
             422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorBody"];
-                };
-            };
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorBody"];
-                };
-            };
-        };
-    };
-    update_tag: {
-        parameters: {
-            query?: never;
-            header: {
-                "X-CSRF-Token": string;
-            };
-            path: {
-                slug: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["TagChanges"];
-            };
-        };
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ManagedTag"];
-                };
-            };
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorBody"];
-                };
-            };
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorBody"];
-                };
-            };
-            /** @description Another tag has this slug */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorBody"];
-                };
-            };
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorBody"];
-                };
-            };
-        };
-    };
-    merge_tag: {
-        parameters: {
-            query?: never;
-            header: {
-                "X-CSRF-Token": string;
-            };
-            path: {
-                slug: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["TagMerge"];
-            };
-        };
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ManagedTag"];
-                };
-            };
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorBody"];
-                };
-            };
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorBody"];
-                };
-            };
-            /** @description Different kinds, or the same tag */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorBody"];
-                };
-            };
-        };
-    };
-    list_trash: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["TrashEntry"][];
-                };
-            };
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorBody"];
-                };
-            };
-        };
-    };
-    delete_batch: {
-        parameters: {
-            query?: never;
-            header: {
-                "X-CSRF-Token": string;
-            };
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["TrashBatch"];
-            };
-        };
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["TrashBatchResult"];
-                };
-            };
-            403: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -5023,6 +5104,58 @@ export interface operations {
             };
         };
     };
+    request_download: {
+        parameters: {
+            query?: {
+                /** @description The secret from an unlisted link. */
+                secret?: string | null;
+            };
+            header?: never;
+            path: {
+                id: string;
+                item: string;
+                kind: components["schemas"]["Kind"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DownloadState"];
+                };
+            };
+            /** @description The bot check comes first */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description No such photo, or the album doesn't offer this download */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
     move_album: {
         parameters: {
             query?: never;
@@ -5104,58 +5237,6 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-    request_download: {
-        parameters: {
-            query?: {
-                /** @description The secret from an unlisted link. */
-                secret?: string | null;
-            };
-            header?: never;
-            path: {
-                id: string;
-                item: string;
-                kind: components["schemas"]["Kind"];
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["DownloadState"];
-                };
-            };
-            /** @description The bot check comes first */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorBody"];
-                };
-            };
-            /** @description No such photo, or the album doesn't offer this download */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorBody"];
-                };
-            };
-            429: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorBody"];
-                };
-            };
-        };
-    };
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -5560,6 +5641,73 @@ export interface operations {
                 };
             };
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    challenge: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Challenge"];
+                };
+            };
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    solve: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-CSRF-Token": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Solution"];
+            };
+        };
+        responses: {
+            /** @description Solved; the cookie is set */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            429: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -6116,6 +6264,40 @@ export interface operations {
             };
         };
     };
+    search: {
+        parameters: {
+            query: {
+                /** @description What the visitor typed. */
+                q: string;
+                /** @description Photos to skip; albums come with the first page only. */
+                offset?: number | null;
+                /** @description Photos to return, at most 100 (default 60). */
+                limit?: number | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SearchResults"];
+                };
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
     site_info: {
         parameters: {
             query?: never;
@@ -6150,6 +6332,90 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Sitemap"];
+                };
+            };
+        };
+    };
+    get_tag: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                slug: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PublicTag"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    list_tag_media: {
+        parameters: {
+            query?: {
+                /** @description Entries to skip. */
+                offset?: number | null;
+                /** @description Entries to return, at most 200. Without it, all. */
+                limit?: number | null;
+            };
+            header?: never;
+            path: {
+                slug: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    /** @description All photos with the tag visitors see */
+                    "x-total-count"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ListedPhoto"][];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    upload_defaults: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UploadDefaults"];
                 };
             };
             403: {
@@ -6223,37 +6489,3 @@ export interface operations {
         };
     };
 }
-    search: {
-        parameters: {
-            query: {
-                /** @description What the visitor typed. */
-                q: string;
-                /** @description Photos to skip; albums come with the first page only. */
-                offset?: number | null;
-                /** @description Photos to return, at most 100 (default 60). */
-                limit?: number | null;
-            };
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["SearchResults"];
-                };
-            };
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorBody"];
-                };
-            };
-        };
-    };

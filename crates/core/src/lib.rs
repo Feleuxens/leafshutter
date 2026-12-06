@@ -14,6 +14,7 @@ pub mod slug;
 pub mod sort_key;
 pub mod svg;
 pub mod visibility;
+pub mod tags;
 
 /// The version of Leafshutter, shared by every crate in the workspace.
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");

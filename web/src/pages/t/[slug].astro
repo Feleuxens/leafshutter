@@ -1,0 +1,60 @@
+---
+// A tag's page: its photos from public albums, newest first, in the masonry
+// grid. Camera and lens tags show only photos whose album shows the camera
+// or lens. Tags without photos visitors may see answer 404, so nothing
+// private shows through.
+import { PhotoMasonry } from '../../components/public/PhotoMasonry';
+import SiteFooter from '../../components/ui/SiteFooter.astro';
+import SiteHeader from '../../components/ui/SiteHeader.astro';
+import { t, tCount } from '../../i18n';
+import BaseLayout from '../../layouts/BaseLayout.astro';
+import { visitorApi } from '../../lib/visitor';
+
+const PAGE = 60;
+const lang = Astro.locals.lang;
+const info = Astro.locals.site;
+const slug = Astro.params.slug ?? '';
+const api = visitorApi(Astro);
+const [{ data: tag }, list] = await Promise.all([
+  api.GET('/api/v1/tags/{slug}', { params: { path: { slug } } }),
+  api.GET('/api/v1/tags/{slug}/media', {
+    params: { path: { slug }, query: { offset: 0, limit: PAGE + 1 } },
+  }),
+]);
+if (!tag || !list.data) return Astro.rewrite('/404');
+const items = list.data.slice(0, PAGE);
+const total = Number.parseInt(list.response.headers.get('x-total-count') ?? '0', 10);
+const meta = [
+  tag.kind === 'manual' ? '' : t(lang, `tags.kind.${tag.kind}`),
+  tCount(lang, 'count.photos', tag.photos),
+].filter(Boolean);
+---
+
+<BaseLayout
+  title={`${tag.name} · ${info.name}`}
+  canonical={`/t/${tag.slug}`}
+  share={{
+    title: tag.name,
+    description: `${tag.name} · ${info.name}`,
+    path: `/t/${tag.slug}`,
+    image: items[0]?.image?.preview,
+  }}
+>
+  <SiteHeader site={info} />
+  <main class="ls-page ls-category" id="main">
+    <div class="ls-album-head">
+      <h1 class="ls-page-title">{tag.name}</h1>
+      <p class="ls-meta">{meta.join(' · ')}</p>
+    </div>
+    <PhotoMasonry
+      client:visible
+      source={{ kind: 'tag', slug: tag.slug }}
+      items={items}
+      pageSize={PAGE}
+      hasMore={list.data.length > PAGE}
+      total={total}
+      lang={lang}
+    />
+  </main>
+  <SiteFooter site={info} />
+</BaseLayout>

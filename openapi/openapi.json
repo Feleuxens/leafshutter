@@ -1773,6 +1773,256 @@
         }
       }
     },
+    "/api/v1/admin/tags": {
+      "get": {
+        "tags": [
+          "admin"
+        ],
+        "summary": "Every tag, for admins and for editors' suggestions.",
+        "operationId": "list_managed_tags",
+        "parameters": [
+          {
+            "name": "manual",
+            "in": "query",
+            "description": "Only manual tags, for suggestions while typing.",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ManagedTag"
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/tags/{slug}": {
+      "delete": {
+        "tags": [
+          "admin"
+        ],
+        "summary": "Deletes a tag from every photo. Camera and lens tags come back with the\nnext photo from that camera or lens, as long as automatic tags are on.",
+        "operationId": "delete_tag",
+        "parameters": [
+          {
+            "name": "slug",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "X-CSRF-Token",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {},
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      },
+      "patch": {
+        "tags": [
+          "admin"
+        ],
+        "summary": "Renames a tag. Camera and lens tags keep following their camera or\nlens: new photos from it get the renamed tag.",
+        "operationId": "update_tag",
+        "parameters": [
+          {
+            "name": "slug",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "X-CSRF-Token",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TagChanges"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ManagedTag"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Another tag has this slug",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/tags/{slug}/merge": {
+      "post": {
+        "tags": [
+          "admin"
+        ],
+        "summary": "Merges a tag into another, for example two spellings of the same lens:\nits photos get the other tag, and it is deleted. Camera and lens names\nthat led to it lead to the other tag from now on.",
+        "operationId": "merge_tag",
+        "parameters": [
+          {
+            "name": "slug",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "X-CSRF-Token",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TagMerge"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ManagedTag"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Different kinds, or the same tag",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/admin/trash": {
       "get": {
         "tags": [
@@ -4002,13 +4252,13 @@
         }
       }
     },
-    "/api/v1/profile/avatar": {
-      "put": {
+    "/api/v1/tags/{slug}": {
+      "get": {
         "tags": [
           "profile"
         ],
-        "summary": "Uploads a new avatar, up to 10 MB, as the raw request body. The worker\nre-encodes it and removes its metadata; until then the old one stays.",
-        "operationId": "upload_avatar",
+        "summary": "One tag. Answers 404 for an unknown slug and for a tag without photos\nvisitors may see, so its page shows nothing private exists.",
+        "operationId": "get_tag",
         "parameters": [
           {
             "name": "X-CSRF-Token",
@@ -4056,35 +4306,15 @@
             }
           }
         }
-      },
-      "delete": {
-        "tags": [
-          "profile"
-        ],
-        "summary": "Removes the avatar.",
-        "operationId": "remove_avatar",
-        "parameters": [
-          {
-            "name": "X-CSRF-Token",
-            "in": "header",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "204": {}
-        }
       }
     },
-    "/api/v1/resolve": {
+    "/api/v1/tags/{slug}/media": {
       "get": {
         "tags": [
-          "albums"
+          "tags"
         ],
-        "summary": "Finds the album (and photo) behind a page URL, following redirects from\nold slugs. Answers 404 unless the visitor may open the target, so a\nredirect never reveals a non-public album.",
-        "operationId": "resolve",
+        "summary": "A tag's photos and videos from public albums, newest first.",
+        "operationId": "list_tag_media",
         "parameters": [
           {
             "name": "slug",
@@ -4135,26 +4365,6 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ErrorBody"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/v1/site": {
-      "get": {
-        "tags": [
-          "site"
-        ],
-        "summary": "The site's name, logo, icons, texts and links, for every page. Changes\ntake effect on the next page view.",
-        "operationId": "site_info",
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/SiteInfo"
                 }
               }
             }
@@ -4235,7 +4445,7 @@
     "/api/v1/users/{username}": {
       "get": {
         "tags": [
-          "profile"
+          "tags"
         ],
         "summary": "A public profile: users with at least one public album. Everyone else,\nand deactivated users, answer 404. Never includes the email address.",
         "operationId": "public_profile",
@@ -4263,7 +4473,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ErrorBody"
+                  "$ref": "#/components/schemas/PublicTag"
                 }
               }
             }
@@ -4522,6 +4732,15 @@
             "type": [
               "string",
               "null"
+            "headers": {
+              "x-total-count": {
+                "schema": {
+                  "type": "integer",
+                  "format": "int64"
+                },
+                "description": "All photos with the tag visitors see"
+              }
+            },
             ],
             "description": "IANA time zone name, or null for the site default."
           },
@@ -5109,6 +5328,16 @@
           }
         }
       },
+          "tags": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/Tag"
+            },
+            "description": "Every tag, camera and lens included. Only for those who may change\nthe album."
+          },
       "HealthStatus": {
         "type": "string",
         "enum": [
@@ -6290,6 +6519,32 @@
           "bio",
           "avatar_processing"
         ],
+      "ManagedTag": {
+        "type": "object",
+        "description": "A tag in the admin area, with every photo counted.",
+        "required": [
+          "slug",
+          "name",
+          "kind",
+          "photos"
+        ],
+        "properties": {
+          "kind": {
+            "$ref": "#/components/schemas/TagKindName"
+          },
+          "name": {
+            "type": "string"
+          },
+          "photos": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Photos and videos with this tag, whatever their album's visibility."
+          },
+          "slug": {
+            "type": "string"
+          }
+        }
+      },
         "properties": {
           "avatar": {
             "type": [
@@ -6313,6 +6568,13 @@
             "type": "string"
           },
           "display_name": {
+          "add_tags": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Tags to add, by name; a name no tag has yet makes a new tag."
+          },
             "type": "string"
           },
           "email": {
@@ -6347,6 +6609,13 @@
           },
           "display_name": {
             "type": [
+          "remove_tags": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Tags to take off, by slug. Only tags editors added: camera and lens\ntags follow the metadata."
+          },
               "string",
               "null"
             ]
@@ -6812,6 +7081,13 @@
         ],
         "properties": {
           "copyright_notice": {
+          "tags": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Tag"
+            },
+            "description": "Its tags: editors' first, then camera and lens where the album's\nmetadata policy shows them."
+          },
             "type": "string",
             "description": "The footer's copyright line, and the fallback for photos without one."
           },
@@ -7088,6 +7364,32 @@
             "type": "string",
             "description": "`album`, `image` or `video`."
           },
+      "PublicTag": {
+        "type": "object",
+        "description": "A tag as visitors see it: only with photos from public albums.",
+        "required": [
+          "slug",
+          "name",
+          "kind",
+          "photos"
+        ],
+        "properties": {
+          "kind": {
+            "$ref": "#/components/schemas/TagKindName"
+          },
+          "name": {
+            "type": "string"
+          },
+          "photos": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Photos and videos from public albums with this tag."
+          },
+          "slug": {
+            "type": "string"
+          }
+        }
+      },
           "name": {
             "type": "string",
             "description": "The album's title, or the photo's file name."
@@ -7516,3 +7818,63 @@
     }
   }
 }
+      "Tag": {
+        "type": "object",
+        "description": "A tag on a photo.",
+        "required": [
+          "slug",
+          "name",
+          "kind"
+        ],
+        "properties": {
+          "kind": {
+            "$ref": "#/components/schemas/TagKindName"
+          },
+          "name": {
+            "type": "string"
+          },
+          "slug": {
+            "type": "string",
+            "description": "The tag page is `/t/{slug}`."
+          }
+        }
+      },
+      "TagChanges": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "slug": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "A new address: `/t/{slug}`."
+          }
+        }
+      },
+      "TagKindName": {
+        "type": "string",
+        "description": "Where a tag comes from.",
+        "enum": [
+          "manual",
+          "camera",
+          "lens"
+        ]
+      },
+      "TagMerge": {
+        "type": "object",
+        "required": [
+          "into"
+        ],
+        "properties": {
+          "into": {
+            "type": "string",
+            "description": "The slug of the tag the photos move to. Both tags must be of the same\nkind."
+          }
+        }
+      },

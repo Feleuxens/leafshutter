@@ -1,0 +1,23 @@
+---
+// Tags: camera and lens tags on or off, and every tag to rename, merge or
+// delete. Admins only.
+import { adminApi } from '../../admin/server';
+import { TagManager } from '../../components/admin/TagManager';
+import { t } from '../../i18n';
+import AdminLayout from '../../layouts/AdminLayout.astro';
+
+const lang = Astro.locals.lang;
+const api = adminApi(Astro);
+const [{ data: tags = [] }, { data: settings = [] }] = await Promise.all([
+  api.GET('/api/v1/admin/tags'),
+  api.GET('/api/v1/admin/settings'),
+]);
+const automatic = (settings.find((s) => s.key === 'tags.automatic')?.value as boolean) ?? true;
+---
+
+<AdminLayout title={t(lang, 'admin.nav.tags')}>
+  <div class="ls-admin-head">
+    <h1 class="ls-admin-title">{t(lang, 'admin.nav.tags')}</h1>
+  </div>
+  <TagManager client:load lang={lang} tags={tags} automatic={automatic} />
+</AdminLayout>

@@ -30,6 +30,7 @@ mod server;
 mod site;
 mod uploads;
 mod users;
+pub(crate) mod tags;
 
 #[cfg(test)]
 pub(crate) mod album_media_tests;

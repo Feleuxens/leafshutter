@@ -242,6 +242,23 @@ Media is stored through a storage interface. Local disk is the default; other
 backends (S3-compatible) can be added later and chosen per user.
 
 - **Originals** keep their image data unchanged. Only two things rewrite an
+## Tags
+
+Tags describe what's in a photo. Editors add and remove them on a selection
+in the album's photo list; a name no tag has yet makes a new tag. Camera and
+lens tags are made automatically when a photo is processed, from the same
+filtered view model the photo view uses (`leafshutter_core::tags`), so they
+carry exactly the names visitors would see. `tag_sources` remembers which
+camera or lens name leads to which tag: after an admin renames or merges a
+tag, new photos from that lens get the tag the admin chose.
+
+A tag's kind is `manual`, `camera` or `lens`, the last two named after the
+metadata field they reveal. Visitors see an automatic tag only where the
+album's metadata policy shows that field, and only while **Settings → Tags →
+Camera and lens tags** is on. Tag pages (`/t/{slug}`) cross albums like
+category pages: photos from effectively public albums only
+(`crates/server/src/tags.rs`).
+
   original: replacing the photo (overwrites it and increments its version) and
   removing metadata on request (deletes tags without re-encoding).
   Photographers can remove metadata already during upload, before the original

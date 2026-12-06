@@ -1526,3 +1526,18 @@ pub async fn list_album_media(
         ),
     ))
 }
+    /// Every tag, camera and lens included. Only for those who may change
+    /// the album.
+    pub tags: Option<Vec<super::tags::Tag>>,
+    let mut tags = if album.can_edit {
+        crate::tags::on_items(&state.db, &ids).await?
+    } else {
+        Default::default()
+    };
+                    tags: album.can_edit.then(|| {
+                        tags.remove(&r.id)
+                            .unwrap_or_default()
+                            .iter()
+                            .map(Into::into)
+                            .collect()
+                    }),

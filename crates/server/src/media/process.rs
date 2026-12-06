@@ -109,6 +109,7 @@ pub async fn process(ctx: JobContext, media: Arc<MediaContext>) -> anyhow::Resul
     let normalized = normalize(&raw);
     save(&ctx, item_id, &raw, &normalized, dimensions).await?;
     set_capture_time(&ctx, &media, item_id, &normalized).await?;
+    crate::tags::refresh_automatic(&ctx.db, &[item_id]).await?;
 
     // A processed item gets a new generation; see the module comment.
     let generation = next_generation(&ctx, item_id, item.version, item.generation).await?;

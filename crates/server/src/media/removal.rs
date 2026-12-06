@@ -215,6 +215,9 @@ pub async fn remove(
         return Err(error);
     }
     delete_older_originals(db, &media.storage, item_id).await?;
+    // Camera and lens stay, but "everything" may have taken a lens name
+    // the database kept only from before.
+    crate::tags::refresh_automatic(db, &[item_id]).await?;
     tracing::info!(item = %item_id, version = new_version, ?removals, "metadata removed from the original");
     Ok(())
 }

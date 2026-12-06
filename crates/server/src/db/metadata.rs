@@ -69,6 +69,30 @@ pub async fn visible(
     Ok(raw.map(|Json(raw)| leafshutter_core::metadata::visible_metadata(&raw, policy)))
 }
 
+/// The camera and lens of items, as automatic tags are made from them: the
+/// view model with a policy that shows nothing else.
+pub async fn camera_and_lens(
+    db: impl PgExecutor<'_>,
+    items: &[Uuid],
+) -> sqlx::Result<Vec<(Uuid, VisibleMetadata)>> {
+    let policy = leafshutter_core::tags::automatic_tag_policy();
+    let rows = sqlx::query!(
+        r#"SELECT item_id, raw AS "raw: Json<Value>" FROM media_metadata WHERE item_id = ANY($1)"#,
+        items
+    )
+    .fetch_all(db)
+    .await?;
+    Ok(rows
+        .into_iter()
+        .map(|r| {
+            (
+                r.item_id,
+                leafshutter_core::metadata::visible_metadata(&r.raw.0, &policy),
+            )
+        })
+        .collect())
+}
+
 /// The stored raw and normalized metadata, for tests that check what was
 /// kept. Never used outside tests.
 #[cfg(test)]

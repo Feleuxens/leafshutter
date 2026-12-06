@@ -27,6 +27,7 @@ mod telemetry;
 #[cfg(test)]
 mod testing;
 mod trash;
+mod tags;
 mod uploads;
 mod worker;
 mod worker_limits;

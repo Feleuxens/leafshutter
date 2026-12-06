@@ -1,7 +1,7 @@
 // An album's photos in the admin area: select many (click, Shift for a range,
 // Ctrl/Cmd+A for all, drag across on phones), then move them, make one the
 // cover, trash them, edit title, description and HDR display together, or
-// remove metadata from their originals. In manual
+// add and remove tags, or remove metadata from their originals. In manual
 // order, selected photos can be dragged to a new place. Escape clears.
 import { useCallback, useEffect, useRef, useState, type DragEvent, type TouchEvent } from 'react';
 
@@ -37,6 +37,8 @@ interface Props {
   categories: { id: string; label: string }[];
   /** The album's default category (slug), which photos inherit. */
   albumCategory: string | null;
+  /** Names of the manual tags there are, suggested while typing. */
+  tagNames: string[];
 }
 
 /** The category choice that sends photos back to their album's default. */
@@ -53,6 +55,7 @@ export function PhotoManager({
   targets,
   categories,
   albumCategory,
+  tagNames: initialTagNames,
 }: Props) {
   const tr = (k: MessageKey, values?: Record<string, string>) => t(lang, k, values);
   const [items, setItems] = useState(initial);
@@ -63,6 +66,8 @@ export function PhotoManager({
   const [category, setCategory] = useState('');
   const [target, setTarget] = useState('');
   const [remove, setRemove] = useState<Removal[]>([]);
+  const [newTag, setNewTag] = useState('');
+  const [tagNames, setTagNames] = useState(initialTagNames);
   const [busy, setBusy] = useState(false);
   const [status, setStatus] = useState<Status>();
   const [dragged, setDragged] = useState<string>();
@@ -193,6 +198,46 @@ export function PhotoManager({
     setDescription('');
     setHdr('');
     setCategory('');
+  }
+
+  // Tags of the selection: editors' tags can be taken off; camera and lens
+  // tags follow the metadata and are only shown.
+  const selectionTags = new Map<string, { name: string; kind: string; count: number }>();
+  for (const item of chosen) {
+    for (const tag of item.tags ?? []) {
+      const known = selectionTags.get(tag.slug);
+      selectionTags.set(tag.slug, {
+        name: tag.name,
+        kind: tag.kind,
+        count: (known?.count ?? 0) + 1,
+      });
+    }
+  }
+
+  /** The tags of every photo, from the server, after tags changed. */
+  async function reloadTags() {
+    const { data } = await browserApi()
+      .GET('/api/v1/albums/{id}/media', { params: { path: { id: album } } })
+      .catch(() => ({ data: undefined }));
+    if (!data) return;
+    const tags = new Map(data.map((i) => [i.id, i.tags]));
+    setItems((list) => list.map((i) => ({ ...i, tags: tags.get(i.id) ?? i.tags })));
+  }
+
+  async function addTag() {
+    const name = newTag.trim();
+    if (!name) return;
+    await batch({ add_tags: [name] }, 'photos.tagAdded');
+    setNewTag('');
+    setTagNames((names) =>
+      names.some((n) => n.toLowerCase() === name.toLowerCase()) ? names : [...names, name],
+    );
+    await reloadTags();
+  }
+
+  async function removeTag(slug: string) {
+    await batch({ remove_tags: [slug] }, 'photos.tagRemoved');
+    await reloadTags();
   }
 
   // For good: the fields are deleted from the originals and the database.
@@ -489,6 +534,73 @@ export function PhotoManager({
               </label>
             )}
             <p className="ls-field-hint">{tr('photos.emptyKeeps')}</p>
+            <div className="ls-edit-tags">
+              <span className="ls-field-label" id="tags-label">
+                {tr('photos.tags')}
+              </span>
+              {selectionTags.size > 0 && (
+                <ul className="ls-chips ls-tag-list" aria-labelledby="tags-label">
+                  {[...selectionTags].map(([slug, tag]) => (
+                    <li key={slug} className="ls-chip ls-tag-chip">
+                      <span>
+                        {tag.name}
+                        {tag.kind !== 'manual' && (
+                          <small className="ls-field-hint">
+                            {' '}
+                            · {tr(`tags.kind.${tag.kind}` as MessageKey)}
+                          </small>
+                        )}
+                        {count > 1 && tag.count < count && (
+                          <small className="ls-field-hint">
+                            {' '}
+                            · {tr('photos.tagOnSome', { count: String(tag.count) })}
+                          </small>
+                        )}
+                      </span>
+                      {tag.kind === 'manual' && (
+                        <button
+                          type="button"
+                          className="ls-tag-remove"
+                          disabled={busy}
+                          aria-label={tr('photos.tagRemove', { name: tag.name })}
+                          onClick={() => void removeTag(slug)}
+                        >
+                          ×
+                        </button>
+                      )}
+                    </li>
+                  ))}
+                </ul>
+              )}
+              <form
+                className="ls-tag-add"
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  void addTag();
+                }}
+              >
+                <input
+                  value={newTag}
+                  maxLength={100}
+                  list="tag-suggestions"
+                  aria-label={tr('photos.tagNew')}
+                  placeholder={tr('photos.tagNew')}
+                  onChange={(e) => setNewTag(e.target.value)}
+                />
+                <datalist id="tag-suggestions">
+                  {tagNames.map((name) => (
+                    <option key={name} value={name} />
+                  ))}
+                </datalist>
+                <button
+                  type="submit"
+                  className="ls-button ls-button--secondary"
+                  disabled={busy || !newTag.trim()}
+                >
+                  {tr('photos.tagAdd')}
+                </button>
+              </form>
+            </div>
             {video && (
               <PosterMoment
                 key={video.id}

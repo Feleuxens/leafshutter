@@ -349,6 +349,13 @@ pub struct MediaChanges {
     /// Runs in the background; it can't be undone.
     #[serde(default)]
     pub remove_metadata: Vec<super::metadata::RemovalGroup>,
+    /// Tags to add, by name; a name no tag has yet makes a new tag.
+    #[serde(default)]
+    pub add_tags: Vec<String>,
+    /// Tags to take off, by slug. Only tags editors added: camera and lens
+    /// tags follow the metadata.
+    #[serde(default)]
+    pub remove_tags: Vec<String>,
 }
 
 #[derive(Debug, Deserialize, ToSchema)]
@@ -403,6 +410,33 @@ pub async fn edit_batch(
             "items: change at most 2000 at once".into(),
         ));
     }
+    if changes.add_tags.len() + changes.remove_tags.len() > 50 {
+        return Err(ApiError::Invalid(
+            "tags: add or remove at most 50 tags at once".into(),
+        ));
+    }
+    // Tags first, so every photo gets the same ones.
+    let mut add_tags = Vec::new();
+    if !changes.add_tags.is_empty() {
+        let mut tx = state.db.begin().await?;
+        for name in &changes.add_tags {
+            add_tags.push(
+                crate::tags::manual(&mut tx, name)
+                    .await
+                    .map_err(|e| match e {
+                        crate::tags::TagError::Database(e) => ApiError::from(e),
+                        other => ApiError::Invalid(format!("add_tags: {other}")),
+                    })?,
+            );
+        }
+        tx.commit().await?;
+    }
+    let remove_tags: Vec<Uuid> = sqlx::query_scalar!(
+        "SELECT id FROM tags WHERE slug = ANY($1) AND kind = 'manual'",
+        &changes.remove_tags
+    )
+    .fetch_all(&state.db)
+    .await?;
     // (category, none): a category, no category, or the album's.
     let category: Option<(Option<Uuid>, bool)> = match changes.category.as_deref() {
         None => None,
@@ -444,6 +478,23 @@ pub async fn edit_batch(
                 sqlx::query!(
                     "UPDATE media_items SET trashed_at = now() WHERE id = $1",
                     item.id
+                )
+                .execute(&mut *tx)
+                .await?;
+            }
+            if !add_tags.is_empty() || !remove_tags.is_empty() {
+                sqlx::query!(
+                    "DELETE FROM media_item_tags WHERE item_id = $1 AND tag_id = ANY($2)",
+                    item.id,
+                    &remove_tags
+                )
+                .execute(&mut *tx)
+                .await?;
+                sqlx::query!(
+                    "INSERT INTO media_item_tags (item_id, tag_id) SELECT $1, unnest($2::uuid[])
+                     ON CONFLICT DO NOTHING",
+                    item.id,
+                    &add_tags
                 )
                 .execute(&mut *tx)
                 .await?;

@@ -234,7 +234,17 @@ export function PhotoView({ photo, albumTitle, links, lang, onClose, onPrevious,
               </a>
             </p>
           )}
-          {/* Tags (v1) go here. */}
+          {photo.tags.length > 0 && (
+            <ul className="ls-photo-tags ls-chips" aria-label={t(lang, 'photo.tags')}>
+              {photo.tags.map((tag) => (
+                <li key={tag.slug}>
+                  <a className="ls-chip ls-chip--tag" href={`/t/${tag.slug}`}>
+                    {tag.name}
+                  </a>
+                </li>
+              ))}
+            </ul>
+          )}
         </div>
         {copyright && <p className="ls-photo-copyright">{copyright}</p>}
       </aside>

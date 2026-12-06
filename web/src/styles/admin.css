@@ -1732,3 +1732,50 @@ button.ls-album-toggle:hover:not(:disabled) {
   line-height: 1.5;
   white-space: pre;
 }
+
+/* --- Tags ------------------------------------------------------------------------ */
+
+.ls-edit-tags {
+  display: grid;
+  gap: var(--space-2);
+}
+
+.ls-tag-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.ls-tag-chip {
+  gap: var(--space-1);
+  padding-inline-end: 0.25rem;
+}
+
+.ls-tag-remove {
+  min-width: var(--touch);
+  min-height: var(--touch);
+  border: 0;
+  border-radius: 999px;
+  background: none;
+  color: inherit;
+  font-size: 1.25rem;
+  cursor: pointer;
+}
+
+.ls-tag-add {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.ls-tag-add input {
+  flex: 1;
+  min-width: 10rem;
+}
+
+.ls-tag-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}

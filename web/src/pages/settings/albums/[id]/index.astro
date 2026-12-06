@@ -14,13 +14,19 @@ import AdminLayout from '../../../../layouts/AdminLayout.astro';
 const lang = Astro.locals.lang;
 const id = Astro.params.id ?? '';
 const api = adminApi(Astro);
-const [{ data: album }, { data: items = [] }, { data: managed = [] }, { data: categories = [] }] =
-  await Promise.all([
-    api.GET('/api/v1/albums/{id}', { params: { path: { id } } }),
-    api.GET('/api/v1/albums/{id}/media', { params: { path: { id } } }),
-    api.GET('/api/v1/admin/albums'),
-    api.GET('/api/v1/admin/categories'),
-  ]);
+const [
+  { data: album },
+  { data: items = [] },
+  { data: managed = [] },
+  { data: categories = [] },
+  { data: tags = [] },
+] = await Promise.all([
+  api.GET('/api/v1/albums/{id}', { params: { path: { id } } }),
+  api.GET('/api/v1/albums/{id}/media', { params: { path: { id } } }),
+  api.GET('/api/v1/admin/albums'),
+  api.GET('/api/v1/admin/categories'),
+  api.GET('/api/v1/admin/tags', { params: { query: { manual: true } } }),
+]);
 if (!album || !album.can_edit) {
   return Astro.rewrite('/404');
 }
@@ -129,6 +135,7 @@ const publicUrl =
         targets={targets}
         categories={categories.map((c) => ({ id: c.slug, label: categoryName(c.names, lang) }))}
         albumCategory={album.default_category ?? null}
+        tagNames={tags.map((tag) => tag.name)}
       />
     )}
   </section>

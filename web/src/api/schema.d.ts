@@ -534,6 +534,68 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/tags": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Every tag, for admins and for editors' suggestions. */
+        get: operations["list_managed_tags"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/tags/{slug}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Deletes a tag from every photo. Camera and lens tags come back with the
+         *     next photo from that camera or lens, as long as automatic tags are on.
+         */
+        delete: operations["delete_tag"];
+        options?: never;
+        head?: never;
+        /**
+         * Renames a tag. Camera and lens tags keep following their camera or
+         *     lens: new photos from it get the renamed tag.
+         */
+        patch: operations["update_tag"];
+        trace?: never;
+    };
+    "/api/v1/admin/tags/{slug}/merge": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Merges a tag into another, for example two spellings of the same lens:
+         *     its photos get the other tag, and it is deleted. Camera and lens names
+         *     that led to it lead to the other tag from now on.
+         */
+        post: operations["merge_tag"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/trash": {
         parameters: {
             query?: never;
@@ -1608,6 +1670,11 @@ export interface components {
             /** @description `en` or `de`: the language of the page, and so of the email. */
             language?: string | null;
         };
+            /**
+             * @description Every tag, camera and lens included. Only for those who may change
+             *     the album.
+             */
+            tags?: components["schemas"]["Tag"][] | null;
         HandOver: {
             /** @description Username of the admin who becomes the owner. */
             username: string;
@@ -2084,6 +2151,17 @@ export interface components {
              */
             exposure_seconds?: number | null;
             /** Format: double */
+        /** @description A tag in the admin area, with every photo counted. */
+        ManagedTag: {
+            kind: components["schemas"]["TagKindName"];
+            name: string;
+            /**
+             * Format: int64
+             * @description Photos and videos with this tag, whatever their album's visibility.
+             */
+            photos: number;
+            slug: string;
+        };
             focal_length_mm?: number | null;
             /** Format: int32 */
             iso?: number | null;
@@ -2094,6 +2172,8 @@ export interface components {
             latitude?: number | null;
             lens?: string | null;
             lens_serial?: string | null;
+            /** @description Tags to add, by name; a name no tag has yet makes a new tag. */
+            add_tags?: string[];
             /** Format: double */
             longitude?: number | null;
             software?: string | null;
@@ -2112,6 +2192,11 @@ export interface components {
             /** @description Why the last avatar upload couldn't be used. */
             avatar_error?: string | null;
             /** @description An uploaded avatar is waiting for the worker. */
+            /**
+             * @description Tags to take off, by slug. Only tags editors added: camera and lens
+             *     tags follow the metadata.
+             */
+            remove_tags?: string[];
             avatar_processing: boolean;
             bio: string;
             display_name: string;
@@ -2269,6 +2354,11 @@ export interface components {
         Setting: {
             default?: Record<string, never> | null;
             description: string;
+            /**
+             * @description Its tags: editors' first, then camera and lens where the album's
+             *     metadata policy shows them.
+             */
+            tags: components["schemas"]["Tag"][];
             /** @description A value is stored (for secrets: one is set). */
             is_set: boolean;
             key: string;
@@ -2355,6 +2445,17 @@ export interface components {
             to: string;
         };
         /**
+        /** @description A tag as visitors see it: only with photos from public albums. */
+        PublicTag: {
+            kind: components["schemas"]["TagKindName"];
+            name: string;
+            /**
+             * Format: int64
+             * @description Photos and videos from public albums with this tag.
+             */
+            photos: number;
+            slug: string;
+        };
          * @description The fonts for headings and text: a bundled font's name, or
          *     `upload:<id>` for an uploaded one.
          */
@@ -2598,6 +2699,30 @@ export interface operations {
             query?: never;
             header?: never;
             path?: never;
+        /** @description A tag on a photo. */
+        Tag: {
+            kind: components["schemas"]["TagKindName"];
+            name: string;
+            /** @description The tag page is `/t/{slug}`. */
+            slug: string;
+        };
+        TagChanges: {
+            name?: string | null;
+            /** @description A new address: `/t/{slug}`. */
+            slug?: string | null;
+        };
+        /**
+         * @description Where a tag comes from.
+         * @enum {string}
+         */
+        TagKindName: "manual" | "camera" | "lens";
+        TagMerge: {
+            /**
+             * @description The slug of the tag the photos move to. Both tags must be of the same
+             *     kind.
+             */
+            into: string;
+        };
             cookie?: never;
         };
         requestBody?: never;
@@ -3932,7 +4057,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["TrashEntry"][];
+                    "application/json": components["schemas"]["ManagedTag"][];
                 };
             };
             403: {
@@ -4185,7 +4310,10 @@ export interface operations {
     };
     create_album: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Only manual tags, for suggestions while typing. */
+                manual?: boolean;
+            };
             header: {
                 "X-CSRF-Token": string;
             };
@@ -4215,6 +4343,186 @@ export interface operations {
                 };
             };
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    update_tag: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-CSRF-Token": string;
+            };
+            path: {
+                slug: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TagChanges"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ManagedTag"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Another tag has this slug */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    merge_tag: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-CSRF-Token": string;
+            };
+            path: {
+                slug: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TagMerge"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ManagedTag"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Different kinds, or the same tag */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    list_trash: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TrashEntry"][];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    delete_batch: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-CSRF-Token": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TrashBatch"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TrashBatchResult"];
+                };
+            };
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };

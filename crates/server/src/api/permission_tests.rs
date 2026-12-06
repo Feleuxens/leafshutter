@@ -73,6 +73,10 @@ fn empty_media_batch() -> Option<Value> {
     Some(json!({ "items": [], "changes": {} }))
 }
 
+fn merge_into() -> Option<Value> {
+    Some(json!({ "into": "other" }))
+}
+
 fn default_poster() -> Option<Value> {
     Some(json!({ "time_ms": null }))
 }
@@ -545,6 +549,52 @@ const PRIVATE_ROUTES: &[Case] = &[
         "/api/v1/admin/import",
         "GET",
         no_body,
+    (
+        "GET /api/v1/admin/tags",
+        "/api/v1/admin/tags",
+        "GET",
+        no_body,
+        [UNAUTHORIZED, FORBIDDEN, S::OK, S::OK, S::OK],
+    ),
+    (
+        "PATCH /api/v1/admin/tags/{slug}",
+        "/api/v1/admin/tags/no-such-tag",
+        "PATCH",
+        empty_object,
+        [
+            UNAUTHORIZED,
+            FORBIDDEN,
+            FORBIDDEN,
+            S::NOT_FOUND,
+            S::NOT_FOUND,
+        ],
+    ),
+    (
+        "DELETE /api/v1/admin/tags/{slug}",
+        "/api/v1/admin/tags/no-such-tag",
+        "DELETE",
+        no_body,
+        [
+            UNAUTHORIZED,
+            FORBIDDEN,
+            FORBIDDEN,
+            S::NOT_FOUND,
+            S::NOT_FOUND,
+        ],
+    ),
+    (
+        "POST /api/v1/admin/tags/{slug}/merge",
+        "/api/v1/admin/tags/no-such-tag/merge",
+        "POST",
+        merge_into,
+        [
+            UNAUTHORIZED,
+            FORBIDDEN,
+            FORBIDDEN,
+            S::NOT_FOUND,
+            S::NOT_FOUND,
+        ],
+    ),
         [UNAUTHORIZED, FORBIDDEN, FORBIDDEN, S::OK, S::OK],
     ),
     (

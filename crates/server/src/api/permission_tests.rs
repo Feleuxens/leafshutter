@@ -23,6 +23,8 @@ const PUBLIC_ROUTES: &[(&str, &str)] = &[
     ("GET", "/api/v1/albums/{id}/media"),
     // Same rules as the album; tested in photos/tests.rs.
     ("GET", "/api/v1/albums/{id}/media/{item}"),
+    // The album's rules and download setting; tested in media/downloads/tests.rs.
+    ("GET", "/api/v1/albums/{id}/media/{item}/downloads/{kind}"),
     ("GET", "/api/v1/resolve"),
     // Same rules as the album it leads to; tested in old_link_tests.rs.
     ("GET", "/api/v1/old-links"),

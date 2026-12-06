@@ -27,6 +27,9 @@ export interface SettingsValues {
   /** The album chooses its own metadata; otherwise it shows `inherited`. */
   metadataOwn: boolean;
   metadata: Field[];
+  /** `default`, `allow` or `deny`. */
+  searchEngines: 'default' | 'allow' | 'deny';
+  downloads: 'off' | 'web' | 'full';
 }
 
 interface Option {
@@ -113,6 +116,11 @@ export function AlbumSettings({
       if (values.sortOrder !== saved.sortOrder) changes.sort_order = values.sortOrder;
       if (values.cover !== saved.cover) changes.cover = values.cover || null;
       if (values.category !== saved.category) changes.default_category = values.category || null;
+      if (values.downloads !== saved.downloads) changes.downloads = values.downloads;
+      if (values.searchEngines !== saved.searchEngines) {
+        changes.search_engines =
+          values.searchEngines === 'default' ? null : values.searchEngines === 'allow';
+      }
       if (
         values.metadataOwn !== saved.metadataOwn ||
         (values.metadataOwn && values.metadata.join() !== saved.metadata.join())
@@ -364,6 +372,32 @@ export function AlbumSettings({
               ))}
             </select>
             <span className="ls-field-hint">{tr('settings.categoryHint')}</span>
+          </label>
+          <label className="ls-field">
+            <span className="ls-field-label">{tr('settings.downloads')}</span>
+            <select
+              value={values.downloads}
+              onChange={(e) => set('downloads', e.target.value as SettingsValues['downloads'])}
+            >
+              <option value="off">{tr('settings.downloads.off')}</option>
+              <option value="web">{tr('settings.downloads.web')}</option>
+              <option value="full">{tr('settings.downloads.full')}</option>
+            </select>
+            <span className="ls-field-hint">{tr('settings.downloads.hint')}</span>
+          </label>
+          <label className="ls-field">
+            <span className="ls-field-label">{tr('settings.searchEngines')}</span>
+            <select
+              value={values.searchEngines}
+              onChange={(e) =>
+                set('searchEngines', e.target.value as SettingsValues['searchEngines'])
+              }
+            >
+              <option value="default">{tr('settings.searchEngines.default')}</option>
+              <option value="allow">{tr('settings.searchEngines.allow')}</option>
+              <option value="deny">{tr('settings.searchEngines.deny')}</option>
+            </select>
+            <span className="ls-field-hint">{tr('settings.searchEngines.hint')}</span>
           </label>
         </div>
       </section>

@@ -63,6 +63,13 @@ const initial = {
   cover: album.cover && items.some((i) => i.id === album.cover) ? album.cover : '',
   visibility: album.visibility ?? 'private',
   category: album.default_category ?? '',
+  downloads: album.downloads,
+  searchEngines:
+    album.search_engines == null
+      ? ('default' as const)
+      : album.search_engines
+        ? ('allow' as const)
+        : ('deny' as const),
   metadataOwn: album.metadata?.own != null,
   metadata: album.metadata?.own ?? album.metadata?.inherited ?? [],
 };

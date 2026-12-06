@@ -869,6 +869,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/albums/{id}/media/{item}/downloads/{kind}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Asks for a download. Files are made on the first request, in the
+         *     background: until then the answer is `ready: false`; ask again after a
+         *     moment.
+         */
+        get: operations["request_download"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/albums/{id}/move": {
         parameters: {
             query?: never;
@@ -1514,6 +1535,8 @@ export interface components {
             slug?: string | null;
             sort_order?: components["schemas"]["SortOrder"] | null;
             /** @description IANA time zone name, or null for the site default. */
+            /** @description What visitors may download. */
+            downloads: components["schemas"]["DownloadSetting"];
             time_zone?: string | null;
             title?: string | null;
         };
@@ -1561,6 +1584,7 @@ export interface components {
              */
             duration_ms?: number | null;
             /** @description The uploaded file's name. Only for those who may change the album. */
+            downloads?: components["schemas"]["DownloadSetting"] | null;
             /**
              * @description The album's own choice for search engines; null: the site's
              *     default. Only for those who may change the album.
@@ -1763,6 +1787,17 @@ export interface components {
             size: string;
             url: string;
             /**
+        /**
+         * @description What visitors may download from an album.
+         * @enum {string}
+         */
+        DownloadSetting: "off" | "web" | "full";
+        /** @description Whether a download is ready, with its address. */
+        DownloadState: {
+            /** @description The file is made; `url` loads it. */
+            ready: boolean;
+            url?: string | null;
+        };
              * Format: int32
              * @description Width in pixels.
              */
@@ -1967,6 +2002,11 @@ export interface components {
             photo_layout: string;
             /**
              * @description The profile circle at the top right, for visitors who aren't logged
+        /**
+         * @description What a download is.
+         * @enum {string}
+         */
+        Kind: "original" | "jpeg" | "web";
              *     in. Logged-in users always see theirs.
              * @default true
              */
@@ -2244,6 +2284,16 @@ export interface components {
             /**
              * Format: double
              * @description Shown only when the policy allows the GPS position.
+        /** @description What a download offers, for the download menu. */
+        Offer: {
+            /** @description The file format: `jpeg`, `heif`, `png`, `mp4`, `mov` and so on. */
+            format: string;
+            /** Format: int32 */
+            height?: number | null;
+            kind: components["schemas"]["Kind"];
+            /** Format: int32 */
+            width?: number | null;
+        };
              */
             latitude?: number | null;
             lens?: string | null;
@@ -2282,6 +2332,8 @@ export interface components {
         };
         ProfileChanges: {
             /** @description Up to 500 characters. */
+            /** @description What visitors may download, as the album allows; empty for none. */
+            downloads: components["schemas"]["Offer"][];
             bio?: string | null;
             current_password?: string | null;
             display_name?: string | null;
@@ -5052,6 +5104,58 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
+    request_download: {
+        parameters: {
+            query?: {
+                /** @description The secret from an unlisted link. */
+                secret?: string | null;
+            };
+            header?: never;
+            path: {
+                id: string;
+                item: string;
+                kind: components["schemas"]["Kind"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DownloadState"];
+                };
+            };
+            /** @description The bot check comes first */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description No such photo, or the album doesn't offer this download */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
             404: {
                 headers: {
                     [name: string]: unknown;

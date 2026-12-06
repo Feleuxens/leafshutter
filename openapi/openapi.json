@@ -2971,6 +2971,93 @@
         }
       }
     },
+    "/api/v1/albums/{id}/media/{item}/downloads/{kind}": {
+      "get": {
+        "tags": [
+          "albums"
+        ],
+        "summary": "Asks for a download. Files are made on the first request, in the\nbackground: until then the answer is `ready: false`; ask again after a\nmoment.",
+        "operationId": "request_download",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "item",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "kind",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/Kind"
+            }
+          },
+          {
+            "name": "secret",
+            "in": "query",
+            "description": "The secret from an unlisted link.",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DownloadState"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The bot check comes first",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such photo, or the album doesn't offer this download",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/albums/{id}/move": {
       "post": {
         "tags": [
@@ -4847,6 +4934,7 @@
         "required": [
           "id",
           "slug",
+          "downloads",
           "title",
           "description",
           "owner",
@@ -4887,6 +4975,10 @@
             "format": "date-time"
           },
           "default_category": {
+          "downloads": {
+            "$ref": "#/components/schemas/DownloadSetting",
+            "description": "What visitors may download."
+          },
             "type": [
               "string",
               "null"
@@ -5026,6 +5118,17 @@
             "type": [
               "string",
               "null"
+          "downloads": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/DownloadSetting",
+                "description": "What visitors may download."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
             ]
           },
           "event_date": {
@@ -5589,6 +5692,34 @@
             "type": "string",
             "description": "A sentence for people, in English."
           },
+      "DownloadSetting": {
+        "type": "string",
+        "description": "What visitors may download from an album.",
+        "enum": [
+          "off",
+          "web",
+          "full"
+        ]
+      },
+      "DownloadState": {
+        "type": "object",
+        "description": "Whether a download is ready, with its address.",
+        "required": [
+          "ready"
+        ],
+        "properties": {
+          "ready": {
+            "type": "boolean",
+            "description": "The file is made; `url` loads it."
+          },
+          "url": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
           "params": {
             "type": "object",
             "description": "The values in the message, such as a file name, for showing it in\nanother language. Only for codes that have them.",
@@ -6118,6 +6249,15 @@
           },
           "processing_seconds": {
             "type": "number",
+      "Kind": {
+        "type": "string",
+        "description": "What a download is.",
+        "enum": [
+          "original",
+          "jpeg",
+          "web"
+        ]
+      },
             "format": "double",
             "description": "Processing times of all files added up, in seconds. Larger than\n`wall_seconds` when jobs ran side by side."
           },
@@ -6733,6 +6873,37 @@
             ]
           },
           "kind": {
+      "Offer": {
+        "type": "object",
+        "description": "What a download offers, for the download menu.",
+        "required": [
+          "kind",
+          "format"
+        ],
+        "properties": {
+          "format": {
+            "type": "string",
+            "description": "The file format: `jpeg`, `heif`, `png`, `mp4`, `mov` and so on."
+          },
+          "height": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/Kind"
+          },
+          "width": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32"
+          }
+        }
+      },
             "type": "string",
             "description": "`image` or `video`."
           },
@@ -6803,6 +6974,8 @@
               {
                 "type": "null"
               }
+          "tags",
+          "downloads",
             ]
           },
           "kind": {
@@ -6842,6 +7015,13 @@
             "type": "string",
             "description": "The category page is `/c/{slug}`."
           }
+          "downloads": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Offer"
+            },
+            "description": "What visitors may download, as the album allows; empty for none."
+          },
         }
       },
       "PhotoMetadata": {

@@ -20,6 +20,8 @@
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
+use super::{MetadataField, MetadataPolicy};
+
 /// A group of fields a photographer can remove.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -177,6 +179,145 @@ pub fn exiftool_runs(removals: &[Removal], keep_apple_maker_notes: bool) -> Vec<
     runs
 }
 
+/// Tags a full-resolution download keeps whatever the album shows: how to
+/// show the image, copyright, and gain-map descriptions.
+const ALWAYS_IN_DOWNLOADS: &[&str] = &[
+    "exif:orientation",
+    "exif:colorspace",
+    "exif:interopindex",
+    "exif:artist",
+    "exif:copyright",
+    "xmp-dc:creator",
+    "xmp-dc:rights",
+    "xmp-xmprights:all",
+    "iptc:by-line",
+    "iptc:copyrightnotice",
+    "xmp-hdrgm:all",
+    "xmp-gcontainer:all",
+    "xmp-hdrgainmap:all",
+];
+
+/// The tags that carry a field, as `-tagsFromFile` copies them back.
+fn field_tags(field: MetadataField) -> &'static [&'static str] {
+    match field {
+        MetadataField::Camera => &["exif:make", "exif:model", "keys:make", "keys:model"],
+        MetadataField::Lens => &[
+            "exif:lensmake",
+            "exif:lensmodel",
+            "exif:lensinfo",
+            "xmp-aux:lens",
+            "xmp-exifex:lensmodel",
+            "xmp-exifex:lensmake",
+            "keys:lensmodel",
+        ],
+        MetadataField::Aperture => &["exif:fnumber", "exif:aperturevalue"],
+        MetadataField::Shutter => &["exif:exposuretime", "exif:shutterspeedvalue"],
+        MetadataField::Iso => &[
+            "exif:iso",
+            "exif:isospeed",
+            "exif:recommendedexposureindex",
+            "exif:sensitivitytype",
+        ],
+        MetadataField::FocalLength => &["exif:focallength", "exif:focallengthin35mmformat"],
+        // A timestamp holds date and time together; see `download_runs`.
+        MetadataField::CaptureDate | MetadataField::CaptureTime => &[
+            "exif:datetimeoriginal",
+            "exif:subsectimeoriginal",
+            "exif:offsettimeoriginal",
+            "exif:createdate",
+            "exif:subsectimedigitized",
+            "exif:offsettimedigitized",
+            "xmp-photoshop:datecreated",
+            "keys:creationdate",
+        ],
+        MetadataField::GpsPosition => &["gps:all", "xmp-exif:gps*", "keys:gpscoordinates"],
+        MetadataField::SerialNumbers => &[
+            "exif:serialnumber",
+            "exif:bodyserialnumber",
+            "exif:lensserialnumber",
+            "xmp-aux:serialnumber",
+            "xmp-aux:lensserialnumber",
+        ],
+        MetadataField::Software => &["exif:software", "xmp-xmp:creatortool", "keys:software"],
+    }
+}
+
+/// Video header times, which `-all=` can't delete; set to zero instead.
+const VIDEO_HEADER_TIMES: &[&str] = &[
+    "quicktime:createdate",
+    "quicktime:modifydate",
+    "quicktime:trackcreatedate",
+    "quicktime:trackmodifydate",
+    "quicktime:mediacreatedate",
+    "quicktime:mediamodifydate",
+];
+
+/// The exiftool runs that make a full-resolution download from a copy of the
+/// original: every field the policy hides removed, everything else of the
+/// image unchanged. The policy is an allowlist, so metadata it doesn't name
+/// (maker notes, captions, editing history) goes too, except what the image
+/// needs to look right (see the module documentation).
+///
+/// Capture date and time are stored together: they stay only when the policy
+/// shows both. In videos, header times are set to zero when they don't.
+pub fn download_runs(
+    policy: &MetadataPolicy,
+    keep_apple_maker_notes: bool,
+    video: bool,
+) -> Vec<Vec<String>> {
+    let mut first = vec!["-all=".to_owned()];
+    first.extend(NEVER_DELETED.iter().map(|g| format!("--{g}")));
+    first.push("-tagsFromFile".into());
+    first.push("@".into());
+    first.extend(ALWAYS_IN_DOWNLOADS.iter().map(|t| format!("-{t}")));
+    let times =
+        policy.shows(MetadataField::CaptureDate) && policy.shows(MetadataField::CaptureTime);
+    for field in policy.fields() {
+        if matches!(
+            field,
+            MetadataField::CaptureDate | MetadataField::CaptureTime
+        ) && !times
+        {
+            continue;
+        }
+        for tag in field_tags(field) {
+            let arg = format!("-{tag}");
+            if !first.contains(&arg) {
+                first.push(arg);
+            }
+        }
+    }
+    if keep_apple_maker_notes {
+        first.push("-makernotes".into());
+    }
+    let mut runs = vec![first];
+    // Apple's maker notes come back whole; clean them of what is hidden.
+    let mut second: Vec<String> = Vec::new();
+    for (field, removal) in [
+        (MetadataField::GpsPosition, Removal::GpsPosition),
+        (MetadataField::SerialNumbers, Removal::SerialNumbers),
+        (MetadataField::Software, Removal::Software),
+    ] {
+        if !policy.shows(field) {
+            second.extend(tags(removal).iter().map(|t| format!("-{t}=")));
+        }
+    }
+    if video && !times {
+        second.extend(VIDEO_HEADER_TIMES.iter().map(|t| format!("-{t}=0")));
+    }
+    if !second.is_empty() {
+        runs.push(second);
+    }
+    runs
+}
+
+/// What a download was made for, stored with it: a changed policy makes a
+/// new file.
+pub fn download_key(policy: &MetadataPolicy) -> String {
+    let names: Vec<&str> = policy.fields().map(MetadataField::as_str).collect();
+    format!("shown:{}", names.join(","))
+}
+
 /// Keys of the stored metadata that stay after a removal even when the file
 /// lost them: what sorting and the photo view need (camera, lens, exposure,
 /// capture time). None of them is a GPS, serial number or software field.
@@ -308,6 +449,46 @@ mod tests {
         ] {
             assert!(stored.get(gone).is_none(), "{gone}");
         }
+    }
+
+    #[test]
+    fn downloads_keep_only_what_the_album_shows() {
+        let policy = MetadataPolicy::showing([MetadataField::Camera, MetadataField::CaptureDate]);
+        let runs = download_runs(&policy, false, false);
+        let first = &runs[0];
+        assert_eq!(first[0], "-all=");
+        assert!(first.iter().any(|a| a == "-exif:model"));
+        assert!(first.iter().any(|a| a == "-exif:orientation"));
+        assert!(first.iter().any(|a| a == "-xmp-dc:rights"));
+        assert!(!first.iter().any(|a| a == "-exif:lensmodel"), "lens hidden");
+        assert!(
+            !first.iter().any(|a| a == "-exif:datetimeoriginal"),
+            "a date without its time can't be kept"
+        );
+        assert!(!first.iter().any(|a| a.starts_with("-gps")));
+        assert!(runs[1].iter().any(|a| a == "-gps*="));
+
+        let all = MetadataPolicy::showing(MetadataField::ALL);
+        let runs = download_runs(&all, true, true);
+        assert!(runs[0].iter().any(|a| a == "-gps:all"));
+        assert!(runs[0].iter().any(|a| a == "-exif:datetimeoriginal"));
+        assert!(runs[0].iter().any(|a| a == "-makernotes"));
+        assert_eq!(runs.len(), 1, "nothing to clean when everything shows");
+
+        let video = download_runs(&MetadataPolicy::nothing(), false, true);
+        assert!(video[1].iter().any(|a| a == "-quicktime:createdate=0"));
+    }
+
+    #[test]
+    fn the_download_key_names_the_shown_fields() {
+        assert_eq!(
+            download_key(&MetadataPolicy::showing([
+                MetadataField::Lens,
+                MetadataField::Camera
+            ])),
+            "shown:camera,lens"
+        );
+        assert_eq!(download_key(&MetadataPolicy::nothing()), "shown:");
     }
 
     #[test]

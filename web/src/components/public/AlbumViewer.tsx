@@ -235,6 +235,8 @@ export function AlbumViewer(props: Props) {
                 key={photo.id}
                 photo={photo}
                 albumTitle={albumTitle}
+                album={album}
+                secret={secret}
                 lang={lang}
                 links={{
                   close: back || base,

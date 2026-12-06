@@ -67,6 +67,12 @@ pub struct AlbumRow {
     pub effective_metadata_shown: Option<Json<MetadataPolicy>>,
     /// The parent's stored list, for what the album shows without its own.
     pub parent_metadata_shown: Option<Json<MetadataPolicy>>,
+    /// Whether search engines may index it; `None`: the site's default.
+    pub search_engines: Option<bool>,
+    /// A password is set on the album or an ancestor.
+    pub effective_locked: bool,
+    /// What visitors may download: `off`, `web` or `full`.
+    pub downloads: String,
 }
 
 impl AlbumRow {
@@ -102,7 +108,8 @@ macro_rules! select_albums {
                       a.trashed_at, a.effective_visibility, dc.slug AS "default_category?",
                       a.metadata_shown AS "metadata_shown: Json<MetadataPolicy>",
                       a.effective_metadata_shown AS "effective_metadata_shown: Json<MetadataPolicy>",
-                      p.effective_metadata_shown AS "parent_metadata_shown?: Json<MetadataPolicy>"
+                      p.effective_metadata_shown AS "parent_metadata_shown?: Json<MetadataPolicy>",
+                      a.search_engines, a.effective_locked, a.downloads
                FROM albums a JOIN users u ON u.id = a.owner_id
                LEFT JOIN albums p ON p.id = a.parent_id
                LEFT JOIN categories dc ON dc.id = a.default_category_id "# + $where_and_order,

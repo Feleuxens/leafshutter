@@ -125,8 +125,10 @@ never carries an unlisted album's secret.
 
 ## Downloads and original files
 
-- Albums decide what visitors may download: nothing, the web size, or full
-  resolution.
+- Albums decide what visitors may download: nothing (the default), the web
+  size, or full resolution. Downloads are made in the worker on the first
+  request, kept, and handed out only while the album still allows them
+  (`crates/server/src/media/downloads.rs`).
 - A full-resolution download is the original image data, not re-encoded, with
   every field the album's metadata policy hides removed. Colour profile and HDR
   gain maps (including Apple's gain-map parameters in maker notes or XMP)
@@ -183,10 +185,13 @@ metadata, and stay.
 - Each album has an "allow search engines" setting, with a site-wide default
   (off).
 - Allowed crawlers (Google, Bing, each switchable) are recognized by their
-  **published IP ranges**, refreshed daily. A user agent alone proves nothing.
-- Verified crawlers see album pages and the **preview size** only, the same file
-  every visitor sees in the grid. Crawlers never get a different version of a
-  file than visitors (no cloaking).
+  **published IP ranges**, which the worker downloads once a day, and only
+  while some album may be indexed. A user agent alone proves nothing
+  (`crates/server/src/crawlers.rs`).
+- Verified crawlers skip the bot check on album pages they may index and see
+  the **preview size**, the same file every visitor sees in the grid. Photo
+  pages and larger files stay behind the check. Crawlers never get a different
+  version of a file than visitors (no cloaking).
 - Everything not allowed carries `noindex`. Individual photo pages and media are
   always `noindex`. The overview may be indexed when the site's default allows
   search engines.
@@ -194,25 +199,38 @@ metadata, and stay.
 
 ## Bot protection
 
-Album pages, photo pages and bulk downloads are protected by a proof-of-work
-check (Altcha):
+Album pages, photo pages, downloads and media above the preview size are
+protected by a proof-of-work check in Altcha's format
+(`crates/server/src/check.rs`):
 
-1. The page shows the check. Once solved, the browser receives a signed cookie
-   that is valid for a few hours.
-2. Media requests require that cookie. Without it they are refused, which also
-   blocks hotlinking.
+1. The page shows the check. The browser fetches a challenge (a salt with an
+   expiry, and the SHA-256 of salt and a secret number, signed with HMAC),
+   tries numbers in a worker until the hash matches, and sends the solution.
+   The server checks the signature, the hash and the expiry, accepts each
+   challenge once, and sets the cookie `__Host-ls_check`: an expiry and an
+   HMAC over it, valid for 6 hours by default (**Settings → Privacy → Bot
+   check**). It identifies nobody.
+2. Without the cookie, the API routes of an album, its photos and its
+   downloads answer `check_required` (with the page's link preview), media
+   files above the preview size answer `403`, which also stops hotlinking,
+   and video playlists and segments answer `403`.
 
-Exempt: the overview page, the preview size used for link previews (a small
-JPEG, 800 px on the long edge by default), feeds and embeds, signed-in users,
-requests with an API token, and verified crawlers on allowed albums. The check
-page carries the same OpenGraph tags as the page behind it, so messengers show
-link previews without solving the check. The cookie carries only an expiry and
-identifies nobody.
+Exempt: everything up to the preview size (800 px on the long edge by
+default), so thumbnails on the overview, category and tag pages and in search
+work before any check, and so do link previews; signed-in users; and verified
+crawlers on album pages they may index. The check page carries the same
+OpenGraph tags as the page behind it, so messengers show link previews without
+solving the check. An admin can turn the check off; feeds, embeds and API
+tokens will be exempt when they exist.
 
-Sign-in, password pages, the removal form, search, the API and archive downloads
-are rate-limited per client IP and answer `429` when a limit is exceeded. The
-client IP is taken from forwarded headers only when the request comes from a
-configured trusted proxy.
+Requests are limited per client address (`crates/server/src/limits.rs`, in
+memory, per server process): every API request, sign-in, search, downloads
+and bot checks, each configurable under **Settings → Privacy → Request
+limits**. Over a limit, the answer is `429` with `Retry-After`, and the server
+logs it. The client address comes from forwarded headers only when the
+request comes from a configured trusted proxy; without trusted proxies, the
+server logs once when it sees forwarded headers. Password pages and the
+removal form will be limited when they exist.
 
 ## Counters
   `sitemap.xml` lists the overview (when allowed) and the albums that may be

@@ -13,6 +13,7 @@
 
 use std::io::SeekFrom;
 
+use anyhow::Context;
 use axum::body::Body;
 use axum::extract::{Path, State};
 use axum::http::{HeaderMap, HeaderValue, Method, StatusCode, header};
@@ -34,6 +35,7 @@ const PUBLIC_CACHE: &str = "public, max-age=31536000, immutable, s-maxage=86400"
 const PRIVATE_CACHE: &str = "private, max-age=86400";
 
 struct MediaFile {
+    downloads: String,
     file_id: Uuid,
     storage_path: String,
     byte_size: i64,
@@ -164,7 +166,8 @@ async fn respond(
     let found = sqlx::query_as!(
         MediaFile,
         r#"SELECT f.id AS file_id, f.storage_path, f.byte_size, a.owner_id, a.effective_visibility,
-                  a.effective_locked, (m.trashed_at IS NOT NULL OR a.effective_trashed) AS "trashed!"
+                  a.effective_locked, (m.trashed_at IS NOT NULL OR a.effective_trashed) AS "trashed!",
+                  a.downloads
            FROM media_items m
            JOIN albums a ON a.id = m.album_id
            JOIN media_files f ON f.item_id = m.id AND f.role = 'derivative'
@@ -203,10 +206,71 @@ async fn respond(
     };
     deliver(state, &file, mime, access.public(), method, headers).await
 }
-    // Above the preview size, the bot check comes first (#93).
-    let preview_size = state.settings.get(&crate::settings::PREVIEW_SIZE).await?;
-    if crate::check::size_needs_check(size, preview_size)
-        && !crate::check::passed(state, headers).await?
+
+/// `GET /media/{key}/{version}-{generation}/download/{kind}`: a download
+/// (#56), as an attachment with a readable name. The same access rules as
+/// derivatives, the bot check, and the album's download setting, checked
+/// again on every request: a link stops working when the album stops
+/// allowing the download.
+pub async fn serve_download(
+    State(state): State<AppState>,
+    Path((key, version_generation, kind)): Path<(String, String, String)>,
+    method: Method,
+    headers: HeaderMap,
+) -> Response {
+    match respond_download(&state, &key, &version_generation, &kind, &method, &headers).await {
+        Ok(response) => response,
+        Err(error) => {
+            tracing::error!("cannot serve a download: {error:#}");
+            StatusCode::INTERNAL_SERVER_ERROR.into_response()
+        }
+    }
+}
+
+async fn respond_download(
+    state: &AppState,
+    key: &str,
+    version_generation: &str,
+    kind: &str,
+    method: &Method,
+    headers: &HeaderMap,
+) -> anyhow::Result<Response> {
+    use super::downloads::{self as dl, Kind};
+    let parsed = version_generation
+        .split_once('-')
+        .and_then(|(v, g)| Some((v.parse::<i32>().ok()?, g.parse::<i32>().ok()?)));
+    let (Some((version, generation)), Some(kind)) = (parsed, Kind::parse(kind)) else {
+        return Ok(not_found());
+    };
+    if leafshutter_core::ids::Secret::parse(key).is_err() {
+        return Ok(not_found());
+    }
+    let Some(found) = sqlx::query!(
+        r#"SELECT m.id, m.short_id, m.title, a.id AS album_id, a.title AS album_title,
+                  a.owner_id, a.effective_visibility, a.effective_locked, a.downloads,
+                  (m.trashed_at IS NOT NULL OR a.effective_trashed) AS "trashed!"
+           FROM media_items m JOIN albums a ON a.id = m.album_id
+           WHERE m.media_key = $1 AND m.version = $2 AND m.generation = $3"#,
+        key,
+        version,
+        generation,
+    )
+    .fetch_optional(&state.db)
+    .await?
+    else {
+        return Ok(not_found());
+    };
+    let access = Access {
+        owner_id: found.owner_id,
+        visibility: parse_visibility(&found.effective_visibility),
+        locked: found.effective_locked,
+        trashed: found.trashed,
+    };
+    if !allowed(state, &access, headers).await?
+        || !dl::offers(&state.db, found.id, &found.downloads)
+            .await?
+            .iter()
+            .any(|o| o.kind == kind)
     {
         return Ok(check_required());
     }

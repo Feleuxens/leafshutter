@@ -30,6 +30,9 @@ interface Props {
   lang: Language;
   /** In the overlay: handlers instead of following the links. */
   onClose?: () => void;
+  /** The album's short ID and unlisted secret, for downloads. */
+  album: string;
+  secret?: string;
   onPrevious?: () => void;
   onNext?: () => void;
 }
@@ -38,7 +41,17 @@ const SWIPE = 50;
 /** Height of a video's own control bar, where swipes don't navigate. */
 const CONTROLS = 72;
 
-export function PhotoView({ photo, albumTitle, links, lang, onClose, onPrevious, onNext }: Props) {
+export function PhotoView({
+  photo,
+  albumTitle,
+  links,
+  lang,
+  album,
+  secret,
+  onClose,
+  onPrevious,
+  onNext,
+}: Props) {
   const [details, setDetails] = useState(false);
   const touch = useRef<{ x: number; y: number } | null>(null);
   const hdr = photo.image?.sources.some((s) => s.hdr) ?? false;
@@ -129,7 +142,14 @@ export function PhotoView({ photo, albumTitle, links, lang, onClose, onPrevious,
               copied={t(lang, 'share.copied')}
               className="ls-button ls-button--ghost ls-button--icon"
             />
-            {/* The download button (#56) goes here. */}
+            <DownloadMenu
+              lang={lang}
+              album={album}
+              secret={secret}
+              photo={photo.id}
+              offers={photo.downloads}
+              className="ls-button ls-button--ghost ls-button--icon"
+            />
             <button
               type="button"
               className="ls-button ls-button--ghost ls-button--icon ls-photo-info-toggle"
@@ -205,7 +225,14 @@ export function PhotoView({ photo, albumTitle, links, lang, onClose, onPrevious,
             copied={t(lang, 'share.copied')}
             className="ls-button ls-button--secondary ls-button--icon"
           />
-          {/* The download button (#56) goes here. */}
+          <DownloadMenu
+            lang={lang}
+            album={album}
+            secret={secret}
+            photo={photo.id}
+            offers={photo.downloads}
+            className="ls-button ls-button--secondary ls-button--icon"
+          />
           <button
             type="button"
             className="ls-button ls-button--secondary"

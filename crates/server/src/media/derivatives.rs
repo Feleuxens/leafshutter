@@ -158,7 +158,7 @@ struct Made {
 /// orientation, sharpens lightly and fixes the colours. Returns the
 /// intermediate file: an uncompressed TIFF, because vips treats its own
 /// format as untrusted and the sandbox blocks untrusted loaders.
-async fn resized(
+pub(crate) async fn resized(
     limits: &Limits,
     input: &Path,
     workdir: &Path,

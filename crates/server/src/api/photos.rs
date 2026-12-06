@@ -264,3 +264,120 @@ fn local_time(at: OffsetDateTime, offset_minutes: Option<i16>) -> OffsetDateTime
 
 #[cfg(test)]
 mod tests;
+/// Whether a download is ready, with its address.
+#[derive(Debug, Serialize, ToSchema)]
+pub struct DownloadState {
+    /// The file is made; `url` loads it.
+    pub ready: bool,
+    pub url: Option<String>,
+}
+
+/// Asks for a download. Files are made on the first request, in the
+/// background: until then the answer is `ready: false`; ask again after a
+/// moment.
+#[utoipa::path(
+    get,
+    path = "/api/v1/albums/{id}/media/{item}/downloads/{kind}",
+    tag = "albums",
+    params(("id" = String, Path), ("item" = String, Path), ("kind" = crate::media::downloads::Kind, Path), AlbumQuery),
+    responses(
+        (status = OK, body = DownloadState),
+        (status = NOT_FOUND, body = ErrorBody, description = "No such photo, or the album doesn't offer this download"),
+        (status = FORBIDDEN, body = ErrorBody, description = "The bot check comes first"),
+        (status = TOO_MANY_REQUESTS, body = ErrorBody),
+    )
+)]
+pub async fn request_download(
+    State(state): State<AppState>,
+    MaybeUser(user): MaybeUser,
+    crate::auth::ClientIp(ip): crate::auth::ClientIp,
+    Path((id, item, kind)): Path<(String, String, String)>,
+    Query(query): Query<AlbumQuery>,
+    headers: axum::http::HeaderMap,
+) -> Result<Json<DownloadState>, ApiError> {
+    use crate::media::downloads::{self as dl, Kind};
+    ShortId::parse(&item).map_err(|_| ApiError::NotFound)?;
+    let kind = Kind::parse(&kind).ok_or(ApiError::NotFound)?;
+    let album = open_album(&state, user.as_ref(), &id, query.secret.as_deref()).await?;
+    if !crate::check::passed_as(&state, &headers, user.is_some()).await? {
+        return Err(ApiError::CheckRequired(None));
+    }
+    let row = sqlx::query!(
+        "SELECT id, media_key, version, generation FROM media_items
+         WHERE short_id = $1 AND album_id = $2 AND trashed_at IS NULL AND processed_at IS NOT NULL",
+        item,
+        album.row.id
+    )
+    .fetch_optional(&state.db)
+    .await?
+    .ok_or(ApiError::NotFound)?;
+    let offered = dl::offers(&state.db, row.id, &album.row.downloads).await?;
+    if !offered.iter().any(|o| o.kind == kind) {
+        return Err(ApiError::NotFound);
+    }
+    state
+        .limits
+        .hit(&state, crate::limits::Bucket::Downloads, ip)
+        .await?;
+    let policy = album.row.metadata_policy(&state.metadata_default().await?);
+    let key = dl::key_for(kind, &policy);
+    if dl::ready(&state.db, row.id, kind, &key).await?.is_some() {
+        return Ok(Json(DownloadState {
+            ready: true,
+            url: Some(format!(
+                "/media/{}/{}-{}/download/{}",
+                row.media_key,
+                row.version,
+                row.generation,
+                kind.as_str()
+            )),
+        }));
+    }
+    dl::request(&state.db, row.id, kind, &policy).await?;
+    Ok(Json(DownloadState {
+        ready: false,
+        url: None,
+    }))
+}
+
+/// `check_required` with the photo's link preview: its title (or the
+/// album's) and preview image. Only for photos in the album; private albums
+/// get none.
+async fn check_required(
+    state: &AppState,
+    album: &super::albums::Opened,
+    item: &str,
+) -> Result<ApiError, ApiError> {
+    if album.effective.visibility == leafshutter_core::visibility::Visibility::Private {
+        return Ok(ApiError::CheckRequired(None));
+    }
+    let row = sqlx::query!(
+        "SELECT id, title, description FROM media_items
+         WHERE short_id = $1 AND album_id = $2 AND trashed_at IS NULL AND processed_at IS NOT NULL",
+        item,
+        album.row.id
+    )
+    .fetch_optional(&state.db)
+    .await?
+    .ok_or(ApiError::NotFound)?;
+    let image = crate::media::images::for_items(&state.db, &[row.id], state.hdr_delivery().await?)
+        .await?
+        .remove(&row.id)
+        .and_then(|i| i.preview);
+    Ok(ApiError::CheckRequired(Some(Box::new(
+        super::error::CheckPreview {
+            title: if row.title.is_empty() {
+                album.row.title.clone()
+            } else {
+                row.title
+            },
+            description: if row.description.is_empty() {
+                album.row.title.clone()
+            } else {
+                row.description
+            },
+            image,
+        },
+    ))))
+}
+

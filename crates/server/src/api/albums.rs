@@ -54,6 +54,37 @@ impl SortOrder {
     }
 }
 
+/// What visitors may download from an album.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "lowercase")]
+pub enum DownloadSetting {
+    /// Nothing.
+    Off,
+    /// The web size of photos (the largest derivative) and videos (1080p).
+    Web,
+    /// Full resolution too: originals without the metadata the album hides,
+    /// and full-size JPEGs of HEIC photos.
+    Full,
+}
+
+impl DownloadSetting {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Off => "off",
+            Self::Web => "web",
+            Self::Full => "full",
+        }
+    }
+
+    fn parse(value: &str) -> Self {
+        match value {
+            "web" => Self::Web,
+            "full" => Self::Full,
+            _ => Self::Off,
+        }
+    }
+}
+
 /// An album's visibility level.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
 #[serde(rename_all = "lowercase")]
@@ -130,6 +161,11 @@ pub struct Album {
     pub default_category: Option<String>,
     /// Which metadata the album shows. Only for those who may change the album.
     pub metadata: Option<AlbumMetadata>,
+    /// The album's own choice for search engines; null: the site's
+    /// default. Only for those who may change the album.
+    pub search_engines: Option<bool>,
+    /// What visitors may download.
+    pub downloads: DownloadSetting,
     #[serde(with = "time::serde::rfc3339")]
     pub created_at: OffsetDateTime,
     #[serde(with = "time::serde::rfc3339")]
@@ -186,6 +222,8 @@ pub(super) fn album_response(
         visibility: can_edit.then(|| albums::parse_visibility(&row.visibility).into()),
         effective: can_edit.then(|| albums::parse_visibility(&row.effective_visibility).into()),
         default_category: row.default_category.clone(),
+        search_engines: row.search_engines.filter(|_| can_edit),
+        downloads: DownloadSetting::parse(&row.downloads),
         metadata: can_edit.then(|| AlbumMetadata {
             own: row
                 .metadata_shown
@@ -892,6 +930,13 @@ pub struct AlbumChanges {
     #[serde(default, deserialize_with = "present")]
     #[schema(value_type = Option<Vec<MetadataFieldName>>)]
     pub metadata_shown: Option<Option<Vec<MetadataFieldName>>>,
+    /// Whether search engines may index the album, or null for the site's
+    /// default. Only public albums without a password are ever indexed.
+    #[serde(default, deserialize_with = "present")]
+    #[schema(value_type = Option<bool>)]
+    pub search_engines: Option<Option<bool>>,
+    /// What visitors may download.
+    pub downloads: Option<DownloadSetting>,
 }
 
 /// A category's ID from its slug, for album and photo changes.
@@ -993,6 +1038,8 @@ pub async fn update_album(
              cover_item_id = CASE WHEN $9 THEN $10 ELSE cover_item_id END,
              default_category_id = CASE WHEN $11 THEN $12 ELSE default_category_id END,
              metadata_shown = CASE WHEN $13 THEN $14 ELSE metadata_shown END,
+             search_engines = CASE WHEN $15 THEN $16 ELSE search_engines END,
+             downloads = coalesce($17, downloads),
              updated_at = now()
          WHERE id = $1",
         album.id,
@@ -1009,6 +1056,9 @@ pub async fn update_album(
         default_category.flatten(),
         metadata_shown.is_some(),
         metadata_shown.clone().flatten(),
+        changes.search_engines.is_some(),
+        changes.search_engines.flatten(),
+        changes.downloads.map(DownloadSetting::as_str),
     )
     .execute(&mut *tx)
     .await?;

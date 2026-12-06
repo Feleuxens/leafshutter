@@ -250,6 +250,7 @@ fn api_router() -> OpenApiRouter<AppState> {
         .routes(routes!(albums::move_media))
         .routes(routes!(albums::list_album_media))
         .routes(routes!(photos::get_photo))
+        .routes(routes!(photos::request_download))
         .routes(routes!(site::site_info))
         .routes(routes!(site::branding_status))
         .routes(routes!(site::sitemap))
@@ -285,6 +286,11 @@ pub fn router(state: AppState) -> axum::Router {
         .route(
             "/media/{key}/{version}/hls/{*name}",
             axum::routing::get(crate::media::hls::serve),
+        )
+        // Downloads: access-checked like derivatives, sent as attachments.
+        .route(
+            "/media/{key}/{version}/download/{kind}",
+            axum::routing::get(crate::media::serve::serve_download),
         )
         // Media files: access-checked derivatives, not part of the JSON API.
         .route(

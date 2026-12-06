@@ -31,6 +31,8 @@ pub const STANDARD_CONCURRENCY: &[(&str, usize)] = &[
     (crate::chevereto::job::CHECK, 1),
     (crate::chevereto::job::COPY, 1),
     (crate::media::removal::REMOVE_METADATA, 1),
+    (crate::tags::REFRESH_TAGS, 1),
+    (crate::media::downloads::PREPARE_DOWNLOAD, 1),
     (crate::avatars::PROCESS_AVATAR, 1),
     (crate::mail::SEND_EMAIL, 1),
     (crate::branding::PROCESS_BRANDING, 1),
@@ -154,6 +156,25 @@ impl Registry {
                 let media = Arc::clone(&media);
                 move |ctx| crate::media::removal::job(ctx, Arc::clone(&media))
             },
+        );
+        registry.register(
+            crate::media::downloads::PREPARE_DOWNLOAD,
+            KindConfig {
+                concurrency: concurrency(crate::media::downloads::PREPARE_DOWNLOAD),
+                max_attempts: 2,
+            },
+            {
+                let media = Arc::clone(&media);
+                move |ctx| crate::media::downloads::job(ctx, Arc::clone(&media))
+            },
+        );
+        registry.register(
+            crate::tags::REFRESH_TAGS,
+            KindConfig {
+                concurrency: concurrency(crate::tags::REFRESH_TAGS),
+                max_attempts: 3,
+            },
+            crate::tags::refresh_all,
         );
         registry.register(
             crate::media::encode::ENCODE_VIDEO,

@@ -183,7 +183,7 @@ pub async fn remove(
         // fields; they move to the new version, under new URLs.
         sqlx::query!(
             "UPDATE media_files SET item_version = $3
-             WHERE item_id = $1 AND role <> 'original' AND item_version = $2",
+             WHERE item_id = $1 AND role NOT IN ('original', 'download') AND item_version = $2",
             item_id,
             original.version,
             new_version,
@@ -231,7 +231,7 @@ async fn delete_older_originals(
 ) -> anyhow::Result<()> {
     let old = sqlx::query!(
         "SELECT f.id, f.storage_path FROM media_files f JOIN media_items m ON m.id = f.item_id
-         WHERE f.item_id = $1 AND f.role = 'original' AND f.item_version < m.version",
+         WHERE f.item_id = $1 AND f.role IN ('original', 'download') AND f.item_version < m.version",
         item_id
     )
     .fetch_all(db)
@@ -245,16 +245,16 @@ async fn delete_older_originals(
     Ok(())
 }
 
-struct Check<'a> {
-    limits: &'a Limits,
-    workdir: &'a Path,
+pub(crate) struct Check<'a> {
+    pub limits: &'a Limits,
+    pub workdir: &'a Path,
 }
 
 impl Check<'_> {
     /// Fails unless the cleaned file shows the same image as the original:
     /// the same decoded pixels (photos) or media data (videos), colour
     /// profile, and HDR data.
-    async fn unchanged(
+    pub(crate) async fn unchanged(
         &self,
         kind: &str,
         original: &Path,

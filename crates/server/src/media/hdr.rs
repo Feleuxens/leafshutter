@@ -538,5 +538,230 @@ pub async fn derivative(
     Ok(out)
 }
 
+/// Where the SDR image of a download starts rolling highlights off into
+/// white, in linear light (SDR white = 1).
+const KNEE: f64 = 0.8;
+
+/// A gain-map JPEG for downloads (#56): an SDR image adapted to the HDR
+/// version, for apps that ignore gain maps, and a gain map recalculated so
+/// HDR displays still show the same picture.
+///
+/// In linear light, the HDR picture is `sdr * boost`. The new SDR image is
+/// that picture with its brightest channel `m` mapped through a curve that
+/// leaves everything up to [`KNEE`] alone and rolls brighter values off
+/// towards white: `f(m) = k + (1 - k) (1 - e^(-(m - k) / (1 - k)))`. Every
+/// channel is scaled by `f(m) / m`, which keeps hues. The new gain map is
+/// `m / f(m)`, so the HDR picture is unchanged: highlights the original SDR
+/// image clipped come back brighter in SDR, and the boost on HDR displays
+/// gets smaller by as much.
+///
+/// `sdr_jpeg` is the original SDR image at the download's size; the result
+/// is the gain-map JPEG, or an SDR JPEG when no boost is left.
+pub async fn adapted(
+    limits: &Limits,
+    hdr: &Hdr,
+    sdr_jpeg: &Path,
+    quality: u32,
+    workdir: &Path,
+) -> anyhow::Result<PathBuf> {
+    // The job's work directory, which also holds the gain map: tools may
+    // read their input and the directory they write to.
+    let dir = workdir.to_owned();
+    let t = Tools {
+        limits,
+        input: sdr_jpeg,
+        dir: &dir,
+    };
+    let p = |name: &str| t.file(&format!("ad-{name}")).1;
+    let (width, height) = tools::dimensions(limits, sdr_jpeg, &dir).await?;
+    let k = KNEE;
+    // Linear light, and the boost at the image's size.
+    let steps: [&[&str]; 4] = [
+        &["colourspace", &arg(sdr_jpeg), &p("lin.tif"), "scrgb"],
+        &[
+            "thumbnail",
+            &arg(&hdr.gain_map),
+            &p("map.tif"),
+            &width.to_string(),
+            "--height",
+            &height.to_string(),
+            "--size",
+            "force",
+        ],
+        &[
+            "linear",
+            &p("map.tif"),
+            &p("log-boost.tif"),
+            &num(hdr.headroom.ln() / 255.0),
+            "0",
+        ],
+        &["math", &p("log-boost.tif"), &p("boost.tif"), "exp"],
+    ];
+    for args in steps {
+        t.vips(args).await?;
+    }
+    let steps: [&[&str]; 19] = [
+        // The HDR picture; keep three bands (drop alpha if any).
+        &[
+            "extract_band",
+            &p("lin.tif"),
+            &p("rgb.tif"),
+            "0",
+            "--n",
+            "3",
+        ],
+        &["extract_band", &p("boost.tif"), &p("boost1.tif"), "0"],
+        &["multiply", &p("rgb.tif"), &p("boost1.tif"), &p("hdr.tif")],
+        // m: the brightest channel.
+        &["extract_band", &p("hdr.tif"), &p("r.tif"), "0"],
+        &["extract_band", &p("hdr.tif"), &p("g.tif"), "1"],
+        &["extract_band", &p("hdr.tif"), &p("b.tif"), "2"],
+        &[
+            "relational",
+            &p("r.tif"),
+            &p("g.tif"),
+            &p("rg-mask.tif"),
+            "more",
+        ],
+        &[
+            "ifthenelse",
+            &p("rg-mask.tif"),
+            &p("r.tif"),
+            &p("g.tif"),
+            &p("rg.tif"),
+        ],
+        &[
+            "relational",
+            &p("rg.tif"),
+            &p("b.tif"),
+            &p("m-mask.tif"),
+            "more",
+        ],
+        &[
+            "ifthenelse",
+            &p("m-mask.tif"),
+            &p("rg.tif"),
+            &p("b.tif"),
+            &p("m0.tif"),
+        ],
+        // Never zero, so the ratios below are defined.
+        &["linear", &p("m0.tif"), &p("m.tif"), "1", "0.000001"],
+        // f(m) above the knee.
+        // `--` ends the options: the factor is negative.
+        &[
+            "linear",
+            "--",
+            &p("m.tif"),
+            &p("t.tif"),
+            &num(-1.0 / (1.0 - k)),
+            &num(k / (1.0 - k)),
+        ],
+        &["math", &p("t.tif"), &p("e.tif"), "exp"],
+        &[
+            "linear",
+            "--",
+            &p("e.tif"),
+            &p("roll.tif"),
+            &num(-(1.0 - k)),
+            "1",
+        ],
+        &[
+            "relational_const",
+            &p("m.tif"),
+            &p("above.tif"),
+            "more",
+            &num(k),
+        ],
+        &[
+            "ifthenelse",
+            &p("above.tif"),
+            &p("roll.tif"),
+            &p("m.tif"),
+            &p("fm.tif"),
+        ],
+        // The new SDR image: every channel times f(m) / m.
+        &["divide", &p("fm.tif"), &p("m.tif"), &p("ratio.tif")],
+        &[
+            "multiply",
+            &p("hdr.tif"),
+            &p("ratio.tif"),
+            &p("sdr-lin.tif"),
+        ],
+        // The new boost: m / f(m), at least 1.
+        &["divide", &p("m.tif"), &p("fm.tif"), &p("new-boost.tif")],
+    ];
+    for args in steps {
+        t.vips(args).await?;
+    }
+    let new_headroom = parse_number(&t.vips(&["max", &p("new-boost.tif")]).await?)?;
+
+    // The SDR JPEG, with the original's colour profile (sRGB and Display P3
+    // share the transfer curve, so scRGB's conversion fits both).
+    let (sdr_out, sdr_out_arg) = t.file("adapted-sdr.jpg");
+    t.vips(&[
+        "copy",
+        &p("sdr-lin.tif"),
+        &p("sdr-lin-scrgb.tif"),
+        "--interpretation",
+        "scrgb",
+    ])
+    .await?;
+    t.vips(&[
+        "colourspace",
+        &p("sdr-lin-scrgb.tif"),
+        &p("sdr.tif"),
+        "srgb",
+    ])
+    .await?;
+    t.vips(&[
+        "copy",
+        &p("sdr.tif"),
+        &format!("{sdr_out_arg}[Q={quality},keep=none,optimize_coding]"),
+    ])
+    .await?;
+    t.run(
+        "exiftool",
+        &[
+            "-q",
+            "-q",
+            "-overwrite_original",
+            "-tagsfromfile",
+            &arg(sdr_jpeg),
+            "-icc_profile",
+            &sdr_out_arg,
+        ],
+    )
+    .await?;
+    if new_headroom < MIN_HEADROOM {
+        return Ok(sdr_out);
+    }
+    // The new gain map, in ISO encoding: 255 * ln(boost) / ln(headroom).
+    let (map, map_arg) = t.file("adapted-map.tif");
+    t.vips(&["math", &p("new-boost.tif"), &p("new-log.tif"), "log"])
+        .await?;
+    t.vips(&[
+        "linear",
+        &p("new-log.tif"),
+        &p("new-map.tif"),
+        &num(255.0 / new_headroom.ln()),
+        "0.5",
+    ])
+    .await?;
+    t.vips(&["cast", &p("new-map.tif"), &map_arg, "uchar"])
+        .await?;
+    let (metadata, _) = t.file("adapted.cfg");
+    std::fs::write(&metadata, iso_metadata(new_headroom) + "\n")?;
+    let new = Hdr {
+        kind: hdr.kind,
+        sdr: sdr_out.clone(),
+        sdr_colour: hdr.sdr_colour,
+        gain_map: map,
+        metadata,
+        headroom: new_headroom,
+    };
+    let size = (i32::try_from(width)?, i32::try_from(height)?);
+    derivative(limits, &new, &sdr_out, size, quality, &dir).await
+}
+
 #[cfg(test)]
 mod tests;

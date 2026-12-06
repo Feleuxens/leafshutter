@@ -24,6 +24,8 @@ interface Props {
   endless?: boolean;
   /** The category filter: only albums with photos of it (its slug). */
   category?: string;
+  /** Most viewed first, over the last 30 days or all time. */
+  sort?: 'views_30d' | 'views_all';
 }
 
 const SIZES = '(max-width: 40rem) 50vw, (max-width: 64rem) 33vw, 20vw';
@@ -38,6 +40,7 @@ export function AlbumGrid({
   titles = 'over',
   endless = true,
   category,
+  sort,
 }: Props) {
   const [albums, setAlbums] = useState(initial);
   const [pages, setPages] = useState(initialPages);
@@ -64,7 +67,9 @@ export function AlbumGrid({
     setLoading(true);
     const offset = skip + albums.length;
     const { data } = await browserApi()
-      .GET('/api/v1/albums', { params: { query: { offset, limit: pageSize + 1, category } } })
+      .GET('/api/v1/albums', {
+        params: { query: { offset, limit: pageSize + 1, category, sort } },
+      })
       .catch(() => ({ data: undefined }));
     if (!data) {
       setFailed(true);

@@ -528,6 +528,17 @@ button.ls-album-toggle:hover:not(:disabled) {
   inset-block-end: var(--space-2);
 }
 
+.ls-admin-tile-views {
+  position: absolute;
+  inset-inline-end: var(--space-2);
+  inset-block-start: var(--space-2);
+}
+
+.ls-photo-sort {
+  max-width: 20rem;
+  margin-block-end: var(--space-3);
+}
+
 .ls-admin-tile-kind {
   position: absolute;
   inset-inline-start: var(--space-2);
@@ -1705,6 +1716,146 @@ button.ls-album-toggle:hover:not(:disabled) {
   flex-wrap: wrap;
   justify-content: space-between;
   gap: var(--space-1) var(--space-3);
+}
+
+/* --- Visits (counters) ------------------------------------------------------- */
+
+.ls-counts {
+  display: grid;
+  gap: var(--space-4);
+}
+
+.ls-counts h2 {
+  margin-bottom: 0;
+}
+
+.ls-counts h3 {
+  margin: 0 0 var(--space-2);
+  font-size: var(--text-sm);
+  font-weight: 600;
+}
+
+.ls-count-chart {
+  margin: 0;
+}
+
+.ls-count-chart svg {
+  display: block;
+  width: 100%;
+  height: 10rem;
+}
+
+.ls-count-chart-bar {
+  fill: var(--accent-select);
+}
+
+.ls-count-chart-hit {
+  fill: transparent;
+}
+
+.ls-count-chart-hit:hover + .ls-count-chart-bar {
+  opacity: 0.75;
+}
+
+.ls-count-chart-base {
+  stroke: var(--border);
+  stroke-width: 1;
+  vector-effect: non-scaling-stroke;
+}
+
+.ls-count-chart-axis {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--space-2);
+  margin-top: var(--space-1);
+}
+
+.ls-count-tops {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr));
+  gap: var(--space-4);
+}
+
+.ls-count-top {
+  display: grid;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.ls-count-top li {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: var(--space-3);
+  min-width: 0;
+}
+
+.ls-count-top a {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ls-count-photo {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.ls-count-thumb {
+  flex: none;
+  width: 2.5rem;
+  height: 2.5rem;
+  border-radius: 2px;
+  overflow: hidden;
+}
+
+.ls-count-thumb img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.ls-album-sort {
+  margin-block-end: var(--space-3);
+}
+
+.ls-album-counts {
+  display: grid;
+  gap: var(--space-3);
+  margin-block-end: var(--space-5);
+}
+
+.ls-album-counts h2 {
+  margin: 0;
+}
+
+.ls-count-table {
+  width: 100%;
+  max-width: 32rem;
+  border-collapse: collapse;
+  font-variant-numeric: tabular-nums;
+}
+
+.ls-count-table th,
+.ls-count-table td {
+  padding: var(--space-2) var(--space-3) var(--space-2) 0;
+  border-bottom: 1px solid var(--border);
+  text-align: start;
+  vertical-align: top;
+}
+
+.ls-count-table thead th {
+  color: var(--text-muted);
+  font-size: var(--text-sm);
+  font-weight: 400;
+}
+
+.ls-count-table small {
+  display: block;
 }
 
 /* --- Server -------------------------------------------------------------------- */

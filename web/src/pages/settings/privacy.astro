@@ -24,6 +24,9 @@ const initial: PrivacyValues = {
   'search_engines.block_ai': (value('search_engines.block_ai') as boolean | undefined) ?? true,
   'bot_check.enabled': (value('bot_check.enabled') as boolean | undefined) ?? true,
   'bot_check.hours': (value('bot_check.hours') as number | undefined) ?? 6,
+  'counts.public_views': (value('counts.public_views') as boolean | undefined) ?? false,
+  'counts.public_downloads': (value('counts.public_downloads') as boolean | undefined) ?? false,
+  'counts.public_shares': (value('counts.public_shares') as boolean | undefined) ?? false,
   rate_limits: value('rate_limits') as RateLimits,
 };
 ---

@@ -396,10 +396,22 @@ for their owner and admins. See [Privacy and security](privacy-security.md#visib
 
 ## Counters
 
-View, download and share-button counts are collected in memory and written to
-the database every few seconds, aggregated per day. Repeated views by the same
-visitor within a short window count once, using a rotating hash that is kept in
-memory only. See [Privacy and security](privacy-security.md#counters).
+`crate::counters` counts views, downloads and share-button uses. Album and
+photo pages report their views from Astro's server side
+(`POST /api/v1/albums/{id}/events`, never awaited), the overlay and the
+share button from the browser; downloads count where they are sent. The
+event route needs no CSRF token: a cross-site request carries neither the
+session nor the bot-check cookie, so it never counts.
+
+Each request that may count is decided in a spawned task and reduced to a
+hash that recognises repeats within 30 minutes (see [Privacy and
+security](privacy-security.md#counters)). Counts collect in memory per
+album or item and are added to `album_counts` and `media_counts`, one row
+per item and day, every 5 seconds and when the server stops. An album's own
+counts are its page views, archive downloads and share-button uses; its
+photos have their own rows. The rules that need no clock or randomness
+(which user agents are programs, the day in the site's time zone, an
+album's choice over the site's) are in `leafshutter_core::counts`.
 
 ## Translations
 

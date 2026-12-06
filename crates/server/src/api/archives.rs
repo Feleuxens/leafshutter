@@ -214,7 +214,8 @@ pub async fn download_archive(
         return Err(ApiError::NotFound);
     };
     // Range requests continue a download; count only its start.
-    if !headers.contains_key(header::RANGE) {
+    let start = !headers.contains_key(header::RANGE);
+    if start {
         state
             .limits
             .hit(&state, crate::limits::Bucket::Downloads, ip)
@@ -230,6 +231,16 @@ pub async fn download_archive(
     let mut response =
         crate::media::serve::deliver(&state, &file, "application/zip", false, &method, &headers)
             .await?;
+    if start && method == Method::GET && response.status().is_success() {
+        crate::counters::count(
+            &state,
+            &headers,
+            ip,
+            opened.row.owner_id,
+            crate::counters::Target::Album(opened.row.id),
+            crate::counters::Event::Download,
+        );
+    }
     let name = archives::file_name(&opened.row.title);
     response.headers_mut().insert(
         header::CONTENT_DISPOSITION,

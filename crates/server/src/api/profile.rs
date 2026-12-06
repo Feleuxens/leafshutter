@@ -329,7 +329,8 @@ pub async fn public_profile(
     .fetch_optional(&state.db)
     .await?;
     let row = row.ok_or(ApiError::NotFound)?;
-    let albums = public_album_list(&state, visitor.as_ref(), Some(row.id), None, None).await?;
+    let albums =
+        public_album_list(&state, visitor.as_ref(), Some(row.id), None, None, None).await?;
     if albums.is_empty() {
         return Err(ApiError::NotFound);
     }

@@ -84,6 +84,11 @@ pub struct AlbumRow {
     pub archive_videos: bool,
     /// The album's own choice; `None`: the site's default.
     pub archive_videos_own: Option<bool>,
+    /// Whether visitors see its view, download and share counts; `None`:
+    /// the site's default (`counts.public_*`).
+    pub show_views: Option<bool>,
+    pub show_downloads: Option<bool>,
+    pub show_shares: Option<bool>,
 }
 
 impl AlbumRow {
@@ -125,7 +130,8 @@ macro_rules! select_albums {
                       a.search_engines, a.effective_locked,
                       album_downloads(a.downloads) AS "downloads!", a.downloads AS downloads_own,
                       album_archive_videos(a.archive_videos) AS "archive_videos!",
-                      a.archive_videos AS archive_videos_own
+                      a.archive_videos AS archive_videos_own,
+                      a.show_views, a.show_downloads, a.show_shares
                FROM albums a JOIN users u ON u.id = a.owner_id
                LEFT JOIN albums p ON p.id = a.parent_id
                LEFT JOIN categories dc ON dc.id = a.default_category_id "# + $where_and_order,
@@ -513,22 +519,28 @@ pub async fn create(db: &PgPool, album: &NewAlbum<'_>) -> sqlx::Result<AlbumRow>
 /// cross albums contain public albums only, whoever is looking.
 /// Top-level public albums, of one owner if given. These are effectively
 /// public: nothing above them restricts them.
+///
+/// `views_since`: most viewed album pages since that day first.
 pub async fn public_top_level(
     db: impl PgExecutor<'_>,
     owner: Option<Uuid>,
     only: Option<&[Uuid]>,
     page: Page,
+    views_since: Option<Date>,
 ) -> sqlx::Result<Vec<AlbumRow>> {
     select_albums!(
         "WHERE a.parent_id IS NULL AND a.visibility = 'public' AND a.trashed_at IS NULL
            AND ($3::uuid IS NULL OR a.owner_id = $3)
            AND ($4::uuid[] IS NULL OR a.id = ANY($4))
-         ORDER BY coalesce(a.event_date, a.created_at::date) DESC, a.created_at DESC, a.id
+         ORDER BY (SELECT coalesce(sum(c.views), 0) FROM album_counts c
+                   WHERE $5::date IS NOT NULL AND c.album_id = a.id AND c.day >= $5) DESC,
+                  coalesce(a.event_date, a.created_at::date) DESC, a.created_at DESC, a.id
          OFFSET $1 LIMIT $2",
         page.offset,
         page.limit,
         owner,
         only,
+        views_since,
     )
     .fetch_all(db)
     .await

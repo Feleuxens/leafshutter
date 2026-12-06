@@ -41,7 +41,13 @@ interface Props {
   tagNames: string[];
   /** The user is an admin, who may regenerate derivatives. */
   admin?: boolean;
+  /** Views, downloads and shares of the photos that have any, by short ID. */
+  counts?: Record<string, ItemCounts>;
 }
+
+type ItemCounts = components['schemas']['Window'];
+/** The album's order, or most viewed first. */
+type PhotoSort = 'default' | 'views_30d' | 'views_all';
 
 /** The category choice that sends photos back to their album's default. */
 const INHERIT = '__album';
@@ -53,6 +59,7 @@ export function PhotoManager({
   lang,
   album,
   items: initial,
+  counts = {},
   manual,
   targets,
   categories,
@@ -61,7 +68,24 @@ export function PhotoManager({
   admin = false,
 }: Props) {
   const tr = (k: MessageKey, values?: Record<string, string>) => t(lang, k, values);
-  const [items, setItems] = useState(initial);
+  const [albumItems, setItems] = useState(initial);
+  const [sort, setSort] = useState<PhotoSort>('default');
+  const number = new Intl.NumberFormat(lang);
+  const viewsOf = (id: string) => {
+    const c = counts[id];
+    if (!c) return 0;
+    return sort === 'views_30d' ? c.last_30_days.views : c.all_time.views;
+  };
+  // Most viewed first; the album's order among equals. Reordering by drag
+  // works only in the album's own order.
+  const items =
+    sort === 'default'
+      ? albumItems
+      : albumItems
+          .map((item, index) => ({ item, index }))
+          .sort((a, b) => viewsOf(b.item.id) - viewsOf(a.item.id) || a.index - b.index)
+          .map(({ item }) => item);
+  const reorderable = manual && sort === 'default';
   const [selection, setSelection] = useState<Selection>(EMPTY);
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
@@ -417,8 +441,18 @@ export function PhotoManager({
       <div className="ls-manager-body">
         <div className="ls-manager-photos">
           <p className="ls-field-hint">
-            {tr(touch ? 'photos.hintTouch' : manual ? 'photos.hintManual' : 'photos.hint')}
+            {tr(touch ? 'photos.hintTouch' : reorderable ? 'photos.hintManual' : 'photos.hint')}
           </p>
+          {Object.keys(counts).length > 0 && (
+            <label className="ls-field ls-photo-sort">
+              <span className="ls-field-label">{tr('photos.sort')}</span>
+              <select value={sort} onChange={(e) => setSort(e.target.value as PhotoSort)}>
+                <option value="default">{tr('photos.sort.default')}</option>
+                <option value="views_30d">{tr('photos.sort.views_30d')}</option>
+                <option value="views_all">{tr('photos.sort.views_all')}</option>
+              </select>
+            </label>
+          )}
           <ul
             className="ls-admin-grid"
             role="list"
@@ -434,7 +468,7 @@ export function PhotoManager({
                   className="ls-admin-tile"
                   data-photo={item.id}
                   data-selected={isSelected || undefined}
-                  draggable={manual && !touch}
+                  draggable={reorderable && !touch}
                   onDragStart={(e: DragEvent) => {
                     setDragged(item.id);
                     e.dataTransfer.effectAllowed = 'move';
@@ -465,6 +499,11 @@ export function PhotoManager({
                     onClick={(e) => e.stopPropagation()}
                     onChange={(e) => click(item.id, (e.nativeEvent as MouseEvent).shiftKey)}
                   />
+                  {viewsOf(item.id) > 0 && (
+                    <span className="ls-badge ls-badge--on-photo ls-admin-tile-views">
+                      {tr('counts.viewsShort', { count: number.format(viewsOf(item.id)) })}
+                    </span>
+                  )}
                   {item.kind === 'video' && (
                     <VideoBadge
                       lang={lang}

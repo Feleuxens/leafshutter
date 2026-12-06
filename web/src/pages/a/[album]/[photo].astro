@@ -4,6 +4,7 @@
 import { PhotoView } from '../../../components/public/PhotoView';
 import BaseLayout from '../../../layouts/BaseLayout.astro';
 import { checkRequired } from '../../../lib/check';
+import { report } from '../../../lib/count';
 import { parseAlbumParam } from '../../../lib/route';
 import { visitorApi } from '../../../lib/visitor';
 import { albumUrl, photoUrl } from '../../../site';
@@ -38,6 +39,8 @@ if (check) {
 const album = albumReply.data;
 const photo = photoReply.data;
 if (!album || !photo) return Astro.rewrite('/404');
+// A view of the photo, reported from the server: no script needed.
+report(api, 'view', { album: album.id, secret: param.secret, item: photo.id });
 // Photo pages are never indexed, whatever the album allows (#95).
 Astro.response.headers.set('x-robots-tag', 'noindex');
 const base = albumUrl(resolved.slug, param.secret);

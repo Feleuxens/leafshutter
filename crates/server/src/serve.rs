@@ -21,7 +21,8 @@ pub async fn run(serve: &config::Serve) -> anyhow::Result<()> {
     if state.uploads.hook_secret.is_none() {
         tracing::warn!("LEAFSHUTTER_HOOK_SECRET is not set; uploads are refused");
     }
-    let app = api::router(state);
+    let counters = tokio::spawn(crate::counters::run(state.clone()));
+    let app = api::router(state.clone());
 
     let listener = tokio::net::TcpListener::bind(serve.listen)
         .await
@@ -34,5 +35,11 @@ pub async fn run(serve: &config::Serve) -> anyhow::Result<()> {
     )
     .with_graceful_shutdown(crate::shutdown::signal())
     .await
-    .context("server stopped with an error")
+    .context("server stopped with an error")?;
+    // The counts of the last few seconds.
+    counters.abort();
+    if let Err(error) = crate::counters::flush(&state).await {
+        tracing::warn!("cannot write the last counts: {error:#}");
+    }
+    Ok(())
 }

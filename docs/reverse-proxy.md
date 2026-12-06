@@ -265,6 +265,9 @@ What goes wrong when it is wrong:
   sign-in limit allows 20 attempts per address in 15 minutes, so a few people
   mistyping their password lock everyone out, and they see
   `Too many attempts. Wait 15 minutes, then try again.`
+  The counters also see one visitor instead of many: views from people with
+  the same browser count once per 30 minutes, so **Settings → Status** shows
+  far too few visits.
 - If the list contains addresses that aren't your proxies while Leafshutter's
   ports can be reached from outside, anyone can send their own
   `X-Forwarded-For` header and get around the sign-in limit.

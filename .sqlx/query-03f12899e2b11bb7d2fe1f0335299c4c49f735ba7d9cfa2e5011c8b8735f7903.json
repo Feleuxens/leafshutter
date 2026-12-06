@@ -1,0 +1,44 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT day AS \"day!\", sum(views)::bigint AS \"views!\",\n                  sum(downloads)::bigint AS \"downloads!\", sum(shares)::bigint AS \"shares!\"\n           FROM (SELECT day, views, downloads, shares FROM album_counts WHERE day >= $1\n                 UNION ALL\n                 SELECT day, views, downloads, shares FROM media_counts WHERE day >= $1) c\n           GROUP BY day",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "day!",
+        "type_info": "Date",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 1,
+        "name": "views!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 2,
+        "name": "downloads!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 3,
+        "name": "shares!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Date"
+      ]
+    },
+    "nullable": [
+      null,
+      null,
+      null,
+      null
+    ]
+  },
+  "hash": "03f12899e2b11bb7d2fe1f0335299c4c49f735ba7d9cfa2e5011c8b8735f7903"
+}

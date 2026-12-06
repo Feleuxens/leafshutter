@@ -261,11 +261,24 @@ impl FromRequestParts<AppState> for ClientIp {
     }
 }
 
+/// `POST /api/v1/albums/{id}/events`, which needs no CSRF token.
+fn is_count_event(path: &str) -> bool {
+    path.strip_prefix("/api/v1/albums/")
+        .and_then(|rest| rest.strip_suffix("/events"))
+        .is_some_and(|id| !id.is_empty() && !id.contains('/'))
+}
+
 /// Rejects state-changing requests without a valid CSRF token.
 pub async fn require_csrf(State(state): State<AppState>, request: Request, next: Next) -> Response {
     // tusd's hook calls carry a shared secret instead; they don't come from
     // a browser.
     if request.method().is_safe() || request.uri().path().starts_with("/api/internal/") {
+        return next.run(request).await;
+    }
+    // Visitors' views and shares for the counters: a request from another
+    // site carries neither the session nor the bot-check cookie (both
+    // `SameSite=Lax`), so it is never counted and changes nothing.
+    if is_count_event(request.uri().path()) {
         return next.run(request).await;
     }
     // API tokens: see the module comment.

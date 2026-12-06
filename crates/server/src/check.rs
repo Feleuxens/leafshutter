@@ -217,7 +217,7 @@ pub async fn passed_as(
     Ok(signed_in || cookie_or_off(state, headers).await?)
 }
 
-async fn cookie_or_off(state: &AppState, headers: &HeaderMap) -> anyhow::Result<bool> {
+pub(crate) async fn cookie_or_off(state: &AppState, headers: &HeaderMap) -> anyhow::Result<bool> {
     if !state.settings.get(&crate::settings::BOT_CHECK).await? {
         return Ok(true);
     }

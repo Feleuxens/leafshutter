@@ -22,7 +22,7 @@ export function t(language: Language, key: PublicKey, values: Record<string, str
 /** A counted text, from `{key}.one` or `{key}.other` by the language's rules. */
 export function tCount(
   language: Language,
-  key: 'count.photos' | 'count.videos',
+  key: 'count.photos' | 'count.videos' | 'count.views' | 'count.downloads' | 'count.shares',
   count: number,
 ): string {
   const form = new Intl.PluralRules(language).select(count) === 'one' ? 'one' : 'other';

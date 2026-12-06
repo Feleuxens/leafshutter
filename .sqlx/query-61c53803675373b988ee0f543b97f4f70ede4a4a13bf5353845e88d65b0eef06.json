@@ -1,0 +1,71 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT item_id AS id,\n                  coalesce(sum(views) FILTER (WHERE day >= $2), 0)::bigint AS \"recent_views!\",\n                  coalesce(sum(downloads) FILTER (WHERE day >= $2), 0)::bigint AS \"recent_downloads!\",\n                  coalesce(sum(shares) FILTER (WHERE day >= $2), 0)::bigint AS \"recent_shares!\",\n                  sum(views)::bigint AS \"views!\", sum(downloads)::bigint AS \"downloads!\",\n                  sum(shares)::bigint AS \"shares!\"\n           FROM media_counts WHERE item_id = ANY($1) GROUP BY item_id",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "media_counts",
+            "name": "item_id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "recent_views!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 2,
+        "name": "recent_downloads!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 3,
+        "name": "recent_shares!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 4,
+        "name": "views!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 5,
+        "name": "downloads!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 6,
+        "name": "shares!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "UuidArray",
+        "Date"
+      ]
+    },
+    "nullable": [
+      false,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null
+    ]
+  },
+  "hash": "61c53803675373b988ee0f543b97f4f70ede4a4a13bf5353845e88d65b0eef06"
+}

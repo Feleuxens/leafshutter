@@ -18,6 +18,7 @@ mod archives;
 mod auth;
 mod categories;
 mod check;
+mod counts;
 mod email;
 pub mod error;
 mod feeds;
@@ -90,6 +91,8 @@ pub struct AppState {
     pub checks: Arc<crate::check::Checks>,
     /// Search engine crawler addresses.
     pub crawlers: Arc<crate::crawlers::Crawlers>,
+    /// Views, downloads and shares not yet written.
+    pub counters: Arc<crate::counters::Counters>,
 }
 
 impl AppState {
@@ -113,6 +116,7 @@ impl AppState {
             limits: Arc::default(),
             checks: Arc::default(),
             crawlers: Arc::default(),
+            counters: Arc::default(),
         }
     }
 
@@ -262,6 +266,7 @@ fn api_router() -> OpenApiRouter<AppState> {
         .routes(routes!(tokens::list_tokens, tokens::create_token))
         .routes(routes!(tokens::revoke_token))
         .routes(routes!(overview::overview))
+        .routes(routes!(counts::statistics))
         .routes(routes!(email::email_status))
         .routes(routes!(server::server_info))
         .routes(routes!(email::send_test))
@@ -346,6 +351,8 @@ fn api_router() -> OpenApiRouter<AppState> {
         .routes(routes!(albums::list_managed_albums))
         .routes(routes!(albums::move_media))
         .routes(routes!(albums::list_album_media))
+        .routes(routes!(counts::report_event))
+        .routes(routes!(counts::album_counts))
         .routes(routes!(photos::get_photo))
         .routes(routes!(photos::request_download))
         .routes(routes!(site::site_info))

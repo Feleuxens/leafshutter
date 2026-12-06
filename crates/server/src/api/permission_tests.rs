@@ -29,6 +29,8 @@ const PUBLIC_ROUTES: &[(&str, &str)] = &[
     ("GET", "/api/v1/albums/{id}/archive"),
     ("POST", "/api/v1/albums/{id}/archive"),
     ("GET", "/api/v1/albums/{id}/archive/download"),
+    // The album's rules decide; counting rules are tested in counts/tests.rs.
+    ("POST", "/api/v1/albums/{id}/events"),
     ("GET", "/api/v1/resolve"),
     // Same rules as the album it leads to; tested in old_link_tests.rs.
     ("GET", "/api/v1/old-links"),
@@ -208,6 +210,13 @@ const PRIVATE_ROUTES: &[Case] = &[
     (
         "GET /api/v1/admin/overview",
         "/api/v1/admin/overview",
+        "GET",
+        no_body,
+        [UNAUTHORIZED, FORBIDDEN, FORBIDDEN, S::OK, S::OK],
+    ),
+    (
+        "GET /api/v1/admin/counts",
+        "/api/v1/admin/counts",
         "GET",
         no_body,
         [UNAUTHORIZED, FORBIDDEN, FORBIDDEN, S::OK, S::OK],
@@ -863,6 +872,20 @@ const PRIVATE_ROUTES: &[Case] = &[
             UNAUTHORIZED,
             FORBIDDEN,
             FORBIDDEN,
+            S::NOT_FOUND,
+            S::NOT_FOUND,
+        ],
+    ),
+    // Counts (#102): those who may change the album, as for sharing.
+    (
+        "GET /api/v1/albums/{id}/counts",
+        "/api/v1/albums/AbCdEfGhIj/counts",
+        "GET",
+        no_body,
+        [
+            UNAUTHORIZED,
+            S::NOT_FOUND,
+            S::NOT_FOUND,
             S::NOT_FOUND,
             S::NOT_FOUND,
         ],

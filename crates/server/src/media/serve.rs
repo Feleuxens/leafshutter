@@ -227,10 +227,23 @@ async fn respond(
 pub async fn serve_download(
     State(state): State<AppState>,
     Path((key, version_generation, kind)): Path<(String, String, String)>,
+    extensions: axum::http::Extensions,
     method: Method,
     headers: HeaderMap,
 ) -> Response {
-    match respond_download(&state, &key, &version_generation, &kind, &method, &headers).await {
+    // Without a known address the download is sent, just not counted.
+    let ip = crate::counters::client_ip(&state, &extensions, &headers);
+    match respond_download(
+        &state,
+        &key,
+        &version_generation,
+        &kind,
+        ip,
+        &method,
+        &headers,
+    )
+    .await
+    {
         Ok(response) => response,
         Err(error) => {
             tracing::error!("cannot serve a download: {error:#}");
@@ -244,6 +257,7 @@ async fn respond_download(
     key: &str,
     version_generation: &str,
     kind: &str,
+    ip: Option<std::net::IpAddr>,
     method: &Method,
     headers: &HeaderMap,
 ) -> anyhow::Result<Response> {
@@ -323,6 +337,21 @@ async fn respond_download(
     };
     // Never in shared caches: the album's setting may change.
     let mut response = deliver(state, &stored, mime, false, method, headers).await?;
+    // Range requests continue a download; count only its start.
+    if let Some(ip) = ip
+        && method == Method::GET
+        && response.status().is_success()
+        && !headers.contains_key(header::RANGE)
+    {
+        crate::counters::count(
+            state,
+            headers,
+            ip,
+            found.owner_id,
+            crate::counters::Target::Item(found.id),
+            crate::counters::Event::Download,
+        );
+    }
     response.headers_mut().insert(
         header::CONTENT_DISPOSITION,
         HeaderValue::from_str(&dl::disposition(&name))?,

@@ -1,0 +1,18 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO media_counts (item_id, day, views, downloads, shares)\n             SELECT c.id, $1, c.views, c.downloads, c.shares\n             FROM unnest($2::uuid[], $3::int[], $4::int[], $5::int[]) AS c (id, views, downloads, shares)\n             JOIN media_items m ON m.id = c.id\n             ON CONFLICT (item_id, day) DO UPDATE\n             SET views = media_counts.views + EXCLUDED.views,\n                 downloads = media_counts.downloads + EXCLUDED.downloads,\n                 shares = media_counts.shares + EXCLUDED.shares",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Date",
+        "UuidArray",
+        "Int4Array",
+        "Int4Array",
+        "Int4Array"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "3a20af0579b5b2d991dc35811b13e0b7b9c1dffec61cd5018a7080c3bc4e16d0"
+}

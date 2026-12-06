@@ -830,8 +830,18 @@
   margin-block: var(--space-4);
 }
 
+/* The start page's order: newest or most viewed. */
+.ls-sort-filter {
+  margin-block: var(--space-4);
+}
+
 /* The photo view's category, a chip that leads to the category page. */
 .ls-photo-category {
+  margin: 0;
+}
+
+/* The photo view's counts, where the album shows them. */
+.ls-photo-counts {
   margin: 0;
 }
 

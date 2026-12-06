@@ -67,5 +67,11 @@
   "archive.preparing": "Preparing… {percent} %",
   "archive.failed": "The download couldn’t be prepared. Try again in a moment.",
   "archive.tooLarge": "This album is larger than {limit} MB, the limit for downloading it at once. Download its photos one by one instead.",
-  "archive.empty": "This album has nothing to download yet."
+  "archive.empty": "This album has nothing to download yet.",
+  "count.views.one": "{count} view",
+  "count.views.other": "{count} views",
+  "count.downloads.one": "{count} download",
+  "count.downloads.other": "{count} downloads",
+  "count.shares.one": "{count} share",
+  "count.shares.other": "{count} shares"
 }

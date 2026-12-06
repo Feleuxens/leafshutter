@@ -53,6 +53,9 @@ pub struct SiteInfo {
     pub indexable: bool,
     /// robots.txt asks AI crawlers to stay away.
     pub block_ai_crawlers: bool,
+    /// Visitors see view counts, so the start page may list albums by how
+    /// often they were viewed.
+    pub most_viewed: bool,
 }
 
 /// The site's name, logo, icons, texts and links, for every page. Changes
@@ -88,6 +91,7 @@ pub async fn site_info(State(state): State<AppState>) -> Result<Json<SiteInfo>, 
         indexable: s.get(&settings::SEARCH_ENGINES_DEFAULT)
             && (s.get(&settings::SEARCH_ENGINE_GOOGLE) || s.get(&settings::SEARCH_ENGINE_BING)),
         block_ai_crawlers: s.get(&settings::BLOCK_AI_CRAWLERS),
+        most_viewed: s.get(&settings::COUNTS_PUBLIC_VIEWS),
     }))
 }
 

@@ -2,12 +2,20 @@
 import { albumDate } from '../../../lib/format';
 import { adminApi } from '../../../admin/server';
 import { AlbumList } from '../../../components/admin/AlbumList';
+import Chip from '../../../components/ui/Chip.astro';
 import { t, tCount } from '../../../i18n';
 import AdminLayout from '../../../layouts/AdminLayout.astro';
 
 const lang = Astro.locals.lang;
 const user = Astro.locals.user!;
-const { data: albums = [] } = await adminApi(Astro).GET('/api/v1/admin/albums');
+// Newest first, or most viewed album pages first (#102).
+const SORTS = ['default', 'views_30d', 'views_all'] as const;
+type Sort = (typeof SORTS)[number];
+const asked = Astro.url.searchParams.get('sort');
+const sort: Sort = SORTS.find((s) => s === asked) ?? 'default';
+const { data: albums = [] } = await adminApi(Astro).GET('/api/v1/admin/albums', {
+  params: { query: { sort: sort === 'default' ? undefined : sort } },
+});
 const rows = Object.fromEntries(
   albums.map((album) => {
     const parts = [
@@ -41,20 +49,32 @@ const levels = {
   {albums.length === 0 ? (
     <p class="ls-admin-lead">{t(lang, 'admin.albums.empty')}</p>
   ) : (
-    <AlbumList
-      client:load
-      albums={albums}
-      rows={rows}
-      labels={{
-        filter: t(lang, 'admin.albums.filter'),
-        level: t(lang, 'admin.albums.level'),
-        all: t(lang, 'admin.albums.all'),
-        levels,
-        inherited: t(lang, 'level.inherited'),
-        expand: t(lang, 'admin.albums.expand'),
-        collapse: t(lang, 'admin.albums.collapse'),
-        noMatch: t(lang, 'admin.albums.noMatch'),
-      }}
-    />
+    <>
+      <nav class="ls-chips ls-album-sort" aria-label={t(lang, 'admin.albums.sort')}>
+        {SORTS.map((option) => (
+          <Chip
+            href={option === 'default' ? '/settings/albums' : `/settings/albums?sort=${option}`}
+            selected={option === sort}
+          >
+            {t(lang, `admin.albums.sort.${option}`)}
+          </Chip>
+        ))}
+      </nav>
+      <AlbumList
+        client:load
+        albums={albums}
+        rows={rows}
+        labels={{
+          filter: t(lang, 'admin.albums.filter'),
+          level: t(lang, 'admin.albums.level'),
+          all: t(lang, 'admin.albums.all'),
+          levels,
+          inherited: t(lang, 'level.inherited'),
+          expand: t(lang, 'admin.albums.expand'),
+          collapse: t(lang, 'admin.albums.collapse'),
+          noMatch: t(lang, 'admin.albums.noMatch'),
+        }}
+      />
+    </>
   )}
 </AdminLayout>

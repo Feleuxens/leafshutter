@@ -1,5 +1,5 @@
 ---
-// The start page: public top-level albums, newest first. The banner shows
+// The start page: public top-level albums, newest first (or most viewed). The banner shows
 // the newest album, a chosen one, or nothing; the rest are square tiles,
 // with endless scrolling or page numbers (Settings → Appearance).
 import { AlbumGrid } from '../components/public/AlbumGrid';
@@ -29,19 +29,31 @@ const api = visitorApi(Astro);
 // The category filter: chips above the tiles (Settings → Appearance), and
 // with one chosen, only albums with public photos of that category.
 const category = (layout.category_filter && Astro.url.searchParams.get('category')) || undefined;
-const base = category ? `/?category=${encodeURIComponent(category)}` : '/';
+// Most viewed first (#102), offered while visitors see view counts.
+const SORTS = ['views_30d', 'views_all'] as const;
+type Sort = (typeof SORTS)[number];
+const askedSort = Astro.url.searchParams.get('sort');
+const sort: Sort | undefined = info.mostViewed ? SORTS.find((s) => s === askedSort) : undefined;
+const listUrl = (c: string | undefined, s: Sort | undefined) => {
+  const query = new URLSearchParams();
+  if (c) query.set('category', c);
+  if (s) query.set('sort', s);
+  const text = query.toString();
+  return text ? `/?${text}` : '/';
+};
+const base = listUrl(category, sort);
 
 // The tiles: endless loads `page` pages at once (Back returns to the same
 // place); page numbers load just that page. With the newest album as the
 // banner, the list starts one album earlier: its first album is the banner.
-const newest = layout.banner === 'newest' && !category;
+const newest = layout.banner === 'newest' && !category && !sort;
 const start = endless ? 0 : (page - 1) * PAGE;
 const limit = (endless ? page * PAGE : PAGE) + 1;
 // A chosen banner album shows only while visitors may see it listed.
-const chosen = layout.banner === 'album' && !category && layout.banner_album;
+const chosen = layout.banner === 'album' && !category && !sort && layout.banner_album;
 const [list, chosenAlbum, chips] = await Promise.all([
   api.GET('/api/v1/albums', {
-    params: { query: { offset: start, limit: limit + (newest ? 1 : 0), category } },
+    params: { query: { offset: start, limit: limit + (newest ? 1 : 0), category, sort } },
   }),
   chosen ? api.GET('/api/v1/albums/{id}', { params: { path: { id: chosen } } }) : undefined,
   layout.category_filter ? api.GET('/api/v1/categories') : undefined,
@@ -136,15 +148,27 @@ const empty = !banner && tiles.length === 0 && !category;
             class="ls-chips ls-chips--scroll ls-category-filter"
             aria-label={t(lang, 'categories.filter')}
           >
-            <Chip href="/" selected={!category}>
+            <Chip href={listUrl(undefined, sort)} selected={!category}>
               {t(lang, 'categories.all')}
             </Chip>
             {categories.map((c) => (
-              <Chip
-                href={`/?category=${encodeURIComponent(c.slug)}`}
-                selected={c.slug === category}
-              >
+              <Chip href={listUrl(c.slug, sort)} selected={c.slug === category}>
                 {categoryName(c.names, lang)}
+              </Chip>
+            ))}
+          </nav>
+        )}
+        {info.mostViewed && (
+          <nav
+            class="ls-chips ls-chips--scroll ls-sort-filter"
+            aria-label={t(lang, 'overview.sort')}
+          >
+            <Chip href={listUrl(category, undefined)} selected={!sort}>
+              {t(lang, 'overview.sort.newest')}
+            </Chip>
+            {SORTS.map((option) => (
+              <Chip href={listUrl(category, option)} selected={sort === option}>
+                {t(lang, `overview.sort.${option}`)}
               </Chip>
             ))}
           </nav>
@@ -164,6 +188,7 @@ const empty = !banner && tiles.length === 0 && !category;
             titles={layout.tile_titles === 'below' ? 'below' : 'over'}
             endless={endless}
             category={category}
+            sort={sort}
           />
         )}
         {!endless && <Pager current={page} last={lastPage} base={base} />}

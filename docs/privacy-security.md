@@ -334,13 +334,43 @@ removal form will be limited when they exist.
 
 ## Counters
 
-- Views, downloads and share-button uses are counted on the server.
-- No cookies, no stored IP addresses, no identifiers. Repeated views within a
-  short window are recognized with a rotating hash that exists in memory only.
-- Requests without the bot-protection cookie, verified crawlers, link-preview
-  bots and signed-in users viewing their own albums are not counted.
-- Whether counts are public is a setting per counter type, with per-album
-  overrides. Admins always see them.
+Views, downloads and share-button uses are counted on the server
+(`crates/server/src/counters.rs`), so counting needs no script and no cookie.
+
+- **What counts.** A view of an album page or a photo (its page, or the
+  overlay, which reports the view with a small request), a single-file
+  download or a **Download all** archive, and a use of the share or copy-link
+  button. A share count means "button used"; what happens afterwards is
+  invisible to the server.
+- **No identifiers.** The database holds one row per item and day with three
+  numbers (`album_counts`, `media_counts`). It never holds addresses, user
+  agents, cookies or hashes of them; a test checks every table for them.
+- **Repeats.** The same visitor doing the same thing to the same item within
+  30 minutes counts once. To recognise them, the server keeps a SHA-256 of a
+  secret, the event, the item, the client address and the user agent. The
+  secret is random, exists only in memory and changes every day, and each
+  hash is forgotten after 30 minutes. Behind a reverse proxy this needs the
+  proxy and the web app in `LEAFSHUTTER_TRUSTED_PROXIES`, as the request
+  limits do; otherwise visitors with the same browser count as one.
+- **Not counted:** browsers that haven't passed the bot check (while it is
+  on), verified search engine crawlers, link-preview bots and other programs
+  (recognised by user agent, which here only ever keeps a request *out* of
+  the counts), requests with an API token, and signed-in users in their own
+  albums.
+- Counts collect in memory and are written every 5 seconds, and once more
+  when the server stops; a crash loses at most those seconds. Deciding
+  whether a request counts runs in its own task, so pages and files never
+  wait for it. Days are those of the site's time zone.
+- **Who sees the numbers.** Admins see the whole site's under **Settings →
+  Status**; whoever may change an album sees its counts and its photos' in
+  the album. Visitors see a counter only where it is turned on: per counter
+  under **Settings → Privacy → Counters** (off by default), with per-album
+  overrides (the album's settings, card **Counters**). Visitors see all-time
+  counts, rounded.
+- **Most viewed.** The start page can list albums by views in the last 30
+  days or all time, while visitors see view counts. Like every list that
+  crosses albums, it holds public albums only. In the settings area, albums
+  and an album's photos can be sorted the same way.
 
 ## Deletion and personal data
 

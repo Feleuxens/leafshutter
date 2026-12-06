@@ -525,6 +525,32 @@ pub const BLOCK_AI_CRAWLERS: Setting<bool> = Setting {
     check: |_| Ok(()),
 };
 
+/// Whether visitors see how often albums and photos were viewed, in albums
+/// that don't choose for themselves (#102). Admins always see the counts.
+pub const COUNTS_PUBLIC_VIEWS: Setting<bool> = Setting {
+    key: "counts.public_views",
+    description: "Show visitors how often albums and photos were viewed, in albums that don't choose for themselves (true or false)",
+    default: || false,
+    check: |_| Ok(()),
+};
+
+/// Whether visitors see download counts, in albums that don't choose.
+pub const COUNTS_PUBLIC_DOWNLOADS: Setting<bool> = Setting {
+    key: "counts.public_downloads",
+    description: "Show visitors how often albums and photos were downloaded, in albums that don't choose for themselves (true or false)",
+    default: || false,
+    check: |_| Ok(()),
+};
+
+/// Whether visitors see how often the share button was used, in albums
+/// that don't choose.
+pub const COUNTS_PUBLIC_SHARES: Setting<bool> = Setting {
+    key: "counts.public_shares",
+    description: "Show visitors how often albums and photos were shared, in albums that don't choose for themselves (true or false)",
+    default: || false,
+    check: |_| Ok(()),
+};
+
 /// Request limits per client address (#94).
 pub const RATE_LIMITS: Setting<crate::limits::RateLimits> = Setting {
     key: "rate_limits",
@@ -954,6 +980,9 @@ pub static ALL: &[&dyn Definition] = &[
     &SEARCH_ENGINE_GOOGLE,
     &SEARCH_ENGINE_BING,
     &BLOCK_AI_CRAWLERS,
+    &COUNTS_PUBLIC_VIEWS,
+    &COUNTS_PUBLIC_DOWNLOADS,
+    &COUNTS_PUBLIC_SHARES,
     &FEED_ORIGINS,
     &THEME_PALETTE,
     &THEME_CUSTOM_PALETTE,

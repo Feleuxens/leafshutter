@@ -1,6 +1,7 @@
 // Privacy settings: which metadata visitors see unless an album chooses its
 // own, what the uploader removes from originals by default, and the
-// protection against scripts: the bot check and request limits.
+// protection against scripts: the bot check and request limits, and which
+// counters visitors see.
 import { useState, type FormEvent } from 'react';
 
 import { useLeaveWarning } from '../../admin/draft';
@@ -28,6 +29,9 @@ export interface PrivacyValues {
   'search_engines.block_ai': boolean;
   'bot_check.enabled': boolean;
   'bot_check.hours': number;
+  'counts.public_views': boolean;
+  'counts.public_downloads': boolean;
+  'counts.public_shares': boolean;
   rate_limits: RateLimits;
 }
 
@@ -146,6 +150,22 @@ export function PrivacySettings({ lang, initial }: Props) {
             }
           />
         </label>
+      </section>
+      <section className="ls-card ls-settings-card">
+        <h2>{tr('privacy.counts.title')}</h2>
+        <p className="ls-field-hint">{tr('privacy.counts.hint')}</p>
+        {(['counts.public_views', 'counts.public_downloads', 'counts.public_shares'] as const).map(
+          (key) => (
+            <label key={key} className="ls-check">
+              <input
+                type="checkbox"
+                checked={values[key]}
+                onChange={(e) => setValues((s) => ({ ...s, [key]: e.target.checked }))}
+              />
+              <span>{tr(`privacy.${key}`)}</span>
+            </label>
+          ),
+        )}
       </section>
       <section className="ls-card ls-settings-card">
         <h2>{tr('privacy.limits.title')}</h2>

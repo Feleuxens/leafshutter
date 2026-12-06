@@ -1,5 +1,7 @@
 // Share: the device's share sheet where there is one, otherwise the link is
 // copied. The link is the page's own address, including an unlisted secret.
+import { browserApi } from '../../api/browser';
+import { report, type CountTarget } from '../../lib/count';
 import { useCopy } from '../ui/useCopy';
 
 interface Props {
@@ -8,6 +10,8 @@ interface Props {
   copied: string;
   className?: string;
   url?: string;
+  /** What the share counter counts: the album, or a photo in it. */
+  count?: CountTarget;
 }
 
 export function ShareButton({
@@ -16,10 +20,13 @@ export function ShareButton({
   copied,
   className = 'ls-button ls-button--secondary ls-button--icon',
   url,
+  count,
 }: Props) {
   const [done, copy] = useCopy();
   async function share() {
     const link = url ? new URL(url, window.location.href).href : window.location.href;
+    // "Share button used": what happens after it is invisible to the server.
+    if (count) report(browserApi(), 'share', count);
     if (navigator.share) {
       try {
         await navigator.share({ title, url: link });

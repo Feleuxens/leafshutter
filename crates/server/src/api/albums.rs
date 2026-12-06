@@ -216,10 +216,30 @@ pub struct Album {
     /// The album's own choice for videos in archives; null: the site's
     /// default. Only for those who may change the album.
     pub archive_videos_own: Option<bool>,
+    /// The album's own choices for which counts visitors see; each null
+    /// follows the site's default. Only for those who may change the album.
+    pub show_counts: Option<ShowCounts>,
     #[serde(with = "time::serde::rfc3339")]
     pub created_at: OffsetDateTime,
     #[serde(with = "time::serde::rfc3339")]
     pub updated_at: OffsetDateTime,
+}
+
+/// Whether visitors see each counter: an album's own choices (null: the
+/// site's default).
+#[derive(Debug, Clone, Copy, Serialize, ToSchema)]
+pub struct ShowCounts {
+    pub views: Option<bool>,
+    pub downloads: Option<bool>,
+    pub shares: Option<bool>,
+}
+
+/// The site's choices for which counters visitors see.
+#[derive(Debug, Clone, Copy, Serialize, ToSchema)]
+pub struct ShowCountsDefault {
+    pub views: bool,
+    pub downloads: bool,
+    pub shares: bool,
 }
 
 /// The metadata an album shows, for those who may change it.
@@ -288,6 +308,11 @@ pub(super) fn album_response(
             .map(DownloadSetting::parse),
         archive_videos: row.archive_videos,
         archive_videos_own: row.archive_videos_own.filter(|_| can_edit),
+        show_counts: can_edit.then_some(ShowCounts {
+            views: row.show_views,
+            downloads: row.show_downloads,
+            shares: row.show_shares,
+        }),
         metadata: can_edit.then(|| AlbumMetadata {
             own: row
                 .metadata_shown
@@ -801,6 +826,12 @@ pub async fn get_album(
         } else {
             None
         },
+        counts: super::counts::public_counts(
+            &state,
+            &opened.row,
+            crate::counters::Target::Album(opened.row.id),
+        )
+        .await?,
     }))
 }
 
@@ -834,6 +865,9 @@ pub struct AlbumDetail {
     /// What the album has where it doesn't choose for itself: the site's
     /// defaults. Only for those who may change the album.
     pub defaults: Option<AlbumDefaults>,
+    /// Its own counts (page views, archive downloads, shares), all time,
+    /// as far as visitors see them; null when the album shows none.
+    pub counts: Option<super::counts::PublicCounts>,
 }
 
 /// The site's defaults for album settings, which albums follow unless they
@@ -845,6 +879,8 @@ pub struct AlbumDefaults {
     pub archive_videos: bool,
     /// Whether search engines may index public albums.
     pub search_engines: bool,
+    /// Which counters visitors see.
+    pub counts: ShowCountsDefault,
 }
 
 impl AlbumDefaults {
@@ -857,6 +893,14 @@ impl AlbumDefaults {
             downloads: DownloadSetting::parse(&state.settings.get(&DOWNLOADS_DEFAULT).await?),
             archive_videos: state.settings.get(&ARCHIVE_VIDEOS_DEFAULT).await?,
             search_engines: state.settings.get(&SEARCH_ENGINES_DEFAULT).await?,
+            counts: {
+                let shown = super::counts::site_shown(state).await?;
+                ShowCountsDefault {
+                    views: shown.views,
+                    downloads: shown.downloads,
+                    shares: shown.shares,
+                }
+            },
         })
     }
 }
@@ -1112,6 +1156,19 @@ pub struct AlbumChanges {
     #[serde(default, deserialize_with = "present")]
     #[schema(value_type = Option<bool>)]
     pub archive_videos: Option<Option<bool>>,
+    /// Whether visitors see the view counts, or null for the site's default.
+    #[serde(default, deserialize_with = "present")]
+    #[schema(value_type = Option<bool>)]
+    pub show_views: Option<Option<bool>>,
+    /// Whether visitors see the download counts, or null for the site's
+    /// default.
+    #[serde(default, deserialize_with = "present")]
+    #[schema(value_type = Option<bool>)]
+    pub show_downloads: Option<Option<bool>>,
+    /// Whether visitors see the share counts, or null for the site's default.
+    #[serde(default, deserialize_with = "present")]
+    #[schema(value_type = Option<bool>)]
+    pub show_shares: Option<Option<bool>>,
 }
 
 /// A category's ID from its slug, for album and photo changes.
@@ -1243,6 +1300,22 @@ pub async fn update_album(
     )
     .execute(&mut *tx)
     .await?;
+    sqlx::query!(
+        "UPDATE albums SET
+             show_views = CASE WHEN $2 THEN $3 ELSE show_views END,
+             show_downloads = CASE WHEN $4 THEN $5 ELSE show_downloads END,
+             show_shares = CASE WHEN $6 THEN $7 ELSE show_shares END
+         WHERE id = $1",
+        album.id,
+        changes.show_views.is_some(),
+        changes.show_views.flatten(),
+        changes.show_downloads.is_some(),
+        changes.show_downloads.flatten(),
+        changes.show_shares.is_some(),
+        changes.show_shares.flatten(),
+    )
+    .execute(&mut *tx)
+    .await?;
     if metadata_shown.is_some() {
         // Child albums without their own choice follow.
         albums::refresh_effective(&mut tx, album.id).await?;
@@ -1288,12 +1361,20 @@ pub async fn list_public_albums(
     )
     .fetch_one(&state.db)
     .await?;
+    // "Most viewed" only while visitors see view counts.
+    let sort = filter.sort.unwrap_or_default();
+    if sort != super::counts::ListSort::Default && !super::counts::site_shown(&state).await?.views {
+        return Err(ApiError::Invalid(
+            "sort: this site doesn't show how often albums were viewed".into(),
+        ));
+    }
     let list = public_album_list(
         &state,
         user.as_ref(),
         None,
         only.as_deref(),
         Some(page.page()),
+        sort.views_since(&state).await?,
     )
     .await?;
     Ok(([("x-total-count", total.to_string())], Json(list)))
@@ -1303,6 +1384,10 @@ pub async fn list_public_albums(
 pub struct OverviewQuery {
     /// Only albums with photos of this category (its slug).
     pub category: Option<String>,
+    /// `views_30d` or `views_all`: most viewed album pages first. Only while
+    /// the site shows visitors view counts (`counts.public_views`).
+    #[param(inline)]
+    pub sort: Option<super::counts::ListSort>,
 }
 
 /// Public top-level albums, of one owner if given: the homepage and profile
@@ -1313,12 +1398,13 @@ pub(super) async fn public_album_list(
     owner: Option<Uuid>,
     only: Option<&[Uuid]>,
     page: Option<albums::Page>,
+    views_since: Option<Date>,
 ) -> Result<Vec<Album>, ApiError> {
     let page = page.unwrap_or(albums::Page {
         offset: 0,
         limit: None,
     });
-    let rows = albums::public_top_level(&state.db, owner, only, page).await?;
+    let rows = albums::public_top_level(&state.db, owner, only, page, views_since).await?;
     let actor = visitor.map(SessionUser::actor).transpose()?;
     // Top-level public albums are effectively public.
     let public = Effective {
@@ -1343,17 +1429,40 @@ pub(super) async fn public_album_list(
     get,
     path = "/api/v1/admin/albums",
     tag = "albums",
+    params(SortQuery),
     responses((status = OK, body = Vec<Album>), (status = FORBIDDEN, body = ErrorBody)),
     security(("session" = []), ("token" = ["albums:read"]))
 )]
 pub async fn list_managed_albums(
     State(state): State<AppState>,
     CurrentUser(user): CurrentUser,
+    Query(query): Query<SortQuery>,
 ) -> Result<Json<Vec<Album>>, ApiError> {
     user.permit(InstanceAction::CreateAlbum)?;
     let all = user.actor()?.role.is_admin();
-    let rows = albums::managed_by(&state.db, user.user_id, all).await?;
+    let mut rows = albums::managed_by(&state.db, user.user_id, all).await?;
+    let sort = query.sort.unwrap_or_default();
+    if sort != super::counts::ListSort::Default {
+        // Most viewed album pages first; the usual order among equals.
+        let ids: Vec<Uuid> = rows.iter().map(|r| r.id).collect();
+        let since = super::counts::since(&state).await?;
+        let windows = super::counts::album_windows(&state.db, &ids, since).await?;
+        let views = |row: &AlbumRow| {
+            windows.get(&row.id).map_or(0, |w| match sort {
+                super::counts::ListSort::ViewsRecent => w.last_30_days.views,
+                _ => w.all_time.views,
+            })
+        };
+        rows.sort_by_key(|row| std::cmp::Reverse(views(row)));
+    }
     list_response(&state, rows, |_| true).await
+}
+
+#[derive(Debug, Deserialize, IntoParams)]
+pub struct SortQuery {
+    /// `views_30d` or `views_all`: most viewed first.
+    #[param(inline)]
+    pub sort: Option<super::counts::ListSort>,
 }
 
 async fn list_response(
@@ -1754,7 +1863,7 @@ pub struct AlbumItem {
     get,
     path = "/api/v1/albums/{id}/media",
     tag = "albums",
-    params(("id" = String, Path), AlbumQuery, PageQuery),
+    params(("id" = String, Path), AlbumQuery, PageQuery, SortQuery),
     responses(
         (status = OK, body = Vec<AlbumItem>, headers(("x-total-count" = i64, description = "All items the visitor sees, for page numbers"))),
         (status = NOT_FOUND, body = ErrorBody),
@@ -1762,18 +1871,27 @@ pub struct AlbumItem {
     ),
     security((), ("session" = []), ("token" = ["albums:read"]))
 )]
+#[allow(clippy::too_many_arguments)] // One extractor per query part.
 pub async fn list_album_media(
     State(state): State<AppState>,
     MaybeUser(user): MaybeUser,
     Path(id): Path<String>,
     Query(query): Query<AlbumQuery>,
     Query(page): Query<PageQuery>,
+    Query(sort): Query<SortQuery>,
     ClientIp(ip): ClientIp,
     headers: axum::http::HeaderMap,
 ) -> Result<([(&'static str, String); 1], Json<Vec<AlbumItem>>), ApiError> {
     let page = page.page();
     let album = open_album(&state, user.as_ref(), &id, query.secret.as_deref()).await?;
     require_check(&state, &headers, user.as_ref(), ip, &album).await?;
+    // Most viewed first, for those who may change the album; visitors get
+    // the album's order, which the photo view's neighbours follow too.
+    let views_since = if album.can_manage_media {
+        sort.sort.unwrap_or_default().views_since(&state).await?
+    } else {
+        None
+    };
     let total = sqlx::query_scalar!(
         r#"SELECT count(*) AS "count!" FROM media_items
            WHERE album_id = $1 AND trashed_at IS NULL AND ($2 OR processed_at IS NOT NULL)"#,
@@ -1795,12 +1913,15 @@ pub async fn list_album_media(
            LEFT JOIN categories pc ON pc.id = m.category_id
            LEFT JOIN categories ac ON ac.id = a.default_category_id AND NOT m.category_none
            WHERE m.album_id = $1 AND ($2 OR m.processed_at IS NOT NULL)
-           ORDER BY o.position
+           ORDER BY (SELECT coalesce(sum(c.views), 0) FROM media_counts c
+                     WHERE $5::date IS NOT NULL AND c.item_id = m.id AND c.day >= $5) DESC,
+                    o.position
            OFFSET $3 LIMIT $4"#,
         album.row.id,
         album.can_manage_media,
         page.offset,
         page.limit,
+        views_since,
     )
     .fetch_all(&state.db)
     .await?;

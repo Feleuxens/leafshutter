@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT a.id, a.short_id, a.owner_id, u.username AS owner_username,\n                      u.display_name AS owner_name,\n                      (NOT u.deactivated AND EXISTS (\n                          SELECT 1 FROM albums o WHERE o.owner_id = a.owner_id AND o.parent_id IS NULL\n                             AND o.visibility = 'public' AND o.trashed_at IS NULL\n                      )) AS \"owner_has_profile!\",\n                      a.parent_id,\n                      p.short_id AS \"parent_short_id?\", a.slug, a.title, a.description,\n                      a.visibility, a.secret, a.password_hash IS NOT NULL AS \"has_password!\",\n                      a.time_zone, a.event_date,\n                      album_sort_order(a.sort_order) AS \"sort_order!\",\n                      a.sort_order AS sort_order_own, a.created_at, a.updated_at,\n                      a.trashed_at, a.effective_visibility, dc.slug AS \"default_category?\",\n                      a.metadata_shown AS \"metadata_shown: Json<MetadataPolicy>\",\n                      a.effective_metadata_shown AS \"effective_metadata_shown: Json<MetadataPolicy>\",\n                      p.effective_metadata_shown AS \"parent_metadata_shown?: Json<MetadataPolicy>\",\n                      a.search_engines, a.effective_locked,\n                      album_downloads(a.downloads) AS \"downloads!\", a.downloads AS downloads_own,\n                      album_archive_videos(a.archive_videos) AS \"archive_videos!\",\n                      a.archive_videos AS archive_videos_own\n               FROM albums a JOIN users u ON u.id = a.owner_id\n               LEFT JOIN albums p ON p.id = a.parent_id\n               LEFT JOIN categories dc ON dc.id = a.default_category_id WHERE a.parent_id IS NULL AND a.effective_visibility = 'public'\n           AND NOT a.effective_locked AND NOT a.effective_trashed\n           AND ($2::uuid[] IS NULL OR a.id = ANY($2))\n         ORDER BY coalesce(a.event_date, a.created_at::date) DESC, a.created_at DESC, a.id\n         LIMIT $1",
+  "query": "SELECT a.id, a.short_id, a.owner_id, u.username AS owner_username,\n                      u.display_name AS owner_name,\n                      (NOT u.deactivated AND EXISTS (\n                          SELECT 1 FROM albums o WHERE o.owner_id = a.owner_id AND o.parent_id IS NULL\n                             AND o.visibility = 'public' AND o.trashed_at IS NULL\n                      )) AS \"owner_has_profile!\",\n                      a.parent_id,\n                      p.short_id AS \"parent_short_id?\", a.slug, a.title, a.description,\n                      a.visibility, a.secret, a.password_hash IS NOT NULL AS \"has_password!\",\n                      a.time_zone, a.event_date,\n                      album_sort_order(a.sort_order) AS \"sort_order!\",\n                      a.sort_order AS sort_order_own, a.created_at, a.updated_at,\n                      a.trashed_at, a.effective_visibility, dc.slug AS \"default_category?\",\n                      a.metadata_shown AS \"metadata_shown: Json<MetadataPolicy>\",\n                      a.effective_metadata_shown AS \"effective_metadata_shown: Json<MetadataPolicy>\",\n                      p.effective_metadata_shown AS \"parent_metadata_shown?: Json<MetadataPolicy>\",\n                      a.search_engines, a.effective_locked,\n                      album_downloads(a.downloads) AS \"downloads!\", a.downloads AS downloads_own,\n                      album_archive_videos(a.archive_videos) AS \"archive_videos!\",\n                      a.archive_videos AS archive_videos_own,\n                      a.show_views, a.show_downloads, a.show_shares\n               FROM albums a JOIN users u ON u.id = a.owner_id\n               LEFT JOIN albums p ON p.id = a.parent_id\n               LEFT JOIN categories dc ON dc.id = a.default_category_id WHERE ($2 OR a.owner_id = $1) AND a.trashed_at IS NULL\n         ORDER BY coalesce(a.event_date, a.created_at::date) DESC, a.created_at DESC, a.id",
   "describe": {
     "columns": [
       {
@@ -329,12 +329,45 @@
             "name": "archive_videos"
           }
         }
+      },
+      {
+        "ordinal": 32,
+        "name": "show_views",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "albums",
+            "name": "show_views"
+          }
+        }
+      },
+      {
+        "ordinal": 33,
+        "name": "show_downloads",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "albums",
+            "name": "show_downloads"
+          }
+        }
+      },
+      {
+        "ordinal": 34,
+        "name": "show_shares",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "albums",
+            "name": "show_shares"
+          }
+        }
       }
     ],
     "parameters": {
       "Left": [
-        "Int8",
-        "UuidArray"
+        "Uuid",
+        "Bool"
       ]
     },
     "nullable": [
@@ -369,8 +402,11 @@
       null,
       true,
       null,
+      true,
+      true,
+      true,
       true
     ]
   },
-  "hash": "e5286159f4f0bf2d9263f90c34079f64558f0f2e55d140385a06b624ef66af1b"
+  "hash": "bb515d44466f8591489ff8e582a8f725b9ea1e7ea56123fa5b0958fe6f1874f1"
 }

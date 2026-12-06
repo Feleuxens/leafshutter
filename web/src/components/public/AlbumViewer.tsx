@@ -6,6 +6,7 @@ import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react'
 
 import { browserApi } from '../../api/browser';
 import { t, type Language } from '../../i18n/public';
+import { report } from '../../lib/count';
 import { urlFor } from '../../lib/images';
 import { PhotoGrid, type Item } from './PhotoGrid';
 import type { Photo } from './PhotoView';
@@ -96,9 +97,14 @@ export function AlbumViewer(props: Props) {
       }));
       const photo = await fetchPhoto(id);
       setOpen((current) => (current?.id === id ? { id, photo, failed: !photo } : current));
-      if (photo) preload(photo);
+      if (photo) {
+        // No page load happens in the overlay: the view is reported from
+        // here, for photos shown, never for neighbours loaded ahead.
+        report(browserApi(), 'view', { album, secret, item: id });
+        preload(photo);
+      }
     },
-    [fetchPhoto, preload],
+    [album, secret, fetchPhoto, preload],
   );
 
   const openPhoto = useCallback(

@@ -8,6 +8,7 @@ import { useEffect, useRef, useState, type TouchEvent } from 'react';
 import type { components } from '../../api/schema';
 import { t, type Language } from '../../i18n/public';
 import { categoryName } from '../../lib/categories';
+import { countTexts } from '../../lib/count';
 import { copyrightLine, metadataRows } from '../../lib/photo';
 import { LineIcon } from '../ui/LineIcon';
 import { Picture } from '../ui/Picture';
@@ -65,6 +66,7 @@ export function PhotoView({
   const hdr = photo.image?.sources.some((s) => s.hdr) ?? false;
   const rows = metadataRows(photo, lang);
   const copyright = copyrightLine(photo.copyright);
+  const counted = countTexts(photo.counts, lang);
   const ratio = photo.image ? photo.image.width / photo.image.height : 1.5;
 
   // Keyboard: arrows move, Escape closes. On the photo page the links do it.
@@ -149,6 +151,7 @@ export function PhotoView({
               label={t(lang, 'share.label')}
               copied={t(lang, 'share.copied')}
               className="ls-button ls-button--ghost ls-button--icon"
+              count={{ album, secret, item: photo.id }}
             />
             <DownloadMenu
               lang={lang}
@@ -232,6 +235,7 @@ export function PhotoView({
             label={t(lang, 'share.label')}
             copied={t(lang, 'share.copied')}
             className="ls-button ls-button--secondary ls-button--icon"
+            count={{ album, secret, item: photo.id }}
           />
           <DownloadMenu
             lang={lang}
@@ -269,6 +273,7 @@ export function PhotoView({
               </a>
             </p>
           )}
+          {counted.length > 0 && <p className="ls-meta ls-photo-counts">{counted.join(' · ')}</p>}
           {photo.tags.length > 0 && (
             <ul className="ls-photo-tags ls-chips" aria-label={t(lang, 'photo.tags')}>
               {photo.tags.map((tag) => (

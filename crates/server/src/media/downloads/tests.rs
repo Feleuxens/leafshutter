@@ -186,7 +186,7 @@ async fn originals_lose_what_the_album_hides(db: PgPool) {
     let src = tempfile::tempdir().unwrap();
     let file = test_image(src.path(), "photo.jpg", 4000, 3000, &[]);
     tag(&file, PRIVATE);
-    let (_, short) = uploaded(&f, &album, &file).await;
+    let (item, short) = uploaded(&f, &album, &file).await;
     let mut visitor = Browser::new(f.state.clone());
     let photo = format!("/api/v1/albums/{album}/media/{short}");
 
@@ -214,6 +214,29 @@ async fn originals_lose_what_the_album_hides(db: PgPool) {
     let url = download_url(&f, &mut visitor, &album, &short, "original").await;
     let (headers, path) = fetch(&f, &url, src.path(), "original.jpg").await;
     assert_eq!(headers["type"], "image/jpeg");
+
+    // A visitor's download counts once (#101); the owner's doesn't.
+    for _ in 0..2 {
+        assert_eq!(visitor.get(&url).await.status, StatusCode::OK);
+    }
+    assert_eq!(anna.get(&url).await.status, StatusCode::OK);
+    let target = crate::counters::Target::Item(item);
+    let mut downloads = 0;
+    for _ in 0..100 {
+        downloads = f
+            .state
+            .counters
+            .pending()
+            .get(&target)
+            .map_or(0, |t| t.downloads);
+        if downloads > 0 {
+            break;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+    }
+    tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+    assert_eq!(downloads, 1);
+    assert_eq!(f.state.counters.pending()[&target].downloads, 1);
     assert!(
         headers["disposition"].as_str().unwrap().contains("Race"),
         "{headers}"

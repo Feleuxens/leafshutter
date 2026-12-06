@@ -116,6 +116,7 @@ has `aria-current="page"`, the selected filter chip `aria-current="true"` or
 | `.ls-album-grid`, `.ls-album-tile`, `.ls-album-tile-title` | Square album tiles |
 | `.ls-album-head`, `.ls-album-description`, `.ls-album-actions` | The album page's title area |
 | `.ls-category-filter` | The row of category chips on the start page and on category pages |
+| `.ls-sort-filter` | The chips for newest or most viewed albums on the start page, while visitors see view counts |
 | `.ls-category` | A category page (`/c/{slug}`) or tag page (`/t/{slug}`), with the album page's title area and grid classes |
 | `.ls-search`, `.ls-search-form`, `.ls-search-input`, `.ls-search-section`, `.ls-section-title` | The search page (`/search`): the field, and the albums and photos found |
 | `.ls-header-end` | The right end of the header: links, search and the profile circle |
@@ -144,6 +145,7 @@ has `aria-current="page"`, the selected filter chip `aria-current="true"` or
 | `.ls-photo-info`, `.ls-photo-title`, `.ls-photo-meta`, `.ls-photo-copyright` | The info panel; on phones a bottom sheet |
 | `.ls-photo-category` | The photo's category, a chip that leads to its page |
 | `.ls-photo-tags` | The photo's tags, chips (`.ls-chip--tag`) that lead to their pages |
+| `.ls-photo-counts` | The photo's views, downloads and shares, where the album shows them |
 | `.ls-video`, `.ls-video-play`, `.ls-video-element`, `.ls-video-quality`, `.ls-video-note` | A video: its poster with the play button, the player, the quality menu, and notes such as "still being prepared" |
 
 ## Example

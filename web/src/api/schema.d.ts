@@ -153,6 +153,26 @@ export interface paths {
         patch: operations["update_category"];
         trace?: never;
     };
+    "/api/v1/admin/counts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Views, downloads and shares of the whole site: per day for the last 30
+         *     days, totals, and the most viewed albums and photos. For admins.
+         */
+        get: operations["statistics"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/email": {
         parameters: {
             query?: never;
@@ -849,6 +869,51 @@ export interface paths {
         get: operations["download_archive"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/albums/{id}/counts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * An album's counts and those of its photos and videos, for those who may
+         *     change the album.
+         */
+        get: operations["album_counts"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/albums/{id}/events": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Reports a view or a use of the share button, for the counters. Album and
+         *     photo pages report their views from the server; the overlay and the
+         *     share button from the browser. Answers 204 whether or not the request
+         *     counted: programs, browsers without the bot check, repeats within 30
+         *     minutes and signed-in users in their own albums don't. Needs no CSRF
+         *     token: a request from another site carries neither the session nor the
+         *     bot-check cookie (both `SameSite=Lax`), so it never counts.
+         */
+        post: operations["report_event"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1778,6 +1843,7 @@ export interface components {
              */
             search_engines?: boolean | null;
             shared_as?: components["schemas"]["ShareRoleName"] | null;
+            show_counts?: components["schemas"]["ShowCounts"] | null;
             /** @description Used in page URLs: `/a/{slug}`. */
             slug: string;
             /** @description How it sorts its photos: its own choice, else the site's default. */
@@ -1821,6 +1887,15 @@ export interface components {
              *     default. Only public albums without a password are ever indexed.
              */
             search_engines?: boolean | null;
+            /**
+             * @description Whether visitors see the download counts, or null for the site's
+             *     default.
+             */
+            show_downloads?: boolean | null;
+            /** @description Whether visitors see the share counts, or null for the site's default. */
+            show_shares?: boolean | null;
+            /** @description Whether visitors see the view counts, or null for the site's default. */
+            show_views?: boolean | null;
             /** @description A new URL slug. The old URL keeps working and redirects here. */
             slug?: string | null;
             sort_order?: components["schemas"]["SortOrder"] | null;
@@ -1828,12 +1903,23 @@ export interface components {
             time_zone?: string | null;
             title?: string | null;
         };
+        /** @description An album's counts in the settings area. */
+        AlbumCounts: {
+            /** @description The album's own: its page, its archive and its share button. */
+            album: components["schemas"]["Window"];
+            /** @description Each photo and video with any counts, most viewed (all time) first. */
+            items: components["schemas"]["ItemCounts"][];
+            /** @description Its photos and videos together. */
+            photos: components["schemas"]["Window"];
+        };
         /**
          * @description The site's defaults for album settings, which albums follow unless they
          *     choose for themselves.
          */
         AlbumDefaults: {
             archive_videos: boolean;
+            /** @description Which counters visitors see. */
+            counts: components["schemas"]["ShowCountsDefault"];
             downloads: components["schemas"]["DownloadSetting"];
             /** @description Whether search engines may index public albums. */
             search_engines: boolean;
@@ -1845,6 +1931,7 @@ export interface components {
             breadcrumbs: components["schemas"]["Crumb"][];
             /** @description Child albums the visitor may see listed. */
             children: components["schemas"]["Album"][];
+            counts?: components["schemas"]["PublicCounts"] | null;
             defaults?: components["schemas"]["AlbumDefaults"] | null;
             /**
              * @description The level that applies, taking ancestors into account: the strictest
@@ -2084,6 +2171,28 @@ export interface components {
             notice?: string | null;
             usage_terms?: string | null;
         };
+        /** @description The numbers for the Status section. */
+        CountStatistics: {
+            /**
+             * @description Albums and photos together, per day, for the last 30 days, oldest
+             *     first. Days without counts are zero.
+             */
+            days: components["schemas"]["DayCounts"][];
+            /** @description The most viewed albums and photos of the last 30 days, most first. */
+            top_albums: components["schemas"]["TopAlbum"][];
+            top_photos: components["schemas"]["TopPhoto"][];
+            /** @description Albums and photos together. */
+            totals: components["schemas"]["Window"];
+        };
+        /** @description Views, downloads and uses of the share button. */
+        Counts: {
+            /** Format: int64 */
+            downloads: number;
+            /** Format: int64 */
+            shares: number;
+            /** Format: int64 */
+            views: number;
+        };
         /** @description A new token, with the token itself. It is shown only this once. */
         CreatedApiToken: components["schemas"]["ApiToken"] & {
             /** @description Send it as `Authorization: Bearer <token>`. */
@@ -2103,6 +2212,11 @@ export interface components {
             light: {
                 [key: string]: string;
             };
+        };
+        /** @description One day's counts. */
+        DayCounts: components["schemas"]["Counts"] & {
+            /** @description `YYYY-MM-DD`, in the site's time zone. */
+            day: string;
         };
         /**
          * @description What visitors may download from an album.
@@ -2142,6 +2256,11 @@ export interface components {
                 [key: string]: string;
             };
             preview?: components["schemas"]["CheckPreview"] | null;
+        };
+        EventBody: {
+            event: components["schemas"]["VisitorEvent"];
+            /** @description Short ID of the photo or video; without it, the album itself. */
+            item?: string | null;
         };
         /** @description A background job that ran out of attempts. */
         FailedJob: {
@@ -2332,6 +2451,10 @@ export interface components {
             id: number;
             name: string;
             reason: string;
+        };
+        ItemCounts: components["schemas"]["Window"] & {
+            /** @description Short ID of the photo or video. */
+            id: string;
         };
         JobEntry: {
             /**
@@ -2703,6 +2826,7 @@ export interface components {
             captured_time?: string | null;
             category?: components["schemas"]["PhotoCategory"] | null;
             copyright: components["schemas"]["Copyright"];
+            counts?: components["schemas"]["PublicCounts"] | null;
             description: string;
             /** @description What visitors may download, as the album allows; empty for none. */
             downloads: components["schemas"]["Offer"][];
@@ -2805,6 +2929,18 @@ export interface components {
             username?: string | null;
             /** @description An `https://` or `http://` address, or empty to remove it. */
             website?: string | null;
+        };
+        /**
+         * @description The counts visitors may see, all time. A counter the album doesn't show
+         *     is null.
+         */
+        PublicCounts: {
+            /** Format: int64 */
+            downloads?: number | null;
+            /** Format: int64 */
+            shares?: number | null;
+            /** Format: int64 */
+            views?: number | null;
         };
         PublicProfile: {
             /** @description Public albums only. */
@@ -3033,6 +3169,21 @@ export interface components {
          * @enum {string}
          */
         ShareRoleName: "viewer" | "editor";
+        /**
+         * @description Whether visitors see each counter: an album's own choices (null: the
+         *     site's default).
+         */
+        ShowCounts: {
+            downloads?: boolean | null;
+            shares?: boolean | null;
+            views?: boolean | null;
+        };
+        /** @description The site's choices for which counters visitors see. */
+        ShowCountsDefault: {
+            downloads: boolean;
+            shares: boolean;
+            views: boolean;
+        };
         SignIn: {
             /** @description Username or email address. */
             login: string;
@@ -3066,6 +3217,11 @@ export interface components {
             layout: components["schemas"]["Layout"];
             legal_notice_url: string;
             logo?: components["schemas"]["SiteLogo"] | null;
+            /**
+             * @description Visitors see view counts, so the start page may list albums by how
+             *     often they were viewed.
+             */
+            most_viewed: boolean;
             name: string;
             privacy_url: string;
             subtitle: string;
@@ -3178,6 +3334,20 @@ export interface components {
          * @enum {string}
          */
         TokenScope: "albums:read" | "albums:write" | "media:upload";
+        TopAlbum: components["schemas"]["Counts"] & {
+            /** @description Short ID. */
+            id: string;
+            title: string;
+        };
+        TopPhoto: components["schemas"]["Counts"] & {
+            /** @description Short ID of its album. */
+            album: string;
+            /** @description Short ID. */
+            id: string;
+            image?: components["schemas"]["Image"] | null;
+            /** @description Its title, else its file name. */
+            name: string;
+        };
         TrashBatch: {
             items: components["schemas"]["TrashItem"][];
         };
@@ -3330,6 +3500,16 @@ export interface components {
             /** @description The secret for sharing links, when the album is now unlisted. */
             link_secret?: string | null;
         };
+        /**
+         * @description What a visitor did that the page reports.
+         * @enum {string}
+         */
+        VisitorEvent: "view" | "share";
+        /** @description Counts over the last 30 days and over all time. */
+        Window: {
+            all_time: components["schemas"]["Counts"];
+            last_30_days: components["schemas"]["Counts"];
+        };
         WorkerEntry: {
             /** @description Host name and process ID. */
             id: string;
@@ -3411,7 +3591,10 @@ export interface operations {
     };
     list_managed_albums: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description `views_30d` or `views_all`: most viewed first. */
+                sort?: ("default" | "views_30d" | "views_all") | null;
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -3751,6 +3934,41 @@ export interface operations {
                 };
             };
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    statistics: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CountStatistics"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -5244,6 +5462,11 @@ export interface operations {
                 limit?: number | null;
                 /** @description Only albums with photos of this category (its slug). */
                 category?: string | null;
+                /**
+                 * @description `views_30d` or `views_all`: most viewed album pages first. Only while
+                 *     the site shows visitors view counts (`counts.public_views`).
+                 */
+                sort?: ("default" | "views_30d" | "views_all") | null;
             };
             header?: never;
             path?: never;
@@ -5546,6 +5769,86 @@ export interface operations {
             };
         };
     };
+    album_counts: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AlbumCounts"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    report_event: {
+        parameters: {
+            query?: {
+                /** @description The secret from an unlisted link. */
+                secret?: string | null;
+            };
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EventBody"];
+            };
+        };
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The album needs a password */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
     renew_link: {
         parameters: {
             query?: never;
@@ -5603,6 +5906,8 @@ export interface operations {
                 offset?: number | null;
                 /** @description Entries to return, at most 200. Without it, all. */
                 limit?: number | null;
+                /** @description `views_30d` or `views_all`: most viewed first. */
+                sort?: ("default" | "views_30d" | "views_all") | null;
             };
             header?: never;
             path: {

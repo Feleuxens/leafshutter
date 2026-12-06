@@ -69,6 +69,30 @@
         ],
         "summary": "The albums the signed-in user manages: their own, or every album for\nadmins. Newest event first.",
         "operationId": "list_managed_albums",
+        "parameters": [
+          {
+            "name": "sort",
+            "in": "query",
+            "description": "`views_30d` or `views_all`: most viewed first.",
+            "required": false,
+            "schema": {
+              "oneOf": [
+                {
+                  "type": "string",
+                  "description": "How a list is sorted.",
+                  "enum": [
+                    "default",
+                    "views_30d",
+                    "views_all"
+                  ]
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          }
+        ],
         "responses": {
           "200": {
             "content": {
@@ -528,6 +552,44 @@
             }
           },
           "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/counts": {
+      "get": {
+        "tags": [
+          "admin"
+        ],
+        "summary": "Views, downloads and shares of the whole site: per day for the last 30\ndays, totals, and the most viewed albums and photos. For admins.",
+        "operationId": "statistics",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CountStatistics"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
             "content": {
               "application/json": {
                 "schema": {
@@ -2513,6 +2575,28 @@
                 "null"
               ]
             }
+          },
+          {
+            "name": "sort",
+            "in": "query",
+            "description": "`views_30d` or `views_all`: most viewed album pages first. Only while\nthe site shows visitors view counts (`counts.public_views`).",
+            "required": false,
+            "schema": {
+              "oneOf": [
+                {
+                  "type": "string",
+                  "description": "How a list is sorted.",
+                  "enum": [
+                    "default",
+                    "views_30d",
+                    "views_all"
+                  ]
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
           }
         ],
         "responses": {
@@ -3044,6 +3128,133 @@
         ]
       }
     },
+    "/api/v1/albums/{id}/counts": {
+      "get": {
+        "tags": [
+          "albums"
+        ],
+        "summary": "An album's counts and those of its photos and videos, for those who may\nchange the album.",
+        "operationId": "album_counts",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AlbumCounts"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "token": [
+              "albums:read"
+            ]
+          }
+        ]
+      }
+    },
+    "/api/v1/albums/{id}/events": {
+      "post": {
+        "tags": [
+          "albums"
+        ],
+        "summary": "Reports a view or a use of the share button, for the counters. Album and\nphoto pages report their views from the server; the overlay and the\nshare button from the browser. Answers 204 whether or not the request\ncounted: programs, browsers without the bot check, repeats within 30\nminutes and signed-in users in their own albums don't. Needs no CSRF\ntoken: a request from another site carries neither the session nor the\nbot-check cookie (both `SameSite=Lax`), so it never counts.",
+        "operationId": "report_event",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "secret",
+            "in": "query",
+            "description": "The secret from an unlisted link.",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EventBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {},
+          "401": {
+            "description": "The album needs a password",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {},
+          {
+            "session": []
+          }
+        ]
+      }
+    },
     "/api/v1/albums/{id}/link": {
       "post": {
         "tags": [
@@ -3174,6 +3385,28 @@
               ],
               "format": "int32",
               "minimum": 0
+            }
+          },
+          {
+            "name": "sort",
+            "in": "query",
+            "description": "`views_30d` or `views_all`: most viewed first.",
+            "required": false,
+            "schema": {
+              "oneOf": [
+                {
+                  "type": "string",
+                  "description": "How a list is sorted.",
+                  "enum": [
+                    "default",
+                    "views_30d",
+                    "views_all"
+                  ]
+                },
+                {
+                  "type": "null"
+                }
+              ]
             }
           }
         ],
@@ -6178,6 +6411,17 @@
               }
             ]
           },
+          "show_counts": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ShowCounts",
+                "description": "The album's own choices for which counts visitors see; each null\nfollows the site's default. Only for those who may change the album."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "slug": {
             "type": "string",
             "description": "Used in page URLs: `/a/{slug}`."
@@ -6294,6 +6538,27 @@
             ],
             "description": "Whether search engines may index the album, or null for the site's\ndefault. Only public albums without a password are ever indexed."
           },
+          "show_downloads": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "Whether visitors see the download counts, or null for the site's\ndefault."
+          },
+          "show_shares": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "Whether visitors see the share counts, or null for the site's default."
+          },
+          "show_views": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "Whether visitors see the view counts, or null for the site's default."
+          },
           "slug": {
             "type": [
               "string",
@@ -6327,6 +6592,32 @@
           }
         }
       },
+      "AlbumCounts": {
+        "type": "object",
+        "description": "An album's counts in the settings area.",
+        "required": [
+          "album",
+          "photos",
+          "items"
+        ],
+        "properties": {
+          "album": {
+            "$ref": "#/components/schemas/Window",
+            "description": "The album's own: its page, its archive and its share button."
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ItemCounts"
+            },
+            "description": "Each photo and video with any counts, most viewed (all time) first."
+          },
+          "photos": {
+            "$ref": "#/components/schemas/Window",
+            "description": "Its photos and videos together."
+          }
+        }
+      },
       "AlbumDefaults": {
         "type": "object",
         "description": "The site's defaults for album settings, which albums follow unless they\nchoose for themselves.",
@@ -6334,11 +6625,16 @@
           "sort_order",
           "downloads",
           "archive_videos",
-          "search_engines"
+          "search_engines",
+          "counts"
         ],
         "properties": {
           "archive_videos": {
             "type": "boolean"
+          },
+          "counts": {
+            "$ref": "#/components/schemas/ShowCountsDefault",
+            "description": "Which counters visitors see."
           },
           "downloads": {
             "$ref": "#/components/schemas/DownloadSetting"
@@ -6379,6 +6675,17 @@
                   "$ref": "#/components/schemas/Album"
                 },
                 "description": "Child albums the visitor may see listed."
+              },
+              "counts": {
+                "oneOf": [
+                  {
+                    "$ref": "#/components/schemas/PublicCounts",
+                    "description": "Its own counts (page views, archive downloads, shares), all time,\nas far as visitors see them; null when the album shows none."
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
               },
               "defaults": {
                 "oneOf": [
@@ -6972,6 +7279,65 @@
           }
         }
       },
+      "CountStatistics": {
+        "type": "object",
+        "description": "The numbers for the Status section.",
+        "required": [
+          "days",
+          "totals",
+          "top_albums",
+          "top_photos"
+        ],
+        "properties": {
+          "days": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DayCounts"
+            },
+            "description": "Albums and photos together, per day, for the last 30 days, oldest\nfirst. Days without counts are zero."
+          },
+          "top_albums": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TopAlbum"
+            },
+            "description": "The most viewed albums and photos of the last 30 days, most first."
+          },
+          "top_photos": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TopPhoto"
+            }
+          },
+          "totals": {
+            "$ref": "#/components/schemas/Window",
+            "description": "Albums and photos together."
+          }
+        }
+      },
+      "Counts": {
+        "type": "object",
+        "description": "Views, downloads and uses of the share button.",
+        "required": [
+          "views",
+          "downloads",
+          "shares"
+        ],
+        "properties": {
+          "downloads": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "shares": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "views": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
       "CreatedApiToken": {
         "allOf": [
           {
@@ -7039,6 +7405,26 @@
             }
           }
         }
+      },
+      "DayCounts": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/Counts"
+          },
+          {
+            "type": "object",
+            "required": [
+              "day"
+            ],
+            "properties": {
+              "day": {
+                "type": "string",
+                "description": "`YYYY-MM-DD`, in the site's time zone."
+              }
+            }
+          }
+        ],
+        "description": "One day's counts."
       },
       "DownloadSetting": {
         "type": "string",
@@ -7142,6 +7528,24 @@
                 "type": "null"
               }
             ]
+          }
+        }
+      },
+      "EventBody": {
+        "type": "object",
+        "required": [
+          "event"
+        ],
+        "properties": {
+          "event": {
+            "$ref": "#/components/schemas/VisitorEvent"
+          },
+          "item": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Short ID of the photo or video; without it, the album itself."
           }
         }
       },
@@ -7636,6 +8040,25 @@
             "type": "string"
           }
         }
+      },
+      "ItemCounts": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/Window"
+          },
+          {
+            "type": "object",
+            "required": [
+              "id"
+            ],
+            "properties": {
+              "id": {
+                "type": "string",
+                "description": "Short ID of the photo or video."
+              }
+            }
+          }
+        ]
       },
       "JobEntry": {
         "type": "object",
@@ -8505,6 +8928,17 @@
           "copyright": {
             "$ref": "#/components/schemas/Copyright"
           },
+          "counts": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/PublicCounts",
+                "description": "Its counts, all time, as far as visitors see them; null when the\nalbum shows none."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "description": {
             "type": "string"
           },
@@ -8810,6 +9244,33 @@
               "null"
             ],
             "description": "An `https://` or `http://` address, or empty to remove it."
+          }
+        }
+      },
+      "PublicCounts": {
+        "type": "object",
+        "description": "The counts visitors may see, all time. A counter the album doesn't show\nis null.",
+        "properties": {
+          "downloads": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          },
+          "shares": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          },
+          "views": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
           }
         }
       },
@@ -9391,6 +9852,50 @@
           "editor"
         ]
       },
+      "ShowCounts": {
+        "type": "object",
+        "description": "Whether visitors see each counter: an album's own choices (null: the\nsite's default).",
+        "properties": {
+          "downloads": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "shares": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "views": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          }
+        }
+      },
+      "ShowCountsDefault": {
+        "type": "object",
+        "description": "The site's choices for which counters visitors see.",
+        "required": [
+          "views",
+          "downloads",
+          "shares"
+        ],
+        "properties": {
+          "downloads": {
+            "type": "boolean"
+          },
+          "shares": {
+            "type": "boolean"
+          },
+          "views": {
+            "type": "boolean"
+          }
+        }
+      },
       "SignIn": {
         "type": "object",
         "required": [
@@ -9424,7 +9929,8 @@
           "theme",
           "layout",
           "indexable",
-          "block_ai_crawlers"
+          "block_ai_crawlers",
+          "most_viewed"
         ],
         "properties": {
           "block_ai_crawlers": {
@@ -9498,6 +10004,10 @@
                 "type": "null"
               }
             ]
+          },
+          "most_viewed": {
+            "type": "boolean",
+            "description": "Visitors see view counts, so the start page may list albums by how\noften they were viewed."
           },
           "name": {
             "type": "string"
@@ -9803,6 +10313,70 @@
           "albums:read",
           "albums:write",
           "media:upload"
+        ]
+      },
+      "TopAlbum": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/Counts",
+            "description": "Its own counts (page, archive, share button), last 30 days."
+          },
+          {
+            "type": "object",
+            "required": [
+              "id",
+              "title"
+            ],
+            "properties": {
+              "id": {
+                "type": "string",
+                "description": "Short ID."
+              },
+              "title": {
+                "type": "string"
+              }
+            }
+          }
+        ]
+      },
+      "TopPhoto": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/Counts",
+            "description": "Last 30 days."
+          },
+          {
+            "type": "object",
+            "required": [
+              "id",
+              "album",
+              "name"
+            ],
+            "properties": {
+              "album": {
+                "type": "string",
+                "description": "Short ID of its album."
+              },
+              "id": {
+                "type": "string",
+                "description": "Short ID."
+              },
+              "image": {
+                "oneOf": [
+                  {
+                    "$ref": "#/components/schemas/Image"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "name": {
+                "type": "string",
+                "description": "Its title, else its file name."
+              }
+            }
+          }
         ]
       },
       "TrashBatch": {
@@ -10227,6 +10801,30 @@
               "null"
             ],
             "description": "The secret for sharing links, when the album is now unlisted."
+          }
+        }
+      },
+      "VisitorEvent": {
+        "type": "string",
+        "description": "What a visitor did that the page reports.",
+        "enum": [
+          "view",
+          "share"
+        ]
+      },
+      "Window": {
+        "type": "object",
+        "description": "Counts over the last 30 days and over all time.",
+        "required": [
+          "last_30_days",
+          "all_time"
+        ],
+        "properties": {
+          "all_time": {
+            "$ref": "#/components/schemas/Counts"
+          },
+          "last_30_days": {
+            "$ref": "#/components/schemas/Counts"
           }
         }
       },

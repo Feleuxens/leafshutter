@@ -37,6 +37,8 @@ export interface Site {
   indexable: boolean;
   /** robots.txt asks AI crawlers to stay away. */
   blockAiCrawlers: boolean;
+  /** The start page may list albums by how often they were viewed. */
+  mostViewed: boolean;
 }
 
 /** What a fresh instance shows, and what pages use if the API is down. */
@@ -72,6 +74,7 @@ export const DEFAULT_SITE: SiteInfo = {
   },
   indexable: false,
   block_ai_crawlers: true,
+  most_viewed: false,
 };
 
 /** The airy grid gap; tight is tokens.css's default. */
@@ -155,6 +158,7 @@ export function siteFor(info: SiteInfo, lang: Language): Site {
         : undefined,
     indexable: info.indexable,
     blockAiCrawlers: info.block_ai_crawlers,
+    mostViewed: info.most_viewed,
   };
 }
 

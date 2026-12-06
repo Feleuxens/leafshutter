@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT m.id, m.short_id, m.kind, m.title, m.original_filename, m.captured_at,\n                  m.processed_at IS NOT NULL AS \"processed!\", m.hdr_format IS NOT NULL AS \"hdr!\",\n                  m.hdr_enabled, m.duration_ms, m.poster_time_ms,\n                  coalesce(pc.slug, ac.slug) AS category,\n                  (m.category_id IS NOT NULL OR m.category_none) AS \"category_set!\",\n                  (SELECT o.color_space FROM media_files o\n                   WHERE o.item_id = m.id AND o.role = 'original' AND o.item_version = m.version) AS color_space\n           FROM media_items m JOIN media_item_order o ON o.item_id = m.id AND o.album_id = $1\n           JOIN albums a ON a.id = m.album_id\n           LEFT JOIN categories pc ON pc.id = m.category_id\n           LEFT JOIN categories ac ON ac.id = a.default_category_id AND NOT m.category_none\n           WHERE m.album_id = $1 AND ($2 OR m.processed_at IS NOT NULL)\n           ORDER BY o.position\n           OFFSET $3 LIMIT $4",
+  "query": "SELECT m.id, m.short_id, m.kind, m.title, m.original_filename, m.captured_at,\n                  m.processed_at IS NOT NULL AS \"processed!\", m.hdr_format IS NOT NULL AS \"hdr!\",\n                  m.hdr_enabled, m.duration_ms, m.poster_time_ms,\n                  coalesce(pc.slug, ac.slug) AS category,\n                  (m.category_id IS NOT NULL OR m.category_none) AS \"category_set!\",\n                  (SELECT o.color_space FROM media_files o\n                   WHERE o.item_id = m.id AND o.role = 'original' AND o.item_version = m.version) AS color_space\n           FROM media_items m JOIN media_item_order o ON o.item_id = m.id AND o.album_id = $1\n           JOIN albums a ON a.id = m.album_id\n           LEFT JOIN categories pc ON pc.id = m.category_id\n           LEFT JOIN categories ac ON ac.id = a.default_category_id AND NOT m.category_none\n           WHERE m.album_id = $1 AND ($2 OR m.processed_at IS NOT NULL)\n           ORDER BY (SELECT coalesce(sum(c.views), 0) FROM media_counts c\n                     WHERE $5::date IS NOT NULL AND c.item_id = m.id AND c.day >= $5) DESC,\n                    o.position\n           OFFSET $3 LIMIT $4",
   "describe": {
     "columns": [
       {
@@ -138,7 +138,8 @@
         "Uuid",
         "Bool",
         "Int8",
-        "Int8"
+        "Int8",
+        "Date"
       ]
     },
     "nullable": [
@@ -158,5 +159,5 @@
       null
     ]
   },
-  "hash": "f31c4854acd106c087c682a7119be1182d2712dcc0535491fa0564ab118ee38a"
+  "hash": "4c5bd69f2fefd72d4964c2ea446bd44ed238f5ba45c9a4e4f5bb9eb5caa5804d"
 }

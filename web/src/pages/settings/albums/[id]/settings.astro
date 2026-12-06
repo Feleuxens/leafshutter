@@ -64,6 +64,9 @@ const photos = items.map((item) => ({
   id: item.id,
   label: item.title || item.filename || item.id,
 }));
+/** An album's own yes or no, or the site's default. */
+const choice = (own: boolean | null | undefined) =>
+  own == null ? ('default' as const) : own ? ('yes' as const) : ('no' as const);
 const initial = {
   title: album.title,
   description: album.description,
@@ -82,6 +85,9 @@ const initial = {
       : album.archive_videos_own
         ? ('yes' as const)
         : ('no' as const),
+  showViews: choice(album.show_counts?.views),
+  showDownloads: choice(album.show_counts?.downloads),
+  showShares: choice(album.show_counts?.shares),
   searchEngines:
     album.search_engines == null
       ? ('default' as const)

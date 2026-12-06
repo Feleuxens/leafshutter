@@ -56,6 +56,9 @@ behind your reverse proxy and sign in as the owner.
   or its HDR data.
 - Public pages make no requests to other sites: fonts, scripts and styles
   come from your own server.
+- See how often albums and photos are viewed, downloaded and shared, counted
+  without cookies or stored addresses. You decide whether visitors see the
+  numbers.
 
 **Your site**
 

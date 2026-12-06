@@ -21,12 +21,14 @@ const [
   { data: managed = [] },
   { data: categories = [] },
   { data: tags = [] },
+  { data: counts },
 ] = await Promise.all([
   api.GET('/api/v1/albums/{id}', { params: { path: { id } } }),
   api.GET('/api/v1/albums/{id}/media', { params: { path: { id } } }),
   api.GET('/api/v1/admin/albums'),
   api.GET('/api/v1/admin/categories'),
   api.GET('/api/v1/admin/tags', { params: { query: { manual: true } } }),
+  api.GET('/api/v1/albums/{id}/counts', { params: { path: { id } } }),
 ]);
 // Those who may change the album, and users it is shared with as editors,
 // who manage its photos but not its settings.
@@ -50,6 +52,20 @@ const meta = [
 ]
   .filter(Boolean)
   .join(' · ');
+// The album's counts and its photos': last 30 days, and all time below.
+const number = new Intl.NumberFormat(lang);
+const countRows = counts
+  ? (['views', 'downloads', 'shares'] as const).map((kind) => ({
+      label: t(lang, `counts.${kind}`),
+      album: counts.album.last_30_days[kind],
+      albumAll: counts.album.all_time[kind],
+      photos: counts.photos.last_30_days[kind],
+      photosAll: counts.photos.all_time[kind],
+    }))
+  : [];
+const itemCounts = Object.fromEntries(
+  (counts?.items ?? []).map((i) => [i.id, { last_30_days: i.last_30_days, all_time: i.all_time }]),
+);
 const publicUrl =
   album.effective_visibility === 'unlisted' && album.link_secret
     ? `/a/${album.slug}~${album.link_secret}`
@@ -107,6 +123,45 @@ const publicUrl =
     )}
   </div>
 
+  {countRows.length > 0 && (
+    <section class="ls-card ls-album-counts" aria-labelledby="album-counts">
+      <h2 id="album-counts" class="ls-admin-subtitle">
+        {t(lang, 'counts.album.title')}
+      </h2>
+      <table class="ls-count-table">
+        <thead>
+          <tr>
+            <th scope="col">
+              <span class="ls-visually-hidden">{t(lang, 'counts.counter')}</span>
+            </th>
+            <th scope="col">{t(lang, 'counts.album.page')}</th>
+            <th scope="col">{t(lang, 'counts.album.photos')}</th>
+          </tr>
+        </thead>
+        <tbody>
+          {countRows.map((row) => (
+            <tr>
+              <th scope="row">{row.label}</th>
+              <td>
+                {number.format(row.album)}
+                <small class="ls-field-hint">
+                  {t(lang, 'counts.allTime', { count: number.format(row.albumAll) })}
+                </small>
+              </td>
+              <td>
+                {number.format(row.photos)}
+                <small class="ls-field-hint">
+                  {t(lang, 'counts.allTime', { count: number.format(row.photosAll) })}
+                </small>
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      <p class="ls-field-hint">{t(lang, 'counts.album.hint')}</p>
+    </section>
+  )}
+
   {album.children.length > 0 && (
     <section class="ls-admin-section">
       <h2 class="ls-admin-subtitle">{t(lang, 'admin.album.children')}</h2>
@@ -141,6 +196,7 @@ const publicUrl =
         lang={lang}
         album={album.id}
         items={items}
+        counts={itemCounts}
         manual={album.sort_order === 'manual'}
         targets={targets}
         categories={categories.map((c) => ({ id: c.slug, label: categoryName(c.names, lang) }))}

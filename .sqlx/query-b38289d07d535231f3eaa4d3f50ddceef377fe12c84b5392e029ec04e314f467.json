@@ -1,0 +1,62 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT a.short_id, a.title, sum(c.views)::bigint AS \"views!\",\n                  sum(c.downloads)::bigint AS \"downloads!\", sum(c.shares)::bigint AS \"shares!\"\n           FROM album_counts c JOIN albums a ON a.id = c.album_id\n           WHERE c.day >= $1 AND NOT a.effective_trashed\n           GROUP BY a.id\n           ORDER BY 3 DESC, 4 DESC, 5 DESC, a.title, a.id\n           LIMIT $2",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "short_id",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "albums",
+            "name": "short_id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "title",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "albums",
+            "name": "title"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "views!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 3,
+        "name": "downloads!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 4,
+        "name": "shares!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Date",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      null,
+      null,
+      null
+    ]
+  },
+  "hash": "b38289d07d535231f3eaa4d3f50ddceef377fe12c84b5392e029ec04e314f467"
+}

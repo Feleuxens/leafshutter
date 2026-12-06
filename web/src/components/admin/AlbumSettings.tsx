@@ -35,7 +35,20 @@ export interface SettingsValues {
   downloads: '' | 'off' | 'web' | 'full';
   /** Whether the album's archive includes its videos. */
   archiveVideos: 'default' | 'yes' | 'no';
+  /** Whether visitors see each counter. */
+  showViews: Choice;
+  showDownloads: Choice;
+  showShares: Choice;
 }
+
+/** An album's own yes or no, or the site's default. */
+type Choice = 'default' | 'yes' | 'no';
+
+const COUNTERS = [
+  ['showViews', 'show_views', 'views'],
+  ['showDownloads', 'show_downloads', 'downloads'],
+  ['showShares', 'show_shares', 'shares'],
+] as const;
 
 interface Option {
   id: string;
@@ -128,6 +141,11 @@ export function AlbumSettings({
       if (values.archiveVideos !== saved.archiveVideos) {
         changes.archive_videos =
           values.archiveVideos === 'default' ? null : values.archiveVideos === 'yes';
+      }
+      for (const [key, field] of COUNTERS) {
+        if (values[key] !== saved[key]) {
+          changes[field] = values[key] === 'default' ? null : values[key] === 'yes';
+        }
       }
       if (values.searchEngines !== saved.searchEngines) {
         changes.search_engines =
@@ -451,6 +469,29 @@ export function AlbumSettings({
             </select>
             <span className="ls-field-hint">{tr('settings.searchEngines.hint')}</span>
           </label>
+        </div>
+      </section>
+
+      <section className="ls-card ls-settings-card">
+        <h2>{tr('settings.counts')}</h2>
+        <p className="ls-field-hint">{tr('settings.counts.hint')}</p>
+        <div className="ls-settings-grid">
+          {COUNTERS.map(([key, , counter]) => (
+            <label key={key} className="ls-field">
+              <span className="ls-field-label">{tr(`settings.counts.${counter}`)}</span>
+              <select value={values[key]} onChange={(e) => set(key, e.target.value as Choice)}>
+                <option value="default">
+                  {tr('settings.siteDefault', {
+                    value: tr(
+                      defaults.counts[counter] ? 'settings.counts.yes' : 'settings.counts.no',
+                    ),
+                  })}
+                </option>
+                <option value="yes">{tr('settings.counts.yes')}</option>
+                <option value="no">{tr('settings.counts.no')}</option>
+              </select>
+            </label>
+          ))}
         </div>
       </section>
 

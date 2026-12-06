@@ -119,6 +119,9 @@ pub struct Photo {
     /// Short IDs of the neighbours in the album's order.
     pub previous: Option<String>,
     pub next: Option<String>,
+    /// Its counts, all time, as far as visitors see them; null when the
+    /// album shows none.
+    pub counts: Option<super::counts::PublicCounts>,
 }
 
 /// One photo or video of an album, with the metadata the album shows and its
@@ -279,6 +282,12 @@ pub async fn get_photo(
             .and_then(|i| order.get(i))
             .map(|(_, s)| s.clone()),
         next: order.get(index + 1).map(|(_, s)| s.clone()),
+        counts: super::counts::public_counts(
+            &state,
+            &album.row,
+            crate::counters::Target::Item(item_id),
+        )
+        .await?,
     }))
 }
 

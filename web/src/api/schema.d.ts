@@ -1723,7 +1723,7 @@ export interface components {
         KindStats: {
             /**
              * Format: double
-             * @description Average processing time per file, in seconds.
+             * @description How long processing one file took on average, in seconds.
              */
             average_seconds?: number | null;
             /**
@@ -1739,15 +1739,28 @@ export interface components {
             /** Format: double */
             encoding_seconds: number;
             /**
+             * Format: double
+             * @description That time per file: what the import took per file, in seconds.
+             */
+            per_file_seconds?: number | null;
+            /**
              * Format: int64
              * @description Files processed (sizes made; for videos: poster made).
              */
             processed: number;
             /**
              * Format: double
-             * @description Summed processing time, in seconds.
+             * @description Processing times of all files added up, in seconds. Larger than
+             *     `wall_seconds` when jobs ran side by side.
              */
             processing_seconds: number;
+            /**
+             * Format: double
+             * @description Time the worker spent on these files as it passed: from the first
+             *     processing start to the last finish (for videos, encoding included),
+             *     pauses left out, in seconds. Jobs that ran side by side count once.
+             */
+            wall_seconds: number;
         };
         /** @description How the public pages are laid out. The defaults are the Darkroom design. */
         Layout: {

@@ -89,13 +89,11 @@ export function ImportPanel({ lang, initial }: Props) {
         ['import.stat.left', seconds(run.remaining_seconds)],
         ['import.stat.copied', `${copied} / ${toImport}`],
         ['import.stat.photosDone', `${photos?.processed ?? 0} / ${photos?.copied ?? 0}`],
-        ['import.stat.photoTime', seconds(photos?.processing_seconds)],
-        ['import.stat.photoAverage', average(photos?.average_seconds)],
+        ['import.stat.photoTime', seconds(photos?.wall_seconds)],
+        ['import.stat.photoAverage', average(photos?.per_file_seconds)],
+        ['import.stat.photoJob', average(photos?.average_seconds)],
         ['import.stat.videosDone', `${videos?.encoded ?? 0} / ${videos?.copied ?? 0}`],
-        [
-          'import.stat.videoTime',
-          seconds((videos?.processing_seconds ?? 0) + (videos?.encoding_seconds ?? 0)),
-        ],
+        ['import.stat.videoTime', seconds(videos?.wall_seconds)],
       ]
     : [];
 

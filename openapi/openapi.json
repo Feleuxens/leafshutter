@@ -5384,6 +5384,7 @@
         "required": [
           "copied",
           "processed",
+          "wall_seconds",
           "processing_seconds",
           "encoded",
           "encoding_seconds"
@@ -5395,7 +5396,7 @@
               "null"
             ],
             "format": "double",
-            "description": "Average processing time per file, in seconds."
+            "description": "How long processing one file took on average, in seconds."
           },
           "copied": {
             "type": "integer",
@@ -5411,6 +5412,14 @@
             "type": "number",
             "format": "double"
           },
+          "per_file_seconds": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double",
+            "description": "That time per file: what the import took per file, in seconds."
+          },
           "processed": {
             "type": "integer",
             "format": "int64",
@@ -5419,7 +5428,12 @@
           "processing_seconds": {
             "type": "number",
             "format": "double",
-            "description": "Summed processing time, in seconds."
+            "description": "Processing times of all files added up, in seconds. Larger than\n`wall_seconds` when jobs ran side by side."
+          },
+          "wall_seconds": {
+            "type": "number",
+            "format": "double",
+            "description": "Time the worker spent on these files as it passed: from the first\nprocessing start to the last finish (for videos, encoding included),\npauses left out, in seconds. Jobs that ran side by side count once."
           }
         }
       },

@@ -112,9 +112,16 @@ pub struct KindStats {
     pub copied: i64,
     /// Files processed (sizes made; for videos: poster made).
     pub processed: i64,
-    /// Summed processing time, in seconds.
+    /// Time the worker spent on these files as it passed: from the first
+    /// processing start to the last finish (for videos, encoding included),
+    /// pauses left out, in seconds. Jobs that ran side by side count once.
+    pub wall_seconds: f64,
+    /// That time per file: what the import took per file, in seconds.
+    pub per_file_seconds: Option<f64>,
+    /// Processing times of all files added up, in seconds. Larger than
+    /// `wall_seconds` when jobs ran side by side.
     pub processing_seconds: f64,
-    /// Average processing time per file, in seconds.
+    /// How long processing one file took on average, in seconds.
     pub average_seconds: Option<f64>,
     /// Videos: encoded for streaming, and the summed encoding time.
     pub encoded: i64,
@@ -172,11 +179,34 @@ pub struct ImportStatus {
     pub unlisted: Vec<UnlistedAlbum>,
 }
 
+fn parse_time(text: &str) -> Option<OffsetDateTime> {
+    OffsetDateTime::parse(text, &time::format_description::well_known::Rfc3339).ok()
+}
+
+/// Seconds from `start` to `end`, without the parts of `pauses` within.
+pub fn span_without_pauses(
+    start: OffsetDateTime,
+    end: OffsetDateTime,
+    pauses: &[(OffsetDateTime, OffsetDateTime)],
+) -> f64 {
+    if end <= start {
+        return 0.0;
+    }
+    let paused: f64 = pauses
+        .iter()
+        .map(|&(a, b)| {
+            let (a, b) = (a.max(start), b.min(end));
+            if b > a { (b - a).as_seconds_f64() } else { 0.0 }
+        })
+        .sum();
+    ((end - start).as_seconds_f64() - paused).max(0.0)
+}
+
 /// The newest import, if any.
 pub async fn latest(db: &PgPool) -> sqlx::Result<Option<ImportStatus>> {
     let Some(row) = sqlx::query!(
         r#"SELECT id, source, state, report, error, items_total, items_already, skipped, failed,
-                  started_at, finished_at, copy_finished_at, paused_at, paused_seconds,
+                  started_at, finished_at, copy_finished_at, paused_at, paused_seconds, pauses,
                   extract(epoch FROM (coalesce(finished_at, paused_at, now()) - started_at))::float8
                       AS "elapsed?"
            FROM imports ORDER BY created_at DESC LIMIT 1"#
@@ -201,7 +231,9 @@ pub async fn latest(db: &PgPool) -> sqlx::Result<Option<ImportStatus>> {
                   coalesce(sum(processing_ms), 0)::float8 / 1000 AS "processing!",
                   count(encoded_at) AS "encoded!",
                   coalesce(sum(encoding_ms), 0)::float8 / 1000 AS "encoding!",
-                  coalesce(sum(copy_ms), 0)::float8 / 1000 AS "copy!"
+                  coalesce(sum(copy_ms), 0)::float8 / 1000 AS "copy!",
+                  min(processed_at - make_interval(secs => processing_ms / 1000.0)) AS span_start,
+                  max(greatest(processed_at, encoded_at)) AS span_end
            FROM import_items WHERE import_id = $1 GROUP BY kind"#,
         row.id
     )
@@ -232,6 +264,16 @@ pub async fn latest(db: &PgPool) -> sqlx::Result<Option<ImportStatus>> {
     .fetch_one(db)
     .await?;
 
+    // Pauses as (start, end); a pause still going on ends now.
+    let mut pauses: Vec<(OffsetDateTime, OffsetDateTime)> =
+        serde_json::from_value::<Vec<(String, String)>>(row.pauses.clone())
+            .unwrap_or_default()
+            .iter()
+            .filter_map(|(a, b)| Some((parse_time(a)?, parse_time(b)?)))
+            .collect();
+    if let Some(since) = row.paused_at {
+        pauses.push((since, OffsetDateTime::now_utc()));
+    }
     let mut photos = KindStats::default();
     let mut videos = KindStats::default();
     let mut copy_seconds = 0.0;
@@ -241,9 +283,20 @@ pub async fn latest(db: &PgPool) -> sqlx::Result<Option<ImportStatus>> {
         } else {
             &mut photos
         };
+        let wall = match (k.span_start, k.span_end) {
+            (Some(start), Some(end)) => span_without_pauses(start, end, &pauses),
+            _ => 0.0,
+        };
+        let done = if k.kind == "video" {
+            k.encoded
+        } else {
+            k.processed
+        };
         *stats = KindStats {
             copied: k.copied,
             processed: k.processed,
+            wall_seconds: wall,
+            per_file_seconds: (done > 0).then(|| wall / done as f64),
             processing_seconds: k.processing,
             average_seconds: (k.processed > 0).then(|| k.processing / k.processed as f64),
             encoded: k.encoded,

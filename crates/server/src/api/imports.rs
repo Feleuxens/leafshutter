@@ -212,6 +212,7 @@ pub async fn resume_import(
         r#"UPDATE imports SET
                state = CASE WHEN copy_finished_at IS NULL THEN 'running' ELSE 'copied' END,
                paused_seconds = paused_seconds + extract(epoch FROM now() - paused_at),
+               pauses = pauses || jsonb_build_array(jsonb_build_array(paused_at, now())),
                paused_at = NULL
            WHERE id = $1 AND state = 'paused'
            RETURNING copy_finished_at IS NULL AS "copying!""#,
@@ -257,6 +258,8 @@ pub async fn stop_import(
     sqlx::query!(
         "UPDATE imports SET state = 'stopped', finished_at = now(),
              paused_seconds = paused_seconds + coalesce(extract(epoch FROM now() - paused_at), 0),
+             pauses = CASE WHEN paused_at IS NULL THEN pauses
+                           ELSE pauses || jsonb_build_array(jsonb_build_array(paused_at, now())) END,
              paused_at = NULL
          WHERE id = $1",
         status.id

@@ -209,3 +209,112 @@ async fn only_admins_see_or_run_imports(db: PgPool) {
         assert_eq!(reply.status, StatusCode::FORBIDDEN, "{path}");
     }
 }
+
+#[test]
+fn spans_leave_out_only_the_pauses_within() {
+    use time::macros::datetime;
+
+    use crate::imports::span_without_pauses as span;
+    let (start, end) = (
+        datetime!(2026-12-06 10:00 UTC),
+        datetime!(2026-12-06 14:00 UTC),
+    );
+    assert_eq!(span(start, end, &[]), 4.0 * 3600.0);
+    let pauses = [
+        // Before the span: doesn't count.
+        (
+            datetime!(2026-12-06 09:00 UTC),
+            datetime!(2026-12-06 09:30 UTC),
+        ),
+        // Half inside: half counts.
+        (
+            datetime!(2026-12-06 13:30 UTC),
+            datetime!(2026-12-06 14:30 UTC),
+        ),
+        // Inside: counts.
+        (
+            datetime!(2026-12-06 11:00 UTC),
+            datetime!(2026-12-06 11:15 UTC),
+        ),
+    ];
+    assert_eq!(span(start, end, &pauses), 4.0 * 3600.0 - 1800.0 - 900.0);
+    assert_eq!(span(end, start, &[]), 0.0);
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn times_per_kind_count_side_by_side_jobs_once(db: PgPool) {
+    let state = AppState::for_tests(db.clone());
+    let mut owner = User::new(&state, "olga", "owner").await;
+    let album = owner.album("Imported").await;
+    let id = crate::db::new_id();
+    // Started at 10:00; paused 10:30–10:40 (inside), 15:00–16:00 (after the
+    // photos, inside the videos' time).
+    sqlx::query(
+        r#"INSERT INTO imports (id, source, state, items_total, started_at, copy_finished_at,
+                                finished_at, paused_seconds, pauses)
+           VALUES ($1, 'chevereto', 'finished', 5, '2026-12-06 10:00Z', '2026-12-06 10:05Z',
+                   '2026-12-06 17:00Z', 4200,
+                   '[["2026-12-06T10:30:00Z", "2026-12-06T10:40:00Z"],
+                     ["2026-12-06T15:00:00Z", "2026-12-06T16:00:00Z"]]')"#,
+    )
+    .bind(id)
+    .execute(&db)
+    .await
+    .unwrap();
+    // Photos: two jobs side by side, each 60 minutes: two finish at 11:00,
+    // two at 12:00.
+    let rows = [
+        (
+            "image",
+            "2026-12-06 11:00Z",
+            3_600_000,
+            None::<&str>,
+            None::<i32>,
+        ),
+        ("image", "2026-12-06 11:00Z", 3_600_000, None, None),
+        ("image", "2026-12-06 12:00Z", 3_600_000, None, None),
+        ("image", "2026-12-06 12:00Z", 3_600_000, None, None),
+        (
+            "video",
+            "2026-12-06 14:10Z",
+            600_000,
+            Some("2026-12-06 17:00Z"),
+            Some(3_000_000),
+        ),
+    ];
+    for (kind, processed, ms, encoded, encoding) in rows {
+        let short = add_item(&db, &album, kind, None).await;
+        sqlx::query(
+            "INSERT INTO import_items (item_id, import_id, kind, copy_ms, processed_at, processing_ms,
+                                       encoded_at, encoding_ms)
+             SELECT m.id, $2, $3, 100, $4::timestamptz, $5, $6::timestamptz, $7
+             FROM media_items m WHERE m.short_id = $1",
+        )
+        .bind(&short)
+        .bind(id)
+        .bind(kind)
+        .bind(processed)
+        .bind(ms)
+        .bind(encoded)
+        .bind(encoding)
+        .execute(&db)
+        .await
+        .unwrap();
+    }
+
+    let status = owner.get("/api/v1/admin/import").await.body;
+    let photos = &status["photos"];
+    // 10:00–12:00, minus the 10-minute pause: 110 minutes for four photos.
+    assert_eq!(photos["wall_seconds"], 6600.0, "{status}");
+    assert_eq!(photos["per_file_seconds"], 1650.0);
+    assert_eq!(
+        photos["processing_seconds"], 14_400.0,
+        "added up: four hours"
+    );
+    assert_eq!(photos["average_seconds"], 3600.0, "one photo's job");
+    // The video: 14:00–17:00, minus the hour's pause within.
+    assert_eq!(status["videos"]["wall_seconds"], 7200.0);
+    assert_eq!(status["videos"]["per_file_seconds"], 7200.0);
+    // The whole import: 10:00–17:00, minus 70 minutes of pauses.
+    assert_eq!(status["active_seconds"], 7.0 * 3600.0 - 4200.0);
+}

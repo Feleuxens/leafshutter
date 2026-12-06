@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT id, source, state, report, error, items_total, items_already, skipped, failed,\n                  started_at, finished_at, copy_finished_at, paused_at, paused_seconds,\n                  extract(epoch FROM (coalesce(finished_at, paused_at, now()) - started_at))::float8\n                      AS \"elapsed?\"\n           FROM imports ORDER BY created_at DESC LIMIT 1",
+  "query": "SELECT id, source, state, report, error, items_total, items_already, skipped, failed,\n                  started_at, finished_at, copy_finished_at, paused_at, paused_seconds, pauses,\n                  extract(epoch FROM (coalesce(finished_at, paused_at, now()) - started_at))::float8\n                      AS \"elapsed?\"\n           FROM imports ORDER BY created_at DESC LIMIT 1",
   "describe": {
     "columns": [
       {
@@ -159,6 +159,17 @@
       },
       {
         "ordinal": 14,
+        "name": "pauses",
+        "type_info": "Jsonb",
+        "origin": {
+          "Table": {
+            "table": "imports",
+            "name": "pauses"
+          }
+        }
+      },
+      {
+        "ordinal": 15,
         "name": "elapsed?",
         "type_info": "Float8",
         "origin": "Expression"
@@ -182,8 +193,9 @@
       true,
       true,
       false,
+      false,
       null
     ]
   },
-  "hash": "bf03b42a31670c286daa89290ebb3aeefe301e234459abe91cfb3ca2fe69a015"
+  "hash": "0dbdfa8a8df0e55f38d124bf0ce8d6adad7b78d33fee417af984631f6218df5e"
 }

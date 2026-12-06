@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT kind, count(*) AS \"copied!\", count(processed_at) AS \"processed!\",\n                  coalesce(sum(processing_ms), 0)::float8 / 1000 AS \"processing!\",\n                  count(encoded_at) AS \"encoded!\",\n                  coalesce(sum(encoding_ms), 0)::float8 / 1000 AS \"encoding!\",\n                  coalesce(sum(copy_ms), 0)::float8 / 1000 AS \"copy!\"\n           FROM import_items WHERE import_id = $1 GROUP BY kind",
+  "query": "SELECT kind, count(*) AS \"copied!\", count(processed_at) AS \"processed!\",\n                  coalesce(sum(processing_ms), 0)::float8 / 1000 AS \"processing!\",\n                  count(encoded_at) AS \"encoded!\",\n                  coalesce(sum(encoding_ms), 0)::float8 / 1000 AS \"encoding!\",\n                  coalesce(sum(copy_ms), 0)::float8 / 1000 AS \"copy!\",\n                  min(processed_at - make_interval(secs => processing_ms / 1000.0)) AS span_start,\n                  max(greatest(processed_at, encoded_at)) AS span_end\n           FROM import_items WHERE import_id = $1 GROUP BY kind",
   "describe": {
     "columns": [
       {
@@ -49,6 +49,18 @@
         "name": "copy!",
         "type_info": "Float8",
         "origin": "Expression"
+      },
+      {
+        "ordinal": 7,
+        "name": "span_start",
+        "type_info": "Timestamptz",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 8,
+        "name": "span_end",
+        "type_info": "Timestamptz",
+        "origin": "Expression"
       }
     ],
     "parameters": {
@@ -63,8 +75,10 @@
       null,
       null,
       null,
+      null,
+      null,
       null
     ]
   },
-  "hash": "793f049a1c9c46763f1c7ece81060afd89c69f056af919afbf14f4ad09888652"
+  "hash": "4f615a744830eb85b10d30516fc615e3e01df3acd463480f3610f56bce8c4b2b"
 }

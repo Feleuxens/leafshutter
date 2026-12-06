@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE imports SET state = 'stopped', finished_at = now(),\n             paused_seconds = paused_seconds + coalesce(extract(epoch FROM now() - paused_at), 0),\n             pauses = CASE WHEN paused_at IS NULL THEN pauses\n                           ELSE pauses || jsonb_build_array(jsonb_build_array(paused_at, now())) END,\n             paused_at = NULL\n         WHERE id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "96655a128aad82f61faa8c29256c17921a51e5157e029f8da7dc9b7b63cfc165"
+}

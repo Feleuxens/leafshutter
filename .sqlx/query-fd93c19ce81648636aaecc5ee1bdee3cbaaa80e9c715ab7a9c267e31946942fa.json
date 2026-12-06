@@ -1,0 +1,23 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE imports SET\n               state = CASE WHEN copy_finished_at IS NULL THEN 'running' ELSE 'copied' END,\n               paused_seconds = paused_seconds + extract(epoch FROM now() - paused_at),\n               pauses = pauses || jsonb_build_array(jsonb_build_array(paused_at, now())),\n               paused_at = NULL\n           WHERE id = $1 AND state = 'paused'\n           RETURNING copy_finished_at IS NULL AS \"copying!\"",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "copying!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "fd93c19ce81648636aaecc5ee1bdee3cbaaa80e9c715ab7a9c267e31946942fa"
+}

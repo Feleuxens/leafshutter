@@ -287,3 +287,7 @@ pub fn openapi() -> utoipa::openapi::OpenApi {
     doc.info.version = leafshutter_core::VERSION.to_owned();
     doc
 }
+        .layer(axum::middleware::from_fn_with_state(
+            state.clone(),
+            crate::limits::limit_api,
+        ))

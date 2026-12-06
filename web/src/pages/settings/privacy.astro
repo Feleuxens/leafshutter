@@ -3,7 +3,11 @@
 // what the uploader removes from originals by default. Admins only.
 import { adminApi } from '../../admin/server';
 import type { Field, Removal } from '../../admin/metadata';
-import { PrivacySettings, type PrivacyValues } from '../../components/admin/PrivacySettings';
+import {
+  PrivacySettings,
+  type PrivacyValues,
+  type RateLimits,
+} from '../../components/admin/PrivacySettings';
 import { t } from '../../i18n';
 import AdminLayout from '../../layouts/AdminLayout.astro';
 

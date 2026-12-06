@@ -28,6 +28,11 @@ impl<K: Eq + Hash + Clone> Window<K> {
     /// Whether `key` has reached the limit. When it has, returns how long
     /// until the oldest counted event leaves the window.
     pub fn check(&self, key: &K, now: Instant) -> Result<(), Duration> {
+        self.check_with(key, now, self.limit)
+    }
+
+    /// [`Self::check`] with another limit, for limits an admin can change.
+    pub fn check_with(&self, key: &K, now: Instant, limit: usize) -> Result<(), Duration> {
         let mut events = self.events.lock().expect("rate limit lock");
         let Some(times) = events.get_mut(key) else {
             return Ok(());
@@ -38,7 +43,7 @@ impl<K: Eq + Hash + Clone> Window<K> {
         {
             times.pop_front();
         }
-        if times.len() >= self.limit {
+        if times.len() >= limit {
             let oldest = *times.front().expect("at least one event");
             Err(self.period.saturating_sub(now.duration_since(oldest)))
         } else {

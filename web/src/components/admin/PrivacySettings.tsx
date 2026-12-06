@@ -10,6 +10,15 @@ import { FieldChoices, RemovalChoices } from './MetadataChoices';
 import { StatusLine, type Status } from './StatusLine';
 
 export interface PrivacyValues {
+/** The setting `rate_limits`, requests per visitor address. */
+export interface RateLimits {
+  api_per_minute: number;
+  search_per_minute: number;
+  sign_in_per_15_minutes: number;
+  downloads_per_hour: number;
+  check_per_minute: number;
+}
+
   'privacy.metadata_shown': Field[];
   'privacy.remove_metadata_on_upload': Removal[];
 }
@@ -22,6 +31,14 @@ interface Props {
 }
 
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
+const LIMITS: (keyof RateLimits)[] = [
+  'api_per_minute',
+  'search_per_minute',
+  'sign_in_per_15_minutes',
+  'downloads_per_hour',
+  'check_per_minute',
+];
+
 
 export function PrivacySettings({ lang, initial }: Props) {
   const tr = (key: MessageKey, values?: Record<string, string>) => t(lang, key, values);

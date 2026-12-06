@@ -129,11 +129,10 @@ pub async fn sign_in(
     let auth = &state.auth;
     let account = body.login.trim().to_lowercase();
 
-    if let Err(retry_after) = auth.ip_attempts.check(&ip, now) {
-        tracing::warn!(%ip, "sign-in limit per address reached");
-        return Err(ApiError::TooManyRequests { retry_after });
-    }
-    auth.ip_attempts.record(ip, now);
+    state
+        .limits
+        .hit(&state, crate::limits::Bucket::SignIn, ip)
+        .await?;
     // Counted per typed account name, known or not, so the limit doesn't
     // reveal which accounts exist.
     if let Err(retry_after) = auth.account_failures.check(&account, now) {

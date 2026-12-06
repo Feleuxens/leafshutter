@@ -35,6 +35,11 @@ impl FromStr for TrustedProxies {
 }
 
 impl TrustedProxies {
+    /// No proxy is trusted: forwarded headers are ignored.
+    pub fn is_empty(&self) -> bool {
+        self.0.is_empty()
+    }
+
     fn trusts(&self, ip: IpAddr) -> bool {
         let ip = ip.to_canonical();
         self.0.iter().any(|net| net.contains(&ip))

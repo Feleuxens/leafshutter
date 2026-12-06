@@ -52,7 +52,10 @@ pub struct AlbumRow {
     pub has_password: bool,
     pub time_zone: Option<String>,
     pub event_date: Option<Date>,
+    /// How it sorts its photos: its own choice, else the site's default.
     pub sort_order: String,
+    /// The album's own choice; `None`: the site's default.
+    pub sort_order_own: Option<String>,
     pub created_at: OffsetDateTime,
     pub updated_at: OffsetDateTime,
     pub trashed_at: Option<OffsetDateTime>,
@@ -71,10 +74,16 @@ pub struct AlbumRow {
     pub search_engines: Option<bool>,
     /// A password is set on the album or an ancestor.
     pub effective_locked: bool,
-    /// What visitors may download: `off`, `web` or `full`.
+    /// What visitors may download: `off`, `web` or `full`; its own choice,
+    /// else the site's default.
     pub downloads: String,
-    /// The album's archive includes its videos.
+    /// The album's own choice; `None`: the site's default.
+    pub downloads_own: Option<String>,
+    /// The album's archive includes its videos: its own choice, else the
+    /// site's default.
     pub archive_videos: bool,
+    /// The album's own choice; `None`: the site's default.
+    pub archive_videos_own: Option<bool>,
 }
 
 impl AlbumRow {
@@ -106,12 +115,17 @@ macro_rules! select_albums {
                       a.parent_id,
                       p.short_id AS "parent_short_id?", a.slug, a.title, a.description,
                       a.visibility, a.secret, a.password_hash IS NOT NULL AS "has_password!",
-                      a.time_zone, a.event_date, a.sort_order, a.created_at, a.updated_at,
+                      a.time_zone, a.event_date,
+                      album_sort_order(a.sort_order) AS "sort_order!",
+                      a.sort_order AS sort_order_own, a.created_at, a.updated_at,
                       a.trashed_at, a.effective_visibility, dc.slug AS "default_category?",
                       a.metadata_shown AS "metadata_shown: Json<MetadataPolicy>",
                       a.effective_metadata_shown AS "effective_metadata_shown: Json<MetadataPolicy>",
                       p.effective_metadata_shown AS "parent_metadata_shown?: Json<MetadataPolicy>",
-                      a.search_engines, a.effective_locked, a.downloads, a.archive_videos
+                      a.search_engines, a.effective_locked,
+                      album_downloads(a.downloads) AS "downloads!", a.downloads AS downloads_own,
+                      album_archive_videos(a.archive_videos) AS "archive_videos!",
+                      a.archive_videos AS archive_videos_own
                FROM albums a JOIN users u ON u.id = a.owner_id
                LEFT JOIN albums p ON p.id = a.parent_id
                LEFT JOIN categories dc ON dc.id = a.default_category_id "# + $where_and_order,
@@ -442,7 +456,8 @@ pub struct NewAlbum<'a> {
     pub title: &'a str,
     pub description: &'a str,
     pub time_zone: Option<&'a str>,
-    pub sort_order: &'a str,
+    /// `None`: the site's default.
+    pub sort_order: Option<&'a str>,
     pub event_date: Option<Date>,
     /// The album's own level, as stored (`public`, `unlisted`, `private`).
     pub visibility: &'a str,

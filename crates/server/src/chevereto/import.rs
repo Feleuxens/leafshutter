@@ -148,7 +148,7 @@ async fn create_album(
             title: &title,
             description,
             time_zone: None,
-            sort_order: "capture_asc",
+            sort_order: None,
             event_date: None,
             visibility,
             secret: secret.as_deref(),

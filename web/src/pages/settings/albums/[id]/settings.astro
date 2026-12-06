@@ -27,7 +27,7 @@ const [
   api.GET('/api/v1/admin/categories'),
   api.GET('/api/v1/albums/{id}/shares', { params: { path: { id } } }),
 ]);
-if (!album || !album.can_edit || !shares) {
+if (!album || !album.can_edit || !shares || !album.defaults) {
   return Astro.rewrite('/404');
 }
 // Regenerating derivatives is for admins.
@@ -71,12 +71,17 @@ const initial = {
   parent: album.parent ?? '',
   eventDate: album.event_date ?? '',
   timeZone: album.time_zone ?? '',
-  sortOrder: album.sort_order,
+  sortOrder: album.sort_order_own ?? ('' as const),
   cover: album.cover && items.some((i) => i.id === album.cover) ? album.cover : '',
   visibility: album.visibility ?? 'private',
   category: album.default_category ?? '',
-  downloads: album.downloads,
-  archiveVideos: album.archive_videos,
+  downloads: album.downloads_own ?? ('' as const),
+  archiveVideos:
+    album.archive_videos_own == null
+      ? ('default' as const)
+      : album.archive_videos_own
+        ? ('yes' as const)
+        : ('no' as const),
   searchEngines:
     album.search_engines == null
       ? ('default' as const)
@@ -116,6 +121,7 @@ const categoryOptions = categories.map((c) => ({ id: c.slug, label: categoryName
     categories={categoryOptions}
     contents={contents}
     inheritedMetadata={album.metadata?.inherited ?? []}
+    defaults={album.defaults}
   />
   <ShareManager client:only="react" lang={lang} album={album.id} initial={shares} />
   {admin && <RegenerationPanel client:load lang={lang} initial={runs} album={album.id} />}

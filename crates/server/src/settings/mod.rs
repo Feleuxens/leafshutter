@@ -428,6 +428,41 @@ pub const AUTOMATIC_TAGS: Setting<bool> = Setting {
 };
 
 /// The bot check in front of album pages, photo pages and media (#93).
+/// What visitors may download from albums that don't choose for
+/// themselves: `off`, `web` or `full`. Read in SQL by `album_downloads`
+/// (migration `album_defaults`), whose fallback is this default.
+pub const DOWNLOADS_DEFAULT: Setting<String> = Setting {
+    key: "downloads.default",
+    description: "What visitors may download from albums that don't choose for themselves: off, web or full",
+    default: || "off".into(),
+    check: |value| one_of("downloads", value, &["off", "web", "full"]),
+};
+
+/// Whether "Download all" includes videos, in albums that don't choose for
+/// themselves. Read in SQL by `album_archive_videos`.
+pub const ARCHIVE_VIDEOS_DEFAULT: Setting<bool> = Setting {
+    key: "downloads.archive_videos",
+    description: "Include videos when visitors download a whole album, in albums that don't choose for themselves (true or false)",
+    default: || true,
+    check: |_| Ok(()),
+};
+
+/// How albums that don't choose for themselves sort their photos:
+/// `capture_asc`, `capture_desc` or `manual`. Read in SQL by
+/// `album_sort_order`.
+pub const SORT_ORDER_DEFAULT: Setting<String> = Setting {
+    key: "albums.sort_order",
+    description: "How albums that don't choose for themselves sort their photos: capture_asc, capture_desc or manual",
+    default: || "capture_asc".into(),
+    check: |value| {
+        one_of(
+            "sort order",
+            value,
+            &["capture_asc", "capture_desc", "manual"],
+        )
+    },
+};
+
 /// The largest album archive (#57) the worker builds, in megabytes.
 /// Visitors asking for a larger one get a message saying so.
 pub const ARCHIVE_MAX_MEGABYTES: Setting<u32> = Setting {
@@ -897,6 +932,9 @@ pub static ALL: &[&dyn Definition] = &[
     &MAX_MEGAPIXELS,
     &SITE_TIME_ZONE,
     &TRASH_RETENTION_DAYS,
+    &DOWNLOADS_DEFAULT,
+    &ARCHIVE_VIDEOS_DEFAULT,
+    &SORT_ORDER_DEFAULT,
     &ARCHIVE_MAX_MEGABYTES,
     &ARCHIVE_EXPIRY_HOURS,
     &SESSION_IDLE_MINUTES,

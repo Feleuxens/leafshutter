@@ -5957,7 +5957,14 @@
         "properties": {
           "archive_videos": {
             "type": "boolean",
-            "description": "Whether the album's archive includes its videos."
+            "description": "Whether the album's archive includes its videos: its own choice, else\nthe site's default."
+          },
+          "archive_videos_own": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "The album's own choice for videos in archives; null: the site's\ndefault. Only for those who may change the album."
           },
           "can_edit": {
             "type": "boolean",
@@ -6001,7 +6008,18 @@
           },
           "downloads": {
             "$ref": "#/components/schemas/DownloadSetting",
-            "description": "What visitors may download."
+            "description": "What visitors may download: the album's own choice, else the site's\ndefault."
+          },
+          "downloads_own": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/DownloadSetting",
+                "description": "The album's own download setting; null: the site's default. Only for\nthose who may change the album."
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "effective": {
             "oneOf": [
@@ -6096,7 +6114,19 @@
             "description": "Used in page URLs: `/a/{slug}`."
           },
           "sort_order": {
-            "$ref": "#/components/schemas/SortOrder"
+            "$ref": "#/components/schemas/SortOrder",
+            "description": "How it sorts its photos: its own choice, else the site's default."
+          },
+          "sort_order_own": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/SortOrder",
+                "description": "The album's own sort order; null: the site's default. Only for those\nwho may change the album."
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "time_zone": {
             "type": [
@@ -6138,7 +6168,7 @@
               "boolean",
               "null"
             ],
-            "description": "Whether the album's archive includes its videos."
+            "description": "Whether the album's archive includes its videos, or null for the\nsite's default."
           },
           "cover": {
             "type": [
@@ -6164,7 +6194,7 @@
             "oneOf": [
               {
                 "$ref": "#/components/schemas/DownloadSetting",
-                "description": "What visitors may download."
+                "description": "What visitors may download, or null for the site's default."
               },
               {
                 "type": "null"
@@ -6205,7 +6235,8 @@
           "sort_order": {
             "oneOf": [
               {
-                "$ref": "#/components/schemas/SortOrder"
+                "$ref": "#/components/schemas/SortOrder",
+                "description": "How it sorts its photos, or null for the site's default."
               },
               {
                 "type": "null"
@@ -6224,6 +6255,31 @@
               "string",
               "null"
             ]
+          }
+        }
+      },
+      "AlbumDefaults": {
+        "type": "object",
+        "description": "The site's defaults for album settings, which albums follow unless they\nchoose for themselves.",
+        "required": [
+          "sort_order",
+          "downloads",
+          "archive_videos",
+          "search_engines"
+        ],
+        "properties": {
+          "archive_videos": {
+            "type": "boolean"
+          },
+          "downloads": {
+            "$ref": "#/components/schemas/DownloadSetting"
+          },
+          "search_engines": {
+            "type": "boolean",
+            "description": "Whether search engines may index public albums."
+          },
+          "sort_order": {
+            "$ref": "#/components/schemas/SortOrder"
           }
         }
       },
@@ -6254,6 +6310,17 @@
                   "$ref": "#/components/schemas/Album"
                 },
                 "description": "Child albums the visitor may see listed."
+              },
+              "defaults": {
+                "oneOf": [
+                  {
+                    "$ref": "#/components/schemas/AlbumDefaults",
+                    "description": "What the album has where it doesn't choose for itself: the site's\ndefaults. Only for those who may change the album."
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
               },
               "effective_visibility": {
                 "$ref": "#/components/schemas/VisibilityLevel",

@@ -258,6 +258,21 @@ one exception: it is sent at once, so the admin sees the mail server's answer.
 Without a mail server, or without `LEAFSHUTTER_PUBLIC_URL` for the links, the
 admin area shows each link instead.
 
+## Album settings and site defaults
+
+Album settings that have a site-wide default store the album's own choice,
+or NULL to follow the default: time zone, sort order, downloads, videos in
+archives, search engines and the metadata shown. A changed default applies
+at once to every album that follows it. Sort order, downloads and videos in
+archives are resolved in SQL (`album_sort_order`, `album_downloads`,
+`album_archive_videos`), so the photo order view and media requests read
+them in the same query; their fallbacks match the defaults in
+`crates/server/src/settings`, which a test checks. The metadata shown
+follows the nearest choice on the album path before the site's default
+(see [Privacy and security](privacy-security.md#metadata)). Admins edit the
+defaults under **Settings → Site → Album defaults** and **Settings →
+Privacy**; album settings show each default as **Site default (…)**.
+
 ## Categories
 
 A category groups photos across albums. A photo's effective category is its

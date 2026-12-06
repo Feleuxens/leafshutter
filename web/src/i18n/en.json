@@ -676,7 +676,6 @@
   "privacy.limits.downloads_per_hour": "Downloads per hour",
   "privacy.limits.check_per_minute": "Bot checks per minute",
   "settings.searchEngines": "Search engines",
-  "settings.searchEngines.default": "As the site’s default",
   "settings.searchEngines.allow": "Allow",
   "settings.searchEngines.deny": "Don’t allow",
   "settings.searchEngines.hint": "Allowed search engines index the album page with its preview images. Photo pages and larger files are never indexed. Only public albums without a password are indexed.",
@@ -764,7 +763,7 @@
   "regenerate.progress": "{done} of {total} done",
   "regenerate.finished": "Finished, {done} done",
   "regenerate.failed": "{count} failed, see the failed jobs",
-  "settings.archiveVideos": "Include videos in “Download all”",
+  "settings.archiveVideos": "Videos in “Download all”",
   "settings.archiveVideos.hint": "Visitors can download the whole album as one ZIP file, at the size chosen above. Videos make it much larger; without them, it holds the photos only.",
   "overview.kind.regenerate_media": "Regenerating photo or video",
   "overview.kind.build_archive": "Album archive",
@@ -775,5 +774,13 @@
   "archives.expiry": "Keep archives for (hours)",
   "archives.expiryHint": "Counted from the last download. Archives also go as soon as their album changes.",
   "archives.save": "Save",
-  "archives.saved": "Saved."
+  "archives.saved": "Saved.",
+  "settings.siteDefault": "Site default ({value})",
+  "settings.archiveVideos.yes": "With videos",
+  "settings.archiveVideos.no": "Photos only",
+  "albumDefaults.title": "Album defaults",
+  "albumDefaults.hint": "Every album follows these unless it chooses for itself in its own settings. Changing a default changes all albums that follow it, at once. What albums show of the metadata, and whether search engines may index them, is set under Privacy.",
+  "albumDefaults.downloadsHint": "Albums that follow this offer downloads to every visitor who can open them. Albums that choose “Off” for themselves stay off.",
+  "albumDefaults.save": "Save",
+  "albumDefaults.saved": "Saved. Albums that follow the defaults use them now."
 }

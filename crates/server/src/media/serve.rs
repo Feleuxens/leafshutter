@@ -167,7 +167,7 @@ async fn respond(
         r#"SELECT f.id AS file_id, f.storage_path, f.byte_size, a.id AS album_id, a.owner_id,
                   a.effective_visibility,
                   a.effective_locked, (m.trashed_at IS NOT NULL OR a.effective_trashed) AS "trashed!",
-                  a.downloads
+                  album_downloads(a.downloads) AS "downloads!"
            FROM media_items m
            JOIN albums a ON a.id = m.album_id
            JOIN media_files f ON f.item_id = m.id AND f.role = 'derivative'
@@ -259,7 +259,8 @@ async fn respond_download(
     }
     let Some(found) = sqlx::query!(
         r#"SELECT m.id, m.short_id, m.title, a.id AS album_id, a.title AS album_title,
-                  a.owner_id, a.effective_visibility, a.effective_locked, a.downloads,
+                  a.owner_id, a.effective_visibility, a.effective_locked,
+                  album_downloads(a.downloads) AS "downloads!",
                   (m.trashed_at IS NOT NULL OR a.effective_trashed) AS "trashed!"
            FROM media_items m JOIN albums a ON a.id = m.album_id
            WHERE m.media_key = $1 AND m.version = $2 AND m.generation = $3"#,

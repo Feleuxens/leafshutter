@@ -676,7 +676,6 @@
   "privacy.limits.downloads_per_hour": "Downloads pro Stunde",
   "privacy.limits.check_per_minute": "Bot-Prüfungen pro Minute",
   "settings.searchEngines": "Suchmaschinen",
-  "settings.searchEngines.default": "Wie die Voreinstellung der Website",
   "settings.searchEngines.allow": "Erlauben",
   "settings.searchEngines.deny": "Nicht erlauben",
   "settings.searchEngines.hint": "Erlaubte Suchmaschinen nehmen die Albumseite mit ihren Vorschaubildern auf. Fotoseiten und größere Dateien werden nie aufgenommen. Nur öffentliche Alben ohne Passwort werden aufgenommen.",
@@ -764,7 +763,7 @@
   "regenerate.progress": "{done} von {total} fertig",
   "regenerate.finished": "Abgeschlossen, {done} fertig",
   "regenerate.failed": "{count} fehlgeschlagen, siehe fehlgeschlagene Aufträge",
-  "settings.archiveVideos": "Videos in „Alle herunterladen“ aufnehmen",
+  "settings.archiveVideos": "Videos in „Alle herunterladen“",
   "settings.archiveVideos.hint": "Besucher laden das ganze Album als eine ZIP-Datei herunter, in der oben gewählten Größe. Videos machen sie viel größer; ohne sie enthält sie nur die Fotos.",
   "overview.kind.regenerate_media": "Foto oder Video wird neu erzeugt",
   "overview.kind.build_archive": "Album-Archiv",
@@ -775,5 +774,13 @@
   "archives.expiry": "Archive behalten (Stunden)",
   "archives.expiryHint": "Ab dem letzten Download gerechnet. Archive verschwinden außerdem, sobald sich ihr Album ändert.",
   "archives.save": "Speichern",
-  "archives.saved": "Gespeichert."
+  "archives.saved": "Gespeichert.",
+  "settings.siteDefault": "Voreinstellung der Website ({value})",
+  "settings.archiveVideos.yes": "Mit Videos",
+  "settings.archiveVideos.no": "Nur Fotos",
+  "albumDefaults.title": "Voreinstellungen für Alben",
+  "albumDefaults.hint": "Jedes Album folgt diesen Einstellungen, außer es legt in seinen eigenen Einstellungen etwas anderes fest. Eine geänderte Voreinstellung gilt sofort für alle Alben, die ihr folgen. Welche Metadaten Alben zeigen und ob Suchmaschinen sie aufnehmen dürfen, stellst du unter Datenschutz ein.",
+  "albumDefaults.downloadsHint": "Alben, die dieser Einstellung folgen, bieten Downloads allen Besuchern an, die sie öffnen können. Alben, die selbst „Aus“ gewählt haben, bleiben aus.",
+  "albumDefaults.save": "Speichern",
+  "albumDefaults.saved": "Gespeichert. Alben, die den Voreinstellungen folgen, nutzen sie jetzt."
 }

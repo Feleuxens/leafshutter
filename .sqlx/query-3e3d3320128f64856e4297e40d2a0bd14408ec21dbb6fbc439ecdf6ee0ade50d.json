@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT m.id, m.short_id, m.title, a.id AS album_id, a.title AS album_title,\n                  a.owner_id, a.effective_visibility, a.effective_locked, a.downloads,\n                  (m.trashed_at IS NOT NULL OR a.effective_trashed) AS \"trashed!\"\n           FROM media_items m JOIN albums a ON a.id = m.album_id\n           WHERE m.media_key = $1 AND m.version = $2 AND m.generation = $3",
+  "query": "SELECT m.id, m.short_id, m.title, a.id AS album_id, a.title AS album_title,\n                  a.owner_id, a.effective_visibility, a.effective_locked,\n                  album_downloads(a.downloads) AS \"downloads!\",\n                  (m.trashed_at IS NOT NULL OR a.effective_trashed) AS \"trashed!\"\n           FROM media_items m JOIN albums a ON a.id = m.album_id\n           WHERE m.media_key = $1 AND m.version = $2 AND m.generation = $3",
   "describe": {
     "columns": [
       {
@@ -93,14 +93,9 @@
       },
       {
         "ordinal": 8,
-        "name": "downloads",
+        "name": "downloads!",
         "type_info": "Text",
-        "origin": {
-          "Table": {
-            "table": "albums",
-            "name": "downloads"
-          }
-        }
+        "origin": "Expression"
       },
       {
         "ordinal": 9,
@@ -125,9 +120,9 @@
       false,
       false,
       false,
-      false,
+      null,
       null
     ]
   },
-  "hash": "e9237b96bd33c1a083d10baa0d392dee3938cdf86c362af1d20f1ba1262d0d40"
+  "hash": "3e3d3320128f64856e4297e40d2a0bd14408ec21dbb6fbc439ecdf6ee0ade50d"
 }

@@ -1696,8 +1696,16 @@ export interface components {
         };
         /** @description An album as visitors and the admin area see it. */
         Album: {
-            /** @description Whether the album's archive includes its videos. */
+            /**
+             * @description Whether the album's archive includes its videos: its own choice, else
+             *     the site's default.
+             */
             archive_videos: boolean;
+            /**
+             * @description The album's own choice for videos in archives; null: the site's
+             *     default. Only for those who may change the album.
+             */
+            archive_videos_own?: boolean | null;
             /**
              * @description The signed-in user may change this album: its settings, visibility,
              *     sharing, photos and videos.
@@ -1716,8 +1724,12 @@ export interface components {
             /** @description Slug of the category its photos have unless set otherwise. */
             default_category?: string | null;
             description: string;
-            /** @description What visitors may download. */
+            /**
+             * @description What visitors may download: the album's own choice, else the site's
+             *     default.
+             */
             downloads: components["schemas"]["DownloadSetting"];
+            downloads_own?: components["schemas"]["DownloadSetting"] | null;
             effective?: components["schemas"]["VisibilityLevel"] | null;
             /** @description `YYYY-MM-DD`. */
             event_date?: string | null;
@@ -1746,7 +1758,9 @@ export interface components {
             shared_as?: components["schemas"]["ShareRoleName"] | null;
             /** @description Used in page URLs: `/a/{slug}`. */
             slug: string;
+            /** @description How it sorts its photos: its own choice, else the site's default. */
             sort_order: components["schemas"]["SortOrder"];
+            sort_order_own?: components["schemas"]["SortOrder"] | null;
             /** @description IANA time zone for capture times without an offset; null for the site default. */
             time_zone?: string | null;
             title: string;
@@ -1758,7 +1772,10 @@ export interface components {
         };
         /** @description Fields to change; missing fields stay as they are. */
         AlbumChanges: {
-            /** @description Whether the album's archive includes its videos. */
+            /**
+             * @description Whether the album's archive includes its videos, or null for the
+             *     site's default.
+             */
             archive_videos?: boolean | null;
             /** @description Short ID of a photo in this album, or null for the first in sort order. */
             cover?: string | null;
@@ -1789,12 +1806,24 @@ export interface components {
             time_zone?: string | null;
             title?: string | null;
         };
+        /**
+         * @description The site's defaults for album settings, which albums follow unless they
+         *     choose for themselves.
+         */
+        AlbumDefaults: {
+            archive_videos: boolean;
+            downloads: components["schemas"]["DownloadSetting"];
+            /** @description Whether search engines may index public albums. */
+            search_engines: boolean;
+            sort_order: components["schemas"]["SortOrder"];
+        };
         /** @description An album with its place in the tree. */
         AlbumDetail: components["schemas"]["Album"] & {
             /** @description Ancestors the visitor may see, from the top down. */
             breadcrumbs: components["schemas"]["Crumb"][];
             /** @description Child albums the visitor may see listed. */
             children: components["schemas"]["Album"][];
+            defaults?: components["schemas"]["AlbumDefaults"] | null;
             /**
              * @description The level that applies, taking ancestors into account: the strictest
              *     along the path.

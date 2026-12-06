@@ -4,6 +4,7 @@
 import { LEAFSHUTTER_PUBLIC_URL } from 'astro:env/server';
 
 import { adminApi } from '../../admin/server';
+import { AlbumDefaults, type AlbumDefaultValues } from '../../components/admin/AlbumDefaults';
 import { SiteSettings, type SiteValues } from '../../components/admin/SiteSettings';
 import { t } from '../../i18n';
 import AdminLayout from '../../layouts/AdminLayout.astro';
@@ -32,6 +33,13 @@ const initial: SiteValues = {
   'site.privacy_url': (value('site.privacy_url') as string) ?? '',
   'media.hdr_delivery': (value('media.hdr_delivery') as boolean) ?? true,
 };
+const albumDefaults: AlbumDefaultValues = {
+  'albums.sort_order':
+    (value('albums.sort_order') as AlbumDefaultValues['albums.sort_order']) ?? 'capture_asc',
+  'downloads.default':
+    (value('downloads.default') as AlbumDefaultValues['downloads.default']) ?? 'off',
+  'downloads.archive_videos': (value('downloads.archive_videos') as boolean) ?? true,
+};
 ---
 
 <AdminLayout title={t(lang, 'admin.nav.site')}>
@@ -46,4 +54,5 @@ const initial: SiteValues = {
     assets={assets}
     origin={publicOrigin(LEAFSHUTTER_PUBLIC_URL, Astro.url)}
   />
+  <AlbumDefaults client:load lang={lang} initial={albumDefaults} />
 </AdminLayout>

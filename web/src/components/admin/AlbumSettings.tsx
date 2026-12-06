@@ -7,6 +7,7 @@ import type { Level } from '../../admin/albums';
 import { useDraft } from '../../admin/draft';
 import { FIELDS, type Field } from '../../admin/metadata';
 import { browserApi, csrfHeader } from '../../api/browser';
+import type { components } from '../../api/schema';
 import { t, type Language, type MessageKey } from '../../i18n';
 import { FieldChoices } from './MetadataChoices';
 import { StatusLine, type Status } from './StatusLine';
@@ -19,7 +20,8 @@ export interface SettingsValues {
   parent: string;
   eventDate: string;
   timeZone: string;
-  sortOrder: 'capture_asc' | 'capture_desc' | 'manual';
+  /** Empty: the site's default. */
+  sortOrder: '' | 'capture_asc' | 'capture_desc' | 'manual';
   cover: string;
   visibility: Level;
   /** Slug of the default category; empty for none. */
@@ -29,9 +31,10 @@ export interface SettingsValues {
   metadata: Field[];
   /** `default`, `allow` or `deny`. */
   searchEngines: 'default' | 'allow' | 'deny';
-  downloads: 'off' | 'web' | 'full';
-  /** The album's archive includes its videos. */
-  archiveVideos: boolean;
+  /** Empty: the site's default. */
+  downloads: '' | 'off' | 'web' | 'full';
+  /** Whether the album's archive includes its videos. */
+  archiveVideos: 'default' | 'yes' | 'no';
 }
 
 interface Option {
@@ -58,6 +61,8 @@ interface Props {
   contents: { photos: number; albums: number };
   /** The metadata the album shows without its own choice. */
   inheritedMetadata: Field[];
+  /** The site's defaults, which apply where the album doesn't choose. */
+  defaults: components['schemas']['AlbumDefaults'];
 }
 
 const LEVELS: Level[] = ['public', 'unlisted', 'private'];
@@ -73,6 +78,7 @@ export function AlbumSettings({
   parents,
   photos,
   categories,
+  defaults,
   contents,
   inheritedMetadata,
 }: Props) {
@@ -115,12 +121,13 @@ export function AlbumSettings({
       if (values.slug !== saved.slug) changes.slug = values.slug.trim();
       if (values.eventDate !== saved.eventDate) changes.event_date = values.eventDate || null;
       if (values.timeZone !== saved.timeZone) changes.time_zone = values.timeZone || null;
-      if (values.sortOrder !== saved.sortOrder) changes.sort_order = values.sortOrder;
+      if (values.sortOrder !== saved.sortOrder) changes.sort_order = values.sortOrder || null;
       if (values.cover !== saved.cover) changes.cover = values.cover || null;
       if (values.category !== saved.category) changes.default_category = values.category || null;
-      if (values.downloads !== saved.downloads) changes.downloads = values.downloads;
+      if (values.downloads !== saved.downloads) changes.downloads = values.downloads || null;
       if (values.archiveVideos !== saved.archiveVideos) {
-        changes.archive_videos = values.archiveVideos;
+        changes.archive_videos =
+          values.archiveVideos === 'default' ? null : values.archiveVideos === 'yes';
       }
       if (values.searchEngines !== saved.searchEngines) {
         changes.search_engines =
@@ -350,6 +357,9 @@ export function AlbumSettings({
               value={values.sortOrder}
               onChange={(e) => set('sortOrder', e.target.value as SettingsValues['sortOrder'])}
             >
+              <option value="">
+                {tr('settings.siteDefault', { value: tr(`settings.sort.${defaults.sort_order}`) })}
+              </option>
               <option value="capture_asc">{tr('settings.sort.capture_asc')}</option>
               <option value="capture_desc">{tr('settings.sort.capture_desc')}</option>
               <option value="manual">{tr('settings.sort.manual')}</option>
@@ -384,23 +394,39 @@ export function AlbumSettings({
               value={values.downloads}
               onChange={(e) => set('downloads', e.target.value as SettingsValues['downloads'])}
             >
+              <option value="">
+                {tr('settings.siteDefault', {
+                  value: tr(`settings.downloads.${defaults.downloads}`),
+                })}
+              </option>
               <option value="off">{tr('settings.downloads.off')}</option>
               <option value="web">{tr('settings.downloads.web')}</option>
               <option value="full">{tr('settings.downloads.full')}</option>
             </select>
             <span className="ls-field-hint">{tr('settings.downloads.hint')}</span>
           </label>
-          {values.downloads !== 'off' && (
-            <label className="ls-check">
-              <input
-                type="checkbox"
-                checked={values.archiveVideos}
-                onChange={(e) => set('archiveVideos', e.target.checked)}
-              />
-              <span>
-                {tr('settings.archiveVideos')}
-                <span className="ls-field-hint">{tr('settings.archiveVideos.hint')}</span>
-              </span>
+          {(values.downloads || defaults.downloads) !== 'off' && (
+            <label className="ls-field">
+              <span className="ls-field-label">{tr('settings.archiveVideos')}</span>
+              <select
+                value={values.archiveVideos}
+                onChange={(e) =>
+                  set('archiveVideos', e.target.value as SettingsValues['archiveVideos'])
+                }
+              >
+                <option value="default">
+                  {tr('settings.siteDefault', {
+                    value: tr(
+                      defaults.archive_videos
+                        ? 'settings.archiveVideos.yes'
+                        : 'settings.archiveVideos.no',
+                    ),
+                  })}
+                </option>
+                <option value="yes">{tr('settings.archiveVideos.yes')}</option>
+                <option value="no">{tr('settings.archiveVideos.no')}</option>
+              </select>
+              <span className="ls-field-hint">{tr('settings.archiveVideos.hint')}</span>
             </label>
           )}
           <label className="ls-field">
@@ -411,7 +437,15 @@ export function AlbumSettings({
                 set('searchEngines', e.target.value as SettingsValues['searchEngines'])
               }
             >
-              <option value="default">{tr('settings.searchEngines.default')}</option>
+              <option value="default">
+                {tr('settings.siteDefault', {
+                  value: tr(
+                    defaults.search_engines
+                      ? 'settings.searchEngines.allow'
+                      : 'settings.searchEngines.deny',
+                  ),
+                })}
+              </option>
               <option value="allow">{tr('settings.searchEngines.allow')}</option>
               <option value="deny">{tr('settings.searchEngines.deny')}</option>
             </select>

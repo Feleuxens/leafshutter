@@ -157,10 +157,13 @@ never carries an unlisted album's secret.
 
 ## Downloads and original files
 
-- Albums decide what visitors may download: nothing (the default), the web
-  size, or full resolution. Downloads are made in the worker on the first
-  request, kept, and handed out only while the album still allows them
-  (`crates/server/src/media/downloads.rs`).
+- Albums decide what visitors may download: nothing, the web size, or full
+  resolution. An album without its own choice follows the site's default
+  (**Settings → Site → Album defaults**), which is nothing until an admin
+  changes it; a changed default applies at once to every album that
+  follows it, never to albums that chose for themselves. Downloads are made
+  in the worker on the first request, kept, and handed out only while the
+  album still allows them (`crates/server/src/media/downloads.rs`).
 - A full-resolution download is the original image data, not re-encoded, with
   every field the album's metadata policy hides removed. Colour profile and HDR
   gain maps (including Apple's gain-map parameters in maker notes or XMP)

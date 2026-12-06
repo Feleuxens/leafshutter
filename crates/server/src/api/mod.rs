@@ -39,6 +39,8 @@ mod uploads;
 mod users;
 
 #[cfg(test)]
+mod album_defaults_tests;
+#[cfg(test)]
 pub(crate) mod album_media_tests;
 #[cfg(test)]
 pub(crate) mod album_tests;

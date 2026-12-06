@@ -46,7 +46,7 @@ impl SortOrder {
         }
     }
 
-    fn parse(value: &str) -> Self {
+    pub(crate) fn parse(value: &str) -> Self {
         match value {
             "capture_desc" => Self::CaptureDesc,
             "manual" => Self::Manual,
@@ -165,7 +165,11 @@ pub struct Album {
     pub event_date: Option<String>,
     /// IANA time zone for capture times without an offset; null for the site default.
     pub time_zone: Option<String>,
+    /// How it sorts its photos: its own choice, else the site's default.
     pub sort_order: SortOrder,
+    /// The album's own sort order; null: the site's default. Only for those
+    /// who may change the album.
+    pub sort_order_own: Option<SortOrder>,
     pub photo_count: i64,
     pub video_count: i64,
     #[serde(with = "time::serde::rfc3339::option")]
@@ -200,10 +204,18 @@ pub struct Album {
     /// The album's own choice for search engines; null: the site's
     /// default. Only for those who may change the album.
     pub search_engines: Option<bool>,
-    /// What visitors may download.
+    /// What visitors may download: the album's own choice, else the site's
+    /// default.
     pub downloads: DownloadSetting,
-    /// Whether the album's archive includes its videos.
+    /// The album's own download setting; null: the site's default. Only for
+    /// those who may change the album.
+    pub downloads_own: Option<DownloadSetting>,
+    /// Whether the album's archive includes its videos: its own choice, else
+    /// the site's default.
     pub archive_videos: bool,
+    /// The album's own choice for videos in archives; null: the site's
+    /// default. Only for those who may change the album.
+    pub archive_videos_own: Option<bool>,
     #[serde(with = "time::serde::rfc3339")]
     pub created_at: OffsetDateTime,
     #[serde(with = "time::serde::rfc3339")]
@@ -249,6 +261,11 @@ pub(super) fn album_response(
         event_date: row.event_date.and_then(|d| d.format(DATE_FORMAT).ok()),
         time_zone: row.time_zone.clone(),
         sort_order: SortOrder::parse(&row.sort_order),
+        sort_order_own: row
+            .sort_order_own
+            .as_deref()
+            .filter(|_| can_edit)
+            .map(SortOrder::parse),
         photo_count: stats.photo_count,
         video_count: stats.video_count,
         first_capture: capture(stats.first_capture),
@@ -264,7 +281,13 @@ pub(super) fn album_response(
         default_category: row.default_category.clone(),
         search_engines: row.search_engines.filter(|_| can_edit),
         downloads: DownloadSetting::parse(&row.downloads),
+        downloads_own: row
+            .downloads_own
+            .as_deref()
+            .filter(|_| can_edit)
+            .map(DownloadSetting::parse),
         archive_videos: row.archive_videos,
+        archive_videos_own: row.archive_videos_own.filter(|_| can_edit),
         metadata: can_edit.then(|| AlbumMetadata {
             own: row
                 .metadata_shown
@@ -589,7 +612,7 @@ pub async fn create_album(
             title: &title,
             description: &body.description,
             time_zone: body.time_zone.as_deref(),
-            sort_order: body.sort_order.unwrap_or(SortOrder::CaptureAsc).as_str(),
+            sort_order: body.sort_order.map(SortOrder::as_str),
             event_date,
             visibility: albums::visibility_name(visibility),
             secret: secret.as_deref(),
@@ -773,6 +796,11 @@ pub async fn get_album(
         effective_visibility: opened.effective.visibility.into(),
         noindex: !indexable(&state, &opened.row).await?,
         link_secret,
+        defaults: if opened.can_edit {
+            Some(AlbumDefaults::load(&state).await?)
+        } else {
+            None
+        },
     }))
 }
 
@@ -803,6 +831,34 @@ pub struct AlbumDetail {
     /// The secret for sharing links (`/a/{slug}~{secret}`), when the album is
     /// unlisted. Only for those who may change the album.
     pub link_secret: Option<String>,
+    /// What the album has where it doesn't choose for itself: the site's
+    /// defaults. Only for those who may change the album.
+    pub defaults: Option<AlbumDefaults>,
+}
+
+/// The site's defaults for album settings, which albums follow unless they
+/// choose for themselves.
+#[derive(Debug, Serialize, ToSchema)]
+pub struct AlbumDefaults {
+    pub sort_order: SortOrder,
+    pub downloads: DownloadSetting,
+    pub archive_videos: bool,
+    /// Whether search engines may index public albums.
+    pub search_engines: bool,
+}
+
+impl AlbumDefaults {
+    pub(crate) async fn load(state: &AppState) -> Result<Self, ApiError> {
+        use crate::settings::{
+            ARCHIVE_VIDEOS_DEFAULT, DOWNLOADS_DEFAULT, SEARCH_ENGINES_DEFAULT, SORT_ORDER_DEFAULT,
+        };
+        Ok(Self {
+            sort_order: SortOrder::parse(&state.settings.get(&SORT_ORDER_DEFAULT).await?),
+            downloads: DownloadSetting::parse(&state.settings.get(&DOWNLOADS_DEFAULT).await?),
+            archive_videos: state.settings.get(&ARCHIVE_VIDEOS_DEFAULT).await?,
+            search_engines: state.settings.get(&SEARCH_ENGINES_DEFAULT).await?,
+        })
+    }
 }
 
 #[derive(Debug, Deserialize, ToSchema)]
@@ -1019,7 +1075,10 @@ pub struct AlbumChanges {
     #[serde(default, deserialize_with = "present")]
     #[schema(value_type = Option<String>)]
     pub time_zone: Option<Option<String>>,
-    pub sort_order: Option<SortOrder>,
+    /// How it sorts its photos, or null for the site's default.
+    #[serde(default, deserialize_with = "present")]
+    #[schema(value_type = Option<SortOrder>)]
+    pub sort_order: Option<Option<SortOrder>>,
     /// `YYYY-MM-DD`, or null for none.
     #[serde(default, deserialize_with = "present")]
     #[schema(value_type = Option<String>)]
@@ -1044,10 +1103,15 @@ pub struct AlbumChanges {
     #[serde(default, deserialize_with = "present")]
     #[schema(value_type = Option<bool>)]
     pub search_engines: Option<Option<bool>>,
-    /// What visitors may download.
-    pub downloads: Option<DownloadSetting>,
-    /// Whether the album's archive includes its videos.
-    pub archive_videos: Option<bool>,
+    /// What visitors may download, or null for the site's default.
+    #[serde(default, deserialize_with = "present")]
+    #[schema(value_type = Option<DownloadSetting>)]
+    pub downloads: Option<Option<DownloadSetting>>,
+    /// Whether the album's archive includes its videos, or null for the
+    /// site's default.
+    #[serde(default, deserialize_with = "present")]
+    #[schema(value_type = Option<bool>)]
+    pub archive_videos: Option<Option<bool>>,
 }
 
 /// A category's ID from its slug, for album and photo changes.
@@ -1145,14 +1209,14 @@ pub async fn update_album(
              title = coalesce($2, title),
              description = coalesce($3, description),
              time_zone = CASE WHEN $4 THEN $5 ELSE time_zone END,
-             sort_order = coalesce($6, sort_order),
+             sort_order = CASE WHEN $19 THEN $6 ELSE sort_order END,
              event_date = CASE WHEN $7 THEN $8 ELSE event_date END,
              cover_item_id = CASE WHEN $9 THEN $10 ELSE cover_item_id END,
              default_category_id = CASE WHEN $11 THEN $12 ELSE default_category_id END,
              metadata_shown = CASE WHEN $13 THEN $14 ELSE metadata_shown END,
              search_engines = CASE WHEN $15 THEN $16 ELSE search_engines END,
-             downloads = coalesce($17, downloads),
-             archive_videos = coalesce($18, archive_videos),
+             downloads = CASE WHEN $20 THEN $17 ELSE downloads END,
+             archive_videos = CASE WHEN $21 THEN $18 ELSE archive_videos END,
              updated_at = now()
          WHERE id = $1",
         album.id,
@@ -1160,7 +1224,7 @@ pub async fn update_album(
         changes.description,
         changes.time_zone.is_some(),
         changes.time_zone.clone().flatten(),
-        changes.sort_order.map(SortOrder::as_str),
+        changes.sort_order.flatten().map(SortOrder::as_str),
         event_date.is_some(),
         event_date.flatten(),
         cover.is_some(),
@@ -1171,8 +1235,11 @@ pub async fn update_album(
         metadata_shown.clone().flatten(),
         changes.search_engines.is_some(),
         changes.search_engines.flatten(),
-        changes.downloads.map(DownloadSetting::as_str),
-        changes.archive_videos,
+        changes.downloads.flatten().map(DownloadSetting::as_str),
+        changes.archive_videos.flatten(),
+        changes.sort_order.is_some(),
+        changes.downloads.is_some(),
+        changes.archive_videos.is_some(),
     )
     .execute(&mut *tx)
     .await?;

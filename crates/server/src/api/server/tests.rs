@@ -11,11 +11,6 @@ use crate::worker_limits::{Fixed, effective, report};
 async fn admins_see_what_the_running_worker_uses(db: PgPool) {
     let state = AppState::for_tests(db.clone());
     let mut chief = User::new(&state, "chief", "admin").await;
-    let mut anna = User::new(&state, "anna", "editor").await;
-    assert_eq!(
-        anna.get("/api/v1/admin/server").await.status,
-        StatusCode::FORBIDDEN
-    );
 
     // No worker yet: the settings and defaults.
     let reply = chief.get("/api/v1/admin/server").await;

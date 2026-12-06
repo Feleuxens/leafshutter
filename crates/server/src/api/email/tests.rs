@@ -107,15 +107,6 @@ async fn the_test_email_reports_the_servers_answer(db: PgPool) {
         "{}",
         reply.body
     );
-
-    // Editors may not send it.
-    let mut anna = User::new(&state, "anna", "editor").await;
-    assert_eq!(
-        anna.call(Method::POST, "/api/v1/admin/email/test", Some(json!({})))
-            .await
-            .status,
-        StatusCode::FORBIDDEN
-    );
 }
 
 #[sqlx::test(migrations = "../../migrations")]

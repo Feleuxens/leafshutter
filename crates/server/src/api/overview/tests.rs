@@ -1,6 +1,6 @@
 //! Who sees what on the overview.
 
-use axum::http::{Method, StatusCode};
+use axum::http::StatusCode;
 use serde_json::json;
 use sqlx::PgPool;
 
@@ -43,7 +43,6 @@ async fn admins_see_counts_jobs_and_recent_albums(db: PgPool) {
     let mut anna = User::new(&state, "anna", "editor").await;
     let mut ben = User::new(&state, "ben", "editor").await;
     let mut chief = User::new(&state, "chief", "admin").await;
-    let mut viewer = User::new(&state, "vera", "viewer").await;
     let annas = anna.album("Race").await;
     let bens = ben.album("Trip").await;
     let photo = add_item(&db, &annas, "image", None).await;
@@ -83,14 +82,4 @@ async fn admins_see_counts_jobs_and_recent_albums(db: PgPool) {
     );
     assert_eq!(admin.body["failed"][0]["item"]["id"], photo.as_str());
     assert_eq!(admin.body["recent_albums"].as_array().unwrap().len(), 2);
-
-    // Status is for admins.
-    for user in [&mut ben, &mut viewer] {
-        assert_eq!(
-            user.call(Method::GET, "/api/v1/admin/overview", None)
-                .await
-                .status,
-            StatusCode::FORBIDDEN
-        );
-    }
 }

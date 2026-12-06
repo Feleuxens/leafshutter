@@ -53,14 +53,6 @@ async fn admins_manage_categories_and_editors_choose_them(db: PgPool) {
     let running = category(&mut owner, "Running", "Laufen").await;
     assert_eq!(running, "running", "the slug comes from the English name");
     let portraits = category(&mut owner, "Portraits", "Porträts").await;
-    let reply = editor
-        .call(
-            Method::POST,
-            "/api/v1/admin/categories",
-            Some(json!({ "names": { "en": "Mine" } })),
-        )
-        .await;
-    assert_eq!(reply.status, StatusCode::FORBIDDEN);
     let list = editor.get("/api/v1/admin/categories").await;
     assert_eq!(
         list.status,

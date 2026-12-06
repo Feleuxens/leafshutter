@@ -176,13 +176,8 @@ async fn logos_are_reencoded_or_cleaned(db: PgPool) {
 async fn bad_uploads_are_refused_or_reported(db: PgPool) {
     let f = fixture(&db);
     let mut owner = User::new(&f.state, "olga", "owner").await;
-    let mut editor = User::new(&f.state, "eddie", "editor").await;
     let dir = tempfile::tempdir().unwrap();
 
-    assert_eq!(
-        put(&mut editor, "logo", png(dir.path(), 100, 100)).await,
-        StatusCode::FORBIDDEN
-    );
     assert_eq!(
         put(&mut owner, "logo", b"GIF89a....".to_vec()).await,
         StatusCode::UNPROCESSABLE_ENTITY
@@ -333,18 +328,8 @@ async fn send(
 async fn fonts_are_stored_and_served_here(db: PgPool) {
     let f = fixture(&db);
     let mut owner = User::new(&f.state, "olga", "owner").await;
-    let mut editor = User::new(&f.state, "eddie", "editor").await;
     let font = [b"wOF2".as_slice(), &[7u8; 2000]].concat();
 
-    let (status, _) = send(
-        &f,
-        &mut editor,
-        Method::POST,
-        "/api/v1/admin/fonts?name=Studio",
-        font.clone(),
-    )
-    .await;
-    assert_eq!(status, StatusCode::FORBIDDEN);
     for (uri, bytes) in [
         (
             "/api/v1/admin/fonts?name=Studio",

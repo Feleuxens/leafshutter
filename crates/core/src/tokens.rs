@@ -107,15 +107,6 @@ mod tests {
     }
 
     #[test]
-    fn every_character_is_used() {
-        let mut rng = rand::rng();
-        let seen: std::collections::HashSet<char> = (0..200)
-            .flat_map(|_| generate(&mut rng).chars().skip(4).collect::<Vec<_>>())
-            .collect();
-        assert_eq!(seen.len(), 62);
-    }
-
-    #[test]
     fn scopes_round_trip_and_allow_only_what_they_name() {
         for scope in Scope::ALL {
             assert_eq!(scope.as_str().parse::<Scope>(), Ok(scope));

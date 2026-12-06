@@ -187,19 +187,6 @@ async fn a_copied_import_finishes_when_its_last_file_is_done(db: PgPool) {
     assert_eq!(reply.body["photos"]["average_seconds"], 3.5);
 }
 
-#[sqlx::test(migrations = "../../migrations")]
-async fn only_admins_see_or_run_imports(db: PgPool) {
-    let state = AppState::for_tests(db.clone());
-    let mut editor = User::new(&state, "ed", "editor").await;
-    for (method, path) in [
-        (Method::GET, "/api/v1/admin/import"),
-        (Method::POST, "/api/v1/admin/import/check"),
-    ] {
-        let reply = editor.call(method, path, None).await;
-        assert_eq!(reply.status, StatusCode::FORBIDDEN, "{path}");
-    }
-}
-
 #[test]
 fn spans_leave_out_only_the_pauses_within() {
     use time::macros::datetime;

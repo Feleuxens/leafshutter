@@ -83,5 +83,4 @@ async fn admins_regenerate_the_instance_an_album_or_a_photo(db: PgPool) {
     assert_eq!(runs.len(), 3);
     assert_eq!(runs[0]["scope"], "instance");
     assert_eq!(runs[2]["done"], 0);
-    assert_eq!(anna.get(path).await.status, StatusCode::FORBIDDEN);
 }

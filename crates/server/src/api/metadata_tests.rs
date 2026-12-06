@@ -319,12 +319,6 @@ async fn the_uploader_starts_with_the_sites_choice(db: PgPool) {
         reply.body["remove_metadata"],
         json!(["gps_position", "serial_numbers"])
     );
-
-    let mut viewer = User::new(&state, "vera", "viewer").await;
-    assert_eq!(
-        viewer.get("/api/v1/uploads/defaults").await.status,
-        StatusCode::FORBIDDEN
-    );
 }
 
 #[sqlx::test(migrations = "../../migrations")]

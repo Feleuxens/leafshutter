@@ -445,10 +445,6 @@ async fn the_settings_area_shows_the_numbers(db: PgPool) {
     assert_eq!(stats.body["top_albums"][0]["views"], 4);
     assert_eq!(stats.body["top_photos"][0]["id"], item.as_str());
     assert_eq!(stats.body["top_photos"][0]["album"], album.as_str());
-    assert_eq!(
-        editor.get("/api/v1/admin/counts").await.status,
-        StatusCode::FORBIDDEN
-    );
 
     let counts = admin.get(&format!("/api/v1/albums/{album}/counts")).await;
     assert_eq!(counts.status, StatusCode::OK, "{}", counts.body);

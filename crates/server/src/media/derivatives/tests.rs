@@ -161,6 +161,17 @@ async fn a_jpeg_gets_every_size_and_format_a_preview_and_a_placeholder(db: PgPoo
     assert!((5..=64).contains(&placeholder.len()));
     let ratio = thumbhash::thumb_hash_to_approximate_aspect_ratio(&placeholder).unwrap();
     assert!((ratio - 2000.0 / 1200.0).abs() < 0.2, "{ratio}");
+
+    // An SDR photo gets no HDR versions.
+    let (format, hdr_files): (Option<String>, i64) = sqlx::query_as(
+        "SELECT m.hdr_format, (SELECT count(*) FROM media_files f WHERE f.item_id = m.id AND f.is_hdr)
+         FROM media_items m WHERE m.id = $1",
+    )
+    .bind(item)
+    .fetch_one(&db)
+    .await
+    .unwrap();
+    assert_eq!((format, hdr_files), (None, 0));
 }
 
 #[sqlx::test(migrations = "../../migrations")]
@@ -210,43 +221,6 @@ async fn orientation_is_applied_and_metadata_dropped(db: PgPool) {
             line.contains("[XMP]") && line.contains("Creator") || line.contains("By-line"),
             "the creator outside the copyright fields: {line}"
         );
-    }
-}
-
-#[sqlx::test(migrations = "../../migrations")]
-async fn colour_profiles_stay_or_become_p3(db: PgPool) {
-    let f = fixture(&db);
-    let mut anna = User::new(&f.state, "anna", "editor").await;
-    let album = anna.album("Event").await;
-    let src = tempfile::tempdir().unwrap();
-
-    // sRGB stays sRGB; P3 stays P3.
-    let srgb_source = test_image(src.path(), "srgb.jpg", 900, 600, &[]);
-    let srgb = src.path().join("srgb-tagged.jpg");
-    testing::vips(&[
-        "icc_transform",
-        srgb_source.to_str().unwrap(),
-        srgb.to_str().unwrap(),
-        "srgb",
-    ]);
-    let p3 = src.path().join("p3.jpg");
-    testing::vips(&[
-        "icc_transform",
-        srgb_source.to_str().unwrap(),
-        p3.to_str().unwrap(),
-        "p3",
-    ]);
-
-    for (file, label) in [(&srgb, "sRGB"), (&p3, "Display P3")] {
-        let item = process_file(&f, &album, file).await;
-        let made = derivatives(&db, item).await;
-        assert!(made.iter().all(|d| d.color_space == label), "{label}");
-        let jpeg = made
-            .iter()
-            .find(|d| d.format == "jpeg" && d.size == "400")
-            .unwrap();
-        let profile = exif_profile(&f.media.storage.path(&jpeg.path).unwrap());
-        assert!(!profile.is_empty(), "{label}: the profile is embedded");
     }
 }
 
@@ -308,69 +282,61 @@ fn band_means(path: &Path) -> Vec<f64> {
 }
 
 #[sqlx::test(migrations = "../../migrations")]
-async fn p3_colours_come_through_unchanged(db: PgPool) {
+async fn colour_profiles_stay_or_become_p3(db: PgPool) {
     let f = fixture(&db);
     let mut anna = User::new(&f.state, "anna", "editor").await;
     let album = anna.album("Event").await;
     let src = tempfile::tempdir().unwrap();
     let base = test_image(src.path(), "base.jpg", 1000, 800, &[]);
-    let p3 = src.path().join("p3.jpg");
-    testing::vips(&[
-        "icc_transform",
-        base.to_str().unwrap(),
-        &format!("{}[Q=98]", p3.display()),
-        "p3",
-    ]);
+    let tagged = |name: &str, profile: &str| {
+        let out = src.path().join(name);
+        testing::vips(&[
+            "icc_transform",
+            base.to_str().unwrap(),
+            &format!("{}[Q=98]", out.display()),
+            profile,
+        ]);
+        out
+    };
 
-    let item = process_file(&f, &album, &p3).await;
-    let made = derivatives(&db, item).await;
-    let derivative = made
-        .iter()
-        .find(|d| d.size == "800" && d.format == "jpeg")
-        .unwrap();
-    let before = band_means(&p3);
-    let after = band_means(&f.media.storage.path(&derivative.path).unwrap());
-    for (b, a) in before.iter().zip(&after) {
-        assert!(
-            (b - a).abs() < 3.0,
-            "colour shifted: {before:?} → {after:?}"
-        );
-    }
-}
-
-#[sqlx::test(migrations = "../../migrations")]
-async fn adobe_rgb_becomes_p3(db: PgPool) {
+    // sRGB stays sRGB; P3 stays P3 with its colours unchanged; Adobe RGB
+    // becomes P3. macOS ships the Adobe RGB profile; elsewhere that case has
+    // nothing to embed. (file, colour space, colours unchanged)
+    let mut cases = vec![
+        (tagged("srgb.jpg", "srgb"), "sRGB", false),
+        (tagged("p3.jpg", "p3"), "Display P3", true),
+    ];
     let adobe = Path::new("/System/Library/ColorSync/Profiles/AdobeRGB1998.icc");
-    if !adobe.exists() {
-        // macOS ships this profile; elsewhere the test has nothing to embed.
-        return;
+    if adobe.exists() {
+        let file = tagged("adobe.jpg", adobe.to_str().unwrap());
+        assert!(exif_profile(&file).contains("Adobe"));
+        cases.push((file, "Display P3", false));
     }
-    let f = fixture(&db);
-    let mut anna = User::new(&f.state, "anna", "editor").await;
-    let album = anna.album("Event").await;
-    let src = tempfile::tempdir().unwrap();
-    let base = test_image(src.path(), "base.jpg", 1000, 800, &[]);
-    let tagged = src.path().join("adobe.jpg");
-    testing::vips(&[
-        "icc_transform",
-        base.to_str().unwrap(),
-        tagged.to_str().unwrap(),
-        adobe.to_str().unwrap(),
-    ]);
-    assert!(exif_profile(&tagged).contains("Adobe"));
 
-    let item = process_file(&f, &album, &tagged).await;
-    let made = derivatives(&db, item).await;
-    assert!(made.iter().all(|d| d.color_space == "Display P3"));
-    let jpeg = made
-        .iter()
-        .find(|d| d.size == "400" && d.format == "jpeg")
-        .unwrap();
-    let profile = exif_profile(&f.media.storage.path(&jpeg.path).unwrap());
-    assert!(
-        !profile.contains("Adobe") && !profile.is_empty(),
-        "embedded: {profile}"
-    );
+    for (file, label, unchanged) in &cases {
+        let item = process_file(&f, &album, file).await;
+        let made = derivatives(&db, item).await;
+        assert!(made.iter().all(|d| d.color_space == *label), "{label}");
+        let jpeg = made
+            .iter()
+            .find(|d| d.size == "800" && d.format == "jpeg")
+            .unwrap();
+        let path = f.media.storage.path(&jpeg.path).unwrap();
+        let profile = exif_profile(&path);
+        assert!(!profile.is_empty(), "{label}: the profile is embedded");
+        assert!(!profile.contains("Adobe"), "{label}: embedded {profile}");
+
+        if *unchanged {
+            let before = band_means(file);
+            let after = band_means(&path);
+            for (b, a) in before.iter().zip(&after) {
+                assert!(
+                    (b - a).abs() < 3.0,
+                    "{label}: colour shifted: {before:?} → {after:?}"
+                );
+            }
+        }
+    }
 }
 
 // --- HDR -------------------------------------------------------------------
@@ -616,25 +582,6 @@ async fn pq_and_hlg_images_get_a_tone_mapped_sdr_version_and_a_gain_map(db: PgPo
         let (a, b) = (mean(&p("a.v")), mean(&p("b.v")));
         assert!(b > a + 3.0, "{transfer}: highlights clipped ({a} → {b})");
     }
-}
-
-#[sqlx::test(migrations = "../../migrations")]
-async fn sdr_photos_get_no_hdr_versions(db: PgPool) {
-    let f = fixture(&db);
-    let mut anna = User::new(&f.state, "anna", "editor").await;
-    let album = anna.album("Event").await;
-    let src = tempfile::tempdir().unwrap();
-    let jpeg = test_image(src.path(), "photo.jpg", 1200, 800, &[]);
-    let item = process_file(&f, &album, &jpeg).await;
-    let (format, hdr_files): (Option<String>, i64) = sqlx::query_as(
-        "SELECT m.hdr_format, (SELECT count(*) FROM media_files f WHERE f.item_id = m.id AND f.is_hdr)
-         FROM media_items m WHERE m.id = $1",
-    )
-    .bind(item)
-    .fetch_one(&db)
-    .await
-    .unwrap();
-    assert_eq!((format, hdr_files), (None, 0));
 }
 
 /// The Apple samples from the HDR prototype (#38), when present locally.

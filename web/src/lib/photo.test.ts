@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { exposure, metadataRows } from './photo';
+import { copyrightLine, exposure, metadataRows } from './photo';
 
 const photo = (metadata: Record<string, unknown>, extra: Record<string, unknown> = {}) =>
   ({ metadata, captured_date: null, captured_time: null, ...extra }) as never;
@@ -32,5 +32,28 @@ describe('photo metadata', () => {
       'f/2.8 · 1/500 s · ISO 400',
     ]);
     expect(metadataRows(photo({}), 'en')).toEqual([]);
+  });
+});
+
+describe('copyrightLine', () => {
+  it('names the photographer once', () => {
+    expect(copyrightLine({ creator: 'Anna Schmidt', notice: 'Anna Schmidt' })).toBe(
+      '© Anna Schmidt',
+    );
+    expect(copyrightLine({ creator: 'Anna Schmidt', notice: '© 2026 anna schmidt' })).toBe(
+      '© 2026 anna schmidt',
+    );
+    expect(copyrightLine({ creator: 'Anna', notice: 'Copyright Anna, all rights reserved' })).toBe(
+      'Copyright Anna, all rights reserved',
+    );
+  });
+
+  it('keeps both when they say different things', () => {
+    expect(copyrightLine({ creator: 'Anna Schmidt', notice: 'All rights reserved' })).toBe(
+      '© Anna Schmidt · All rights reserved',
+    );
+    expect(copyrightLine({ creator: 'Anna Schmidt', notice: null })).toBe('© Anna Schmidt');
+    expect(copyrightLine({ creator: null, notice: '© Example Studio' })).toBe('© Example Studio');
+    expect(copyrightLine({ creator: ' ', notice: '' })).toBe('');
   });
 });

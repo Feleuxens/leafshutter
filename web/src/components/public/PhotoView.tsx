@@ -8,7 +8,7 @@ import { useEffect, useRef, useState, type TouchEvent } from 'react';
 import type { components } from '../../api/schema';
 import { t, type Language } from '../../i18n/public';
 import { categoryName } from '../../lib/categories';
-import { metadataRows } from '../../lib/photo';
+import { copyrightLine, metadataRows } from '../../lib/photo';
 import { LineIcon } from '../ui/LineIcon';
 import { Picture } from '../ui/Picture';
 import { ShareButton } from './ShareButton';
@@ -43,12 +43,7 @@ export function PhotoView({ photo, albumTitle, links, lang, onClose, onPrevious,
   const touch = useRef<{ x: number; y: number } | null>(null);
   const hdr = photo.image?.sources.some((s) => s.hdr) ?? false;
   const rows = metadataRows(photo, lang);
-  const copyright = [
-    photo.copyright.creator && `© ${photo.copyright.creator}`,
-    photo.copyright.notice,
-  ]
-    .filter(Boolean)
-    .join(' · ');
+  const copyright = copyrightLine(photo.copyright);
   const ratio = photo.image ? photo.image.width / photo.image.height : 1.5;
 
   // Keyboard: arrows move, Escape closes. On the photo page the links do it.

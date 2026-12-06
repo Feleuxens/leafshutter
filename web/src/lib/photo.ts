@@ -53,3 +53,20 @@ export function metadataRows(photo: Photo, lang: Language): MetaRow[] {
   if (m.software) rows.push({ label: t(lang, 'photo.software'), value: m.software });
   return rows;
 }
+
+/** A notice that already says it is one: "©", "(c)" or "copyright". */
+const MARKED = /©|\(c\)|copyright/i;
+
+/**
+ * The photo's copyright line: "© creator · notice". When the notice already
+ * names the creator (often the site's notice is the photographer's name),
+ * the notice alone, with a © if it has none.
+ */
+export function copyrightLine(copyright: { creator?: string | null; notice?: string | null }) {
+  const creator = copyright.creator?.trim() ?? '';
+  const notice = copyright.notice?.trim() ?? '';
+  if (creator && notice.toLowerCase().includes(creator.toLowerCase())) {
+    return MARKED.test(notice) ? notice : `© ${notice}`;
+  }
+  return [creator && `© ${creator}`, notice].filter(Boolean).join(' · ');
+}

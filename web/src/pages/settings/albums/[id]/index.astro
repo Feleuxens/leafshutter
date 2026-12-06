@@ -9,6 +9,7 @@ import { LevelBadge } from '../../../../components/admin/LevelBadge';
 import { Thumb } from '../../../../components/admin/Thumb';
 import Icon from '../../../../components/ui/Icon.astro';
 import { t, tCount } from '../../../../i18n';
+import { atLeast, roleOf } from '../../../../admin/nav';
 import AdminLayout from '../../../../layouts/AdminLayout.astro';
 
 const lang = Astro.locals.lang;
@@ -27,12 +28,14 @@ const [
   api.GET('/api/v1/admin/categories'),
   api.GET('/api/v1/admin/tags', { params: { query: { manual: true } } }),
 ]);
-if (!album || !album.can_edit) {
+// Those who may change the album, and users it is shared with as editors,
+// who manage its photos but not its settings.
+if (!album || !(album.can_edit || album.can_manage_media)) {
   return Astro.rewrite('/404');
 }
 const paths = albumPaths(managed);
 const targets = managed
-  .filter((a) => a.can_edit)
+  .filter((a) => a.can_manage_media)
   .map((a) => ({ id: a.id, label: paths.get(a.id) ?? a.title }))
   .sort((a, b) => a.label.localeCompare(b.label, lang));
 const levels = {
@@ -77,9 +80,11 @@ const publicUrl =
       />
     </div>
     <div class="ls-admin-actions">
-      <a class="ls-button ls-button--secondary" href={`/settings/albums/${album.id}/settings`}>
-        {t(lang, 'admin.album.settings')}
-      </a>
+      {album.can_edit && (
+        <a class="ls-button ls-button--secondary" href={`/settings/albums/${album.id}/settings`}>
+          {t(lang, 'admin.album.settings')}
+        </a>
+      )}
       <a class="ls-button ls-button--primary" href={`/settings/upload?album=${album.id}`}>
         + {t(lang, 'admin.album.upload')}
       </a>
@@ -92,9 +97,14 @@ const publicUrl =
         {t(lang, 'admin.album.view')} <Icon name="external" />
       </a>
     )}
-    <a class="ls-text-link" href={`/settings/albums/new?parent=${album.id}`}>
-      + {t(lang, 'admin.album.newChild')}
-    </a>
+    {album.can_edit && (
+      <a class="ls-text-link" href={`/settings/albums/new?parent=${album.id}`}>
+        + {t(lang, 'admin.album.newChild')}
+      </a>
+    )}
+    {album.shared_as && (
+      <span class="ls-album-meta">{t(lang, `shared.as.${album.shared_as}`)}</span>
+    )}
   </div>
 
   {album.children.length > 0 && (
@@ -136,6 +146,7 @@ const publicUrl =
         categories={categories.map((c) => ({ id: c.slug, label: categoryName(c.names, lang) }))}
         albumCategory={album.default_category ?? null}
         tagNames={tags.map((tag) => tag.name)}
+        admin={atLeast(roleOf(Astro.locals.user!), 'admin')}
       />
     )}
   </section>

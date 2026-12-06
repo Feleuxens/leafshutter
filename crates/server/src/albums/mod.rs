@@ -73,6 +73,8 @@ pub struct AlbumRow {
     pub effective_locked: bool,
     /// What visitors may download: `off`, `web` or `full`.
     pub downloads: String,
+    /// The album's archive includes its videos.
+    pub archive_videos: bool,
 }
 
 impl AlbumRow {
@@ -109,7 +111,7 @@ macro_rules! select_albums {
                       a.metadata_shown AS "metadata_shown: Json<MetadataPolicy>",
                       a.effective_metadata_shown AS "effective_metadata_shown: Json<MetadataPolicy>",
                       p.effective_metadata_shown AS "parent_metadata_shown?: Json<MetadataPolicy>",
-                      a.search_engines, a.effective_locked, a.downloads
+                      a.search_engines, a.effective_locked, a.downloads, a.archive_videos
                FROM albums a JOIN users u ON u.id = a.owner_id
                LEFT JOIN albums p ON p.id = a.parent_id
                LEFT JOIN categories dc ON dc.id = a.default_category_id "# + $where_and_order,
@@ -128,6 +130,16 @@ pub async fn by_id(db: impl PgExecutor<'_>, id: Uuid) -> sqlx::Result<Option<Alb
     select_albums!("WHERE a.id = $1", id)
         .fetch_optional(db)
         .await
+}
+
+/// Albums by ID, in the order of `ids`; unknown IDs are left out. For
+/// short lists: one query per album.
+pub async fn by_ids(db: &PgPool, ids: &[Uuid]) -> sqlx::Result<Vec<AlbumRow>> {
+    let mut rows = Vec::with_capacity(ids.len());
+    for id in ids {
+        rows.extend(by_id(db, *id).await?);
+    }
+    Ok(rows)
 }
 
 pub async fn by_short_id(

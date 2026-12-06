@@ -58,7 +58,8 @@ async fn item_for(
     path = "/api/v1/media/{id}",
     tag = "media",
     params(("id" = String, Path), DeleteQuery, ("X-CSRF-Token" = String, Header)),
-    responses((status = NO_CONTENT), (status = NOT_FOUND, body = ErrorBody), (status = FORBIDDEN, body = ErrorBody))
+    responses((status = NO_CONTENT), (status = NOT_FOUND, body = ErrorBody), (status = FORBIDDEN, body = ErrorBody)),
+    security(("session" = []), ("token" = ["albums:write"]))
 )]
 pub async fn delete_item(
     State(state): State<AppState>,
@@ -88,7 +89,8 @@ pub async fn delete_item(
     path = "/api/v1/media/{id}/restore",
     tag = "media",
     params(("id" = String, Path), ("X-CSRF-Token" = String, Header)),
-    responses((status = NO_CONTENT), (status = NOT_FOUND, body = ErrorBody), (status = FORBIDDEN, body = ErrorBody))
+    responses((status = NO_CONTENT), (status = NOT_FOUND, body = ErrorBody), (status = FORBIDDEN, body = ErrorBody)),
+    security(("session" = []), ("token" = ["albums:write"]))
 )]
 pub async fn restore_item(
     State(state): State<AppState>,
@@ -378,7 +380,8 @@ pub struct MediaBatch {
         (status = NOT_FOUND, body = ErrorBody, description = "The target album doesn't exist"),
         (status = FORBIDDEN, body = ErrorBody),
         (status = UNPROCESSABLE_ENTITY, body = ErrorBody),
-    )
+    ),
+    security(("session" = []), ("token" = ["albums:write"]))
 )]
 pub async fn edit_batch(
     State(state): State<AppState>,
@@ -581,7 +584,8 @@ pub struct PosterChange {
         (status = NOT_FOUND, body = ErrorBody),
         (status = FORBIDDEN, body = ErrorBody),
         (status = UNPROCESSABLE_ENTITY, body = ErrorBody, description = "Not a processed video, or the moment is past its end"),
-    )
+    ),
+    security(("session" = []), ("token" = ["albums:write"]))
 )]
 pub async fn set_poster(
     State(state): State<AppState>,

@@ -200,8 +200,12 @@ pub async fn passed(state: &AppState, headers: &HeaderMap) -> anyhow::Result<boo
     if cookie_or_off(state, headers).await? {
         return Ok(true);
     }
-    let jar = CookieJar::from_headers(headers);
-    Ok(crate::auth::session_from_jar(state, &jar).await?.is_some())
+    // Signed-in users and API tokens skip the check.
+    Ok(crate::auth::user_from_headers(state, headers)
+        .await
+        .ok()
+        .flatten()
+        .is_some())
 }
 
 /// [`passed`] for handlers that already know whether a user is signed in.

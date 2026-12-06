@@ -62,5 +62,10 @@
   "full.load": "Load full resolution ({size})",
   "full.title": "Full resolution",
   "full.close": "Close full resolution",
-  "full.loading": "Loading the full resolution…"
+  "full.loading": "Loading the full resolution…",
+  "archive.label": "Download all",
+  "archive.preparing": "Preparing… {percent} %",
+  "archive.failed": "The download couldn’t be prepared. Try again in a moment.",
+  "archive.tooLarge": "This album is larger than {limit} MB, the limit for downloading it at once. Download its photos one by one instead.",
+  "archive.empty": "This album has nothing to download yet."
 }

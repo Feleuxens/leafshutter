@@ -25,6 +25,10 @@ const PUBLIC_ROUTES: &[(&str, &str)] = &[
     ("GET", "/api/v1/albums/{id}/media/{item}"),
     // The album's rules and download setting; tested in media/downloads/tests.rs.
     ("GET", "/api/v1/albums/{id}/media/{item}/downloads/{kind}"),
+    // The album's rules and download setting; tested in archives/tests.rs.
+    ("GET", "/api/v1/albums/{id}/archive"),
+    ("POST", "/api/v1/albums/{id}/archive"),
+    ("GET", "/api/v1/albums/{id}/archive/download"),
     ("GET", "/api/v1/resolve"),
     // Same rules as the album it leads to; tested in old_link_tests.rs.
     ("GET", "/api/v1/old-links"),
@@ -128,6 +132,15 @@ fn move_top() -> Option<Value> {
 }
 fn public_level() -> Option<Value> {
     Some(json!({ "visibility": "public" }))
+}
+fn regenerate_nothing() -> Option<Value> {
+    Some(json!({ "scope": "photo", "id": "AbCdEfGhIj" }))
+}
+fn new_token() -> Option<Value> {
+    Some(json!({ "name": "Script", "scopes": ["albums:read"] }))
+}
+fn viewer_share() -> Option<Value> {
+    Some(json!({ "role": "viewer" }))
 }
 fn setting_value() -> Option<Value> {
     Some(json!({ "value": 30 }))
@@ -762,6 +775,34 @@ const PRIVATE_ROUTES: &[Case] = &[
         no_body,
         [UNAUTHORIZED, FORBIDDEN, S::OK, S::OK, S::OK],
     ),
+    // The user's own API tokens: every role.
+    (
+        "GET /api/v1/auth/tokens",
+        "/api/v1/auth/tokens",
+        "GET",
+        no_body,
+        [UNAUTHORIZED, S::OK, S::OK, S::OK, S::OK],
+    ),
+    (
+        "POST /api/v1/auth/tokens",
+        "/api/v1/auth/tokens",
+        "POST",
+        new_token,
+        [UNAUTHORIZED, S::CREATED, S::CREATED, S::CREATED, S::CREATED],
+    ),
+    (
+        "DELETE /api/v1/auth/tokens/{id}",
+        "/api/v1/auth/tokens/00000000-0000-7000-8000-000000000001",
+        "DELETE",
+        no_body,
+        [
+            UNAUTHORIZED,
+            S::NOT_FOUND,
+            S::NOT_FOUND,
+            S::NOT_FOUND,
+            S::NOT_FOUND,
+        ],
+    ),
     // The user's own profile: every role.
     (
         "GET /api/v1/profile",
@@ -802,6 +843,76 @@ const PRIVATE_ROUTES: &[Case] = &[
             S::NO_CONTENT,
             S::NO_CONTENT,
         ],
+    ),
+    // Regenerating derivatives (#44): admins and the owner.
+    (
+        "GET /api/v1/admin/regenerations",
+        "/api/v1/admin/regenerations",
+        "GET",
+        no_body,
+        [UNAUTHORIZED, FORBIDDEN, FORBIDDEN, S::OK, S::OK],
+    ),
+    (
+        "POST /api/v1/admin/regenerations",
+        "/api/v1/admin/regenerations",
+        "POST",
+        regenerate_nothing,
+        [
+            UNAUTHORIZED,
+            FORBIDDEN,
+            FORBIDDEN,
+            S::NOT_FOUND,
+            S::NOT_FOUND,
+        ],
+    ),
+    // Sharing (#28): those who may change the album; nobody may change an
+    // album that doesn't exist.
+    (
+        "GET /api/v1/albums/{id}/shares",
+        "/api/v1/albums/AbCdEfGhIj/shares",
+        "GET",
+        no_body,
+        [
+            UNAUTHORIZED,
+            S::NOT_FOUND,
+            S::NOT_FOUND,
+            S::NOT_FOUND,
+            S::NOT_FOUND,
+        ],
+    ),
+    (
+        "PUT /api/v1/albums/{id}/shares/{username}",
+        "/api/v1/albums/AbCdEfGhIj/shares/viewer",
+        "PUT",
+        viewer_share,
+        [
+            UNAUTHORIZED,
+            S::NOT_FOUND,
+            S::NOT_FOUND,
+            S::NOT_FOUND,
+            S::NOT_FOUND,
+        ],
+    ),
+    (
+        "DELETE /api/v1/albums/{id}/shares/{username}",
+        "/api/v1/albums/AbCdEfGhIj/shares/viewer",
+        "DELETE",
+        no_body,
+        [
+            UNAUTHORIZED,
+            S::NOT_FOUND,
+            S::NOT_FOUND,
+            S::NOT_FOUND,
+            S::NOT_FOUND,
+        ],
+    ),
+    // The user's own list: every role.
+    (
+        "GET /api/v1/shared-albums",
+        "/api/v1/shared-albums",
+        "GET",
+        no_body,
+        [UNAUTHORIZED, S::OK, S::OK, S::OK, S::OK],
     ),
     // Users and invites: admins and the owner.
     (

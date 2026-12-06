@@ -42,7 +42,8 @@ pub struct SearchResults {
     path = "/api/v1/search",
     tag = "search",
     params(SearchQuery),
-    responses((status = OK, body = SearchResults), (status = UNPROCESSABLE_ENTITY, body = ErrorBody))
+    responses((status = OK, body = SearchResults), (status = UNPROCESSABLE_ENTITY, body = ErrorBody)),
+    security((), ("session" = []), ("token" = ["albums:read"]))
 )]
 pub async fn search(
     State(state): State<AppState>,
@@ -87,7 +88,8 @@ pub async fn search(
                 let facts = AlbumFacts {
                     effective: &effective,
                     owner: row.owner_id,
-                    shared_with_actor: false,
+                    // Sharing never lets anyone edit an album's settings.
+                    share: None,
                 };
                 let can_edit =
                     check_album(actor.as_ref(), AlbumAction::Edit, &facts) == Decision::Allow;

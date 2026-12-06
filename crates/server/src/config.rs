@@ -138,6 +138,27 @@ pub struct ResetPassword {
     pub password_stdin: bool,
 }
 
+/// `leafshutter regenerate`: makes the derivatives of photos and videos
+/// again. Name exactly one of `--all`, `--album` and `--photo`.
+#[derive(Args)]
+#[group(required = true, multiple = false, id = "what")]
+pub struct Regenerate {
+    #[command(flatten)]
+    pub database: Database,
+
+    /// Every photo and video of the instance.
+    #[arg(long, group = "what")]
+    pub all: bool,
+
+    /// One album and the albums in it: its slug, as in /a/{slug}, or its ID.
+    #[arg(long, group = "what")]
+    pub album: Option<String>,
+
+    /// One photo or video: its ID, as in /a/{slug}/{id}.
+    #[arg(long, group = "what")]
+    pub photo: Option<String>,
+}
+
 #[derive(Args)]
 pub struct CreateOwner {
     #[command(flatten)]

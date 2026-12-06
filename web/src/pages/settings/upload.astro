@@ -6,14 +6,17 @@ import AdminLayout from '../../layouts/AdminLayout.astro';
 
 const lang = Astro.locals.lang;
 const api = adminApi(Astro);
-const [{ data: albums = [] }, { data: defaults }] = await Promise.all([
+const [{ data: albums = [] }, { data: shared = [] }, { data: defaults }] = await Promise.all([
   api.GET('/api/v1/admin/albums'),
+  api.GET('/api/v1/shared-albums'),
   api.GET('/api/v1/uploads/defaults'),
 ]);
 const paths = albumPaths(albums);
 // Newest first, as in the album list: usually the event just photographed.
-const choices = albums
-  .filter((a) => a.can_edit)
+// Then albums shared with the user as editor.
+const own = new Set(albums.map((a) => a.id));
+const choices = [...albums, ...shared.filter((a) => !own.has(a.id))]
+  .filter((a) => a.can_manage_media)
   .map((a) => ({ id: a.id, label: paths.get(a.id) ?? a.title, timeZone: a.time_zone ?? null }));
 const requested = Astro.url.searchParams.get('album') ?? undefined;
 const album = choices.some((c) => c.id === requested) ? requested : undefined;

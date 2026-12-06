@@ -9,6 +9,8 @@ const KINDS = [
   'process_avatar',
   'process_branding',
   'send_email',
+  'regenerate_media',
+  'build_archive',
 ];
 
 /** A job kind in words, or its key when there is no translation. */

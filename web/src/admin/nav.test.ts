@@ -6,10 +6,11 @@ const hrefs = (role: Parameters<typeof navFor>[0]) => navFor(role).map((item) =>
 
 describe('settings navigation', () => {
   it('shows each role only what it may use', () => {
-    expect(hrefs('viewer')).toEqual(['/settings/profile']);
+    expect(hrefs('viewer')).toEqual(['/settings/profile', '/settings/shared']);
     expect(hrefs('editor')).toEqual([
       '/settings/profile',
       '/settings/albums',
+      '/settings/shared',
       '/settings/upload',
       '/settings/trash',
     ]);

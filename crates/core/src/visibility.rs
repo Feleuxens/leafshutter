@@ -313,9 +313,11 @@ pub fn searchable<K, U: PartialEq>(album: &AlbumAccess<'_, K, U>, viewer: &Viewe
 ///
 /// For public and unlisted albums the media key in the URL is the secret:
 /// whoever has the URL may load the file, and nobody can list or guess keys.
-/// Private albums need a signed-in user with access. Items in the trash
-/// return nothing to anyone. Albums with a password serve their files only to
-/// their owner and admins until password unlocking exists.
+/// Private albums need a signed-in user with access: users they are shared
+/// with load their files without the password, as they open the album
+/// without it. Items in the trash return nothing to anyone. Other albums
+/// with a password serve their files only to their owner and admins until
+/// password unlocking exists.
 pub fn can_load_media<U: PartialEq>(
     effective: Visibility,
     locked: bool,
@@ -332,12 +334,9 @@ pub fn can_load_media<U: PartialEq>(
     {
         return true;
     }
-    if locked {
-        return false;
-    }
     match effective {
-        Visibility::Public | Visibility::Unlisted => true,
         Visibility::Private => matches!(viewer, Viewer::User { .. }) && shared_with_viewer,
+        Visibility::Public | Visibility::Unlisted => !locked,
     }
 }
 

@@ -133,7 +133,8 @@ pub struct Photo {
         (status = OK, body = Photo),
         (status = NOT_FOUND, body = ErrorBody),
         (status = UNAUTHORIZED, body = ErrorBody, description = "The album needs a password"),
-    )
+    ),
+    security((), ("session" = []), ("token" = ["albums:read"]))
 )]
 pub async fn get_photo(
     State(state): State<AppState>,
@@ -155,7 +156,7 @@ pub async fn get_photo(
            WHERE m.album_id = $1 AND ($2 OR m.processed_at IS NOT NULL)
            ORDER BY o.position"#,
         album.row.id,
-        album.can_edit,
+        album.can_manage_media,
     )
     .fetch_all(&state.db)
     .await?
@@ -302,7 +303,8 @@ pub struct DownloadState {
         (status = NOT_FOUND, body = ErrorBody, description = "No such photo, or the album doesn't offer this download"),
         (status = FORBIDDEN, body = ErrorBody, description = "The bot check comes first"),
         (status = TOO_MANY_REQUESTS, body = ErrorBody),
-    )
+    ),
+    security((), ("session" = []), ("token" = ["albums:read"]))
 )]
 pub async fn request_download(
     State(state): State<AppState>,

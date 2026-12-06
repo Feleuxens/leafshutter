@@ -26,6 +26,11 @@ use uuid::Uuid;
 
 /// The albums whose content a viewer's search covers.
 pub async fn scope(db: &PgPool, viewer: &Viewer<Uuid>) -> sqlx::Result<Vec<Uuid>> {
+    // Private albums shared with the viewer, directly or through a parent.
+    let shared = match viewer {
+        Viewer::User { id, admin: false } => crate::shares::all_for_user(db, *id).await?,
+        _ => std::collections::HashMap::new(),
+    };
     let rows = sqlx::query!(
         "SELECT id, owner_id, effective_visibility, effective_locked FROM albums
          WHERE NOT effective_trashed"
@@ -47,8 +52,7 @@ pub async fn scope(db: &PgPool, viewer: &Viewer<Uuid>) -> sqlx::Result<Vec<Uuid>
             let access = AlbumAccess {
                 effective: &effective,
                 owner: r.owner_id,
-                // Sharing albums with users comes with #28.
-                shared_with_viewer: false,
+                shared_with_viewer: shared.contains_key(&r.id),
             };
             searchable(&access, viewer)
         })

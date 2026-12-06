@@ -48,9 +48,41 @@ Each album is **public**, **unlisted** or **private**:
 - **Tags** follow the metadata policy too: camera and lens tags appear on a
   photo, on tag pages and in search only where the album shows the camera or
   the lens, and nowhere while automatic tags are turned off.
+- **Sharing.** The owner of a private album (or an admin) shares it with
+  other users, as viewer or editor (the album's settings, card
+  **Sharing**). A share covers the album's child albums too, unless a child
+  is shared with the same user itself: the nearest share on the album path
+  applies. Shares count only while the album is effectively private; they
+  are kept when it becomes public or unlisted and count again when it is
+  private. Viewers see the album, its photos and videos, without its
+  password. Editors also upload, edit, move and remove photos and videos if
+  their own role is Editor or above, but never change the album's settings,
+  visibility or sharing, and never delete it. Every request checks the
+  shares again, media files and running videos included, so removing a
+  share takes effect at once. Users find albums shared with them under
+  **Settings → Shared with me** and in search.
 - **Profiles** exist only for users with at least one public album. For everyone
   else, `/u/{username}` returns the same 404 as an unknown username, so the
   instance reveals no list of its accounts.
+
+## API tokens
+
+- Users make tokens for scripts and tools under **Settings → Profile**,
+  with a name, scopes (`albums:read`, `albums:write`, `media:upload`) and an
+  optional expiry. A token starts with `lsh_` and carries about 256 random
+  bits; it is shown once, and only its SHA-256 hash is stored.
+- A token acts for its user with the user's current role, limited to its
+  scopes, so it never has more rights than the user and loses them with
+  the user: a lower role, a deactivated account or a revoked token takes
+  effect with the next request.
+- Each route lists the scopes it accepts in the OpenAPI description, and
+  the server enforces exactly that list. Routes that list none (account,
+  tokens, users, settings) refuse tokens. A request with a token is that
+  token's user only, never the user of a cookie sent along.
+- Requests with a token need no CSRF token: browsers never send the
+  `Authorization` header on their own, so another site can't make such a
+  request. They skip the bot check.
+- The user sees when each token was last used and revokes it there.
 
 ## Secrets in URLs
 
@@ -153,6 +185,22 @@ never carries an unlisted album's secret.
 - Web-size videos are the largest rendition up to 1080p, remuxed from its
   segments into one MP4 without metadata.
 - File names are the album's and the photo's title.
+- **Album archives.** Where an album allows downloads, visitors download
+  it as one ZIP file (**Download all**). The archive holds exactly what
+  single downloads give: the web size, or the originals without the fields
+  the album hides; videos at the same choice, unless the album leaves them
+  out (album settings, **Include videos in "Download all"**). Only the
+  album's own photos and videos. Entries are stored unchanged and carry no
+  times. Every request checks the album's rules again, as for its page:
+  visibility, secret link, sharing, bot check and download setting.
+- An archive is built by the worker on request and reused while its
+  content key matches, a hash of everything that decides its content
+  (download setting, metadata policy, titles, each item's version and
+  generation). When the album changes, the old archive is no longer served
+  and the worker deletes it; archives nobody asked for within
+  **Settings → Server → Album archives** (24 hours by default) go too.
+  Archives above the size limit there (4096 MB by default) are refused
+  with a message saying so (`crates/server/src/archives.rs`).
 - Very large photos can be loaded in full resolution in the photo view, only
   in albums that allow full-resolution downloads (anyone who can view the
   file can save it). That file is a derivative like the others.
@@ -241,8 +289,9 @@ default), so thumbnails on the overview, category and tag pages and in search
 work before any check, and so do link previews; signed-in users; and verified
 crawlers on album pages they may index. The check page carries the same
 OpenGraph tags as the page behind it, so messengers show link previews without
-solving the check. An admin can turn the check off; feeds, embeds and API
-tokens will be exempt when they exist.
+solving the check. Requests with an API token skip it too, like signed-in
+users. An admin can turn the check off; feeds and embeds will be exempt when
+they exist.
 
 Requests are limited per client address (`crates/server/src/limits.rs`, in
 memory, per server process): every API request, sign-in, search, downloads
@@ -295,7 +344,7 @@ removal form will be limited when they exist.
 - Video playlists and segments follow the same access rules as images, under
   the video's media key. Access decisions for them are kept in memory for at
   most five seconds, so a stricter album or a renewed key closes running
-  players within that time.
+  players within that time. Decisions that rest on a share are never kept.
 - Derivatives are re-encoded, never copied from the upload.
 
 ## Web security

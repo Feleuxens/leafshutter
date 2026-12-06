@@ -10,6 +10,16 @@
 //!
 //! Seeing an album is decided by [`crate::visibility`]; [`viewer`] turns a
 //! signed-in user into the viewer those rules expect.
+//!
+//! An album's owner (or an admin) can share a private album with other
+//! users, as viewer or editor ([`ShareRole`]). A share covers the album's
+//! child albums too, unless a child is shared with the same user itself:
+//! the nearest share on the album path decides ([`effective_share`]).
+//! Shares count only while the album is effectively private. Shared viewers
+//! see the album; shared editors also upload and edit its photos and
+//! videos, if their own role lets them change anything (editor or above).
+//! Neither changes the album's settings, visibility or sharing, nor deletes
+//! it.
 
 use std::fmt;
 use std::str::FromStr;
@@ -166,13 +176,62 @@ impl AlbumAction {
     pub const ALL: [Self; 3] = [Self::Edit, Self::ManageMedia, Self::Delete];
 }
 
+/// What a user an album is shared with may do there.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum ShareRole {
+    /// Sees the album and its photos.
+    Viewer,
+    /// Also uploads, edits, moves and removes photos and videos.
+    Editor,
+}
+
+impl ShareRole {
+    pub const ALL: [Self; 2] = [Self::Viewer, Self::Editor];
+
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Viewer => "viewer",
+            Self::Editor => "editor",
+        }
+    }
+}
+
+impl FromStr for ShareRole {
+    type Err = String;
+
+    fn from_str(s: &str) -> Result<Self, Self::Err> {
+        Self::ALL
+            .into_iter()
+            .find(|r| r.as_str() == s)
+            .ok_or_else(|| format!("unknown share role {s:?}"))
+    }
+}
+
+/// The share that applies to an album for one user: the nearest one on the
+/// album path. `path` lists the album first, then its ancestors upwards;
+/// `share_of` gives the user's own share of one album, if any.
+pub fn effective_share<K>(
+    path: impl IntoIterator<Item = K>,
+    share_of: impl Fn(&K) -> Option<ShareRole>,
+) -> Option<ShareRole> {
+    path.into_iter().find_map(|album| share_of(&album))
+}
+
 /// What the rules need to know about the album being changed.
 #[derive(Debug, Clone, Copy)]
 pub struct AlbumFacts<'a, K, U> {
     pub effective: &'a Effective<K>,
     pub owner: U,
-    /// Shared with the actor (album sharing, v1).
-    pub shared_with_actor: bool,
+    /// The share that applies to the actor ([`effective_share`]), if any.
+    pub share: Option<ShareRole>,
+}
+
+impl<K, U> AlbumFacts<'_, K, U> {
+    /// The actor's share, while it counts: only in private albums.
+    fn active_share(&self) -> Option<ShareRole> {
+        self.share
+            .filter(|_| self.effective.visibility == Visibility::Private)
+    }
 }
 
 pub fn check_album<K, U>(
@@ -183,7 +242,6 @@ pub fn check_album<K, U>(
 where
     U: PartialEq,
 {
-    let _ = action; // Every album action follows the same rules for now.
     let visible = album.effective.visibility == Visibility::Public;
     let Some(actor) = actor else {
         // Visitors who aren't signed in may learn that a public album
@@ -197,12 +255,19 @@ where
     if actor.role.is_admin() || (actor.role >= Role::Editor && actor.id == album.owner) {
         return Decision::Allow;
     }
+    let share = album.active_share();
+    if action == AlbumAction::ManageMedia
+        && share == Some(ShareRole::Editor)
+        && actor.role >= Role::Editor
+    {
+        return Decision::Allow;
+    }
     // A user who can see the album learns they may not change it; anyone
     // else gets the same answer as for an album that doesn't exist.
     let can_see = match album.effective.visibility {
         Visibility::Public => true,
         Visibility::Unlisted => actor.id == album.owner,
-        Visibility::Private => actor.id == album.owner || album.shared_with_actor,
+        Visibility::Private => actor.id == album.owner || share.is_some(),
     };
     if can_see {
         Decision::Forbidden
@@ -294,8 +359,14 @@ mod tests {
         }
     }
 
-    /// The expected decision, written out case by case from the issue.
-    fn expected(role: Option<Role>, owns: bool, shared: bool, visibility: Visibility) -> Decision {
+    /// The expected decision, written out case by case from the issues.
+    fn expected(
+        role: Option<Role>,
+        owns: bool,
+        share: Option<ShareRole>,
+        visibility: Visibility,
+        action: AlbumAction,
+    ) -> Decision {
         use Decision::*;
         use Visibility::*;
         match (role, owns, visibility) {
@@ -307,9 +378,39 @@ mod tests {
             (Some(Role::Viewer), true, _) => Forbidden,
             (Some(_), false, Public) => Forbidden,
             (Some(_), false, Unlisted) => NotFound,
-            (Some(_), false, Private) if shared => Forbidden,
+            // Shared editors manage photos, if their role lets them change
+            // anything; settings, sharing and deleting stay with the owner.
+            (Some(Role::Editor), false, Private)
+                if share == Some(ShareRole::Editor) && action == AlbumAction::ManageMedia =>
+            {
+                Allow
+            }
+            (Some(_), false, Private) if share.is_some() => Forbidden,
             (Some(_), false, Private) => NotFound,
         }
+    }
+
+    #[test]
+    fn the_nearest_share_on_the_path_applies() {
+        use std::collections::HashMap;
+        // Album 3 inside 2 inside 1.
+        let shares = HashMap::from([(1, ShareRole::Viewer), (3, ShareRole::Editor)]);
+        let share_of = |id: &u32| shares.get(id).copied();
+        assert_eq!(
+            effective_share([3, 2, 1], share_of),
+            Some(ShareRole::Editor)
+        );
+        assert_eq!(effective_share([2, 1], share_of), Some(ShareRole::Viewer));
+        assert_eq!(effective_share([4], share_of), None);
+        assert_eq!(effective_share(Vec::<u32>::new(), share_of), None);
+    }
+
+    #[test]
+    fn share_roles_round_trip() {
+        for role in ShareRole::ALL {
+            assert_eq!(role.as_str().parse::<ShareRole>(), Ok(role));
+        }
+        assert!("owner".parse::<ShareRole>().is_err());
     }
 
     #[test]
@@ -328,26 +429,22 @@ mod tests {
                 Some(Role::Owner),
             ] {
                 for owns in [false, true] {
-                    for shared in [false, true] {
+                    for share in [None, Some(ShareRole::Viewer), Some(ShareRole::Editor)] {
                         let actor = role.map(|role| Actor {
                             id: if owns { ALBUM_OWNER } else { OTHER },
                             role,
                         });
+                        let share = share.filter(|_| role.is_some());
                         let album = AlbumFacts {
                             effective: &effective,
                             owner: ALBUM_OWNER,
-                            shared_with_actor: shared && role.is_some(),
+                            share,
                         };
                         for action in AlbumAction::ALL {
                             assert_eq!(
                                 check_album(actor.as_ref(), action, &album),
-                                expected(
-                                    role,
-                                    owns && role.is_some(),
-                                    shared && role.is_some(),
-                                    visibility
-                                ),
-                                "{role:?} owns={owns} shared={shared} {visibility:?} {action:?}"
+                                expected(role, owns && role.is_some(), share, visibility, action),
+                                "{role:?} owns={owns} share={share:?} {visibility:?} {action:?}"
                             );
                         }
                     }

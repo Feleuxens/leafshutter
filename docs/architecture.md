@@ -145,9 +145,20 @@ soon. Non-public files are sent with `Cache-Control: private`.
   State-changing requests require a CSRF token.
 - Passwords are hashed with Argon2id. Passkeys and TOTP are supported as second
   factors.
-- API tokens are for integrations. Each token has scopes and belongs to a user.
+- API tokens are for integrations: `Authorization: Bearer lsh_…`. Each token
+  belongs to a user and has scopes; only its hash is stored. Every route
+  names the scopes it accepts in its `#[utoipa::path(security(...))]`, and
+  `auth::require_token_scope` enforces that list, read from the generated
+  OpenAPI description, so the two can't drift apart. Token requests need no
+  CSRF token and skip the bot check. See [Use the API from a
+  script](api-tokens.md).
 - Roles: owner, admin, editor (manages own albums), viewer (sees private albums
   shared with them).
+- Private albums are shared with users in `album_shares`, as viewer or
+  editor. The nearest share on the album path applies
+  (`leafshutter_core::permissions::effective_share`); `crate::shares` loads
+  them for every access check, and the HLS cache never keeps a decision that
+  rests on one.
 
 ## Background jobs
 
@@ -211,6 +222,16 @@ Running the processing job again on a processed item, for a new poster moment
 for example, makes its derivatives as a new generation and deletes the old
 files once the new ones are in place, so the item always has an image.
 
+Regeneration (`crates/server/src/regenerate.rs`) builds on that. An admin
+starts a run for a photo, an album with the albums in it, or the whole
+instance (in the settings, or `leafshutter regenerate`); it is a row in
+`regenerations` and one `regenerate_media` job per item, at priority −10
+and one at a time, so new uploads go first. The job is the processing job
+again; it also drops the web-size and JPEG downloads of the old generation
+and, for videos, queues a new encode at the same priority. A run's progress
+is the share of its jobs (found by the run ID in their payload) that are
+gone.
+
 Each worker reads its limits (parallel jobs per kind, time and memory per tool
 run, largest image) at start and every half minute: from an environment
 variable when one is set, otherwise from the settings. It reports what it uses
@@ -220,6 +241,14 @@ changed limit applies without a restart.
 Job kinds include: process image or video, encode video, regenerate derivatives, purge
 media, send email, build album archive, export user data, import from
 Chevereto.
+
+Album archives (`crates/server/src/archives.rs`): a visitor's request
+adds a row to `album_archives` and a `build_archive` job, which makes the
+album's missing downloads like single download requests do and writes them
+into a ZIP without compression. The row is keyed by a hash of the album's
+current content, so a changed album never gets an outdated archive; the
+worker's regular housekeeping deletes outdated and expired archives, and
+purging photos or albums deletes the archives that hold them.
 
 Email goes through the operator's SMTP server, set up under **Settings → Email**. A
 request that sends email (an invite, "Forgot password") only queues an

@@ -3,7 +3,8 @@
 //! tusd receives the bytes; this module decides who may upload what. tusd
 //! calls the hook endpoint with a shared secret in the URL:
 //!
-//! - `pre-create`: checks the session, CSRF token, album and declared size,
+//! - `pre-create`: checks the session and CSRF token (or the API token and
+//!   its scope), album and declared size,
 //!   and chooses the upload ID;
 //! - `pre-finish`: hands the finished file to [`accept`] (see there);
 //! - `post-finish`, `post-terminate`: remove tusd's copy and the record.
@@ -17,7 +18,6 @@ use axum::Json;
 use axum::extract::{Query, State};
 use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
-use axum_extra::extract::CookieJar;
 use leafshutter_core::ids::Secret;
 use leafshutter_core::media_type::Rejection;
 use leafshutter_core::permissions::AlbumAction;
@@ -171,6 +171,7 @@ fn reject_for(error: ApiError) -> Result<HookResponse, anyhow::Error> {
         ApiError::Unauthorized => (401, "unauthorized"),
         ApiError::Csrf => (403, "csrf"),
         ApiError::Forbidden => (403, "forbidden"),
+        ApiError::TokenScope(_) => (403, "insufficient_scope"),
         ApiError::NotFound => (404, "not_found"),
         ApiError::Invalid(_) => (422, "invalid"),
         ApiError::Internal(_) => return Err(anyhow::anyhow!("{error:#}")),
@@ -193,18 +194,29 @@ async fn check_new_upload(
     state: &AppState,
     request: &HookRequest,
 ) -> Result<HookResponse, ApiError> {
-    // The browser's own request headers: its session cookie and CSRF token.
+    // The client's own request headers: a browser's session cookie and
+    // CSRF token, or an integration's API token, which needs the scope
+    // `media:upload` and no CSRF token.
     let headers = request.event.http_request.headers();
-    let jar = CookieJar::from_headers(&headers);
-    let user = crate::auth::session_from_jar(state, &jar)
+    let user = crate::auth::user_from_headers(state, &headers)
         .await?
         .ok_or(ApiError::Unauthorized)?;
-    let token = headers
-        .get(crate::auth::CSRF_HEADER)
-        .and_then(|v| v.to_str().ok())
-        .unwrap_or_default();
-    if !constant_time_eq(token, &user.csrf_token) {
-        return Err(ApiError::Csrf);
+    match &user.token_scopes {
+        Some(scopes) => {
+            let accepted = [leafshutter_core::tokens::Scope::MediaUpload];
+            if !leafshutter_core::tokens::allows(scopes, &accepted) {
+                return Err(ApiError::TokenScope(accepted.to_vec()));
+            }
+        }
+        None => {
+            let token = headers
+                .get(crate::auth::CSRF_HEADER)
+                .and_then(|v| v.to_str().ok())
+                .unwrap_or_default();
+            if !constant_time_eq(token, &user.csrf_token) {
+                return Err(ApiError::Csrf);
+            }
+        }
     }
 
     let upload = &request.event.upload;
@@ -372,4 +384,4 @@ pub mod accept;
 #[cfg(test)]
 mod accept_tests;
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;

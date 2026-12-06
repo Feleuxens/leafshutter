@@ -1,0 +1,28 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT a.id FROM album_shares s JOIN albums a ON a.id = s.album_id\n           WHERE s.user_id = $1 AND a.effective_visibility = 'private' AND NOT a.effective_trashed\n             AND a.owner_id <> $1\n             -- Not inside another album shared with them: that one is listed.\n             AND NOT EXISTS (\n                 WITH RECURSIVE up AS (\n                     SELECT p.id, p.parent_id FROM albums p WHERE p.id = a.parent_id\n                     UNION ALL\n                     SELECT q.id, q.parent_id FROM albums q JOIN up ON q.id = up.parent_id\n                 )\n                 SELECT 1 FROM up JOIN album_shares o ON o.album_id = up.id AND o.user_id = $1\n             )\n           ORDER BY coalesce(a.event_date, a.created_at::date) DESC, a.created_at DESC, a.id",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "albums",
+            "name": "id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "cf2f517d494d691852206a8878fb4781743a4230dac8a893a54d0822ef47cda8"
+}

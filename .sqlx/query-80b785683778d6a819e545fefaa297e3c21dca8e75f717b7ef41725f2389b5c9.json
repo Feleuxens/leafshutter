@@ -1,0 +1,30 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "WITH RECURSIVE covered AS (\n               SELECT album_id AS id, role FROM album_shares WHERE user_id = $1\n               UNION ALL\n               SELECT c.id, covered.role FROM albums c JOIN covered ON c.parent_id = covered.id\n               WHERE NOT EXISTS (SELECT 1 FROM album_shares x\n                                 WHERE x.album_id = c.id AND x.user_id = $1)\n           )\n           SELECT id AS \"id!\", role AS \"role!\" FROM covered",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id!",
+        "type_info": "Uuid",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 1,
+        "name": "role!",
+        "type_info": "Text",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      null,
+      null
+    ]
+  },
+  "hash": "80b785683778d6a819e545fefaa297e3c21dca8e75f717b7ef41725f2389b5c9"
+}

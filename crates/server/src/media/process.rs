@@ -241,7 +241,10 @@ async fn next_generation(
     Ok(if exists { generation + 1 } else { generation })
 }
 
-/// Deletes the derivatives of earlier generations, files first.
+/// Deletes the derivatives of earlier generations, files first, and the
+/// downloads made from them (web size and full-size JPEG, which carry the
+/// copyright as it was), so they are made again on request. Downloads of
+/// the original don't depend on derivatives and stay.
 async fn delete_older_derivatives(
     ctx: &JobContext,
     storage: &Storage,
@@ -250,7 +253,8 @@ async fn delete_older_derivatives(
 ) -> anyhow::Result<()> {
     let old = sqlx::query!(
         "SELECT id, storage_path FROM media_files
-         WHERE item_id = $1 AND role = 'derivative' AND generation < $2",
+         WHERE item_id = $1 AND generation < $2
+           AND (role = 'derivative' OR (role = 'download' AND size IN ('web', 'jpeg')))",
         item_id,
         generation,
     )

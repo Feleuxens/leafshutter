@@ -25,7 +25,7 @@ const BASE62: &[u8; 62] = b"0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnop
 /// discarded, so every character is equally likely.
 const UNBIASED_LIMIT: u8 = 62 * 4;
 
-fn random_base62<const N: usize>(rng: &mut impl CryptoRng) -> [u8; N] {
+pub(crate) fn random_base62<const N: usize>(rng: &mut impl CryptoRng) -> [u8; N] {
     let mut out = [0u8; N];
     let mut filled = 0;
     let mut buffer = [0u8; 32];

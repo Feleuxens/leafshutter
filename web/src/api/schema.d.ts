@@ -479,6 +479,29 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/regenerations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Recent regeneration runs, newest first. */
+        get: operations["list_regenerations"];
+        put?: never;
+        /**
+         * Makes the derivatives of photos and videos again from their originals,
+         *     as background jobs at low priority: after sizes, quality or copyright
+         *     changed, or to repair lost files. Photos keep showing their current
+         *     files until the new ones exist.
+         */
+        post: operations["start_regeneration"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/server": {
         parameters: {
             query?: never;
@@ -786,6 +809,52 @@ export interface paths {
         patch: operations["update_album"];
         trace?: never;
     };
+    "/api/v1/albums/{id}/archive": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The album's archive for its current content, without asking for one.
+         *     404 when the album doesn't allow downloads.
+         */
+        get: operations["archive_status"];
+        put?: never;
+        /**
+         * Asks for the album's archive: the one there is, or a new one the worker
+         *     builds. It holds what single downloads give: the allowed size, with the
+         *     metadata the album hides removed. 404 when the album doesn't allow
+         *     downloads.
+         */
+        post: operations["request_archive"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/albums/{id}/archive/download": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Downloads the album's archive, as an attachment named after the album.
+         *     404 unless an archive of its current content is ready.
+         */
+        get: operations["download_archive"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/albums/{id}/link": {
         parameters: {
             query?: never;
@@ -925,6 +994,50 @@ export interface paths {
          */
         post: operations["restore_album"];
         delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/albums/{id}/shares": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Who an album is shared with. For those who may change the album. */
+        get: operations["list_shares"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/albums/{id}/shares/{username}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Shares a private album with a user, or changes their role. The share
+         *     covers the album's child albums too, unless one is shared with the same
+         *     user itself. Viewers see the album; editors also upload and edit its
+         *     photos and videos, but never change its settings, visibility or sharing,
+         *     or delete it.
+         */
+        put: operations["set_share"];
+        post?: never;
+        /**
+         * Stops sharing an album with a user. Takes effect with their next
+         *     request, media files and running videos included.
+         */
+        delete: operations["remove_share"];
         options?: never;
         head?: never;
         patch?: never;
@@ -1089,6 +1202,44 @@ export interface paths {
         /** Ends the current session. */
         post: operations["sign_out"];
         delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/auth/tokens": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The signed-in user's API tokens, newest first. */
+        get: operations["list_tokens"];
+        put?: never;
+        /**
+         * Makes an API token for the signed-in user. It acts for them, with their
+         *     role at the time of each request, limited to its scopes.
+         */
+        post: operations["create_token"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/auth/tokens/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Revokes one of the signed-in user's tokens. It stops working at once. */
+        delete: operations["revoke_token"];
         options?: never;
         head?: never;
         patch?: never;
@@ -1382,6 +1533,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/shared-albums": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Private albums shared with the signed-in user, newest event first.
+         *     Albums inside them appear in their parent.
+         */
+        get: operations["shared_with_me"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/site": {
         parameters: {
             query?: never;
@@ -1525,8 +1696,18 @@ export interface components {
         };
         /** @description An album as visitors and the admin area see it. */
         Album: {
-            /** @description The signed-in user may change this album. */
+            /** @description Whether the album's archive includes its videos. */
+            archive_videos: boolean;
+            /**
+             * @description The signed-in user may change this album: its settings, visibility,
+             *     sharing, photos and videos.
+             */
             can_edit: boolean;
+            /**
+             * @description The signed-in user may upload and edit photos and videos: those who
+             *     may change the album, and users it is shared with as editors.
+             */
+            can_manage_media: boolean;
             /** @description Short ID of the cover photo: the chosen one, or the first in sort order. */
             cover?: string | null;
             cover_image?: components["schemas"]["Image"] | null;
@@ -1562,6 +1743,7 @@ export interface components {
              *     default. Only for those who may change the album.
              */
             search_engines?: boolean | null;
+            shared_as?: components["schemas"]["ShareRoleName"] | null;
             /** @description Used in page URLs: `/a/{slug}`. */
             slug: string;
             sort_order: components["schemas"]["SortOrder"];
@@ -1576,6 +1758,8 @@ export interface components {
         };
         /** @description Fields to change; missing fields stay as they are. */
         AlbumChanges: {
+            /** @description Whether the album's archive includes its videos. */
+            archive_videos?: boolean | null;
             /** @description Short ID of a photo in this album, or null for the first in sort order. */
             cover?: string | null;
             /**
@@ -1687,6 +1871,72 @@ export interface components {
             /** @description The album's own choice; null: the same as `inherited`. */
             own?: components["schemas"]["MetadataFieldName"][] | null;
         };
+        /** @description Who an album is shared with. */
+        AlbumShares: {
+            /**
+             * @description The album is effectively private, so its shares count. Public and
+             *     unlisted albums keep their shares, which count again once the album
+             *     is private.
+             */
+            active: boolean;
+            /**
+             * @description Users the album itself is shared with. Shares of a parent album
+             *     cover it too, unless it is shared with the same user itself.
+             */
+            shares: components["schemas"]["Share"][];
+        };
+        /**
+         * @description One of the user's tokens. The token itself is shown only once, when it
+         *     is made.
+         */
+        ApiToken: {
+            /** Format: date-time */
+            created_at: string;
+            /** @description It has expired and no longer works. */
+            expired: boolean;
+            /**
+             * Format: date-time
+             * @description Null: it doesn't expire.
+             */
+            expires_at?: string | null;
+            /** @description The token's start, such as `lsh_Ab3x`, to tell tokens apart. */
+            hint: string;
+            /** Format: uuid */
+            id: string;
+            /**
+             * Format: date-time
+             * @description Null: never used.
+             */
+            last_used_at?: string | null;
+            name: string;
+            scopes: components["schemas"]["TokenScope"][];
+        };
+        /**
+         * @description Where an album's archive stands.
+         * @enum {string}
+         */
+        ArchiveState: "none" | "building" | "ready" | "failed";
+        /** @description An album's archive. */
+        ArchiveStatus: {
+            /**
+             * Format: int64
+             * @description Its size, once it is ready.
+             */
+            bytes?: number | null;
+            /** @description Where to download it, once it is ready. */
+            download?: string | null;
+            /**
+             * Format: int32
+             * @description Photos and videos in it.
+             */
+            items: number;
+            /**
+             * Format: float
+             * @description 0 to 1.
+             */
+            progress: number;
+            state: components["schemas"]["ArchiveState"];
+        };
         BrandingAsset: {
             /** @description Why processing failed. */
             error?: string | null;
@@ -1771,6 +2021,11 @@ export interface components {
             creator?: string | null;
             notice?: string | null;
             usage_terms?: string | null;
+        };
+        /** @description A new token, with the token itself. It is shown only this once. */
+        CreatedApiToken: components["schemas"]["ApiToken"] & {
+            /** @description Send it as `Authorization: Bearer <token>`. */
+            token: string;
         };
         /** @description An ancestor in the breadcrumb trail. */
         Crumb: {
@@ -2247,6 +2502,18 @@ export interface components {
             title: string;
             visibility?: components["schemas"]["VisibilityLevel"] | null;
         };
+        /** @description A token to make. */
+        NewApiToken: {
+            /**
+             * Format: date-time
+             * @description When it stops working; null: never.
+             */
+            expires_at?: string | null;
+            /** @description What it is for, such as "Upload script on the laptop". */
+            name: string;
+            /** @description At least one. */
+            scopes: components["schemas"]["TokenScope"][];
+        };
         NewCategory: {
             descriptions?: {
                 [key: string]: string;
@@ -2493,6 +2760,41 @@ export interface components {
             /** @description The target user's current username. */
             username?: string | null;
         };
+        /** @description A regeneration run and how far it is. */
+        Regeneration: {
+            /** @description The album's short ID and title, for `album`. */
+            album?: string | null;
+            album_title?: string | null;
+            /**
+             * Format: int64
+             * @description Done so far.
+             */
+            done: number;
+            /**
+             * Format: int64
+             * @description Failed for good; their jobs are listed under failed jobs.
+             */
+            failed: number;
+            /** @description Nothing waits any more. */
+            finished: boolean;
+            /** Format: uuid */
+            id: string;
+            /** @description The photo's short ID, for `photo`. */
+            photo?: string | null;
+            scope: components["schemas"]["RegenerationScope"];
+            /** Format: date-time */
+            started_at: string;
+            /**
+             * Format: int32
+             * @description Photos and videos queued.
+             */
+            total: number;
+        };
+        /**
+         * @description What a run covers.
+         * @enum {string}
+         */
+        RegenerationScope: "instance" | "album" | "photo";
         /**
          * @description A group of fields that can be removed from originals for good.
          * @enum {string}
@@ -2587,6 +2889,10 @@ export interface components {
             site_language: string;
             user?: components["schemas"]["UserInfo"] | null;
         };
+        /** @description The role to share an album with. */
+        SetShare: {
+            role: components["schemas"]["ShareRoleName"];
+        };
         SetVisibility: {
             visibility: components["schemas"]["VisibilityLevel"];
         };
@@ -2608,6 +2914,20 @@ export interface components {
         SettingValue: {
             value: Record<string, never>;
         };
+        /** @description One user an album is shared with. */
+        Share: {
+            /** Format: date-time */
+            created_at: string;
+            /** @description Their display name. */
+            name: string;
+            role: components["schemas"]["ShareRoleName"];
+            username: string;
+        };
+        /**
+         * @description What a user an album is shared with may do there.
+         * @enum {string}
+         */
+        ShareRoleName: "viewer" | "editor";
         SignIn: {
             /** @description Username or email address. */
             login: string;
@@ -2699,6 +3019,12 @@ export interface components {
          * @enum {string}
          */
         SortOrder: "capture_asc" | "capture_desc" | "manual";
+        /** @description A run to start. */
+        StartRegeneration: {
+            /** @description The album's or photo's short ID; not for `instance`. */
+            id?: string | null;
+            scope: components["schemas"]["RegenerationScope"];
+        };
         /** @description A tag on a photo. */
         Tag: {
             kind: components["schemas"]["TagKindName"];
@@ -2742,6 +3068,11 @@ export interface components {
             heading: string;
             text: string;
         };
+        /**
+         * @description What a token may be used for.
+         * @enum {string}
+         */
+        TokenScope: "albums:read" | "albums:write" | "media:upload";
         TrashBatch: {
             items: components["schemas"]["TrashItem"][];
         };
@@ -4156,6 +4487,91 @@ export interface operations {
             };
         };
     };
+    list_regenerations: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Regeneration"][];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    start_regeneration: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-CSRF-Token": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StartRegeneration"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Regeneration"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description No such album or photo */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
     server_info: {
         parameters: {
             query?: never;
@@ -4918,6 +5334,113 @@ export interface operations {
             };
         };
     };
+    archive_status: {
+        parameters: {
+            query?: {
+                /** @description The secret from an unlisted link. */
+                secret?: string | null;
+            };
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ArchiveStatus"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    request_archive: {
+        parameters: {
+            query?: {
+                /** @description The secret from an unlisted link. */
+                secret?: string | null;
+            };
+            header: {
+                "X-CSRF-Token": string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ArchiveStatus"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description `archive_too_large` (with `limit` in MB) or `archive_empty` */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    download_archive: {
+        parameters: {
+            query?: {
+                /** @description The secret from an unlisted link. */
+                secret?: string | null;
+            };
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/zip": number[];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
     renew_link: {
         parameters: {
             query?: never;
@@ -5256,6 +5779,135 @@ export interface operations {
             };
         };
     };
+    list_shares: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AlbumShares"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    set_share: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-CSRF-Token": string;
+            };
+            path: {
+                id: string;
+                username: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SetShare"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AlbumShares"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description `share_not_private`, `share_unknown_user`, `share_own_album` or `share_viewer_role` */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    remove_share: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-CSRF-Token": string;
+            };
+            path: {
+                id: string;
+                username: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description No such album or share */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
     set_visibility: {
         parameters: {
             query?: never;
@@ -5557,6 +6209,111 @@ export interface operations {
                 content?: never;
             };
             401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    list_tokens: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiToken"][];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    create_token: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-CSRF-Token": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NewApiToken"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CreatedApiToken"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    revoke_token: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-CSRF-Token": string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -6289,6 +7046,33 @@ export interface operations {
                 };
             };
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    shared_with_me: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Album"][];
+                };
+            };
+            401: {
                 headers: {
                     [name: string]: unknown;
                 };

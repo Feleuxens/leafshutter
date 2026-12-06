@@ -428,6 +428,23 @@ pub const AUTOMATIC_TAGS: Setting<bool> = Setting {
 };
 
 /// The bot check in front of album pages, photo pages and media (#93).
+/// The largest album archive (#57) the worker builds, in megabytes.
+/// Visitors asking for a larger one get a message saying so.
+pub const ARCHIVE_MAX_MEGABYTES: Setting<u32> = Setting {
+    key: "downloads.archive_max_mb",
+    description: "Largest album archive visitors can download, in megabytes",
+    default: || 4096,
+    check: |&v| whole_number_between(10, 1_000_000, v),
+};
+
+/// Hours an album archive is kept after it was last asked for.
+pub const ARCHIVE_EXPIRY_HOURS: Setting<u32> = Setting {
+    key: "downloads.archive_expiry_hours",
+    description: "Hours an album archive is kept after its last download",
+    default: || 24,
+    check: |&v| whole_number_between(1, 720, v),
+};
+
 pub const BOT_CHECK: Setting<bool> = Setting {
     key: "bot_check.enabled",
     description: "Ask browsers for a short proof of work before album pages and larger media (true or false)",
@@ -880,6 +897,8 @@ pub static ALL: &[&dyn Definition] = &[
     &MAX_MEGAPIXELS,
     &SITE_TIME_ZONE,
     &TRASH_RETENTION_DAYS,
+    &ARCHIVE_MAX_MEGABYTES,
+    &ARCHIVE_EXPIRY_HOURS,
     &SESSION_IDLE_MINUTES,
     &SESSION_LIFETIME_DAYS,
     &MAX_IMAGE_MEGABYTES,

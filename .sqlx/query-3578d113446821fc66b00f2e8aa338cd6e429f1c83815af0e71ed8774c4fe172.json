@@ -1,0 +1,29 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "WITH RECURSIVE up AS (\n               SELECT id, parent_id, 0 AS depth FROM albums WHERE id = $2\n               UNION ALL\n               SELECT a.id, a.parent_id, up.depth + 1 FROM albums a JOIN up ON a.id = up.parent_id\n           )\n           SELECT s.role FROM up JOIN album_shares s ON s.album_id = up.id AND s.user_id = $1\n           ORDER BY up.depth LIMIT 1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "role",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "album_shares",
+            "name": "role"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "3578d113446821fc66b00f2e8aa338cd6e429f1c83815af0e71ed8774c4fe172"
+}

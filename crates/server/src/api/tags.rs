@@ -100,7 +100,8 @@ async fn visible_items(
     path = "/api/v1/tags/{slug}",
     tag = "tags",
     params(("slug" = String, Path)),
-    responses((status = OK, body = PublicTag), (status = NOT_FOUND, body = ErrorBody))
+    responses((status = OK, body = PublicTag), (status = NOT_FOUND, body = ErrorBody)),
+    security((), ("session" = []), ("token" = ["albums:read"]))
 )]
 pub async fn get_tag(
     State(state): State<AppState>,
@@ -130,7 +131,8 @@ pub async fn get_tag(
     responses(
         (status = OK, body = Vec<ListedPhoto>, headers(("x-total-count" = i64, description = "All photos with the tag visitors see"))),
         (status = NOT_FOUND, body = ErrorBody),
-    )
+    ),
+    security((), ("session" = []), ("token" = ["albums:read"]))
 )]
 pub async fn list_tag_media(
     State(state): State<AppState>,

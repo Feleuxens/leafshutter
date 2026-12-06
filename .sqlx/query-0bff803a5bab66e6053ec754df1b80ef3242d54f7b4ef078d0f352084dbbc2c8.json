@@ -1,0 +1,17 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO album_shares (album_id, user_id, role, created_by) VALUES ($1, $2, $3, $4)\n         ON CONFLICT (album_id, user_id) DO UPDATE SET role = EXCLUDED.role",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Text",
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "0bff803a5bab66e6053ec754df1b80ef3242d54f7b4ef078d0f352084dbbc2c8"
+}

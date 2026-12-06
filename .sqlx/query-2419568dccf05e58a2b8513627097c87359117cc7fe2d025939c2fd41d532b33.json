@@ -1,0 +1,17 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO jobs (id, kind, payload, priority)\n         SELECT j, $3, p, $4 FROM unnest($1::uuid[], $2::jsonb[]) AS x(j, p)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "UuidArray",
+        "JsonbArray",
+        "Text",
+        "Int2"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "2419568dccf05e58a2b8513627097c87359117cc7fe2d025939c2fd41d532b33"
+}

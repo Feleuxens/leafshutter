@@ -38,21 +38,21 @@ fn file_names_are_readable_and_safe() {
     );
 }
 
-fn tag(path: &Path, tags: &[&str]) {
+pub(crate) fn tag(path: &Path, tags: &[&str]) {
     let mut args = vec!["-overwrite_original", "-q"];
     args.extend_from_slice(tags);
     args.push(path.to_str().unwrap());
     testing::exiftool(&args);
 }
 
-fn tags_of(path: &Path) -> Value {
+pub(crate) fn tags_of(path: &Path) -> Value {
     let out = testing::exiftool(&["-json", "-G1", "-a", "-n", path.to_str().unwrap()]);
     let mut list: Vec<Value> = serde_json::from_str(&out).unwrap();
     list.remove(0)
 }
 
 /// An uploaded and processed photo or video; returns its ID and short ID.
-async fn uploaded(f: &Fixture, album: &str, file: &Path) -> (Uuid, String) {
+pub(crate) async fn uploaded(f: &Fixture, album: &str, file: &Path) -> (Uuid, String) {
     let format = match file
         .extension()
         .unwrap()
@@ -105,7 +105,7 @@ async fn uploaded(f: &Fixture, album: &str, file: &Path) -> (Uuid, String) {
     (id, short)
 }
 
-async fn set_downloads(anna: &mut User, album: &str, setting: &str) {
+pub(crate) async fn set_downloads(anna: &mut User, album: &str, setting: &str) {
     let reply = anna
         .call(
             Method::PATCH,
@@ -164,7 +164,7 @@ async fn fetch(f: &Fixture, url: &str, dir: &Path, name: &str) -> (Value, PathBu
     (headers, path)
 }
 
-const PRIVATE: &[&str] = &[
+pub(crate) const PRIVATE: &[&str] = &[
     "-GPSLatitude=50.9375",
     "-GPSLatitudeRef=N",
     "-SerialNumber=SERIAL-123",

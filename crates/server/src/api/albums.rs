@@ -5,7 +5,8 @@ use axum::extract::{Path, Query, State};
 use axum::http::StatusCode;
 use leafshutter_core::ids::{Secret, ShortId};
 use leafshutter_core::permissions::{
-    AlbumAction, AlbumFacts, Decision, InstanceAction, check_album, viewer,
+    AlbumAction, AlbumFacts, Decision, InstanceAction, ShareRole, check_album, effective_share,
+    viewer,
 };
 use leafshutter_core::visibility::{
     AlbumAccess, ChildAlbum, Effective, OpenDecision, OpenRequest, Visibility, can_open,
@@ -76,7 +77,7 @@ impl DownloadSetting {
         }
     }
 
-    fn parse(value: &str) -> Self {
+    pub(crate) fn parse(value: &str) -> Self {
         match value {
             "web" => Self::Web,
             "full" => Self::Full,
@@ -117,6 +118,34 @@ impl From<VisibilityLevel> for Visibility {
     }
 }
 
+/// What a user an album is shared with may do there.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "lowercase")]
+pub enum ShareRoleName {
+    /// Sees the album, its photos and videos.
+    Viewer,
+    /// Also uploads, edits, moves and removes photos and videos.
+    Editor,
+}
+
+impl From<ShareRole> for ShareRoleName {
+    fn from(role: ShareRole) -> Self {
+        match role {
+            ShareRole::Viewer => Self::Viewer,
+            ShareRole::Editor => Self::Editor,
+        }
+    }
+}
+
+impl From<ShareRoleName> for ShareRole {
+    fn from(role: ShareRoleName) -> Self {
+        match role {
+            ShareRoleName::Viewer => Self::Viewer,
+            ShareRoleName::Editor => Self::Editor,
+        }
+    }
+}
+
 /// An album as visitors and the admin area see it.
 #[derive(Debug, Serialize, ToSchema)]
 pub struct Album {
@@ -149,8 +178,15 @@ pub struct Album {
     pub cover_image: Option<crate::media::images::Image>,
     /// Short ID of the parent album; null at the top level.
     pub parent: Option<String>,
-    /// The signed-in user may change this album.
+    /// The signed-in user may change this album: its settings, visibility,
+    /// sharing, photos and videos.
     pub can_edit: bool,
+    /// The signed-in user may upload and edit photos and videos: those who
+    /// may change the album, and users it is shared with as editors.
+    pub can_manage_media: bool,
+    /// How the album is shared with the signed-in user, when it is shared
+    /// with them (directly or through an album it is in).
+    pub shared_as: Option<ShareRoleName>,
     /// The album's own level, before its ancestors are taken into account.
     /// Only for those who may change the album.
     pub visibility: Option<VisibilityLevel>,
@@ -166,6 +202,8 @@ pub struct Album {
     pub search_engines: Option<bool>,
     /// What visitors may download.
     pub downloads: DownloadSetting,
+    /// Whether the album's archive includes its videos.
+    pub archive_videos: bool,
     #[serde(with = "time::serde::rfc3339")]
     pub created_at: OffsetDateTime,
     #[serde(with = "time::serde::rfc3339")]
@@ -219,11 +257,14 @@ pub(super) fn album_response(
         cover_image: stats.cover_image,
         parent: row.parent_short_id.clone(),
         can_edit,
+        can_manage_media: can_edit,
+        shared_as: None,
         visibility: can_edit.then(|| albums::parse_visibility(&row.visibility).into()),
         effective: can_edit.then(|| albums::parse_visibility(&row.effective_visibility).into()),
         default_category: row.default_category.clone(),
         search_engines: row.search_engines.filter(|_| can_edit),
         downloads: DownloadSetting::parse(&row.downloads),
+        archive_videos: row.archive_videos,
         metadata: can_edit.then(|| AlbumMetadata {
             own: row
                 .metadata_shown
@@ -242,14 +283,38 @@ pub(crate) struct Opened {
     pub path: Vec<PathRow>,
     pub effective: Effective<Uuid>,
     pub can_edit: bool,
+    /// May upload and edit photos and videos: those who may edit the album,
+    /// and users it is shared with as editors.
+    pub can_manage_media: bool,
+    /// The share that applies to the signed-in user, if any.
+    pub share: Option<ShareRole>,
 }
 
-fn facts<'a>(row: &AlbumRow, effective: &'a Effective<Uuid>) -> AlbumFacts<'a, Uuid, Uuid> {
+pub(crate) fn facts<'a>(
+    row: &AlbumRow,
+    effective: &'a Effective<Uuid>,
+    share: Option<ShareRole>,
+) -> AlbumFacts<'a, Uuid, Uuid> {
     AlbumFacts {
         effective,
         owner: row.owner_id,
-        shared_with_actor: false,
+        share,
     }
+}
+
+/// The share that applies to the user on `path` (the album first). Admins
+/// and the album's owner need none, so it costs no query for them.
+async fn share_on_path(
+    state: &AppState,
+    user: Option<&SessionUser>,
+    path: &[PathRow],
+) -> Result<Option<ShareRole>, ApiError> {
+    let Some(user) = user else { return Ok(None) };
+    if user.actor()?.role.is_admin() || path.first().is_some_and(|a| a.owner_id == user.user_id) {
+        return Ok(None);
+    }
+    let ids: Vec<Uuid> = path.iter().map(|p| p.id).collect();
+    Ok(crate::shares::on_path(&state.db, user.user_id, &ids).await?)
 }
 
 async fn load(
@@ -280,12 +345,13 @@ pub(super) async fn open_album(
 ) -> Result<Opened, ApiError> {
     let (row, path, effective) = load(state, short_id).await?;
     let actor = user.map(SessionUser::actor).transpose()?;
+    let share = share_on_path(state, user, &path).await?;
     let presented = secret.and_then(|s| Secret::parse(s).ok());
     let required = albums::required_secret(&path, &effective);
     let access = AlbumAccess {
         effective: &effective,
         owner: row.owner_id,
-        shared_with_viewer: false,
+        shared_with_viewer: share.is_some(),
     };
     let request = OpenRequest {
         presented_secret: presented.as_ref(),
@@ -297,13 +363,17 @@ pub(super) async fn open_album(
         OpenDecision::NeedsPassword(_) => return Err(ApiError::PasswordRequired),
         OpenDecision::NotFound => return Err(ApiError::NotFound),
     }
-    let can_edit =
-        check_album(actor.as_ref(), AlbumAction::Edit, &facts(&row, &effective)) == Decision::Allow;
+    let facts = facts(&row, &effective, share);
+    let can_edit = check_album(actor.as_ref(), AlbumAction::Edit, &facts) == Decision::Allow;
+    let can_manage_media =
+        check_album(actor.as_ref(), AlbumAction::ManageMedia, &facts) == Decision::Allow;
     Ok(Opened {
         row,
         path,
         effective,
         can_edit,
+        can_manage_media,
+        share,
     })
 }
 
@@ -374,12 +444,17 @@ pub(crate) async fn album_for(
 ) -> Result<Opened, ApiError> {
     let (row, path, effective) = load(state, short_id).await?;
     let actor = user.actor()?;
-    match check_album(Some(&actor), action, &facts(&row, &effective)) {
+    let share = share_on_path(state, Some(user), &path).await?;
+    let facts = facts(&row, &effective, share);
+    match check_album(Some(&actor), action, &facts) {
         Decision::Allow => Ok(Opened {
+            can_edit: check_album(Some(&actor), AlbumAction::Edit, &facts) == Decision::Allow,
+            can_manage_media: check_album(Some(&actor), AlbumAction::ManageMedia, &facts)
+                == Decision::Allow,
             row,
             path,
             effective,
-            can_edit: true,
+            share,
         }),
         denied => Err(denied.into()),
     }
@@ -478,7 +553,8 @@ pub struct NewAlbum {
         (status = CREATED, body = Album),
         (status = UNPROCESSABLE_ENTITY, body = ErrorBody),
         (status = FORBIDDEN, body = ErrorBody),
-    )
+    ),
+    security(("session" = []), ("token" = ["albums:write"]))
 )]
 pub async fn create_album(
     State(state): State<AppState>,
@@ -578,7 +654,8 @@ impl PageQuery {
         (status = OK, body = AlbumDetail),
         (status = NOT_FOUND, body = ErrorBody),
         (status = UNAUTHORIZED, body = ErrorBody, description = "The album needs a password"),
-    )
+    ),
+    security((), ("session" = []), ("token" = ["albums:read"]))
 )]
 pub async fn get_album(
     State(state): State<AppState>,
@@ -595,18 +672,38 @@ pub async fn get_album(
     let viewer = viewer(actor.as_ref());
     let presented = secret.and_then(|s| Secret::parse(s).ok());
 
+    // The user's own shares on the path and among the children, so each
+    // album's share follows from its own path.
+    let children = albums::children(&state.db, opened.row.id).await?;
+    let own_shares = match &user {
+        Some(u) if !actor.as_ref().is_some_and(|a| a.role.is_admin()) => {
+            let ids: Vec<Uuid> = opened
+                .path
+                .iter()
+                .map(|p| p.id)
+                .chain(children.iter().map(|c| c.id))
+                .collect();
+            crate::shares::own(&state.db, u.user_id, &ids).await?
+        }
+        _ => std::collections::HashMap::new(),
+    };
+    let share_from = |path: &[PathRow]| {
+        effective_share(path.iter().map(|p| p.id), |id| own_shares.get(id).copied())
+    };
+
     // Ancestors the visitor may see, from the top down.
     let effective = albums::effective_on_path(&opened.path);
     let breadcrumbs = opened.path[1..]
         .iter()
+        .enumerate()
         .rev()
-        .filter(|ancestor| {
+        .filter(|(i, ancestor)| {
             let e = &effective[&ancestor.id];
             let required = albums::required_secret(&opened.path, e);
             let access = AlbumAccess {
                 effective: e,
                 owner: ancestor.owner_id,
-                shared_with_viewer: false,
+                shared_with_viewer: share_from(&opened.path[i + 1..]).is_some(),
             };
             let request = OpenRequest {
                 presented_secret: presented.as_ref(),
@@ -615,7 +712,7 @@ pub async fn get_album(
             };
             can_open(&access, &viewer, &request) != OpenDecision::NotFound
         })
-        .map(|a| Crumb {
+        .map(|(_, a)| Crumb {
             id: a.short_id.clone(),
             slug: a.slug.clone(),
             title: a.title.clone(),
@@ -624,8 +721,9 @@ pub async fn get_album(
 
     // Child albums whose own level is public, and private ones the visitor
     // may open. Unlisted children never appear.
-    let children = albums::children(&state.db, opened.row.id).await?;
     let child_effective = albums::effective_with(&opened.path, &children);
+    // A child's share: its own, else the one of the album it is in.
+    let child_share = |row: &AlbumRow| own_shares.get(&row.id).copied().or(opened.share);
     let listed: Vec<AlbumRow> = children
         .into_iter()
         .filter(|row| {
@@ -633,7 +731,7 @@ pub async fn get_album(
                 id: row.id,
                 visibility: albums::parse_visibility(&row.visibility),
                 owner: row.owner_id,
-                shared_with_viewer: false,
+                shared_with_viewer: child_share(row).is_some(),
             };
             is_listed_child(&child, &viewer)
         })
@@ -645,12 +743,13 @@ pub async fn get_album(
     let children = listed
         .iter()
         .map(|row| {
-            let can_edit = check_album(
-                actor.as_ref(),
-                AlbumAction::Edit,
-                &facts(row, &child_effective[&row.id]),
-            ) == Decision::Allow;
-            album_response(row, stats.get(&row.id), can_edit, &site_metadata)
+            let facts = facts(row, &child_effective[&row.id], child_share(row));
+            let can_edit =
+                check_album(actor.as_ref(), AlbumAction::Edit, &facts) == Decision::Allow;
+            let mut album = album_response(row, stats.get(&row.id), can_edit, &site_metadata);
+            album.can_manage_media =
+                check_album(actor.as_ref(), AlbumAction::ManageMedia, &facts) == Decision::Allow;
+            album
         })
         .collect();
 
@@ -659,13 +758,16 @@ pub async fn get_album(
     } else {
         None
     };
+    let mut album = album_response(
+        &opened.row,
+        stats.get(&opened.row.id),
+        opened.can_edit,
+        &site_metadata,
+    );
+    album.can_manage_media = opened.can_manage_media;
+    album.shared_as = opened.share.map(Into::into);
     Ok(Json(AlbumDetail {
-        album: album_response(
-            &opened.row,
-            stats.get(&opened.row.id),
-            opened.can_edit,
-            &site_metadata,
-        ),
+        album,
         breadcrumbs,
         children,
         effective_visibility: opened.effective.visibility.into(),
@@ -731,7 +833,8 @@ pub struct MoveResult {
         (status = NOT_FOUND, body = ErrorBody),
         (status = FORBIDDEN, body = ErrorBody),
         (status = UNPROCESSABLE_ENTITY, body = ErrorBody, description = "The move would create a loop"),
-    )
+    ),
+    security(("session" = []), ("token" = ["albums:write"]))
 )]
 pub async fn move_album(
     State(state): State<AppState>,
@@ -792,7 +895,8 @@ pub async fn move_album(
     path = "/api/v1/albums/{id}",
     tag = "albums",
     params(("id" = String, Path), super::media::DeleteQuery, ("X-CSRF-Token" = String, Header)),
-    responses((status = NO_CONTENT), (status = NOT_FOUND, body = ErrorBody), (status = FORBIDDEN, body = ErrorBody))
+    responses((status = NO_CONTENT), (status = NOT_FOUND, body = ErrorBody), (status = FORBIDDEN, body = ErrorBody)),
+    security(("session" = []), ("token" = ["albums:write"]))
 )]
 pub async fn trash_album(
     State(state): State<AppState>,
@@ -832,7 +936,7 @@ async fn trashed_or_live(
     match check_album(
         Some(&user.actor()?),
         AlbumAction::Delete,
-        &facts(&row, &effective),
+        &facts(&row, &effective, None),
     ) {
         Decision::Allow => Ok(row),
         _ if path.iter().any(|p| p.trashed) => Err(ApiError::NotFound),
@@ -852,7 +956,8 @@ async fn trashed_or_live(
         (status = NOT_FOUND, body = ErrorBody),
         (status = FORBIDDEN, body = ErrorBody),
         (status = CONFLICT, body = ErrorBody, description = "The parent album is in the trash too"),
-    )
+    ),
+    security(("session" = []), ("token" = ["albums:write"]))
 )]
 pub async fn restore_album(
     State(state): State<AppState>,
@@ -871,7 +976,11 @@ pub async fn restore_album(
         .remove(&row.id)
         .expect("on its own path");
     let actor = user.actor()?;
-    match check_album(Some(&actor), AlbumAction::Delete, &facts(&row, &effective)) {
+    match check_album(
+        Some(&actor),
+        AlbumAction::Delete,
+        &facts(&row, &effective, None),
+    ) {
         Decision::Allow => {}
         // Albums in the trash are visible only to those who may restore them.
         _ => return Err(ApiError::NotFound),
@@ -937,6 +1046,8 @@ pub struct AlbumChanges {
     pub search_engines: Option<Option<bool>>,
     /// What visitors may download.
     pub downloads: Option<DownloadSetting>,
+    /// Whether the album's archive includes its videos.
+    pub archive_videos: Option<bool>,
 }
 
 /// A category's ID from its slug, for album and photo changes.
@@ -960,7 +1071,8 @@ pub(super) async fn category_id(state: &AppState, slug: &str) -> Result<Uuid, Ap
         (status = NOT_FOUND, body = ErrorBody),
         (status = FORBIDDEN, body = ErrorBody),
         (status = UNPROCESSABLE_ENTITY, body = ErrorBody),
-    )
+    ),
+    security(("session" = []), ("token" = ["albums:write"]))
 )]
 pub async fn update_album(
     State(state): State<AppState>,
@@ -1040,6 +1152,7 @@ pub async fn update_album(
              metadata_shown = CASE WHEN $13 THEN $14 ELSE metadata_shown END,
              search_engines = CASE WHEN $15 THEN $16 ELSE search_engines END,
              downloads = coalesce($17, downloads),
+             archive_videos = coalesce($18, archive_videos),
              updated_at = now()
          WHERE id = $1",
         album.id,
@@ -1059,6 +1172,7 @@ pub async fn update_album(
         changes.search_engines.is_some(),
         changes.search_engines.flatten(),
         changes.downloads.map(DownloadSetting::as_str),
+        changes.archive_videos,
     )
     .execute(&mut *tx)
     .await?;
@@ -1081,7 +1195,8 @@ pub async fn update_album(
     path = "/api/v1/albums",
     tag = "albums",
     params(PageQuery, OverviewQuery),
-    responses((status = OK, body = Vec<Album>, headers(("x-total-count" = i64, description = "All public top-level albums, for page numbers"))))
+    responses((status = OK, body = Vec<Album>, headers(("x-total-count" = i64, description = "All public top-level albums, for page numbers")))),
+    security((), ("session" = []), ("token" = ["albums:read"]))
 )]
 pub async fn list_public_albums(
     State(state): State<AppState>,
@@ -1145,7 +1260,11 @@ pub(super) async fn public_album_list(
         passwords: Vec::new(),
     };
     let Json(list) = list_response(state, rows, |row| {
-        check_album(actor.as_ref(), AlbumAction::Edit, &facts(row, &public)) == Decision::Allow
+        check_album(
+            actor.as_ref(),
+            AlbumAction::Edit,
+            &facts(row, &public, None),
+        ) == Decision::Allow
     })
     .await?;
     Ok(list)
@@ -1157,7 +1276,8 @@ pub(super) async fn public_album_list(
     get,
     path = "/api/v1/admin/albums",
     tag = "albums",
-    responses((status = OK, body = Vec<Album>), (status = FORBIDDEN, body = ErrorBody))
+    responses((status = OK, body = Vec<Album>), (status = FORBIDDEN, body = ErrorBody)),
+    security(("session" = []), ("token" = ["albums:read"]))
 )]
 pub async fn list_managed_albums(
     State(state): State<AppState>,
@@ -1208,7 +1328,8 @@ pub struct MoveMedia {
         (status = NOT_FOUND, body = ErrorBody),
         (status = FORBIDDEN, body = ErrorBody),
         (status = UNPROCESSABLE_ENTITY, body = ErrorBody),
-    )
+    ),
+    security(("session" = []), ("token" = ["albums:write"]))
 )]
 pub async fn move_media(
     State(state): State<AppState>,
@@ -1268,7 +1389,8 @@ pub struct VisibilityResult {
         (status = OK, body = VisibilityResult),
         (status = NOT_FOUND, body = ErrorBody),
         (status = FORBIDDEN, body = ErrorBody),
-    )
+    ),
+    security(("session" = []), ("token" = ["albums:write"]))
 )]
 pub async fn set_visibility(
     State(state): State<AppState>,
@@ -1350,7 +1472,8 @@ pub struct NewLink {
         (status = NOT_FOUND, body = ErrorBody),
         (status = FORBIDDEN, body = ErrorBody),
         (status = CONFLICT, body = ErrorBody, description = "The album itself isn't unlisted"),
-    )
+    ),
+    security(("session" = []), ("token" = ["albums:write"]))
 )]
 pub async fn renew_link(
     State(state): State<AppState>,
@@ -1460,7 +1583,8 @@ pub async fn resolve_old_link(
     path = "/api/v1/resolve",
     tag = "albums",
     params(ResolveQuery),
-    responses((status = OK, body = Resolved), (status = NOT_FOUND, body = ErrorBody))
+    responses((status = OK, body = Resolved), (status = NOT_FOUND, body = ErrorBody)),
+    security((), ("session" = []), ("token" = ["albums:read"]))
 )]
 pub async fn resolve(
     State(state): State<AppState>,
@@ -1568,7 +1692,8 @@ pub struct AlbumItem {
         (status = OK, body = Vec<AlbumItem>, headers(("x-total-count" = i64, description = "All items the visitor sees, for page numbers"))),
         (status = NOT_FOUND, body = ErrorBody),
         (status = UNAUTHORIZED, body = ErrorBody, description = "The album needs a password"),
-    )
+    ),
+    security((), ("session" = []), ("token" = ["albums:read"]))
 )]
 pub async fn list_album_media(
     State(state): State<AppState>,
@@ -1586,7 +1711,7 @@ pub async fn list_album_media(
         r#"SELECT count(*) AS "count!" FROM media_items
            WHERE album_id = $1 AND trashed_at IS NULL AND ($2 OR processed_at IS NOT NULL)"#,
         album.row.id,
-        album.can_edit,
+        album.can_manage_media,
     )
     .fetch_one(&state.db)
     .await?;
@@ -1606,7 +1731,7 @@ pub async fn list_album_media(
            ORDER BY o.position
            OFFSET $3 LIMIT $4"#,
         album.row.id,
-        album.can_edit,
+        album.can_manage_media,
         page.offset,
         page.limit,
     )
@@ -1618,12 +1743,12 @@ pub async fn list_album_media(
     // Visitors get the exact capture time only when the album shows both
     // date and time.
     let policy = album.row.metadata_policy(&state.metadata_default().await?);
-    let mut tags = if album.can_edit {
+    let mut tags = if album.can_manage_media {
         crate::tags::on_items(&state.db, &ids).await?
     } else {
         Default::default()
     };
-    let shows_capture = album.can_edit
+    let shows_capture = album.can_manage_media
         || (policy.shows(MetadataField::CaptureDate) && policy.shows(MetadataField::CaptureTime));
     Ok((
         [("x-total-count", total.to_string())],
@@ -1634,17 +1759,17 @@ pub async fn list_album_media(
                     id: r.short_id,
                     kind: r.kind,
                     title: r.title,
-                    filename: album.can_edit.then_some(r.original_filename),
+                    filename: album.can_manage_media.then_some(r.original_filename),
                     captured_at: r.captured_at.filter(|_| shows_capture),
                     processed: r.processed,
-                    color_space: r.color_space.filter(|_| album.can_edit),
+                    color_space: r.color_space.filter(|_| album.can_manage_media),
                     hdr: r.hdr,
-                    hdr_enabled: album.can_edit.then_some(r.hdr_enabled),
+                    hdr_enabled: album.can_manage_media.then_some(r.hdr_enabled),
                     duration_ms: r.duration_ms,
-                    poster_time_ms: r.poster_time_ms.filter(|_| album.can_edit),
+                    poster_time_ms: r.poster_time_ms.filter(|_| album.can_manage_media),
                     category: r.category,
-                    category_set: album.can_edit.then_some(r.category_set),
-                    tags: album.can_edit.then(|| {
+                    category_set: album.can_manage_media.then_some(r.category_set),
+                    tags: album.can_manage_media.then(|| {
                         tags.remove(&r.id)
                             .unwrap_or_default()
                             .iter()

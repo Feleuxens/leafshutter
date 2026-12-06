@@ -256,59 +256,118 @@ struct Original {
 pub async fn job(ctx: JobContext, media: Arc<MediaContext>) -> anyhow::Result<()> {
     let payload: Payload =
         serde_json::from_value(ctx.payload.clone()).context("a download job without its fields")?;
+    make(&ctx.db, &media, payload.item, payload.kind, &payload.policy).await?;
+    ctx.set_progress(1.0).await?;
+    Ok(())
+}
+
+/// The file for a download, made now if it isn't yet; `None` for items
+/// deleted or not processed yet. Only in the worker: it runs the tools.
+pub async fn make(
+    db: &sqlx::PgPool,
+    media: &MediaContext,
+    item: Uuid,
+    kind: Kind,
+    policy: &MetadataPolicy,
+) -> anyhow::Result<Option<Ready>> {
     let Some(original) = sqlx::query_as!(
         Original,
         r#"SELECT m.kind, m.version, m.generation, f.storage_path, f.format
            FROM media_items m
            JOIN media_files f ON f.item_id = m.id AND f.role = 'original' AND f.item_version = m.version
            WHERE m.id = $1 AND m.processed_at IS NOT NULL"#,
-        payload.item
+        item
     )
-    .fetch_optional(&ctx.db)
+    .fetch_optional(db)
     .await?
     else {
-        return Ok(()); // Deleted, or not processed yet.
+        return Ok(None); // Deleted, or not processed yet.
     };
-    let key = key_for(payload.kind, &payload.policy);
-    if ready(&ctx.db, payload.item, payload.kind, &key)
-        .await?
-        .is_some()
-    {
-        return Ok(());
+    let key = key_for(kind, policy);
+    if let Some(file) = ready(db, item, kind, &key).await? {
+        return Ok(Some(file));
     }
     let limits = media.limits.get();
     let workdir = tempfile::Builder::new()
         .prefix("leafshutter-download-")
         .tempdir()?;
     let input = media.storage.path(&original.storage_path)?;
-    let made = match (payload.kind, original.kind.as_str()) {
+    let made = match (kind, original.kind.as_str()) {
         (Kind::Original, _) => {
-            filtered_original(&limits, &input, &original, &payload.policy, workdir.path()).await?
+            filtered_original(&limits, &input, &original, policy, workdir.path()).await?
         }
         (Kind::Jpeg | Kind::Web, "image") => {
-            let size = if payload.kind == Kind::Web {
-                Some(largest_size(&ctx.db, payload.item).await?)
+            let size = if kind == Kind::Web {
+                Some(largest_size(db, item).await?)
             } else {
                 None
             };
-            jpeg(&ctx.db, &media, payload.item, &input, size, workdir.path()).await?
+            jpeg(db, media, item, &input, size, workdir.path()).await?
         }
-        (Kind::Web, "video") => video_web(&ctx.db, &media, payload.item, workdir.path()).await?,
+        (Kind::Web, "video") => video_web(db, media, item, workdir.path()).await?,
         (Kind::Jpeg, _) => anyhow::bail!("only photos have a JPEG download"),
         (Kind::Web, other) => anyhow::bail!("unknown kind of item: {other}"),
     };
-    store(
-        &ctx.db,
-        &media.storage,
-        payload.item,
-        &original,
-        payload.kind,
-        &key,
-        &made,
-    )
-    .await?;
-    ctx.set_progress(1.0).await?;
-    Ok(())
+    store(db, &media.storage, item, &original, kind, &key, &made).await?;
+    Ok(ready(db, item, kind, &key).await?)
+}
+
+/// About how many bytes a download will have, before it is made: the
+/// original's size for originals and full-size JPEGs, the largest
+/// derivative's for web-size photos, the rendition's segments for web-size
+/// videos. For refusing archives that would be too large before building
+/// them.
+pub async fn estimate(
+    db: &sqlx::PgPool,
+    item: Uuid,
+    kind: Kind,
+    policy: &MetadataPolicy,
+) -> sqlx::Result<i64> {
+    if let Some(file) = ready(db, item, kind, &key_for(kind, policy)).await? {
+        return Ok(file.byte_size);
+    }
+    let video = sqlx::query_scalar!("SELECT kind = 'video' FROM media_items WHERE id = $1", item)
+        .fetch_optional(db)
+        .await?
+        .flatten()
+        .unwrap_or(false);
+    let bytes = match (kind, video) {
+        (Kind::Web, true) => match web_rendition(db, item).await? {
+            Some(rendition) => {
+                sqlx::query_scalar!(
+                    r#"SELECT coalesce(sum(f.byte_size), 0)::bigint AS "bytes!" FROM media_files f
+                       JOIN media_items m ON m.id = f.item_id
+                       WHERE f.item_id = $1 AND f.item_version = m.version AND f.generation = $2
+                         AND (f.name = $3 || '/init.mp4' OR f.name LIKE $3 || '/seg-%')"#,
+                    item,
+                    rendition.generation,
+                    rendition.prefix,
+                )
+                .fetch_one(db)
+                .await?
+            }
+            None => 0,
+        },
+        (Kind::Web, false) => sqlx::query_scalar!(
+            r#"SELECT f.byte_size FROM media_files f JOIN media_items m ON m.id = f.item_id
+               WHERE f.item_id = $1 AND f.role = 'derivative' AND f.format = 'jpeg' AND NOT f.is_hdr
+                 AND f.size ~ '^[0-9]+$' AND f.item_version = m.version AND f.generation = m.generation
+               ORDER BY f.width * f.height DESC NULLS LAST LIMIT 1"#,
+            item
+        )
+        .fetch_optional(db)
+        .await?
+        .unwrap_or(0),
+        (Kind::Original | Kind::Jpeg, _) => sqlx::query_scalar!(
+            r#"SELECT f.byte_size FROM media_files f JOIN media_items m ON m.id = f.item_id
+               WHERE f.item_id = $1 AND f.role = 'original' AND f.item_version = m.version"#,
+            item
+        )
+        .fetch_optional(db)
+        .await?
+        .unwrap_or(0),
+    };
+    Ok(bytes)
 }
 
 /// A made file and its format.
@@ -615,29 +674,30 @@ async fn store(
     Ok(())
 }
 
+/// Text for a file name: without characters file systems refuse, and with
+/// single spaces.
+pub fn clean_name(text: &str) -> String {
+    text.chars()
+        .map(|c| {
+            if c.is_control() || matches!(c, '/' | '\\' | ':' | '*' | '?' | '"' | '<' | '>' | '|') {
+                ' '
+            } else {
+                c
+            }
+        })
+        .collect::<String>()
+        .split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ")
+}
+
 /// A readable file name: album and photo title, without characters file
 /// systems refuse.
 pub fn file_name(album: &str, title: &str, short_id: &str, format: &str) -> String {
-    let clean = |text: &str| -> String {
-        text.chars()
-            .map(|c| {
-                if c.is_control()
-                    || matches!(c, '/' | '\\' | ':' | '*' | '?' | '"' | '<' | '>' | '|')
-                {
-                    ' '
-                } else {
-                    c
-                }
-            })
-            .collect::<String>()
-            .split_whitespace()
-            .collect::<Vec<_>>()
-            .join(" ")
-    };
-    let name = clean(title);
+    let name = clean_name(title);
     let base = format!(
         "{} - {}",
-        clean(album),
+        clean_name(album),
         if name.is_empty() { short_id } else { &name }
     );
     let base: String = base.chars().take(120).collect();
@@ -678,4 +738,4 @@ pub fn disposition(name: &str) -> String {
 }
 
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;

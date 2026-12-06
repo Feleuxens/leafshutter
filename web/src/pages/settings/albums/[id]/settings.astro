@@ -5,22 +5,34 @@ import { LEAFSHUTTER_PUBLIC_URL } from 'astro:env/server';
 import { adminApi, albumPaths } from '../../../../admin/server';
 import { categoryName } from '../../../../lib/categories';
 import { AlbumSettings } from '../../../../components/admin/AlbumSettings';
+import { ShareManager } from '../../../../components/admin/ShareManager';
+import { RegenerationPanel } from '../../../../components/admin/RegenerationPanel';
+import { atLeast, roleOf } from '../../../../admin/nav';
 import { t } from '../../../../i18n';
 import AdminLayout from '../../../../layouts/AdminLayout.astro';
 
 const lang = Astro.locals.lang;
 const id = Astro.params.id ?? '';
 const api = adminApi(Astro);
-const [{ data: album }, { data: managed = [] }, { data: items = [] }, { data: categories = [] }] =
-  await Promise.all([
-    api.GET('/api/v1/albums/{id}', { params: { path: { id } } }),
-    api.GET('/api/v1/admin/albums'),
-    api.GET('/api/v1/albums/{id}/media', { params: { path: { id } } }),
-    api.GET('/api/v1/admin/categories'),
-  ]);
-if (!album || !album.can_edit) {
+const [
+  { data: album },
+  { data: managed = [] },
+  { data: items = [] },
+  { data: categories = [] },
+  { data: shares },
+] = await Promise.all([
+  api.GET('/api/v1/albums/{id}', { params: { path: { id } } }),
+  api.GET('/api/v1/admin/albums'),
+  api.GET('/api/v1/albums/{id}/media', { params: { path: { id } } }),
+  api.GET('/api/v1/admin/categories'),
+  api.GET('/api/v1/albums/{id}/shares', { params: { path: { id } } }),
+]);
+if (!album || !album.can_edit || !shares) {
   return Astro.rewrite('/404');
 }
+// Regenerating derivatives is for admins.
+const admin = atLeast(roleOf(Astro.locals.user!), 'admin');
+const { data: runs = [] } = admin ? await api.GET('/api/v1/admin/regenerations') : { data: [] };
 
 // The album and everything below it: neither may become its parent, and
 // all of it goes to the trash together.
@@ -64,6 +76,7 @@ const initial = {
   visibility: album.visibility ?? 'private',
   category: album.default_category ?? '',
   downloads: album.downloads,
+  archiveVideos: album.archive_videos,
   searchEngines:
     album.search_engines == null
       ? ('default' as const)
@@ -104,4 +117,6 @@ const categoryOptions = categories.map((c) => ({ id: c.slug, label: categoryName
     contents={contents}
     inheritedMetadata={album.metadata?.inherited ?? []}
   />
+  <ShareManager client:only="react" lang={lang} album={album.id} initial={shares} />
+  {admin && <RegenerationPanel client:load lang={lang} initial={runs} album={album.id} />}
 </AdminLayout>

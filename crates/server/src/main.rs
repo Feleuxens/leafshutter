@@ -4,6 +4,7 @@ use clap::{Parser, Subcommand};
 
 mod albums;
 mod api;
+mod archives;
 mod auth;
 mod avatars;
 mod branding;
@@ -22,9 +23,11 @@ mod media;
 mod migrate;
 mod owner;
 mod redirects;
+mod regenerate;
 mod search;
 mod serve;
 mod settings;
+mod shares;
 mod shutdown;
 mod storage;
 mod tags;
@@ -60,6 +63,10 @@ enum Command {
     /// Set a new password for an account, for example when its owner can't
     /// sign in. Every session of the account ends.
     ResetPassword(config::ResetPassword),
+    /// Make the derivatives of photos and videos again, for example after
+    /// changing sizes, quality or copyright. Queues background jobs at low
+    /// priority for the worker; new uploads go first.
+    Regenerate(config::Regenerate),
     /// Read a Chevereto instance and report what an import would bring over.
     /// Changes nothing in Chevereto, and with --dry-run nothing anywhere.
     ImportChevereto(config::ImportChevereto),
@@ -119,6 +126,7 @@ fn main() -> ExitCode {
             Command::Migrate(database) => migrate::run(&database).await,
             Command::CreateOwner(args) => owner::run_command(&args).await,
             Command::ResetPassword(args) => owner::reset_password_command(&args).await,
+            Command::Regenerate(args) => regenerate::command(&args).await,
             Command::ImportChevereto(args) => chevereto::run(&args).await,
             Command::Openapi => print_openapi(),
             Command::Sandbox(_) | Command::SvgClean { .. } | Command::Healthcheck(_) => {

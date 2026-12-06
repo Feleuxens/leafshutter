@@ -298,7 +298,8 @@ pub struct PublicProfile {
     path = "/api/v1/users/{username}",
     tag = "profile",
     params(("username" = String, Path)),
-    responses((status = OK, body = PublicProfile), (status = NOT_FOUND, body = ErrorBody))
+    responses((status = OK, body = PublicProfile), (status = NOT_FOUND, body = ErrorBody)),
+    security((), ("session" = []), ("token" = ["albums:read"]))
 )]
 pub async fn public_profile(
     State(state): State<AppState>,

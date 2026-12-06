@@ -553,6 +553,12 @@ fn media_files_follow_the_album_and_the_trash() {
         (Public, true, false, ANON, false, false),
         (Public, true, false, OTHER_VIEWER, true, false),
         (Public, true, false, OWNER_VIEWER, false, true),
+        // Shared users open private albums without the password, and load
+        // their files too.
+        (Private, true, false, OTHER_VIEWER, true, true),
+        (Private, true, false, OTHER_VIEWER, false, false),
+        (Private, true, false, ANON, true, false),
+        (Private, false, true, OTHER_VIEWER, true, false),
         // The trash serves nobody, not even the owner.
         (Public, false, true, ANON, false, false),
         (Public, false, true, OWNER_VIEWER, false, false),

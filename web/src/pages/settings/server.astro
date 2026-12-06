@@ -2,12 +2,22 @@
 // Server: version, address, storage, the running workers and their limits.
 // Admins only.
 import { adminApi } from '../../admin/server';
+import { ArchiveSettings } from '../../components/admin/ArchiveSettings';
 import { ServerSettings } from '../../components/admin/ServerSettings';
 import { t } from '../../i18n';
 import AdminLayout from '../../layouts/AdminLayout.astro';
 
 const lang = Astro.locals.lang;
-const { data: info } = await adminApi(Astro).GET('/api/v1/admin/server');
+const api = adminApi(Astro);
+const [{ data: info }, { data: settings = [] }] = await Promise.all([
+  api.GET('/api/v1/admin/server'),
+  api.GET('/api/v1/admin/settings'),
+]);
+const value = (key: string) => settings.find((s) => s.key === key)?.value as number | undefined;
+const archives = {
+  maxMb: value('downloads.archive_max_mb') ?? 4096,
+  expiryHours: value('downloads.archive_expiry_hours') ?? 24,
+};
 ---
 
 <AdminLayout title={t(lang, 'admin.nav.server')}>
@@ -15,4 +25,5 @@ const { data: info } = await adminApi(Astro).GET('/api/v1/admin/server');
     <h1 class="ls-admin-title">{t(lang, 'admin.nav.server')}</h1>
   </div>
   {info && <ServerSettings client:load lang={lang} initial={info} />}
+  <ArchiveSettings client:load lang={lang} initial={archives} />
 </AdminLayout>

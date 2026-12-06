@@ -11,7 +11,7 @@ use crate::api::AppState;
 use crate::api::album_tests::User;
 
 /// Calls the hook the way tusd does. `headers` are the browser's.
-pub(super) async fn hook(
+pub(crate) async fn hook(
     state: &AppState,
     secret: &str,
     kind: &str,

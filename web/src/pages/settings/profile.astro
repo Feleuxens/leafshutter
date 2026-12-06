@@ -3,14 +3,16 @@
 import { adminApi } from '../../admin/server';
 import { ProfileSettings } from '../../components/admin/ProfileSettings';
 import { SessionList } from '../../components/admin/SessionList';
+import { TokenManager } from '../../components/admin/TokenManager';
 import { t } from '../../i18n';
 import AdminLayout from '../../layouts/AdminLayout.astro';
 
 const lang = Astro.locals.lang;
 const api = adminApi(Astro);
-const [{ data: profile }, { data: sessions = [] }] = await Promise.all([
+const [{ data: profile }, { data: sessions = [] }, { data: tokens = [] }] = await Promise.all([
   api.GET('/api/v1/profile'),
   api.GET('/api/v1/auth/sessions'),
+  api.GET('/api/v1/auth/tokens'),
 ]);
 if (!profile) return Astro.redirect('/settings', 302);
 ---
@@ -25,5 +27,6 @@ if (!profile) return Astro.redirect('/settings', 302);
   <div class="ls-settings">
     <ProfileSettings client:load lang={lang} initial={profile} />
     <SessionList client:load lang={lang} initial={sessions} />
+    <TokenManager client:load lang={lang} initial={tokens} />
   </div>
 </AdminLayout>

@@ -90,8 +90,21 @@ pub enum ApiError {
     /// A refusal people see as written, with its own code and values.
     #[error("{}", .0.message)]
     Refused(Notice),
+    /// An API token without a scope the route accepts (empty: the route
+    /// takes no tokens).
+    #[error("{}", token_scope_message(.0))]
+    TokenScope(Vec<leafshutter_core::tokens::Scope>),
     #[error("something went wrong on the server")]
     Internal(#[from] anyhow::Error),
+}
+
+fn token_scope_message(accepted: &[leafshutter_core::tokens::Scope]) -> String {
+    if accepted.is_empty() {
+        "this route doesn't accept API tokens; sign in instead".to_owned()
+    } else {
+        let names: Vec<&str> = accepted.iter().map(|s| s.as_str()).collect();
+        format!("the API token needs the scope {}", names.join(" or "))
+    }
 }
 
 impl ApiError {
@@ -109,6 +122,7 @@ impl ApiError {
             Self::Invalid(_) => (StatusCode::UNPROCESSABLE_ENTITY, "invalid"),
             Self::Refused(notice) => (StatusCode::UNPROCESSABLE_ENTITY, &notice.code),
             Self::Conflict(_) => (StatusCode::CONFLICT, "conflict"),
+            Self::TokenScope(_) => (StatusCode::FORBIDDEN, "insufficient_scope"),
             Self::Internal(_) => (StatusCode::INTERNAL_SERVER_ERROR, "internal"),
         }
     }
@@ -156,6 +170,14 @@ impl IntoResponse for ApiError {
             message: self.to_string(),
             params: match &self {
                 Self::Refused(notice) => notice.params.clone(),
+                Self::TokenScope(accepted) => BTreeMap::from([(
+                    "scopes".to_owned(),
+                    accepted
+                        .iter()
+                        .map(|s| s.as_str())
+                        .collect::<Vec<_>>()
+                        .join(" "),
+                )]),
                 _ => BTreeMap::new(),
             },
             preview: match &self {

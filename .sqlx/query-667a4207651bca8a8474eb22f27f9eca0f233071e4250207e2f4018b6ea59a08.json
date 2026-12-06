@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT f.id AS file_id, f.name, f.storage_path, f.byte_size, a.owner_id,\n                  a.effective_visibility, a.effective_locked,\n                  (m.trashed_at IS NOT NULL OR a.effective_trashed) AS \"trashed!\"\n           FROM media_items m\n           JOIN albums a ON a.id = m.album_id\n           JOIN media_files f ON f.item_id = m.id AND f.role IN ('playlist', 'segment')\n                              AND f.item_version = m.version AND f.generation = $3\n           WHERE m.media_key = $1 AND m.version = $2 AND m.kind = 'video'",
+  "query": "SELECT f.id AS file_id, a.id AS album_id, f.name, f.storage_path, f.byte_size, a.owner_id,\n                  a.effective_visibility, a.effective_locked,\n                  (m.trashed_at IS NOT NULL OR a.effective_trashed) AS \"trashed!\"\n           FROM media_items m\n           JOIN albums a ON a.id = m.album_id\n           JOIN media_files f ON f.item_id = m.id AND f.role IN ('playlist', 'segment')\n                              AND f.item_version = m.version AND f.generation = $3\n           WHERE m.media_key = $1 AND m.version = $2 AND m.kind = 'video'",
   "describe": {
     "columns": [
       {
@@ -16,6 +16,17 @@
       },
       {
         "ordinal": 1,
+        "name": "album_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "albums",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
         "name": "name",
         "type_info": "Text",
         "origin": {
@@ -26,7 +37,7 @@
         }
       },
       {
-        "ordinal": 2,
+        "ordinal": 3,
         "name": "storage_path",
         "type_info": "Text",
         "origin": {
@@ -37,7 +48,7 @@
         }
       },
       {
-        "ordinal": 3,
+        "ordinal": 4,
         "name": "byte_size",
         "type_info": "Int8",
         "origin": {
@@ -48,7 +59,7 @@
         }
       },
       {
-        "ordinal": 4,
+        "ordinal": 5,
         "name": "owner_id",
         "type_info": "Uuid",
         "origin": {
@@ -59,7 +70,7 @@
         }
       },
       {
-        "ordinal": 5,
+        "ordinal": 6,
         "name": "effective_visibility",
         "type_info": "Text",
         "origin": {
@@ -70,7 +81,7 @@
         }
       },
       {
-        "ordinal": 6,
+        "ordinal": 7,
         "name": "effective_locked",
         "type_info": "Bool",
         "origin": {
@@ -81,7 +92,7 @@
         }
       },
       {
-        "ordinal": 7,
+        "ordinal": 8,
         "name": "trashed!",
         "type_info": "Bool",
         "origin": "Expression"
@@ -96,6 +107,7 @@
     },
     "nullable": [
       false,
+      false,
       true,
       false,
       false,
@@ -105,5 +117,5 @@
       null
     ]
   },
-  "hash": "b06b424c27c24d3424bf820423d0c615b8ca13d56ea79d77ec16d21654785e9a"
+  "hash": "667a4207651bca8a8474eb22f27f9eca0f233071e4250207e2f4018b6ea59a08"
 }

@@ -40,6 +40,10 @@ behind your reverse proxy and sign in as the owner.
   more visible than the album it sits in.
 - Album and photo URLs stay readable, and renamed albums redirect to their new
   address.
+- Share private albums with invited users, as viewers or as editors who
+  add and edit photos.
+- Let visitors download photos, or a whole album as one ZIP file, at web
+  size or full resolution, always without the metadata you hide.
 - Deleted albums go to the trash first, so you can restore them.
 
 **Privacy**
@@ -81,8 +85,10 @@ explains why.
 | Move my photos over from Chevereto            | [Import from Chevereto](docs/chevereto-import.md) |
 | Back up my photos and restore them            | [Back up and restore](docs/backups.md)            |
 | Move to a new release, or go back             | [Update Leafshutter](docs/updates.md)             |
+| Apply new sizes or copyright to old photos    | [Regenerate photos](docs/regenerate.md)           |
 | Choose an image tag or publish a release      | [Releases](docs/releases.md)                      |
 | Change the look with custom CSS               | [Theming reference](docs/theming.md)              |
+| Call the API from a script or tool            | [Use the API from a script](docs/api-tokens.md)   |
 | Run Leafshutter from source and contribute    | [Development](docs/development.md)                |
 
 ## Reference

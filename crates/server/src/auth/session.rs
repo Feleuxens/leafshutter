@@ -75,6 +75,9 @@ pub struct SessionUser {
     pub csrf_token: String,
     /// Storage path of the processed profile picture, if any.
     pub avatar_path: Option<String>,
+    /// For requests with an API token: its scopes. `session_id` is then the
+    /// token's ID.
+    pub token_scopes: Option<Vec<leafshutter_core::tokens::Scope>>,
 }
 
 /// Finds the session for a cookie token. Expired sessions (idle too long or
@@ -85,8 +88,7 @@ pub async fn lookup(
     token: &str,
     idle_minutes: u32,
 ) -> sqlx::Result<Option<SessionUser>> {
-    let found = sqlx::query_as!(
-        SessionUser,
+    let found = sqlx::query!(
         r#"SELECT s.id AS session_id, u.id AS user_id, u.username, u.display_name, u.role,
                   s.csrf_token, u.avatar_storage_path AS avatar_path
            FROM sessions s JOIN users u ON u.id = s.user_id
@@ -98,7 +100,17 @@ pub async fn lookup(
         i32::try_from(idle_minutes).unwrap_or(i32::MAX),
     )
     .fetch_optional(db)
-    .await?;
+    .await?
+    .map(|r| SessionUser {
+        session_id: r.session_id,
+        user_id: r.user_id,
+        username: r.username,
+        display_name: r.display_name,
+        role: r.role,
+        csrf_token: r.csrf_token,
+        avatar_path: r.avatar_path,
+        token_scopes: None,
+    });
     if let Some(session) = &found {
         // At most one write per minute per session.
         // The user's "last seen" moves along, at the same pace.

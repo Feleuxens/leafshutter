@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Leafshutter API",
-    "description": "API of a Leafshutter instance. Versioned routes live under /api/v1.\n\nState-changing requests need an `X-CSRF-Token` header with the token from `GET /api/v1/auth/session`.",
+    "description": "API of a Leafshutter instance. Versioned routes live under /api/v1.\n\nBrowsers sign in and send the session cookie; their state-changing requests need an `X-CSRF-Token` header with the token from `GET /api/v1/auth/session`.\n\nIntegrations send an API token instead: `Authorization: Bearer lsh_…`, made under Settings → Profile. Requests with a token need no CSRF token. Each route lists the scopes it accepts under the `token` security scheme; routes that list none don't accept tokens. A token never has more rights than its user.",
     "license": {
       "name": "AGPL-3.0-only",
       "identifier": "AGPL-3.0-only"
@@ -91,7 +91,17 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "token": [
+              "albums:read"
+            ]
+          }
+        ]
       }
     },
     "/api/v1/admin/branding": {
@@ -1597,6 +1607,113 @@
         }
       }
     },
+    "/api/v1/admin/regenerations": {
+      "get": {
+        "tags": [
+          "admin"
+        ],
+        "summary": "Recent regeneration runs, newest first.",
+        "operationId": "list_regenerations",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Regeneration"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "admin"
+        ],
+        "summary": "Makes the derivatives of photos and videos again from their originals,\nas background jobs at low priority: after sizes, quality or copyright\nchanged, or to repair lost files. Photos keep showing their current\nfiles until the new ones exist.",
+        "operationId": "start_regeneration",
+        "parameters": [
+          {
+            "name": "X-CSRF-Token",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StartRegeneration"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Regeneration"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such album or photo",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/admin/server": {
       "get": {
         "tags": [
@@ -2420,7 +2537,18 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {},
+          {
+            "session": []
+          },
+          {
+            "token": [
+              "albums:read"
+            ]
+          }
+        ]
       },
       "post": {
         "tags": [
@@ -2476,7 +2604,17 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "token": [
+              "albums:write"
+            ]
+          }
+        ]
       }
     },
     "/api/v1/albums/{id}": {
@@ -2537,7 +2675,18 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {},
+          {
+            "session": []
+          },
+          {
+            "token": [
+              "albums:read"
+            ]
+          }
+        ]
       },
       "delete": {
         "tags": [
@@ -2592,7 +2741,17 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "token": [
+              "albums:write"
+            ]
+          }
+        ]
       },
       "patch": {
         "tags": [
@@ -2665,7 +2824,224 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "token": [
+              "albums:write"
+            ]
+          }
+        ]
+      }
+    },
+    "/api/v1/albums/{id}/archive": {
+      "get": {
+        "tags": [
+          "albums"
+        ],
+        "summary": "The album's archive for its current content, without asking for one.\n404 when the album doesn't allow downloads.",
+        "operationId": "archive_status",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "secret",
+            "in": "query",
+            "description": "The secret from an unlisted link.",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ArchiveStatus"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {},
+          {
+            "session": []
+          },
+          {
+            "token": [
+              "albums:read"
+            ]
+          }
+        ]
+      },
+      "post": {
+        "tags": [
+          "albums"
+        ],
+        "summary": "Asks for the album's archive: the one there is, or a new one the worker\nbuilds. It holds what single downloads give: the allowed size, with the\nmetadata the album hides removed. 404 when the album doesn't allow\ndownloads.",
+        "operationId": "request_archive",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "secret",
+            "in": "query",
+            "description": "The secret from an unlisted link.",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          {
+            "name": "X-CSRF-Token",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ArchiveStatus"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "`archive_too_large` (with `limit` in MB) or `archive_empty`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {},
+          {
+            "session": []
+          },
+          {
+            "token": [
+              "albums:read"
+            ]
+          }
+        ]
+      }
+    },
+    "/api/v1/albums/{id}/archive/download": {
+      "get": {
+        "tags": [
+          "albums"
+        ],
+        "summary": "Downloads the album's archive, as an attachment named after the album.\n404 unless an archive of its current content is ready.",
+        "operationId": "download_archive",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "secret",
+            "in": "query",
+            "description": "The secret from an unlisted link.",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/zip": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "integer",
+                    "format": "int32",
+                    "minimum": 0
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {},
+          {
+            "session": []
+          },
+          {
+            "token": [
+              "albums:read"
+            ]
+          }
+        ]
       }
     },
     "/api/v1/albums/{id}/link": {
@@ -2731,7 +3107,17 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "token": [
+              "albums:write"
+            ]
+          }
+        ]
       }
     },
     "/api/v1/albums/{id}/media": {
@@ -2832,7 +3218,18 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {},
+          {
+            "session": []
+          },
+          {
+            "token": [
+              "albums:read"
+            ]
+          }
+        ]
       }
     },
     "/api/v1/albums/{id}/media/order": {
@@ -2899,7 +3296,17 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "token": [
+              "albums:write"
+            ]
+          }
+        ]
       }
     },
     "/api/v1/albums/{id}/media/{item}": {
@@ -2968,7 +3375,18 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {},
+          {
+            "session": []
+          },
+          {
+            "token": [
+              "albums:read"
+            ]
+          }
+        ]
       }
     },
     "/api/v1/albums/{id}/media/{item}/downloads/{kind}": {
@@ -3055,7 +3473,18 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {},
+          {
+            "session": []
+          },
+          {
+            "token": [
+              "albums:read"
+            ]
+          }
+        ]
       }
     },
     "/api/v1/albums/{id}/move": {
@@ -3131,7 +3560,17 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "token": [
+              "albums:write"
+            ]
+          }
+        ]
       }
     },
     "/api/v1/albums/{id}/restore": {
@@ -3197,7 +3636,234 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "token": [
+              "albums:write"
+            ]
+          }
+        ]
+      }
+    },
+    "/api/v1/albums/{id}/shares": {
+      "get": {
+        "tags": [
+          "albums"
+        ],
+        "summary": "Who an album is shared with. For those who may change the album.",
+        "operationId": "list_shares",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AlbumShares"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "token": [
+              "albums:read"
+            ]
+          }
+        ]
+      }
+    },
+    "/api/v1/albums/{id}/shares/{username}": {
+      "put": {
+        "tags": [
+          "albums"
+        ],
+        "summary": "Shares a private album with a user, or changes their role. The share\ncovers the album's child albums too, unless one is shared with the same\nuser itself. Viewers see the album; editors also upload and edit its\nphotos and videos, but never change its settings, visibility or sharing,\nor delete it.",
+        "operationId": "set_share",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "username",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "X-CSRF-Token",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetShare"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AlbumShares"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "`share_not_private`, `share_unknown_user`, `share_own_album` or `share_viewer_role`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "token": [
+              "albums:write"
+            ]
+          }
+        ]
+      },
+      "delete": {
+        "tags": [
+          "albums"
+        ],
+        "summary": "Stops sharing an album with a user. Takes effect with their next\nrequest, media files and running videos included.",
+        "operationId": "remove_share",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "username",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "X-CSRF-Token",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {},
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such album or share",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "token": [
+              "albums:write"
+            ]
+          }
+        ]
       }
     },
     "/api/v1/albums/{id}/visibility": {
@@ -3263,7 +3929,17 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "token": [
+              "albums:write"
+            ]
+          }
+        ]
       }
     },
     "/api/v1/auth/forgot-password": {
@@ -3602,6 +4278,143 @@
         }
       }
     },
+    "/api/v1/auth/tokens": {
+      "get": {
+        "tags": [
+          "auth"
+        ],
+        "summary": "The signed-in user's API tokens, newest first.",
+        "operationId": "list_tokens",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ApiToken"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "auth"
+        ],
+        "summary": "Makes an API token for the signed-in user. It acts for them, with their\nrole at the time of each request, limited to its scopes.",
+        "operationId": "create_token",
+        "parameters": [
+          {
+            "name": "X-CSRF-Token",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NewApiToken"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CreatedApiToken"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/auth/tokens/{id}": {
+      "delete": {
+        "tags": [
+          "auth"
+        ],
+        "summary": "Revokes one of the signed-in user's tokens. It stops working at once.",
+        "operationId": "revoke_token",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "X-CSRF-Token",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {},
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/categories": {
       "get": {
         "tags": [
@@ -3622,7 +4435,18 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {},
+          {
+            "session": []
+          },
+          {
+            "token": [
+              "albums:read"
+            ]
+          }
+        ]
       }
     },
     "/api/v1/categories/{slug}": {
@@ -3661,7 +4485,18 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {},
+          {
+            "session": []
+          },
+          {
+            "token": [
+              "albums:read"
+            ]
+          }
+        ]
       }
     },
     "/api/v1/categories/{slug}/media": {
@@ -3740,7 +4575,18 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {},
+          {
+            "session": []
+          },
+          {
+            "token": [
+              "albums:read"
+            ]
+          }
+        ]
       }
     },
     "/api/v1/check": {
@@ -3992,7 +4838,17 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "token": [
+              "albums:write"
+            ]
+          }
+        ]
       }
     },
     "/api/v1/media/{id}": {
@@ -4049,7 +4905,17 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "token": [
+              "albums:write"
+            ]
+          }
+        ]
       }
     },
     "/api/v1/media/{id}/poster": {
@@ -4117,7 +4983,17 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "token": [
+              "albums:write"
+            ]
+          }
+        ]
       }
     },
     "/api/v1/media/{id}/restore": {
@@ -4165,7 +5041,17 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "token": [
+              "albums:write"
+            ]
+          }
+        ]
       }
     },
     "/api/v1/old-links": {
@@ -4555,7 +5441,18 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {},
+          {
+            "session": []
+          },
+          {
+            "token": [
+              "albums:read"
+            ]
+          }
+        ]
       }
     },
     "/api/v1/search": {
@@ -4623,7 +5520,60 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {},
+          {
+            "session": []
+          },
+          {
+            "token": [
+              "albums:read"
+            ]
+          }
+        ]
+      }
+    },
+    "/api/v1/shared-albums": {
+      "get": {
+        "tags": [
+          "albums"
+        ],
+        "summary": "Private albums shared with the signed-in user, newest event first.\nAlbums inside them appear in their parent.",
+        "operationId": "shared_with_me",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Album"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "token": [
+              "albums:read"
+            ]
+          }
+        ]
       }
     },
     "/api/v1/site": {
@@ -4643,7 +5593,18 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {},
+          {
+            "session": []
+          },
+          {
+            "token": [
+              "albums:read"
+            ]
+          }
+        ]
       }
     },
     "/api/v1/sitemap": {
@@ -4702,7 +5663,18 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {},
+          {
+            "session": []
+          },
+          {
+            "token": [
+              "albums:read"
+            ]
+          }
+        ]
       }
     },
     "/api/v1/tags/{slug}/media": {
@@ -4781,7 +5753,18 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {},
+          {
+            "session": []
+          },
+          {
+            "token": [
+              "albums:read"
+            ]
+          }
+        ]
       }
     },
     "/api/v1/uploads/defaults": {
@@ -4810,7 +5793,17 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "token": [
+              "media:upload"
+            ]
+          }
+        ]
       }
     },
     "/api/v1/uploads/{id}": {
@@ -4851,7 +5844,17 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "token": [
+              "media:upload"
+            ]
+          }
+        ]
       }
     },
     "/api/v1/users/{username}": {
@@ -4890,7 +5893,18 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {},
+          {
+            "session": []
+          },
+          {
+            "token": [
+              "albums:read"
+            ]
+          }
+        ]
       }
     }
   },
@@ -4934,14 +5948,24 @@
           "photo_count",
           "video_count",
           "can_edit",
+          "can_manage_media",
           "downloads",
+          "archive_videos",
           "created_at",
           "updated_at"
         ],
         "properties": {
+          "archive_videos": {
+            "type": "boolean",
+            "description": "Whether the album's archive includes its videos."
+          },
           "can_edit": {
             "type": "boolean",
-            "description": "The signed-in user may change this album."
+            "description": "The signed-in user may change this album: its settings, visibility,\nsharing, photos and videos."
+          },
+          "can_manage_media": {
+            "type": "boolean",
+            "description": "The signed-in user may upload and edit photos and videos: those who\nmay change the album, and users it is shared with as editors."
           },
           "cover": {
             "type": [
@@ -5056,6 +6080,17 @@
             ],
             "description": "The album's own choice for search engines; null: the site's\ndefault. Only for those who may change the album."
           },
+          "shared_as": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ShareRoleName",
+                "description": "How the album is shared with the signed-in user, when it is shared\nwith them (directly or through an album it is in)."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "slug": {
             "type": "string",
             "description": "Used in page URLs: `/a/{slug}`."
@@ -5098,6 +6133,13 @@
         "type": "object",
         "description": "Fields to change; missing fields stay as they are.",
         "properties": {
+          "archive_videos": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "Whether the album's archive includes its videos."
+          },
           "cover": {
             "type": [
               "string",
@@ -5366,6 +6408,131 @@
               "$ref": "#/components/schemas/MetadataFieldName"
             },
             "description": "The album's own choice; null: the same as `inherited`."
+          }
+        }
+      },
+      "AlbumShares": {
+        "type": "object",
+        "description": "Who an album is shared with.",
+        "required": [
+          "active",
+          "shares"
+        ],
+        "properties": {
+          "active": {
+            "type": "boolean",
+            "description": "The album is effectively private, so its shares count. Public and\nunlisted albums keep their shares, which count again once the album\nis private."
+          },
+          "shares": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Share"
+            },
+            "description": "Users the album itself is shared with. Shares of a parent album\ncover it too, unless it is shared with the same user itself."
+          }
+        }
+      },
+      "ApiToken": {
+        "type": "object",
+        "description": "One of the user's tokens. The token itself is shown only once, when it\nis made.",
+        "required": [
+          "id",
+          "name",
+          "hint",
+          "scopes",
+          "created_at",
+          "expired"
+        ],
+        "properties": {
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "expired": {
+            "type": "boolean",
+            "description": "It has expired and no longer works."
+          },
+          "expires_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "Null: it doesn't expire."
+          },
+          "hint": {
+            "type": "string",
+            "description": "The token's start, such as `lsh_Ab3x`, to tell tokens apart."
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "last_used_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "Null: never used."
+          },
+          "name": {
+            "type": "string"
+          },
+          "scopes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TokenScope"
+            }
+          }
+        }
+      },
+      "ArchiveState": {
+        "type": "string",
+        "description": "Where an album's archive stands.",
+        "enum": [
+          "none",
+          "building",
+          "ready",
+          "failed"
+        ]
+      },
+      "ArchiveStatus": {
+        "type": "object",
+        "description": "An album's archive.",
+        "required": [
+          "state",
+          "progress",
+          "items"
+        ],
+        "properties": {
+          "bytes": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "Its size, once it is ready."
+          },
+          "download": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Where to download it, once it is ready."
+          },
+          "items": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Photos and videos in it."
+          },
+          "progress": {
+            "type": "number",
+            "format": "float",
+            "description": "0 to 1."
+          },
+          "state": {
+            "$ref": "#/components/schemas/ArchiveState"
           }
         }
       },
@@ -5643,6 +6810,26 @@
             ]
           }
         }
+      },
+      "CreatedApiToken": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/ApiToken"
+          },
+          {
+            "type": "object",
+            "required": [
+              "token"
+            ],
+            "properties": {
+              "token": {
+                "type": "string",
+                "description": "Send it as `Authorization: Bearer <token>`."
+              }
+            }
+          }
+        ],
+        "description": "A new token, with the token itself. It is shown only this once."
       },
       "Crumb": {
         "type": "object",
@@ -6764,6 +7951,35 @@
           }
         }
       },
+      "NewApiToken": {
+        "type": "object",
+        "description": "A token to make.",
+        "required": [
+          "name",
+          "scopes"
+        ],
+        "properties": {
+          "expires_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "When it stops working; null: never."
+          },
+          "name": {
+            "type": "string",
+            "description": "What it is for, such as \"Upload script on the laptop\"."
+          },
+          "scopes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TokenScope"
+            },
+            "description": "At least one."
+          }
+        }
+      },
       "NewCategory": {
         "type": "object",
         "required": [
@@ -7492,6 +8708,80 @@
           }
         }
       },
+      "Regeneration": {
+        "type": "object",
+        "description": "A regeneration run and how far it is.",
+        "required": [
+          "id",
+          "scope",
+          "total",
+          "done",
+          "failed",
+          "finished",
+          "started_at"
+        ],
+        "properties": {
+          "album": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The album's short ID and title, for `album`."
+          },
+          "album_title": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "done": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Done so far."
+          },
+          "failed": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Failed for good; their jobs are listed under failed jobs."
+          },
+          "finished": {
+            "type": "boolean",
+            "description": "Nothing waits any more."
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "photo": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The photo's short ID, for `photo`."
+          },
+          "scope": {
+            "$ref": "#/components/schemas/RegenerationScope"
+          },
+          "started_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "total": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Photos and videos queued."
+          }
+        }
+      },
+      "RegenerationScope": {
+        "type": "string",
+        "description": "What a run covers.",
+        "enum": [
+          "instance",
+          "album",
+          "photo"
+        ]
+      },
       "RemovalGroup": {
         "type": "string",
         "description": "A group of fields that can be removed from originals for good.",
@@ -7717,6 +9007,18 @@
           }
         }
       },
+      "SetShare": {
+        "type": "object",
+        "description": "The role to share an album with.",
+        "required": [
+          "role"
+        ],
+        "properties": {
+          "role": {
+            "$ref": "#/components/schemas/ShareRoleName"
+          }
+        }
+      },
       "SetVisibility": {
         "type": "object",
         "required": [
@@ -7777,6 +9079,40 @@
             "type": "object"
           }
         }
+      },
+      "Share": {
+        "type": "object",
+        "description": "One user an album is shared with.",
+        "required": [
+          "username",
+          "name",
+          "role",
+          "created_at"
+        ],
+        "properties": {
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "name": {
+            "type": "string",
+            "description": "Their display name."
+          },
+          "role": {
+            "$ref": "#/components/schemas/ShareRoleName"
+          },
+          "username": {
+            "type": "string"
+          }
+        }
+      },
+      "ShareRoleName": {
+        "type": "string",
+        "description": "What a user an album is shared with may do there.",
+        "enum": [
+          "viewer",
+          "editor"
+        ]
       },
       "SignIn": {
         "type": "object",
@@ -8053,6 +9389,25 @@
           "manual"
         ]
       },
+      "StartRegeneration": {
+        "type": "object",
+        "description": "A run to start.",
+        "required": [
+          "scope"
+        ],
+        "properties": {
+          "id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The album's or photo's short ID; not for `instance`."
+          },
+          "scope": {
+            "$ref": "#/components/schemas/RegenerationScope"
+          }
+        }
+      },
       "Tag": {
         "type": "object",
         "description": "A tag on a photo.",
@@ -8163,6 +9518,15 @@
             "type": "string"
           }
         }
+      },
+      "TokenScope": {
+        "type": "string",
+        "description": "What a token may be used for.",
+        "enum": [
+          "albums:read",
+          "albums:write",
+          "media:upload"
+        ]
       },
       "TrashBatch": {
         "type": "object",
@@ -8650,6 +10014,19 @@
             "$ref": "#/components/schemas/LimitValue"
           }
         }
+      }
+    },
+    "securitySchemes": {
+      "session": {
+        "type": "apiKey",
+        "in": "cookie",
+        "name": "__Host-ls_session",
+        "description": "The session cookie set by signing in."
+      },
+      "token": {
+        "type": "http",
+        "scheme": "bearer",
+        "description": "An API token (`lsh_…`). The scopes listed per route are those it accepts."
       }
     }
   }

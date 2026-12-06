@@ -701,5 +701,31 @@ pub async fn queue(db: &sqlx::PgPool, item_id: Uuid) -> anyhow::Result<()> {
     Ok(())
 }
 
+/// Queues a new encode even when the video has renditions, unless one is
+/// queued or running: for regeneration (#44), at its `priority`. The old
+/// set plays until the new one is complete.
+pub async fn queue_again(db: &sqlx::PgPool, item_id: Uuid, priority: i16) -> anyhow::Result<()> {
+    let pending = sqlx::query_scalar!(
+        r#"SELECT EXISTS (SELECT 1 FROM jobs WHERE kind = $2 AND payload->>'item' = $1
+                          AND status IN ('queued', 'running', 'held')) AS "pending!""#,
+        item_id.to_string(),
+        ENCODE_VIDEO,
+    )
+    .fetch_one(db)
+    .await?;
+    if !pending {
+        crate::jobs::queue::enqueue(
+            db,
+            &crate::jobs::queue::NewJob {
+                kind: ENCODE_VIDEO,
+                payload: serde_json::json!({ "item": item_id }),
+                priority,
+            },
+        )
+        .await?;
+    }
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests;

@@ -62,5 +62,10 @@
   "full.load": "Volle Auflösung laden ({size})",
   "full.title": "Volle Auflösung",
   "full.close": "Volle Auflösung schließen",
-  "full.loading": "Die volle Auflösung wird geladen…"
+  "full.loading": "Die volle Auflösung wird geladen…",
+  "archive.label": "Alle herunterladen",
+  "archive.preparing": "Wird vorbereitet… {percent} %",
+  "archive.failed": "Der Download konnte nicht vorbereitet werden. Versuche es gleich noch einmal.",
+  "archive.tooLarge": "Dieses Album ist größer als {limit} MB, die Grenze für den Download auf einmal. Lade die Fotos stattdessen einzeln herunter.",
+  "archive.empty": "In diesem Album gibt es noch nichts herunterzuladen."
 }

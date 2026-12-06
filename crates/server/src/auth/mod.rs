@@ -6,6 +6,11 @@
 //!   `X-CSRF-Token` header. Signed-in users send their session's token.
 //!   Before sign-in, the header must match the `__Host-ls_csrf` cookie.
 //!   `GET /api/v1/auth/session` hands out the right token either way.
+//! - Integrations send an API token instead (`Authorization: Bearer lsh_…`,
+//!   see [`tokens`]). Such requests need no CSRF token: browsers never add
+//!   that header on their own, so another site can't make one. The token
+//!   alone decides who the request is, never a cookie next to it, and each
+//!   route says which scopes it accepts ([`require_token_scope`]).
 
 use std::net::{IpAddr, SocketAddr};
 use std::time::Duration;
@@ -27,6 +32,7 @@ pub mod client_ip;
 pub mod password;
 pub mod rate_limit;
 pub mod session;
+pub mod tokens;
 
 use client_ip::TrustedProxies;
 use password::Passwords;
@@ -114,6 +120,75 @@ pub async fn session_from_jar(
     Ok(session::lookup(&state.db, token, idle).await?)
 }
 
+/// The user behind a request's headers: its API token, or else its session
+/// cookie. A token that doesn't work is an error, never a reason to try the
+/// cookie, so a script learns at once that its token is wrong.
+pub async fn user_from_headers(
+    state: &AppState,
+    headers: &axum::http::HeaderMap,
+) -> Result<Option<SessionUser>, ApiError> {
+    if let Some(token) = tokens::from_headers(headers) {
+        return match tokens::lookup(&state.db, token).await? {
+            Some(user) => Ok(Some(user)),
+            None => Err(ApiError::Unauthorized),
+        };
+    }
+    session_from_jar(state, &CookieJar::from_headers(headers)).await
+}
+
+/// The SHA-256 of the request's credential (API token or session cookie),
+/// for caches that keep an access decision per session or token.
+pub fn credential_hash(headers: &axum::http::HeaderMap) -> Option<Vec<u8>> {
+    if let Some(token) = tokens::from_headers(headers) {
+        return Some(session::hash_token(token));
+    }
+    let jar = CookieJar::from_headers(headers);
+    jar.get(SESSION_COOKIE)
+        .map(|c| session::hash_token(c.value()))
+}
+
+/// The user behind a request: the one [`require_token_scope`] found for a
+/// token, else the headers' (see [`user_from_headers`]).
+async fn request_user(parts: &Parts, state: &AppState) -> Result<Option<SessionUser>, ApiError> {
+    if let Some(TokenUser(user)) = parts.extensions.get::<TokenUser>() {
+        return Ok(Some(user.clone()));
+    }
+    user_from_headers(state, &parts.headers).await
+}
+
+/// The user of a token request whose scopes [`require_token_scope`] checked.
+#[derive(Clone)]
+struct TokenUser(SessionUser);
+
+/// For API routes: requests with a token need a scope the route accepts,
+/// as its OpenAPI description lists them (`security(("token" = [...]))`).
+/// Routes that list none take no tokens. The token's user then goes on to
+/// the usual permission checks, with their current role.
+pub async fn require_token_scope(
+    State(state): State<AppState>,
+    matched: Option<axum::extract::MatchedPath>,
+    mut request: Request,
+    next: Next,
+) -> Response {
+    let Some(token) = tokens::from_headers(request.headers()) else {
+        return next.run(request).await;
+    };
+    let user = match tokens::lookup(&state.db, token).await {
+        Ok(Some(user)) => user,
+        Ok(None) => return ApiError::Unauthorized.into_response(),
+        Err(error) => return ApiError::from(error).into_response(),
+    };
+    let accepted = matched
+        .map(|m| crate::api::token_scopes(request.method(), m.as_str()))
+        .unwrap_or_default();
+    let granted = user.token_scopes.as_deref().unwrap_or_default();
+    if !leafshutter_core::tokens::allows(granted, &accepted) {
+        return ApiError::TokenScope(accepted).into_response();
+    }
+    request.extensions_mut().insert(TokenUser(user));
+    next.run(request).await
+}
+
 impl SessionUser {
     /// The user as the permission rules see them.
     pub fn actor(&self) -> Result<Actor<uuid::Uuid>, ApiError> {
@@ -147,8 +222,7 @@ impl FromRequestParts<AppState> for CurrentUser {
         parts: &mut Parts,
         state: &AppState,
     ) -> Result<Self, Self::Rejection> {
-        let jar = CookieJar::from_headers(&parts.headers);
-        session_from_jar(state, &jar)
+        request_user(parts, state)
             .await?
             .map(Self)
             .ok_or(ApiError::Unauthorized)
@@ -165,8 +239,7 @@ impl FromRequestParts<AppState> for MaybeUser {
         parts: &mut Parts,
         state: &AppState,
     ) -> Result<Self, Self::Rejection> {
-        let jar = CookieJar::from_headers(&parts.headers);
-        Ok(Self(session_from_jar(state, &jar).await?))
+        Ok(Self(request_user(parts, state).await?))
     }
 }
 
@@ -193,6 +266,10 @@ pub async fn require_csrf(State(state): State<AppState>, request: Request, next:
     // tusd's hook calls carry a shared secret instead; they don't come from
     // a browser.
     if request.method().is_safe() || request.uri().path().starts_with("/api/internal/") {
+        return next.run(request).await;
+    }
+    // API tokens: see the module comment.
+    if tokens::from_headers(request.headers()).is_some() {
         return next.run(request).await;
     }
     let jar = CookieJar::from_headers(request.headers());

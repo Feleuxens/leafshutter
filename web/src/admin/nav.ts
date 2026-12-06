@@ -29,6 +29,12 @@ export const NAV: readonly NavItem[] = [
     group: 'personal',
   },
   {
+    href: '/settings/shared',
+    label: 'admin.nav.shared',
+    minimum: 'viewer',
+    group: 'personal',
+  },
+  {
     href: '/settings/upload',
     label: 'admin.nav.upload',
     minimum: 'editor',

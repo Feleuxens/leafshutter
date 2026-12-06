@@ -1,0 +1,62 @@
+---
+// Private albums shared with the signed-in user (#28). Viewers open them
+// like any album; editors also manage their photos and upload to them.
+import { albumDate } from '../../lib/format';
+import { adminApi } from '../../admin/server';
+import { Thumb } from '../../components/admin/Thumb';
+import { t, tCount } from '../../i18n';
+import AdminLayout from '../../layouts/AdminLayout.astro';
+
+const lang = Astro.locals.lang;
+const { data: albums = [] } = await adminApi(Astro).GET('/api/v1/shared-albums');
+const meta = (album: (typeof albums)[number]) =>
+  [
+    albumDate(album, lang, 'short'),
+    tCount(lang, 'count.photos', album.photo_count),
+    album.video_count > 0 ? tCount(lang, 'count.videos', album.video_count) : '',
+    t(lang, 'shared.by', { name: album.owner_name }),
+  ]
+    .filter(Boolean)
+    .join(' · ');
+---
+
+<AdminLayout title={t(lang, 'admin.nav.shared')}>
+  <div class="ls-admin-head">
+    <h1 class="ls-admin-title">{t(lang, 'admin.nav.shared')}</h1>
+  </div>
+  <p class="ls-admin-lead">{t(lang, 'shared.lead')}</p>
+  {albums.length === 0 ? (
+    <p class="ls-admin-lead">{t(lang, 'shared.empty')}</p>
+  ) : (
+    <ul class="ls-album-tree" role="list">
+      {albums.map((album) => (
+        <li>
+          <div class="ls-album-row" style="--depth: 0">
+            <Thumb image={album.cover_image} sizes="64px" />
+            <a class="ls-album-link" href={`/a/${album.slug}`}>
+              <span class="ls-album-title">{album.title}</span>
+              <span class="ls-album-meta">{meta(album)}</span>
+            </a>
+            {album.can_manage_media ? (
+              <span class="ls-admin-actions">
+                <a class="ls-button ls-button--secondary" href={`/settings/albums/${album.id}`}>
+                  {t(lang, 'shared.manage')}
+                </a>
+                <a
+                  class="ls-button ls-button--secondary"
+                  href={`/settings/upload?album=${album.id}`}
+                >
+                  {t(lang, 'admin.album.upload')}
+                </a>
+              </span>
+            ) : (
+              <span class="ls-album-meta">
+                {t(lang, album.shared_as === 'editor' ? 'shared.as.editor' : 'shared.as.viewer')}
+              </span>
+            )}
+          </div>
+        </li>
+      ))}
+    </ul>
+  )}
+</AdminLayout>

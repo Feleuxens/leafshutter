@@ -1,0 +1,25 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT coalesce(sum(f.byte_size), 0)::bigint AS \"bytes!\" FROM media_files f\n                       JOIN media_items m ON m.id = f.item_id\n                       WHERE f.item_id = $1 AND f.item_version = m.version AND f.generation = $2\n                         AND (f.name = $3 || '/init.mp4' OR f.name LIKE $3 || '/seg-%')",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "bytes!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Int4",
+        "Text"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "9d666483821957304790e53515720bed1a90eba6879ce3df5495594710f821f7"
+}

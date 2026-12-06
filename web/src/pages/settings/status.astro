@@ -3,11 +3,16 @@
 // only.
 import { adminApi } from '../../admin/server';
 import { Overview } from '../../components/admin/Overview';
+import { RegenerationPanel } from '../../components/admin/RegenerationPanel';
 import { t } from '../../i18n';
 import AdminLayout from '../../layouts/AdminLayout.astro';
 
 const lang = Astro.locals.lang;
-const { data: overview } = await adminApi(Astro).GET('/api/v1/admin/overview');
+const api = adminApi(Astro);
+const [{ data: overview }, { data: runs = [] }] = await Promise.all([
+  api.GET('/api/v1/admin/overview'),
+  api.GET('/api/v1/admin/regenerations'),
+]);
 ---
 
 <AdminLayout title={t(lang, 'admin.overview.title')}>
@@ -15,4 +20,5 @@ const { data: overview } = await adminApi(Astro).GET('/api/v1/admin/overview');
     <h1 class="ls-admin-title">{t(lang, 'admin.overview.title')}</h1>
   </div>
   {overview && <Overview client:load lang={lang} initial={overview} />}
+  <RegenerationPanel client:load lang={lang} initial={runs} />
 </AdminLayout>

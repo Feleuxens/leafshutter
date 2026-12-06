@@ -18,7 +18,6 @@ use axum::body::Body;
 use axum::extract::{Path, State};
 use axum::http::{HeaderMap, HeaderValue, Method, StatusCode, header};
 use axum::response::{IntoResponse, Response};
-use axum_extra::extract::CookieJar;
 use leafshutter_core::permissions::{Actor, viewer};
 use leafshutter_core::visibility::{Visibility, can_load_media};
 use tokio::io::{AsyncReadExt, AsyncSeekExt};
@@ -26,7 +25,6 @@ use uuid::Uuid;
 
 use crate::albums::parse_visibility;
 use crate::api::AppState;
-use crate::auth::SessionUser;
 
 /// Public files: a year in browsers (their URL changes with their content),
 /// a day in shared caches (so files of an album that became stricter leave
@@ -36,6 +34,7 @@ const PRIVATE_CACHE: &str = "private, max-age=86400";
 
 struct MediaFile {
     downloads: String,
+    album_id: Uuid,
     file_id: Uuid,
     storage_path: String,
     byte_size: i64,
@@ -165,7 +164,8 @@ async fn respond(
 
     let found = sqlx::query_as!(
         MediaFile,
-        r#"SELECT f.id AS file_id, f.storage_path, f.byte_size, a.owner_id, a.effective_visibility,
+        r#"SELECT f.id AS file_id, f.storage_path, f.byte_size, a.id AS album_id, a.owner_id,
+                  a.effective_visibility,
                   a.effective_locked, (m.trashed_at IS NOT NULL OR a.effective_trashed) AS "trashed!",
                   a.downloads
            FROM media_items m
@@ -195,6 +195,7 @@ async fn respond(
     }
 
     let access = Access {
+        album_id: found.album_id,
         owner_id: found.owner_id,
         visibility: parse_visibility(&found.effective_visibility),
         locked: found.effective_locked,
@@ -272,6 +273,7 @@ async fn respond_download(
         return Ok(not_found());
     };
     let access = Access {
+        album_id: found.album_id,
         owner_id: found.owner_id,
         visibility: parse_visibility(&found.effective_visibility),
         locked: found.effective_locked,
@@ -330,6 +332,7 @@ async fn respond_download(
 /// Who may load an item's files: its album's stored effective settings.
 #[derive(Debug, Clone)]
 pub(crate) struct Access {
+    pub album_id: Uuid,
     pub owner_id: Uuid,
     pub visibility: Visibility,
     pub locked: bool,
@@ -337,15 +340,16 @@ pub(crate) struct Access {
 }
 
 impl Access {
-    pub fn allows(&self, actor: Option<&Actor<Uuid>>) -> bool {
-        // Album sharing (v1) isn't there yet.
+    /// Whether `actor` may load the files; `shared`: the album is shared
+    /// with them.
+    pub fn allows(&self, actor: Option<&Actor<Uuid>>, shared: bool) -> bool {
         can_load_media(
             self.visibility,
             self.locked,
             self.trashed,
             &self.owner_id,
             &viewer(actor),
-            false,
+            shared,
         )
     }
 
@@ -355,27 +359,63 @@ impl Access {
     }
 }
 
+/// Whether a request may load files, and why.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Grant {
+    Denied,
+    Allowed,
+    /// Allowed because the album is shared with the user. Removing the
+    /// share must take effect with the next request, so this answer is
+    /// never kept.
+    Shared,
+}
+
 /// Whether the request may load files with `access`. Whatever anyone may
 /// load needs no session: a signed-in user never may less. Only otherwise
-/// does the request's session count, so files of public and unlisted albums
-/// cost no session lookup.
+/// does the request's user count, so files of public and unlisted albums
+/// cost no session lookup; and only for private albums the user doesn't
+/// manage do their shares count.
+pub(crate) async fn decide(
+    state: &AppState,
+    access: &Access,
+    headers: &HeaderMap,
+) -> anyhow::Result<Grant> {
+    if access.allows(None, false) {
+        return Ok(Grant::Allowed);
+    }
+    let Some(user) = crate::auth::user_from_headers(state, headers)
+        .await
+        .ok()
+        .flatten()
+    else {
+        return Ok(Grant::Denied);
+    };
+    let Ok(actor) = user.actor() else {
+        return Ok(Grant::Denied);
+    };
+    if access.allows(Some(&actor), false) {
+        return Ok(Grant::Allowed);
+    }
+    if access.visibility != Visibility::Private || access.trashed {
+        return Ok(Grant::Denied);
+    }
+    let shared = crate::shares::for_album(&state.db, user.user_id, access.album_id)
+        .await?
+        .is_some();
+    Ok(if access.allows(Some(&actor), shared) {
+        Grant::Shared
+    } else {
+        Grant::Denied
+    })
+}
+
+/// Whether the request may load files with `access` (see [`decide`]).
 pub(crate) async fn allowed(
     state: &AppState,
     access: &Access,
     headers: &HeaderMap,
 ) -> anyhow::Result<bool> {
-    if access.allows(None) {
-        return Ok(true);
-    }
-    let jar = CookieJar::from_headers(headers);
-    let user = crate::auth::session_from_jar(state, &jar).await?;
-    let actor = user
-        .as_ref()
-        .map(SessionUser::actor)
-        .transpose()
-        .ok()
-        .flatten();
-    Ok(access.allows(actor.as_ref()))
+    Ok(decide(state, access, headers).await? != Grant::Denied)
 }
 
 /// A stored file to send.

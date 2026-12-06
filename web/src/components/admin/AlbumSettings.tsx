@@ -30,6 +30,8 @@ export interface SettingsValues {
   /** `default`, `allow` or `deny`. */
   searchEngines: 'default' | 'allow' | 'deny';
   downloads: 'off' | 'web' | 'full';
+  /** The album's archive includes its videos. */
+  archiveVideos: boolean;
 }
 
 interface Option {
@@ -117,6 +119,9 @@ export function AlbumSettings({
       if (values.cover !== saved.cover) changes.cover = values.cover || null;
       if (values.category !== saved.category) changes.default_category = values.category || null;
       if (values.downloads !== saved.downloads) changes.downloads = values.downloads;
+      if (values.archiveVideos !== saved.archiveVideos) {
+        changes.archive_videos = values.archiveVideos;
+      }
       if (values.searchEngines !== saved.searchEngines) {
         changes.search_engines =
           values.searchEngines === 'default' ? null : values.searchEngines === 'allow';
@@ -385,6 +390,19 @@ export function AlbumSettings({
             </select>
             <span className="ls-field-hint">{tr('settings.downloads.hint')}</span>
           </label>
+          {values.downloads !== 'off' && (
+            <label className="ls-check">
+              <input
+                type="checkbox"
+                checked={values.archiveVideos}
+                onChange={(e) => set('archiveVideos', e.target.checked)}
+              />
+              <span>
+                {tr('settings.archiveVideos')}
+                <span className="ls-field-hint">{tr('settings.archiveVideos.hint')}</span>
+              </span>
+            </label>
+          )}
           <label className="ls-field">
             <span className="ls-field-label">{tr('settings.searchEngines')}</span>
             <select

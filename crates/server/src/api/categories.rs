@@ -85,7 +85,8 @@ async fn public_categories(
     get,
     path = "/api/v1/categories",
     tag = "categories",
-    responses((status = OK, body = Vec<Category>))
+    responses((status = OK, body = Vec<Category>)),
+    security((), ("session" = []), ("token" = ["albums:read"]))
 )]
 pub async fn list_categories(
     State(state): State<AppState>,
@@ -101,7 +102,8 @@ pub async fn list_categories(
     path = "/api/v1/categories/{slug}",
     tag = "categories",
     params(("slug" = String, Path)),
-    responses((status = OK, body = Category), (status = NOT_FOUND, body = ErrorBody))
+    responses((status = OK, body = Category), (status = NOT_FOUND, body = ErrorBody)),
+    security((), ("session" = []), ("token" = ["albums:read"]))
 )]
 pub async fn get_category(
     State(state): State<AppState>,
@@ -126,7 +128,8 @@ pub async fn get_category(
     responses(
         (status = OK, body = Vec<CategoryItem>, headers(("x-total-count" = i64, description = "All photos of the category visitors see"))),
         (status = NOT_FOUND, body = ErrorBody),
-    )
+    ),
+    security((), ("session" = []), ("token" = ["albums:read"]))
 )]
 pub async fn list_category_media(
     State(state): State<AppState>,

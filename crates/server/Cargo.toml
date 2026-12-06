@@ -41,6 +41,7 @@ utoipa-axum = "0.3.0"
 uuid = { version = "1.29.3", features = ["serde"] }
 hmac = "0.13"
 reqwest = { version = "0.13.5", default-features = false, features = ["rustls", "json"] }
+zip = { version = "9.9.0", default-features = false }
 
 [lints]
 workspace = true

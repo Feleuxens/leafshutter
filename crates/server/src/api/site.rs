@@ -61,7 +61,8 @@ pub struct SiteInfo {
     get,
     path = "/api/v1/site",
     tag = "site",
-    responses((status = OK, body = SiteInfo))
+    responses((status = OK, body = SiteInfo)),
+    security((), ("session" = []), ("token" = ["albums:read"]))
 )]
 pub async fn site_info(State(state): State<AppState>) -> Result<Json<SiteInfo>, ApiError> {
     // Every page asks for this: one query for all settings.

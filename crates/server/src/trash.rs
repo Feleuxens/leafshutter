@@ -2,7 +2,8 @@
 //!
 //! Albums and photos go to the trash first and can be restored within the
 //! retention period (`trash.retention_days`). After that, or when deleted
-//! permanently, they are purged: every stored file first, then the records.
+//! permanently, they are purged: every stored file first (album archives
+//! that contain them included), then the records.
 //! If a purge stops halfway, running it again finishes it; no file is ever
 //! left without a record pointing to it.
 
@@ -37,6 +38,14 @@ pub async fn purge_items(db: &PgPool, storage: &Storage, items: &[Uuid]) -> anyh
     if items.is_empty() {
         return Ok(());
     }
+    // Archives that contain them go too.
+    let albums: Vec<Uuid> = sqlx::query_scalar!(
+        "SELECT DISTINCT album_id FROM media_items WHERE id = ANY($1)",
+        items
+    )
+    .fetch_all(db)
+    .await?;
+    crate::archives::delete_for_albums(db, storage, &albums).await?;
     let files = delete_files(db, storage, items).await?;
     sqlx::query!("DELETE FROM media_items WHERE id = ANY($1)", items)
         .execute(db)
@@ -100,6 +109,7 @@ pub async fn purge_album(db: &PgPool, storage: &Storage, album: Uuid) -> anyhow:
     )
     .fetch_all(db)
     .await?;
+    crate::archives::delete_for_albums(db, storage, &doomed).await?;
     let files = delete_files(db, storage, &items).await?;
     // Albums cascade to their children, photos, files and metadata.
     sqlx::query!("DELETE FROM albums WHERE id = $1", album)

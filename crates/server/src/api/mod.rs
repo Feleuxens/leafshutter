@@ -14,6 +14,7 @@ use crate::settings::Settings;
 
 mod admin;
 pub(crate) mod albums;
+mod archives;
 mod auth;
 mod categories;
 mod check;
@@ -26,11 +27,14 @@ pub(crate) mod metadata;
 mod overview;
 mod photos;
 mod profile;
+mod regenerate;
 mod request_id;
 mod search;
 mod server;
+mod shares;
 mod site;
 pub(crate) mod tags;
+mod tokens;
 mod uploads;
 mod users;
 
@@ -52,6 +56,12 @@ mod old_link_tests;
 mod permission_tests;
 #[cfg(test)]
 mod redirect_tests;
+#[cfg(test)]
+mod regenerate_tests;
+#[cfg(test)]
+mod share_tests;
+#[cfg(test)]
+mod token_tests;
 #[cfg(test)]
 mod trash_tests;
 #[cfg(test)]
@@ -151,14 +161,87 @@ impl AppState {
 }
 
 #[derive(OpenApi)]
-#[openapi(info(
-    title = "Leafshutter API",
-    description = "API of a Leafshutter instance. Versioned routes live under /api/v1.\n\n\
-        State-changing requests need an `X-CSRF-Token` header with the token from \
-        `GET /api/v1/auth/session`.",
-    license(name = "AGPL-3.0-only", identifier = "AGPL-3.0-only")
-))]
+#[openapi(
+    info(
+        title = "Leafshutter API",
+        description = "API of a Leafshutter instance. Versioned routes live under /api/v1.\n\n\
+            Browsers sign in and send the session cookie; their state-changing requests \
+            need an `X-CSRF-Token` header with the token from `GET /api/v1/auth/session`.\n\n\
+            Integrations send an API token instead: `Authorization: Bearer lsh_…`, made \
+            under Settings → Profile. Requests with a token need no CSRF token. Each route \
+            lists the scopes it accepts under the `token` security scheme; routes that list \
+            none don't accept tokens. A token never has more rights than its user.",
+        license(name = "AGPL-3.0-only", identifier = "AGPL-3.0-only")
+    ),
+    modifiers(&SecuritySchemes)
+)]
 struct ApiDoc;
+
+/// The two ways to call the API: a browser's session, or an API token.
+struct SecuritySchemes;
+
+impl utoipa::Modify for SecuritySchemes {
+    fn modify(&self, openapi: &mut utoipa::openapi::OpenApi) {
+        use utoipa::openapi::security::{
+            ApiKey, ApiKeyValue, HttpAuthScheme, HttpBuilder, SecurityScheme,
+        };
+        let components = openapi.components.get_or_insert_with(Default::default);
+        components.add_security_scheme(
+            "session",
+            SecurityScheme::ApiKey(ApiKey::Cookie(ApiKeyValue::with_description(
+                crate::auth::SESSION_COOKIE,
+                "The session cookie set by signing in.",
+            ))),
+        );
+        components.add_security_scheme(
+            "token",
+            SecurityScheme::Http(
+                HttpBuilder::new()
+                    .scheme(HttpAuthScheme::Bearer)
+                    .description(Some(
+                        "An API token (`lsh_…`). The scopes listed per route are those it accepts.",
+                    ))
+                    .build(),
+            ),
+        );
+    }
+}
+
+/// The scopes with which a route accepts API tokens, from its OpenAPI
+/// description: `security(("token" = ["albums:read"]))`. Empty: no tokens.
+/// `path` is the route as registered, such as `/api/v1/albums/{id}`.
+pub fn token_scopes(
+    method: &axum::http::Method,
+    path: &str,
+) -> Vec<leafshutter_core::tokens::Scope> {
+    use std::collections::HashMap;
+    use std::sync::OnceLock;
+    type Scopes = HashMap<(String, String), Vec<leafshutter_core::tokens::Scope>>;
+    static SCOPES: OnceLock<Scopes> = OnceLock::new();
+    let scopes = SCOPES.get_or_init(|| {
+        // The security requirements' fields are private; their JSON isn't.
+        let doc = serde_json::to_value(openapi()).unwrap_or_default();
+        let mut map = Scopes::new();
+        for (path, item) in doc["paths"].as_object().into_iter().flatten() {
+            for (method, operation) in item.as_object().into_iter().flatten() {
+                let accepted = operation["security"]
+                    .as_array()
+                    .into_iter()
+                    .flatten()
+                    .filter_map(|requirement| requirement["token"].as_array())
+                    .flatten()
+                    .filter_map(|scope| scope.as_str()?.parse().ok())
+                    .collect();
+                map.insert((method.to_uppercase(), path.clone()), accepted);
+            }
+        }
+        map
+    });
+    scopes
+        .get(&(method.as_str().to_owned(), path.to_owned()))
+        .cloned()
+        .unwrap_or_default()
+}
 
 fn api_router() -> OpenApiRouter<AppState> {
     // Health routes stay unversioned for Compose health checks and monitoring.
@@ -173,6 +256,8 @@ fn api_router() -> OpenApiRouter<AppState> {
         .routes(routes!(auth::end_session))
         .routes(routes!(auth::end_other_sessions))
         .routes(routes!(auth::change_password))
+        .routes(routes!(tokens::list_tokens, tokens::create_token))
+        .routes(routes!(tokens::revoke_token))
         .routes(routes!(overview::overview))
         .routes(routes!(email::email_status))
         .routes(routes!(server::server_info))
@@ -181,6 +266,10 @@ fn api_router() -> OpenApiRouter<AppState> {
         .routes(routes!(admin::failed_jobs))
         .routes(routes!(admin::retry_job))
         .routes(routes!(admin::discard_job))
+        .routes(routes!(
+            regenerate::list_regenerations,
+            regenerate::start_regeneration
+        ))
         .routes(routes!(admin::list_settings))
         .routes(routes!(admin::set_setting, admin::reset_setting))
         .routes(routes!(admin::hand_over_ownership))
@@ -194,6 +283,11 @@ fn api_router() -> OpenApiRouter<AppState> {
         .routes(routes!(albums::restore_album))
         .routes(routes!(albums::set_visibility))
         .routes(routes!(albums::renew_link))
+        .routes(routes!(archives::archive_status, archives::request_archive))
+        .routes(routes!(archives::download_archive))
+        .routes(routes!(shares::list_shares))
+        .routes(routes!(shares::set_share, shares::remove_share))
+        .routes(routes!(shares::shared_with_me))
         .routes(routes!(albums::resolve))
         .routes(routes!(albums::resolve_old_link))
         .routes(routes!(
@@ -262,6 +356,12 @@ fn api_router() -> OpenApiRouter<AppState> {
 pub fn router(state: AppState) -> axum::Router {
     let (router, _) = api_router().split_for_parts();
     router
+        // API tokens need a scope the route accepts. Only for the API
+        // routes: media files check tokens like sessions, as reading.
+        .route_layer(axum::middleware::from_fn_with_state(
+            state.clone(),
+            crate::auth::require_token_scope,
+        ))
         // tusd's hook: authenticated by a shared secret, not part of the API.
         .route(
             "/api/internal/tusd",

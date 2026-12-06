@@ -33,6 +33,9 @@ pub const STANDARD_CONCURRENCY: &[(&str, usize)] = &[
     (crate::media::removal::REMOVE_METADATA, 1),
     (crate::tags::REFRESH_TAGS, 1),
     (crate::media::downloads::PREPARE_DOWNLOAD, 1),
+    // Regeneration runs beside new uploads, one at a time.
+    (crate::regenerate::REGENERATE_MEDIA, 1),
+    (crate::archives::BUILD_ARCHIVE, 1),
     (crate::avatars::PROCESS_AVATAR, 1),
     (crate::mail::SEND_EMAIL, 1),
     (crate::branding::PROCESS_BRANDING, 1),
@@ -166,6 +169,29 @@ impl Registry {
             {
                 let media = Arc::clone(&media);
                 move |ctx| crate::media::downloads::job(ctx, Arc::clone(&media))
+            },
+        );
+        registry.register(
+            crate::regenerate::REGENERATE_MEDIA,
+            KindConfig {
+                concurrency: concurrency(crate::regenerate::REGENERATE_MEDIA),
+                max_attempts: 3,
+            },
+            {
+                let media = Arc::clone(&media);
+                move |ctx| crate::regenerate::job(ctx, Arc::clone(&media))
+            },
+        );
+        registry.register(
+            crate::archives::BUILD_ARCHIVE,
+            KindConfig {
+                concurrency: concurrency(crate::archives::BUILD_ARCHIVE),
+                // A failed archive shows as failed; the visitor asks again.
+                max_attempts: 1,
+            },
+            {
+                let media = Arc::clone(&media);
+                move |ctx| crate::archives::job(ctx, Arc::clone(&media))
             },
         );
         registry.register(

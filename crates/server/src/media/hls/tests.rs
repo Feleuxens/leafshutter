@@ -275,3 +275,34 @@ async fn a_purged_video_leaves_no_playlist_or_segment_behind(db: PgPool) {
     let left = crate::media::serve::tests::walk(f.state.storage.root.as_path());
     assert!(left.is_empty(), "stored files left: {left:?}");
 }
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn a_removed_share_closes_running_videos_at_once(db: PgPool) {
+    let f = fixture(&db);
+    let mut anna = User::new(&f.state, "anna", "editor").await;
+    let vera = User::new(&f.state, "vera", "viewer").await;
+    let album = anna.album("Family").await;
+    let (_, master) = video(&f, &album, 1).await;
+    let segment = sibling(&master, "720/seg-00000.m4s");
+    let shares = format!("/api/v1/albums/{album}/shares/vera");
+    let reply = anna
+        .call(
+            Method::PUT,
+            &shares,
+            Some(serde_json::json!({ "role": "viewer" })),
+        )
+        .await;
+    assert_eq!(reply.status, StatusCode::OK, "{}", reply.body);
+    assert_eq!(
+        fetch(&f, Some(&vera), &segment, &[]).await.status,
+        StatusCode::OK
+    );
+
+    // Without waiting for the cache time.
+    let reply = anna.call(Method::DELETE, &shares, None).await;
+    assert_eq!(reply.status, StatusCode::NO_CONTENT);
+    assert_eq!(
+        fetch(&f, Some(&vera), &segment, &[]).await.status,
+        StatusCode::NOT_FOUND
+    );
+}

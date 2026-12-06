@@ -39,6 +39,8 @@ interface Props {
   albumCategory: string | null;
   /** Names of the manual tags there are, suggested while typing. */
   tagNames: string[];
+  /** The user is an admin, who may regenerate derivatives. */
+  admin?: boolean;
 }
 
 /** The category choice that sends photos back to their album's default. */
@@ -56,6 +58,7 @@ export function PhotoManager({
   categories,
   albumCategory,
   tagNames: initialTagNames,
+  admin = false,
 }: Props) {
   const tr = (k: MessageKey, values?: Record<string, string>) => t(lang, k, values);
   const [items, setItems] = useState(initial);
@@ -282,6 +285,27 @@ export function PhotoManager({
     );
   }
 
+  async function regenerate() {
+    setBusy(true);
+    setStatus(undefined);
+    let failed = false;
+    for (const photo of chosen) {
+      const { response } = await browserApi()
+        .POST('/api/v1/admin/regenerations', {
+          params: { header: await csrfHeader() },
+          body: { scope: 'photo', id: photo.id },
+        })
+        .catch(() => ({ response: undefined }));
+      failed ||= !response?.ok;
+    }
+    setBusy(false);
+    setStatus(
+      failed
+        ? { kind: 'error', text: tr('settings.failed') }
+        : { kind: 'ok', text: tr('regenerate.queuedPhotos', { count: String(chosen.length) }) },
+    );
+  }
+
   async function reorder(targetId: string) {
     const moving = selection.ids.has(dragged ?? '') ? selection.ids : new Set([dragged!]);
     if (moving.has(targetId)) return;
@@ -360,6 +384,16 @@ export function PhotoManager({
             >
               {tr('photos.cover')}
             </button>
+            {admin && (
+              <button
+                type="button"
+                className="ls-button ls-button--secondary"
+                disabled={busy}
+                onClick={() => void regenerate()}
+              >
+                {tr('regenerate.photos')}
+              </button>
+            )}
             <button
               type="button"
               className="ls-button ls-button--danger"

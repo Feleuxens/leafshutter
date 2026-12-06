@@ -25,7 +25,8 @@ pub struct UploadDefaults {
     get,
     path = "/api/v1/uploads/defaults",
     tag = "uploads",
-    responses((status = OK, body = UploadDefaults), (status = FORBIDDEN, body = ErrorBody))
+    responses((status = OK, body = UploadDefaults), (status = FORBIDDEN, body = ErrorBody)),
+    security(("session" = []), ("token" = ["media:upload"]))
 )]
 pub async fn upload_defaults(
     State(state): State<AppState>,
@@ -51,7 +52,8 @@ pub async fn upload_defaults(
     responses(
         (status = OK, body = UploadResult),
         (status = NOT_FOUND, body = ErrorBody, description = "Unknown, expired, someone else's, or not finished yet"),
-    )
+    ),
+    security(("session" = []), ("token" = ["media:upload"]))
 )]
 pub async fn upload_result(
     State(state): State<AppState>,

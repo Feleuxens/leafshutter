@@ -18,10 +18,9 @@ use std::time::{Duration, Instant};
 use axum::extract::{Path, State};
 use axum::http::{HeaderMap, Method, StatusCode};
 use axum::response::{IntoResponse, Response};
-use axum_extra::extract::CookieJar;
 use uuid::Uuid;
 
-use super::serve::{Access, StoredFile, deliver, not_found};
+use super::serve::{Access, Grant, StoredFile, deliver, not_found};
 use crate::albums::parse_visibility;
 use crate::api::AppState;
 
@@ -38,14 +37,16 @@ pub struct Set {
 }
 
 type SetKey = (String, i32, i32);
-/// A set and the hash of a session cookie.
+/// A set and the hash of the request's credential (session cookie or API
+/// token).
 type DecisionKey = (SetKey, Vec<u8>);
 
 /// Recently looked-up sets and access decisions.
 #[derive(Default)]
 pub struct Cache {
     sets: Mutex<HashMap<SetKey, (Instant, Arc<Set>)>>,
-    /// (set, hash of the session cookie) → whether that session may load it.
+    /// (set, hash of the credential) → whether that session or token may
+    /// load it.
     decisions: Mutex<HashMap<DecisionKey, (Instant, bool)>>,
 }
 
@@ -94,6 +95,7 @@ fn content_type(name: &str) -> Option<&'static str> {
 
 struct Row {
     file_id: Uuid,
+    album_id: Uuid,
     name: Option<String>,
     storage_path: String,
     byte_size: i64,
@@ -109,7 +111,7 @@ async fn load(state: &AppState, key: &SetKey) -> anyhow::Result<Option<Arc<Set>>
     }
     let rows = sqlx::query_as!(
         Row,
-        r#"SELECT f.id AS file_id, f.name, f.storage_path, f.byte_size, a.owner_id,
+        r#"SELECT f.id AS file_id, a.id AS album_id, f.name, f.storage_path, f.byte_size, a.owner_id,
                   a.effective_visibility, a.effective_locked,
                   (m.trashed_at IS NOT NULL OR a.effective_trashed) AS "trashed!"
            FROM media_items m
@@ -127,6 +129,7 @@ async fn load(state: &AppState, key: &SetKey) -> anyhow::Result<Option<Arc<Set>>
         return Ok(None);
     };
     let access = Access {
+        album_id: first.album_id,
         owner_id: first.owner_id,
         visibility: parse_visibility(&first.effective_visibility),
         locked: first.effective_locked,
@@ -149,23 +152,23 @@ async fn allowed(
     set: &Set,
     headers: &HeaderMap,
 ) -> anyhow::Result<bool> {
-    if set.access.allows(None) {
+    if set.access.allows(None, false) {
         return Ok(true);
     }
-    let jar = CookieJar::from_headers(headers);
-    let Some(token) = jar
-        .get(crate::auth::SESSION_COOKIE)
-        .map(|c| c.value().to_owned())
-    else {
+    let Some(credential) = crate::auth::credential_hash(headers) else {
         return Ok(false);
     };
-    let decision_key = (key.clone(), crate::auth::session::hash_token(&token));
+    let decision_key = (key.clone(), credential);
     if let Some(decision) = fresh(&state.hls.decisions, &decision_key) {
         return Ok(decision);
     }
-    let decision = super::serve::allowed(state, &set.access, headers).await?;
-    remember(&state.hls.decisions, decision_key, decision);
-    Ok(decision)
+    let grant = super::serve::decide(state, &set.access, headers).await?;
+    // Shares are checked on every request, so a removed share closes
+    // running players at once.
+    if grant != Grant::Shared {
+        remember(&state.hls.decisions, decision_key, grant == Grant::Allowed);
+    }
+    Ok(grant != Grant::Denied)
 }
 
 pub async fn serve(

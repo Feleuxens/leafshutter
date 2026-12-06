@@ -1,0 +1,17 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO album_archives (id, album_id, content_key, state, item_count)\n         VALUES ($1, $2, $3, 'building', $4)\n         ON CONFLICT (album_id, content_key) DO NOTHING",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Text",
+        "Int4"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "be7cf6868ae92b84f13979aeab50c67540eca9adba6dd70a842ddfcbc8b8ff7e"
+}

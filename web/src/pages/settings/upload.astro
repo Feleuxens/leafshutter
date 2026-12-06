@@ -5,7 +5,11 @@ import { t } from '../../i18n';
 import AdminLayout from '../../layouts/AdminLayout.astro';
 
 const lang = Astro.locals.lang;
-const { data: albums = [] } = await adminApi(Astro).GET('/api/v1/admin/albums');
+const api = adminApi(Astro);
+const [{ data: albums = [] }, { data: defaults }] = await Promise.all([
+  api.GET('/api/v1/admin/albums'),
+  api.GET('/api/v1/uploads/defaults'),
+]);
 const paths = albumPaths(albums);
 // Newest first, as in the album list: usually the event just photographed.
 const choices = albums
@@ -19,5 +23,11 @@ const album = choices.some((c) => c.id === requested) ? requested : undefined;
   <div class="ls-admin-head">
     <h1 class="ls-admin-title">{t(lang, 'upload.title')}</h1>
   </div>
-  <Uploader client:load lang={lang} albums={choices} album={album} />
+  <Uploader
+    client:load
+    lang={lang}
+    albums={choices}
+    album={album}
+    removeDefault={defaults?.remove_metadata ?? []}
+  />
 </AdminLayout>

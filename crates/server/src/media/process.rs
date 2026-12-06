@@ -12,6 +12,10 @@
 //! Running the job again on a processed item (a new poster moment, for
 //! example) makes the derivatives as a new generation and deletes the old
 //! one afterwards, so the item always has an image.
+//!
+//! When the uploader chose to remove metadata (`"remove"` in the payload),
+//! that happens first, so the removed fields are never read into the
+//! database (see [`super::removal`]).
 
 use std::path::Path;
 use std::sync::Arc;
@@ -56,6 +60,13 @@ pub async fn process(ctx: JobContext, media: Arc<MediaContext>) -> anyhow::Resul
         .and_then(Value::as_str)
         .context("the job has no item")?
         .parse()?;
+    super::removal::remove(
+        &ctx.db,
+        &media,
+        item_id,
+        &super::removal::Request::from_payload(&ctx.payload),
+    )
+    .await?;
     let item = sqlx::query_as!(
         Item,
         "SELECT m.kind, f.storage_path, f.format, m.version, m.generation, m.poster_time_ms

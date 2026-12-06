@@ -32,6 +32,18 @@ the album and choose **Always in SDR**.
 Downloads of originals, and full-resolution JPEGs of HEIC photos, aren't
 available yet.
 
+## Removing metadata
+
+You can remove the location, serial numbers, software or everything except
+camera, exposure, capture time and copyright from your originals, when you
+upload them or later. This works for every photo format above and for MP4,
+M4V and MOV videos. The image itself, its colour profile and its HDR gain map
+stay exactly as they were.
+
+MKV and WebM videos can't be changed: removing fails with a message that
+says so, and the file stays as it was. Upload them without removing metadata, or convert them to MP4
+first.
+
 ## Videos
 
 Every video gets a poster: one frame, one second in by default, which shows in

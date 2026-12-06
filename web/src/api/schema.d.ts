@@ -718,8 +718,8 @@ export interface paths {
         options?: never;
         head?: never;
         /**
-         * Changes an album's title, description, time zone, sort order, event date
-         *     or cover.
+         * Changes an album's title, description, time zone, sort order, event date,
+         *     cover, default category or the metadata it shows.
          */
         patch: operations["update_album"];
         trace?: never;
@@ -1277,6 +1277,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/uploads/defaults": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The uploader's defaults, for those who may upload. */
+        get: operations["upload_defaults"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/uploads/{id}": {
         parameters: {
             query?: never;
@@ -1348,6 +1365,7 @@ export interface components {
             id: string;
             /** Format: date-time */
             last_capture?: string | null;
+            metadata?: components["schemas"]["AlbumMetadata"] | null;
             /** @description Username of the album's owner. */
             owner: string;
             /** @description The owner's display name, shown as the album's photographer. */
@@ -1382,6 +1400,12 @@ export interface components {
             description?: string | null;
             /** @description `YYYY-MM-DD`, or null for none. */
             event_date?: string | null;
+            /**
+             * @description The metadata visitors see, or null to show the same as the parent
+             *     album (or the site's default). Applies to child albums without
+             *     their own choice, at once.
+             */
+            metadata_shown?: components["schemas"]["MetadataFieldName"][] | null;
             /** @description A new URL slug. The old URL keeps working and redirects here. */
             slug?: string | null;
             sort_order?: components["schemas"]["SortOrder"] | null;
@@ -1451,6 +1475,16 @@ export interface components {
             /** @description Derivatives exist; until then there is no image. */
             processed: boolean;
             title: string;
+        };
+        /** @description The metadata an album shows, for those who may change it. */
+        AlbumMetadata: {
+            /**
+             * @description What the album shows without its own choice: its parent's, or the
+             *     site's default.
+             */
+            inherited: components["schemas"]["MetadataFieldName"][];
+            /** @description The album's own choice; null: the same as `inherited`. */
+            own?: components["schemas"]["MetadataFieldName"][] | null;
         };
         BrandingAsset: {
             /** @description Why processing failed. */
@@ -1873,10 +1907,21 @@ export interface components {
              *     effect on SDR photos.
              */
             hdr?: boolean | null;
+            /**
+             * @description Metadata to delete from their originals and the database, for good.
+             *     Runs in the background; it can't be undone.
+             */
+            remove_metadata?: components["schemas"]["RemovalGroup"][];
             title?: string | null;
             /** @description Move them to the trash. */
             trash?: boolean;
         };
+        /**
+         * @description A piece of metadata an album can show or hide. `gps_position` and
+         *     `serial_numbers` are sensitive: they locate people or identify equipment.
+         * @enum {string}
+         */
+        MetadataFieldName: "camera" | "lens" | "aperture" | "shutter" | "iso" | "focal_length" | "capture_date" | "capture_time" | "gps_position" | "serial_numbers" | "software";
         MoveAlbum: {
             /** @description Short ID of the new parent album, or null for the top level. */
             parent?: string | null;
@@ -2134,6 +2179,11 @@ export interface components {
             /** @description The target user's current username. */
             username?: string | null;
         };
+        /**
+         * @description A group of fields that can be removed from originals for good.
+         * @enum {string}
+         */
+        RemovalGroup: "gps_position" | "serial_numbers" | "software" | "everything";
         /** @description Whether the sign-in page offers "Forgot password". */
         ResetByEmail: {
             available: boolean;
@@ -2360,6 +2410,14 @@ export interface components {
             /** @description The page path with the secret, `/a/{slug}~{secret}`. */
             path: string;
             title: string;
+        };
+        /** @description What the uploader starts with. */
+        UploadDefaults: {
+            /**
+             * @description Metadata removed from originals unless the photographer changes it
+             *     for the batch (Settings → Privacy).
+             */
+            remove_metadata: components["schemas"]["RemovalGroup"][];
         };
         /** @description What happened to an uploaded file. */
         UploadResult: {
@@ -5543,6 +5601,33 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["SiteInfo"];
+                };
+            };
+        };
+    };
+    upload_defaults: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UploadDefaults"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
                 };
             };
         };

@@ -44,9 +44,12 @@ behind your reverse proxy and sign in as the owner.
 
 **Privacy**
 
-- Choose which metadata visitors see. Camera, lens and exposure are shown by
-  default; location, serial numbers and software stay private unless you
-  allow them.
+- Choose which metadata visitors see, for the whole site and per album.
+  Camera, lens and exposure are shown by default; location, serial numbers
+  and software stay private unless you allow them.
+- Remove location, serial numbers, software or everything else from your
+  originals for good, when uploading or later, without touching the image
+  or its HDR data.
 - Public pages make no requests to other sites: fonts, scripts and styles
   come from your own server.
 

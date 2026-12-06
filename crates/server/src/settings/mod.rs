@@ -383,6 +383,25 @@ pub const SMTP_FROM: Setting<String> = Setting {
     },
 };
 
+/// The metadata visitors see unless an album sets its own list (#88).
+/// GPS position and serial numbers are hidden by default.
+pub const METADATA_SHOWN: Setting<leafshutter_core::metadata::MetadataPolicy> = Setting {
+    key: "privacy.metadata_shown",
+    description: "Metadata visitors see unless an album chooses its own: camera, lens, aperture, shutter, iso, focal_length, capture_date, capture_time, gps_position, serial_numbers, software",
+    default: leafshutter_core::metadata::MetadataPolicy::default,
+    check: |_| Ok(()),
+};
+
+/// What the uploader removes from originals unless the photographer changes
+/// it for a batch (#89). Nothing by default: originals stay as uploaded.
+pub const REMOVE_METADATA_ON_UPLOAD: Setting<Vec<leafshutter_core::metadata::removal::Removal>> =
+    Setting {
+        key: "privacy.remove_metadata_on_upload",
+        description: "Metadata the uploader removes from originals by default: gps_position, serial_numbers, software, everything",
+        default: Vec::new,
+        check: |_| Ok(()),
+    };
+
 /// The size of the preview for link previews and search engines.
 pub const PREVIEW_SIZE: Setting<u32> = Setting {
     key: "media.preview_size",
@@ -739,6 +758,8 @@ pub const SITE_LAYOUT: Setting<Layout> = Setting {
 /// Every setting an admin can edit.
 pub static ALL: &[&dyn Definition] = &[
     &SITE_LAYOUT,
+    &METADATA_SHOWN,
+    &REMOVE_METADATA_ON_UPLOAD,
     &THEME_PALETTE,
     &THEME_CUSTOM_PALETTE,
     &THEME_FONTS,

@@ -80,7 +80,24 @@ Leafshutter reads all metadata on upload (EXIF, XMP, IPTC, maker notes, and
 the QuickTime tags of videos) and keeps it privately. A video's location
 (Apple's QuickTime keys, `©xyz`) is GPS data like a photo's, under the same
 allowlist. What visitors see is decided by an **allowlist**: a site-wide
-default with per-album overrides.
+default (**Settings → Privacy**) with per-album overrides (the album's
+settings, card **Metadata**).
+
+- An album without its own list shows its parent's, and at the top the
+  site's default. The nearest list on the album path applies. Unlike
+  visibility, a child album may show more than its parent: a landscape
+  series can show the location inside an album that hides it.
+- The nearest list is stored with the album's other effective settings
+  (`albums.effective_metadata_shown`); an album without one on its path
+  reads the site's default on every request. A change to either takes
+  effect at once and regenerates no file.
+- GPS position and serial numbers are marked as sensitive wherever the
+  lists are edited.
+- Capture times count as metadata wherever they appear: the photo view
+  shows the date and time only as the list allows, an album's date range is
+  left out without the capture date and shows only the day without the
+  capture time, and the album's photo list gives visitors exact capture
+  times only when both are shown.
 
 | Field | Default |
 |---|---|
@@ -115,11 +132,47 @@ never carries an unlisted album's secret.
   original, never instead of it. It is a derivative: it carries only the
   colour profile, HDR data and copyright metadata, like web-size downloads.
 - Photographers can also remove metadata from the stored originals, on upload
-  (for the whole batch) or later (for single photos or a selection). Removed
-  fields are deleted from the file **and** from the metadata stored in the
-  database.
+  (for the whole batch, with a site default in **Settings → Privacy**) or
+  later (for a selection in the album). Removed fields are deleted from the
+  file **and** from the metadata stored in the database.
 - Removing metadata never changes image data, colour profile or HDR gain maps.
   Capture time, camera and lens stay stored for sorting and display.
+
+### Removing metadata from originals
+
+The groups and the exiftool arguments for them are defined in
+`crates/core/src/metadata/removal.rs`; the worker runs them in
+`crates/server/src/media/removal.rs`.
+
+| Group | What exiftool deletes |
+|---|---|
+| GPS position | Every tag whose name starts with `GPS`, in every group (EXIF, XMP, QuickTime) |
+| Serial numbers | Every tag whose name ends with `SerialNumber`, maker notes included |
+| Software and editing history | Software, creator tool, host device, XMP history and document IDs, Camera Raw settings, modify dates |
+| Everything | All metadata, then copies back camera, lens, exposure, capture time, orientation, colour space and copyright; then the three groups above |
+
+"Everything" keeps what the image needs to look right: the ICC profile, the
+MPF index and trailer of JPEGs with a gain map, Apple's APP10 segment with
+the HDR gain curve, the XMP namespaces that describe gain maps, and Apple's
+maker notes on photos whose HDR headroom is stored there (other maker notes
+go). HEIC auxiliary images, the gain map among them, are images, not
+metadata, and stay.
+
+- exiftool works on a copy in the job's work directory. The copy replaces
+  the original only when its decoded pixels are identical, its colour
+  profile and HDR markers are the same, and a JPEG's gain map image is
+  byte for byte the same; for videos, when the media data has the same
+  size. Otherwise the job fails and the original stays.
+- On upload, removal runs first in the processing job, before any metadata
+  is read into the database.
+- The cleaned file becomes the original of the next version and the old
+  file is deleted. Derivatives carry none of the removed fields, so they
+  move to the new version unchanged; their URLs change with it, so caches
+  load them again.
+- The upload's checksum stays, so the same file uploaded again is still
+  recognized as a duplicate.
+- MKV and WebM files can't be written by exiftool: removal fails for them
+  with a message, and the original stays as it was.
 
 ## Search engines and crawlers
 

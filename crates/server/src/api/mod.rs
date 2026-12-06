@@ -21,6 +21,7 @@ pub mod error;
 mod health;
 mod imports;
 mod media;
+pub(crate) mod metadata;
 mod overview;
 mod photos;
 mod profile;
@@ -40,6 +41,8 @@ pub(crate) mod auth_tests;
 mod category_tests;
 #[cfg(test)]
 mod import_tests;
+#[cfg(test)]
+mod metadata_tests;
 #[cfg(test)]
 mod old_link_tests;
 #[cfg(test)]
@@ -91,6 +94,13 @@ impl AppState {
     /// The instance's HDR delivery setting (photos can turn HDR off too).
     pub async fn hdr_delivery(&self) -> Result<bool, crate::settings::SettingsError> {
         self.settings.get(&crate::settings::HDR_DELIVERY).await
+    }
+
+    /// The metadata visitors see in albums without their own choice.
+    pub async fn metadata_default(
+        &self,
+    ) -> Result<leafshutter_core::metadata::MetadataPolicy, crate::settings::SettingsError> {
+        self.settings.get(&crate::settings::METADATA_SHOWN).await
     }
 
     /// Whether the instance still needs its owner account.
@@ -198,6 +208,7 @@ fn api_router() -> OpenApiRouter<AppState> {
         .routes(routes!(imports::resume_import))
         .routes(routes!(imports::stop_import))
         .routes(routes!(uploads::upload_result))
+        .routes(routes!(uploads::upload_defaults))
         .routes(routes!(media::delete_item))
         .routes(routes!(media::edit_batch))
         .routes(routes!(media::set_poster))

@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT a.id, a.short_id, a.owner_id, u.username AS owner_username,\n                      u.display_name AS owner_name,\n                      (NOT u.deactivated AND EXISTS (\n                          SELECT 1 FROM albums o WHERE o.owner_id = a.owner_id AND o.parent_id IS NULL\n                             AND o.visibility = 'public' AND o.trashed_at IS NULL\n                      )) AS \"owner_has_profile!\",\n                      a.parent_id,\n                      p.short_id AS \"parent_short_id?\", a.slug, a.title, a.description,\n                      a.visibility, a.secret, a.password_hash IS NOT NULL AS \"has_password!\",\n                      a.time_zone, a.event_date, a.sort_order, a.created_at, a.updated_at,\n                      a.trashed_at, a.effective_visibility, dc.slug AS \"default_category?\"\n               FROM albums a JOIN users u ON u.id = a.owner_id\n               LEFT JOIN albums p ON p.id = a.parent_id\n               LEFT JOIN categories dc ON dc.id = a.default_category_id WHERE ($2 OR a.owner_id = $1) AND a.trashed_at IS NULL\n         ORDER BY coalesce(a.event_date, a.created_at::date) DESC, a.created_at DESC, a.id",
+  "query": "SELECT a.id, a.short_id, a.owner_id, u.username AS owner_username,\n                      u.display_name AS owner_name,\n                      (NOT u.deactivated AND EXISTS (\n                          SELECT 1 FROM albums o WHERE o.owner_id = a.owner_id AND o.parent_id IS NULL\n                             AND o.visibility = 'public' AND o.trashed_at IS NULL\n                      )) AS \"owner_has_profile!\",\n                      a.parent_id,\n                      p.short_id AS \"parent_short_id?\", a.slug, a.title, a.description,\n                      a.visibility, a.secret, a.password_hash IS NOT NULL AS \"has_password!\",\n                      a.time_zone, a.event_date, a.sort_order, a.created_at, a.updated_at,\n                      a.trashed_at, a.effective_visibility, dc.slug AS \"default_category?\",\n                      a.metadata_shown AS \"metadata_shown: Json<MetadataPolicy>\",\n                      a.effective_metadata_shown AS \"effective_metadata_shown: Json<MetadataPolicy>\",\n                      p.effective_metadata_shown AS \"parent_metadata_shown?: Json<MetadataPolicy>\"\n               FROM albums a JOIN users u ON u.id = a.owner_id\n               LEFT JOIN albums p ON p.id = a.parent_id\n               LEFT JOIN categories dc ON dc.id = a.default_category_id WHERE ($2 OR a.owner_id = $1) AND a.trashed_at IS NULL\n         ORDER BY coalesce(a.event_date, a.created_at::date) DESC, a.created_at DESC, a.id",
   "describe": {
     "columns": [
       {
@@ -234,6 +234,39 @@
             "name": "slug"
           }
         }
+      },
+      {
+        "ordinal": 22,
+        "name": "metadata_shown: Json<MetadataPolicy>",
+        "type_info": "Jsonb",
+        "origin": {
+          "Table": {
+            "table": "albums",
+            "name": "metadata_shown"
+          }
+        }
+      },
+      {
+        "ordinal": 23,
+        "name": "effective_metadata_shown: Json<MetadataPolicy>",
+        "type_info": "Jsonb",
+        "origin": {
+          "Table": {
+            "table": "albums",
+            "name": "effective_metadata_shown"
+          }
+        }
+      },
+      {
+        "ordinal": 24,
+        "name": "parent_metadata_shown?: Json<MetadataPolicy>",
+        "type_info": "Jsonb",
+        "origin": {
+          "Table": {
+            "table": "albums",
+            "name": "effective_metadata_shown"
+          }
+        }
       }
     ],
     "parameters": {
@@ -264,8 +297,11 @@
       false,
       true,
       false,
-      false
+      false,
+      true,
+      true,
+      true
     ]
   },
-  "hash": "e34c237ef418d070ee10b126b9fd652c5b44f8c5155040092c2db1e40801e54c"
+  "hash": "486e33580867a60f4a1f0ec58df8035657170d43e902738ced6905a1e8a77d61"
 }

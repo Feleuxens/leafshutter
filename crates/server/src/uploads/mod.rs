@@ -90,6 +90,9 @@ pub struct UploadOptions {
     /// An ID chosen by the uploading client, so repeating an upload finds the
     /// existing photo.
     pub external_id: Option<String>,
+    /// Metadata to remove from the original before it is processed.
+    #[serde(default)]
+    pub remove_metadata: Vec<leafshutter_core::metadata::removal::Removal>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -248,7 +251,22 @@ async fn check_new_upload(
             "timeZone: {zone:?} is not a time zone name"
         )));
     }
+    // "gps_position,serial_numbers": what to remove from the original.
+    let remove_metadata = meta("removeMetadata")
+        .unwrap_or_default()
+        .split(',')
+        .map(str::trim)
+        .filter(|name| !name.is_empty())
+        .map(|name| {
+            serde_json::from_value(serde_json::Value::String(name.to_owned())).map_err(|_| {
+                ApiError::Invalid(format!(
+                    "removeMetadata: {name:?} is not gps_position, serial_numbers, software or everything"
+                ))
+            })
+        })
+        .collect::<Result<Vec<_>, _>>()?;
     let options = UploadOptions {
+        remove_metadata,
         time_zone,
         last_modified_ms: meta("lastModified").and_then(|v| v.parse().ok()),
         add_duplicates: meta("duplicates") == Some("add"),

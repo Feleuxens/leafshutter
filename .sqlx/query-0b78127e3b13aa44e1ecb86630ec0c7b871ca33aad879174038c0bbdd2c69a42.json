@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT a.id, a.short_id, a.owner_id, u.username AS owner_username,\n                      u.display_name AS owner_name,\n                      (NOT u.deactivated AND EXISTS (\n                          SELECT 1 FROM albums o WHERE o.owner_id = a.owner_id AND o.parent_id IS NULL\n                             AND o.visibility = 'public' AND o.trashed_at IS NULL\n                      )) AS \"owner_has_profile!\",\n                      a.parent_id,\n                      p.short_id AS \"parent_short_id?\", a.slug, a.title, a.description,\n                      a.visibility, a.secret, a.password_hash IS NOT NULL AS \"has_password!\",\n                      a.time_zone, a.event_date, a.sort_order, a.created_at, a.updated_at,\n                      a.trashed_at, a.effective_visibility, dc.slug AS \"default_category?\"\n               FROM albums a JOIN users u ON u.id = a.owner_id\n               LEFT JOIN albums p ON p.id = a.parent_id\n               LEFT JOIN categories dc ON dc.id = a.default_category_id WHERE a.id = $1",
+  "query": "SELECT a.id, a.short_id, a.owner_id, u.username AS owner_username,\n                      u.display_name AS owner_name,\n                      (NOT u.deactivated AND EXISTS (\n                          SELECT 1 FROM albums o WHERE o.owner_id = a.owner_id AND o.parent_id IS NULL\n                             AND o.visibility = 'public' AND o.trashed_at IS NULL\n                      )) AS \"owner_has_profile!\",\n                      a.parent_id,\n                      p.short_id AS \"parent_short_id?\", a.slug, a.title, a.description,\n                      a.visibility, a.secret, a.password_hash IS NOT NULL AS \"has_password!\",\n                      a.time_zone, a.event_date, a.sort_order, a.created_at, a.updated_at,\n                      a.trashed_at, a.effective_visibility, dc.slug AS \"default_category?\",\n                      a.metadata_shown AS \"metadata_shown: Json<MetadataPolicy>\",\n                      a.effective_metadata_shown AS \"effective_metadata_shown: Json<MetadataPolicy>\",\n                      p.effective_metadata_shown AS \"parent_metadata_shown?: Json<MetadataPolicy>\"\n               FROM albums a JOIN users u ON u.id = a.owner_id\n               LEFT JOIN albums p ON p.id = a.parent_id\n               LEFT JOIN categories dc ON dc.id = a.default_category_id WHERE a.id = $1",
   "describe": {
     "columns": [
       {
@@ -234,6 +234,39 @@
             "name": "slug"
           }
         }
+      },
+      {
+        "ordinal": 22,
+        "name": "metadata_shown: Json<MetadataPolicy>",
+        "type_info": "Jsonb",
+        "origin": {
+          "Table": {
+            "table": "albums",
+            "name": "metadata_shown"
+          }
+        }
+      },
+      {
+        "ordinal": 23,
+        "name": "effective_metadata_shown: Json<MetadataPolicy>",
+        "type_info": "Jsonb",
+        "origin": {
+          "Table": {
+            "table": "albums",
+            "name": "effective_metadata_shown"
+          }
+        }
+      },
+      {
+        "ordinal": 24,
+        "name": "parent_metadata_shown?: Json<MetadataPolicy>",
+        "type_info": "Jsonb",
+        "origin": {
+          "Table": {
+            "table": "albums",
+            "name": "effective_metadata_shown"
+          }
+        }
       }
     ],
     "parameters": {
@@ -263,8 +296,11 @@
       false,
       true,
       false,
+      true,
+      true,
+      true,
       true
     ]
   },
-  "hash": "ca9c4cfc10c6ab4f64666d90f107c1f6a79ee023322a01ccc89eaae6f36d214d"
+  "hash": "0b78127e3b13aa44e1ecb86630ec0c7b871ca33aad879174038c0bbdd2c69a42"
 }

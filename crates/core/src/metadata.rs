@@ -15,10 +15,12 @@
 use std::collections::BTreeSet;
 
 use serde::{Deserialize, Serialize};
+
+pub mod removal;
 use serde_json::{Map, Value};
 
 /// A piece of metadata the site can show or hide.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum MetadataField {
     Camera,
@@ -48,9 +50,39 @@ impl MetadataField {
         Self::SerialNumbers,
         Self::Software,
     ];
+
+    /// The name used in settings, the API and the database.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Camera => "camera",
+            Self::Lens => "lens",
+            Self::Aperture => "aperture",
+            Self::Shutter => "shutter",
+            Self::Iso => "iso",
+            Self::FocalLength => "focal_length",
+            Self::CaptureDate => "capture_date",
+            Self::CaptureTime => "capture_time",
+            Self::GpsPosition => "gps_position",
+            Self::SerialNumbers => "serial_numbers",
+            Self::Software => "software",
+        }
+    }
+
+    pub fn parse(name: &str) -> Option<Self> {
+        Self::ALL.into_iter().find(|f| f.as_str() == name)
+    }
+
+    /// Fields that locate a person or identify their equipment. The settings
+    /// mark them, so nobody shows them by accident.
+    pub fn is_sensitive(self) -> bool {
+        matches!(self, Self::GpsPosition | Self::SerialNumbers)
+    }
 }
 
 /// The allowlist: the fields visitors see.
+///
+/// Stored and sent as a list of field names. Unknown names are ignored when
+/// reading, so a name from a newer or older version never shows anything.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct MetadataPolicy {
     shown: BTreeSet<MetadataField>,
@@ -67,9 +99,54 @@ impl MetadataPolicy {
         Self::showing([])
     }
 
+    /// A policy from stored field names; unknown names are left out.
+    pub fn from_names<'a>(names: impl IntoIterator<Item = &'a str>) -> Self {
+        Self::showing(names.into_iter().filter_map(MetadataField::parse))
+    }
+
     pub fn shows(&self, field: MetadataField) -> bool {
         self.shown.contains(&field)
     }
+
+    /// The shown fields, in the order of [`MetadataField::ALL`].
+    pub fn fields(&self) -> impl Iterator<Item = MetadataField> + '_ {
+        self.shown.iter().copied()
+    }
+}
+
+impl Serialize for MetadataPolicy {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        serializer.collect_seq(self.shown.iter())
+    }
+}
+
+impl<'de> Deserialize<'de> for MetadataPolicy {
+    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        let names = Vec::<String>::deserialize(deserializer)?;
+        Ok(Self::from_names(names.iter().map(String::as_str)))
+    }
+}
+
+/// The policy that applies to an album.
+///
+/// `own_policies` lists the policies set on the album and its ancestors,
+/// the album first: `None` where an album sets none. The nearest one set
+/// applies; without any, the site's default. Unlike visibility, a child may
+/// show more than its parent: the photographer decides per album.
+pub fn policy_on_path<'a>(
+    own_policies: impl IntoIterator<Item = Option<&'a MetadataPolicy>>,
+    site_default: &'a MetadataPolicy,
+) -> &'a MetadataPolicy {
+    nearest_policy(own_policies).unwrap_or(site_default)
+}
+
+/// The nearest policy set on a path (see [`policy_on_path`]), or `None`
+/// when the site's default applies. Stored per album, so a change of the
+/// default needs no update of every album.
+pub fn nearest_policy<'a>(
+    own_policies: impl IntoIterator<Item = Option<&'a MetadataPolicy>>,
+) -> Option<&'a MetadataPolicy> {
+    own_policies.into_iter().flatten().next()
 }
 
 impl Default for MetadataPolicy {
@@ -497,6 +574,56 @@ mod tests {
         assert_eq!(
             visible_metadata(&raw, &MetadataPolicy::nothing()),
             VisibleMetadata::default()
+        );
+    }
+
+    #[test]
+    fn policies_are_stored_as_field_names() {
+        let policy = MetadataPolicy::showing([MetadataField::GpsPosition, MetadataField::Camera]);
+        let json = serde_json::to_value(&policy).unwrap();
+        assert_eq!(json, json!(["camera", "gps_position"]));
+        let back: MetadataPolicy = serde_json::from_value(json).unwrap();
+        assert_eq!(back, policy);
+        for field in MetadataField::ALL {
+            assert_eq!(MetadataField::parse(field.as_str()), Some(field));
+            assert_eq!(serde_json::to_value(field).unwrap(), field.as_str());
+        }
+    }
+
+    #[test]
+    fn unknown_field_names_show_nothing() {
+        let policy: MetadataPolicy =
+            serde_json::from_value(json!(["camera", "owner_name", "GPS"])).unwrap();
+        assert_eq!(policy, MetadataPolicy::showing([MetadataField::Camera]));
+    }
+
+    #[test]
+    fn only_gps_and_serial_numbers_are_sensitive() {
+        let sensitive: Vec<MetadataField> = MetadataField::ALL
+            .into_iter()
+            .filter(|f| f.is_sensitive())
+            .collect();
+        assert_eq!(
+            sensitive,
+            [MetadataField::GpsPosition, MetadataField::SerialNumbers]
+        );
+        let default = MetadataPolicy::default();
+        assert!(sensitive.iter().all(|f| !default.shows(*f)));
+    }
+
+    #[test]
+    fn the_nearest_policy_on_the_path_applies() {
+        let site = MetadataPolicy::default();
+        let parent = MetadataPolicy::showing([MetadataField::GpsPosition]);
+        let child = MetadataPolicy::nothing();
+        // Child, parent, grandparent.
+        assert_eq!(policy_on_path([None, None, None], &site), &site);
+        assert_eq!(policy_on_path([None, Some(&parent), None], &site), &parent);
+        assert_eq!(policy_on_path([Some(&child), Some(&parent)], &site), &child);
+        // A child may show more than its parent.
+        assert_eq!(
+            policy_on_path([Some(&parent), Some(&child)], &site),
+            &parent
         );
     }
 

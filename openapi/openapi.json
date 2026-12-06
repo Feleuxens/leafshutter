@@ -2348,7 +2348,7 @@
         "tags": [
           "albums"
         ],
-        "summary": "Changes an album's title, description, time zone, sort order, event date\nor cover.",
+        "summary": "Changes an album's title, description, time zone, sort order, event date,\ncover, default category or the metadata it shows.",
         "operationId": "update_album",
         "parameters": [
           {
@@ -4162,6 +4162,35 @@
         }
       }
     },
+    "/api/v1/uploads/defaults": {
+      "get": {
+        "tags": [
+          "uploads"
+        ],
+        "summary": "The uploader's defaults, for those who may upload.",
+        "operationId": "upload_defaults",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UploadDefaults"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/uploads/{id}": {
       "get": {
         "tags": [
@@ -4359,6 +4388,17 @@
             ],
             "format": "date-time"
           },
+          "metadata": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/AlbumMetadata",
+                "description": "Which metadata the album shows. Only for those who may change the album."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "owner": {
             "type": "string",
             "description": "Username of the album's owner."
@@ -4450,6 +4490,16 @@
               "null"
             ],
             "description": "`YYYY-MM-DD`, or null for none."
+          },
+          "metadata_shown": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/MetadataFieldName"
+            },
+            "description": "The metadata visitors see, or null to show the same as the parent\nalbum (or the site's default). Applies to child albums without\ntheir own choice, at once."
           },
           "slug": {
             "type": [
@@ -4628,6 +4678,32 @@
           },
           "title": {
             "type": "string"
+          }
+        }
+      },
+      "AlbumMetadata": {
+        "type": "object",
+        "description": "The metadata an album shows, for those who may change it.",
+        "required": [
+          "inherited"
+        ],
+        "properties": {
+          "inherited": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MetadataFieldName"
+            },
+            "description": "What the album shows without its own choice: its parent's, or the\nsite's default."
+          },
+          "own": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/MetadataFieldName"
+            },
+            "description": "The album's own choice; null: the same as `inherited`."
           }
         }
       },
@@ -5645,6 +5721,13 @@
             ],
             "description": "Show HDR photos in HDR (on HDR displays) or always in SDR. Has no\neffect on SDR photos."
           },
+          "remove_metadata": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RemovalGroup"
+            },
+            "description": "Metadata to delete from their originals and the database, for good.\nRuns in the background; it can't be undone."
+          },
           "title": {
             "type": [
               "string",
@@ -5656,6 +5739,23 @@
             "description": "Move them to the trash."
           }
         }
+      },
+      "MetadataFieldName": {
+        "type": "string",
+        "description": "A piece of metadata an album can show or hide. `gps_position` and\n`serial_numbers` are sensitive: they locate people or identify equipment.",
+        "enum": [
+          "camera",
+          "lens",
+          "aperture",
+          "shutter",
+          "iso",
+          "focal_length",
+          "capture_date",
+          "capture_time",
+          "gps_position",
+          "serial_numbers",
+          "software"
+        ]
       },
       "MoveAlbum": {
         "type": "object",
@@ -6420,6 +6520,16 @@
           }
         }
       },
+      "RemovalGroup": {
+        "type": "string",
+        "description": "A group of fields that can be removed from originals for good.",
+        "enum": [
+          "gps_position",
+          "serial_numbers",
+          "software",
+          "everything"
+        ]
+      },
       "ResetByEmail": {
         "type": "object",
         "description": "Whether the sign-in page offers \"Forgot password\".",
@@ -7040,6 +7150,22 @@
           },
           "title": {
             "type": "string"
+          }
+        }
+      },
+      "UploadDefaults": {
+        "type": "object",
+        "description": "What the uploader starts with.",
+        "required": [
+          "remove_metadata"
+        ],
+        "properties": {
+          "remove_metadata": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RemovalGroup"
+            },
+            "description": "Metadata removed from originals unless the photographer changes it\nfor the batch (Settings → Privacy)."
           }
         }
       },

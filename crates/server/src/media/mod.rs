@@ -8,6 +8,7 @@ pub mod hdr;
 pub mod hls;
 pub mod images;
 pub mod process;
+pub mod removal;
 pub mod sandbox;
 pub mod serve;
 pub mod tools;

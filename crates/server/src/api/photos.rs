@@ -1,13 +1,13 @@
 //! One photo or video in an album, as visitors see it: the photo view (#62).
 //!
 //! Metadata comes only through `db::metadata::visible`, which applies the
-//! allowlist (see `docs/privacy-security.md#metadata`). Capture date and time
-//! are shown only when the allowlist shows them.
+//! album's allowlist (see `docs/privacy-security.md#metadata`). Capture date
+//! and time are shown only when the allowlist shows them.
 
 use axum::Json;
 use axum::extract::{Path, Query, State};
 use leafshutter_core::ids::ShortId;
-use leafshutter_core::metadata::{MetadataField, MetadataPolicy, VisibleMetadata};
+use leafshutter_core::metadata::{MetadataField, VisibleMetadata};
 use serde::Serialize;
 use time::{OffsetDateTime, UtcOffset};
 use utoipa::ToSchema;
@@ -165,8 +165,8 @@ pub async fn get_photo(
     .fetch_one(&state.db)
     .await?;
 
-    // Album metadata policies come later; until then, the default allowlist.
-    let policy = MetadataPolicy::default();
+    // The album's policy: its own, its nearest ancestor's, or the site's.
+    let policy = album.row.metadata_policy(&state.metadata_default().await?);
     let metadata = crate::db::metadata::visible(&state.db, item_id, &policy)
         .await?
         .unwrap_or_default();

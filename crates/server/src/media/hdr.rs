@@ -188,7 +188,7 @@ struct Tools<'a> {
 }
 
 /// `vips` prints numbers like `3.535058`; the sandbox sets the C locale.
-fn parse_number(out: &[u8]) -> anyhow::Result<f64> {
+pub(crate) fn parse_number(out: &[u8]) -> anyhow::Result<f64> {
     let text = String::from_utf8_lossy(out);
     text.trim()
         .parse()

@@ -32,6 +32,27 @@ pub async fn store(
     Ok(())
 }
 
+/// Replaces an item's stored metadata after fields were removed from its
+/// original: what exiftool reads from the cleaned file, plus the fields
+/// sorting and display keep (see `stored_after_removal`). Everything else
+/// that was stored before is gone, as from the file.
+pub async fn replace_after_removal(
+    db: &mut sqlx::PgConnection,
+    item_id: Uuid,
+    after: &Value,
+) -> sqlx::Result<()> {
+    let before = sqlx::query_scalar!(
+        r#"SELECT raw AS "raw: Json<Value>" FROM media_metadata WHERE item_id = $1 FOR UPDATE"#,
+        item_id
+    )
+    .fetch_optional(&mut *db)
+    .await?
+    .map_or(Value::Null, |Json(raw)| raw);
+    let raw = leafshutter_core::metadata::removal::stored_after_removal(&before, after.clone());
+    let normalized = leafshutter_core::metadata::normalize(&raw);
+    store(&mut *db, item_id, &raw, &normalized).await
+}
+
 /// The metadata of an item that the policy allows visitors to see, or `None`
 /// when nothing was extracted.
 pub async fn visible(

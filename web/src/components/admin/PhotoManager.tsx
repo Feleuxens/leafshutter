@@ -1,6 +1,7 @@
 // An album's photos in the admin area: select many (click, Shift for a range,
 // Ctrl/Cmd+A for all, drag across on phones), then move them, make one the
-// cover, trash them, or edit title, description and HDR display together. In manual
+// cover, trash them, edit title, description and HDR display together, or
+// remove metadata from their originals. In manual
 // order, selected photos can be dragged to a new place. Escape clears.
 import { useCallback, useEffect, useRef, useState, type DragEvent, type TouchEvent } from 'react';
 
@@ -13,10 +14,12 @@ import {
   toggle,
   type Selection,
 } from '../../admin/selection';
+import type { Removal } from '../../admin/metadata';
 import { browserApi, csrfHeader } from '../../api/browser';
 import type { components } from '../../api/schema';
 import { t, type Language, type MessageKey } from '../../i18n';
 import { VideoBadge } from '../ui/VideoBadge';
+import { RemovalChoices } from './MetadataChoices';
 import { PosterMoment } from './PosterMoment';
 import { Thumb } from './Thumb';
 import { StatusLine, type Status } from './StatusLine';
@@ -59,6 +62,7 @@ export function PhotoManager({
   const [hdr, setHdr] = useState<'' | 'on' | 'off'>('');
   const [category, setCategory] = useState('');
   const [target, setTarget] = useState('');
+  const [remove, setRemove] = useState<Removal[]>([]);
   const [busy, setBusy] = useState(false);
   const [status, setStatus] = useState<Status>();
   const [dragged, setDragged] = useState<string>();
@@ -189,6 +193,14 @@ export function PhotoManager({
     setDescription('');
     setHdr('');
     setCategory('');
+  }
+
+  // For good: the fields are deleted from the originals and the database.
+  async function removeMetadata() {
+    if (remove.length === 0) return;
+    if (!window.confirm(tr('photos.removeConfirm', { count: String(count) }))) return;
+    await batch({ remove_metadata: remove }, 'photos.removeQueued');
+    setRemove([]);
   }
 
   // For good, skipping the trash: the originals and every file made from them.
@@ -501,6 +513,24 @@ export function PhotoManager({
             >
               {tr('photos.apply', { count: String(count) })}
             </button>
+            <div className="ls-edit-removal">
+              <RemovalChoices
+                lang={lang}
+                label={tr('photos.remove')}
+                value={remove}
+                disabled={busy}
+                onChange={setRemove}
+              />
+              <p className="ls-field-hint">{tr('photos.removeHint')}</p>
+              <button
+                type="button"
+                className="ls-button ls-button--danger"
+                disabled={busy || remove.length === 0}
+                onClick={() => void removeMetadata()}
+              >
+                {tr('photos.removeApply', { count: String(count) })}
+              </button>
+            </div>
           </aside>
         )}
       </div>

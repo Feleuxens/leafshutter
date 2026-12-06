@@ -59,6 +59,12 @@ export const NAV: readonly NavItem[] = [
     group: 'admin',
   },
   {
+    href: '/settings/privacy',
+    label: 'admin.nav.privacy',
+    minimum: 'admin',
+    group: 'admin',
+  },
+  {
     href: '/settings/appearance',
     label: 'admin.nav.appearance',
     minimum: 'admin',

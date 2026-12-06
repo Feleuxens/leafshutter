@@ -1,0 +1,19 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE albums a SET effective_visibility = u.level, effective_secret_album = u.secret,\n                             effective_locked = u.locked, effective_trashed = u.trashed,\n                             effective_metadata_shown = u.metadata\n         FROM unnest($1::uuid[], $2::text[], $3::uuid[], $4::bool[], $5::bool[], $6::jsonb[])\n              AS u(id, level, secret, locked, trashed, metadata)\n         WHERE a.id = u.id",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "UuidArray",
+        "TextArray",
+        "UuidArray",
+        "BoolArray",
+        "BoolArray",
+        "JsonbArray"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "f9214dbd6bc5fad4e0b55b11733959b8d9c04669d9828c4819fd0fa414acb0ca"
+}

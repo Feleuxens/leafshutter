@@ -30,6 +30,7 @@ pub const STANDARD_CONCURRENCY: &[(&str, usize)] = &[
     // One import at a time; its files are processed by the jobs above.
     (crate::chevereto::job::CHECK, 1),
     (crate::chevereto::job::COPY, 1),
+    (crate::media::removal::REMOVE_METADATA, 1),
     (crate::avatars::PROCESS_AVATAR, 1),
     (crate::mail::SEND_EMAIL, 1),
     (crate::branding::PROCESS_BRANDING, 1),
@@ -141,6 +142,17 @@ impl Registry {
             {
                 let media = Arc::clone(&media);
                 move |ctx| crate::media::process::process(ctx, Arc::clone(&media))
+            },
+        );
+        registry.register(
+            crate::media::removal::REMOVE_METADATA,
+            KindConfig {
+                concurrency: concurrency(crate::media::removal::REMOVE_METADATA),
+                max_attempts: 3,
+            },
+            {
+                let media = Arc::clone(&media);
+                move |ctx| crate::media::removal::job(ctx, Arc::clone(&media))
             },
         );
         registry.register(

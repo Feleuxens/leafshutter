@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "WITH RECURSIVE up AS (\n               SELECT a.*, 0 AS depth FROM albums a WHERE a.id = $1\n               UNION ALL\n               SELECT p.*, up.depth + 1 FROM albums p JOIN up ON p.id = up.parent_id\n           )\n           SELECT id AS \"id!\", parent_id, short_id AS \"short_id!\", slug AS \"slug!\",\n                  title AS \"title!\", visibility AS \"visibility!\",\n                  password_hash IS NOT NULL AS \"has_password!\", secret,\n                  owner_id AS \"owner_id!\", trashed_at IS NOT NULL AS \"trashed!\"\n           FROM up ORDER BY depth",
+  "query": "WITH RECURSIVE down AS (\n               SELECT a.* FROM albums a WHERE a.id = $1\n               UNION ALL\n               SELECT c.* FROM albums c JOIN down d ON c.parent_id = d.id\n           ), up AS (\n               SELECT p.* FROM albums p WHERE p.id = (SELECT parent_id FROM albums WHERE id = $1)\n               UNION ALL\n               SELECT p.* FROM albums p JOIN up ON p.id = up.parent_id\n           ), tree AS (\n               SELECT * FROM down UNION ALL SELECT * FROM up\n           )\n           SELECT id AS \"id!\", parent_id, short_id AS \"short_id!\", slug AS \"slug!\",\n                  title AS \"title!\", visibility AS \"visibility!\",\n                  password_hash IS NOT NULL AS \"has_password!\", secret,\n                  owner_id AS \"owner_id!\", trashed_at IS NOT NULL AS \"trashed!\",\n                  metadata_shown AS \"metadata_shown: Json<MetadataPolicy>\"\n           FROM tree",
   "describe": {
     "columns": [
       {
@@ -62,6 +62,12 @@
         "name": "trashed!",
         "type_info": "Bool",
         "origin": "Expression"
+      },
+      {
+        "ordinal": 10,
+        "name": "metadata_shown: Json<MetadataPolicy>",
+        "type_info": "Jsonb",
+        "origin": "Expression"
       }
     ],
     "parameters": {
@@ -79,8 +85,9 @@
       null,
       null,
       null,
+      null,
       null
     ]
   },
-  "hash": "d4c652e6483242bf6d30a034adf463d78effefab28bcc40a016bd534b8017527"
+  "hash": "a485572a8f2b75bdf7979223d278bea48e8fbc2a883bafd1db8983e6a65a6f34"
 }

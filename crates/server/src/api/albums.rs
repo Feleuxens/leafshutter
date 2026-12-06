@@ -18,9 +18,11 @@ use uuid::Uuid;
 
 use super::AppState;
 use super::error::{ApiError, ErrorBody};
+use super::metadata::{MetadataFieldName, visible_capture};
 use crate::albums::order::{OrderError, Position};
 use crate::albums::{self, AlbumRow, PathRow, Stats};
 use crate::auth::{CurrentUser, MaybeUser, SessionUser};
+use leafshutter_core::metadata::{MetadataField, MetadataPolicy};
 
 const DATE_FORMAT: &[time::format_description::FormatItem<'static>] =
     time::macros::format_description!("[year]-[month]-[day]");
@@ -126,14 +128,42 @@ pub struct Album {
     pub effective: Option<VisibilityLevel>,
     /// Slug of the category its photos have unless set otherwise.
     pub default_category: Option<String>,
+    /// Which metadata the album shows. Only for those who may change the album.
+    pub metadata: Option<AlbumMetadata>,
     #[serde(with = "time::serde::rfc3339")]
     pub created_at: OffsetDateTime,
     #[serde(with = "time::serde::rfc3339")]
     pub updated_at: OffsetDateTime,
 }
 
-pub(super) fn album_response(row: &AlbumRow, stats: Option<&Stats>, can_edit: bool) -> Album {
+/// The metadata an album shows, for those who may change it.
+#[derive(Debug, Serialize, ToSchema)]
+pub struct AlbumMetadata {
+    /// The album's own choice; null: the same as `inherited`.
+    pub own: Option<Vec<MetadataFieldName>>,
+    /// What the album shows without its own choice: its parent's, or the
+    /// site's default.
+    pub inherited: Vec<MetadataFieldName>,
+}
+
+/// An album for the response. `site_metadata` is the site's default list:
+/// visitors see the album's date range only as far as its metadata policy
+/// shows capture dates and times; those who may change it see all.
+pub(super) fn album_response(
+    row: &AlbumRow,
+    stats: Option<&Stats>,
+    can_edit: bool,
+    site_metadata: &MetadataPolicy,
+) -> Album {
     let stats = stats.cloned().unwrap_or_default();
+    let policy = row.metadata_policy(site_metadata);
+    let capture = |at: Option<OffsetDateTime>| {
+        if can_edit {
+            at
+        } else {
+            visible_capture(at, &policy)
+        }
+    };
     Album {
         id: row.short_id.clone(),
         slug: row.slug.clone(),
@@ -147,8 +177,8 @@ pub(super) fn album_response(row: &AlbumRow, stats: Option<&Stats>, can_edit: bo
         sort_order: SortOrder::parse(&row.sort_order),
         photo_count: stats.photo_count,
         video_count: stats.video_count,
-        first_capture: stats.first_capture,
-        last_capture: stats.last_capture,
+        first_capture: capture(stats.first_capture),
+        last_capture: capture(stats.last_capture),
         cover: stats.cover,
         cover_image: stats.cover_image,
         parent: row.parent_short_id.clone(),
@@ -156,6 +186,13 @@ pub(super) fn album_response(row: &AlbumRow, stats: Option<&Stats>, can_edit: bo
         visibility: can_edit.then(|| albums::parse_visibility(&row.visibility).into()),
         effective: can_edit.then(|| albums::parse_visibility(&row.effective_visibility).into()),
         default_category: row.default_category.clone(),
+        metadata: can_edit.then(|| AlbumMetadata {
+            own: row
+                .metadata_shown
+                .as_ref()
+                .map(|sqlx::types::Json(p)| super::metadata::names(p)),
+            inherited: super::metadata::names(&row.inherited_metadata_policy(site_metadata)),
+        }),
         created_at: row.created_at,
         updated_at: row.updated_at,
     }
@@ -255,7 +292,13 @@ pub(crate) async fn album_for(
 
 async fn respond(state: &AppState, row: &AlbumRow, can_edit: bool) -> Result<Album, ApiError> {
     let stats = albums::stats(&state.db, &[row.id], state.hdr_delivery().await?).await?;
-    Ok(album_response(row, stats.get(&row.id), can_edit))
+    let site_metadata = state.metadata_default().await?;
+    Ok(album_response(
+        row,
+        stats.get(&row.id),
+        can_edit,
+        &site_metadata,
+    ))
 }
 
 fn check_title(title: &str) -> Result<String, ApiError> {
@@ -500,6 +543,7 @@ pub async fn get_album(
     let mut ids: Vec<Uuid> = listed.iter().map(|r| r.id).collect();
     ids.push(opened.row.id);
     let stats = albums::stats(&state.db, &ids, state.hdr_delivery().await?).await?;
+    let site_metadata = state.metadata_default().await?;
     let children = listed
         .iter()
         .map(|row| {
@@ -508,7 +552,7 @@ pub async fn get_album(
                 AlbumAction::Edit,
                 &facts(row, &child_effective[&row.id]),
             ) == Decision::Allow;
-            album_response(row, stats.get(&row.id), can_edit)
+            album_response(row, stats.get(&row.id), can_edit, &site_metadata)
         })
         .collect();
 
@@ -518,7 +562,12 @@ pub async fn get_album(
         None
     };
     Ok(Json(AlbumDetail {
-        album: album_response(&opened.row, stats.get(&opened.row.id), opened.can_edit),
+        album: album_response(
+            &opened.row,
+            stats.get(&opened.row.id),
+            opened.can_edit,
+            &site_metadata,
+        ),
         breadcrumbs,
         children,
         effective_visibility: opened.effective.visibility.into(),
@@ -775,6 +824,12 @@ pub struct AlbumChanges {
     #[serde(default, deserialize_with = "present")]
     #[schema(value_type = Option<String>)]
     pub default_category: Option<Option<String>>,
+    /// The metadata visitors see, or null to show the same as the parent
+    /// album (or the site's default). Applies to child albums without
+    /// their own choice, at once.
+    #[serde(default, deserialize_with = "present")]
+    #[schema(value_type = Option<Vec<MetadataFieldName>>)]
+    pub metadata_shown: Option<Option<Vec<MetadataFieldName>>>,
 }
 
 /// A category's ID from its slug, for album and photo changes.
@@ -785,8 +840,8 @@ pub(super) async fn category_id(state: &AppState, slug: &str) -> Result<Uuid, Ap
         .id)
 }
 
-/// Changes an album's title, description, time zone, sort order, event date
-/// or cover.
+/// Changes an album's title, description, time zone, sort order, event date,
+/// cover, default category or the metadata it shows.
 #[utoipa::path(
     patch,
     path = "/api/v1/albums/{id}",
@@ -860,6 +915,12 @@ pub async fn update_album(
             "slug changed"
         );
     }
+    let metadata_shown: Option<Option<serde_json::Value>> =
+        changes.metadata_shown.as_ref().map(|names| {
+            names.as_ref().map(|names| {
+                serde_json::to_value(super::metadata::policy(names)).expect("policies serialize")
+            })
+        });
     sqlx::query!(
         "UPDATE albums SET
              title = coalesce($2, title),
@@ -869,6 +930,7 @@ pub async fn update_album(
              event_date = CASE WHEN $7 THEN $8 ELSE event_date END,
              cover_item_id = CASE WHEN $9 THEN $10 ELSE cover_item_id END,
              default_category_id = CASE WHEN $11 THEN $12 ELSE default_category_id END,
+             metadata_shown = CASE WHEN $13 THEN $14 ELSE metadata_shown END,
              updated_at = now()
          WHERE id = $1",
         album.id,
@@ -883,9 +945,16 @@ pub async fn update_album(
         cover.flatten(),
         default_category.is_some(),
         default_category.flatten(),
+        metadata_shown.is_some(),
+        metadata_shown.clone().flatten(),
     )
     .execute(&mut *tx)
     .await?;
+    if metadata_shown.is_some() {
+        // Child albums without their own choice follow.
+        albums::refresh_effective(&mut tx, album.id).await?;
+        tracing::info!(album = album.short_id, "metadata shown changed");
+    }
     tx.commit().await?;
     let row = albums::by_short_id(&state.db, &id)
         .await?
@@ -995,9 +1064,10 @@ async fn list_response(
 ) -> Result<Json<Vec<Album>>, ApiError> {
     let ids: Vec<Uuid> = rows.iter().map(|r| r.id).collect();
     let stats = albums::stats(&state.db, &ids, state.hdr_delivery().await?).await?;
+    let site_metadata = state.metadata_default().await?;
     Ok(Json(
         rows.iter()
-            .map(|row| album_response(row, stats.get(&row.id), can_edit(row)))
+            .map(|row| album_response(row, stats.get(&row.id), can_edit(row), &site_metadata))
             .collect(),
     ))
 }
@@ -1427,6 +1497,11 @@ pub async fn list_album_media(
     let ids: Vec<Uuid> = rows.iter().map(|r| r.id).collect();
     let mut images =
         crate::media::images::for_items(&state.db, &ids, state.hdr_delivery().await?).await?;
+    // Visitors get the exact capture time only when the album shows both
+    // date and time.
+    let policy = album.row.metadata_policy(&state.metadata_default().await?);
+    let shows_capture = album.can_edit
+        || (policy.shows(MetadataField::CaptureDate) && policy.shows(MetadataField::CaptureTime));
     Ok((
         [("x-total-count", total.to_string())],
         Json(
@@ -1437,7 +1512,7 @@ pub async fn list_album_media(
                     kind: r.kind,
                     title: r.title,
                     filename: album.can_edit.then_some(r.original_filename),
-                    captured_at: r.captured_at,
+                    captured_at: r.captured_at.filter(|_| shows_capture),
                     processed: r.processed,
                     color_space: r.color_space.filter(|_| album.can_edit),
                     hdr: r.hdr,

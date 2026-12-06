@@ -1,12 +1,14 @@
 // Album settings: visibility first, because it decides who sees the album,
-// then content and order. Unsaved changes survive switching tabs and
+// then content and order, then which metadata visitors see. Unsaved changes survive switching tabs and
 // reloading (session storage), and leaving with unsaved changes asks first.
 import { useMemo, useState, type FormEvent } from 'react';
 
 import type { Level } from '../../admin/albums';
 import { useDraft } from '../../admin/draft';
+import { FIELDS, type Field } from '../../admin/metadata';
 import { browserApi, csrfHeader } from '../../api/browser';
 import { t, type Language, type MessageKey } from '../../i18n';
+import { FieldChoices } from './MetadataChoices';
 import { StatusLine, type Status } from './StatusLine';
 import { useCopy } from '../ui/useCopy';
 
@@ -22,6 +24,9 @@ export interface SettingsValues {
   visibility: Level;
   /** Slug of the default category; empty for none. */
   category: string;
+  /** The album chooses its own metadata; otherwise it shows `inherited`. */
+  metadataOwn: boolean;
+  metadata: Field[];
 }
 
 interface Option {
@@ -43,6 +48,8 @@ interface Props {
   categories: Option[];
   /** What goes to the trash with the album. */
   contents: { photos: number; albums: number };
+  /** The metadata the album shows without its own choice. */
+  inheritedMetadata: Field[];
 }
 
 const LEVELS: Level[] = ['public', 'unlisted', 'private'];
@@ -59,6 +66,7 @@ export function AlbumSettings({
   photos,
   categories,
   contents,
+  inheritedMetadata,
 }: Props) {
   const tr = (key: MessageKey, values?: Record<string, string>) => t(lang, key, values);
   // Changes kept from an earlier visit in this tab, if the album hasn't
@@ -101,6 +109,12 @@ export function AlbumSettings({
       if (values.sortOrder !== saved.sortOrder) changes.sort_order = values.sortOrder;
       if (values.cover !== saved.cover) changes.cover = values.cover || null;
       if (values.category !== saved.category) changes.default_category = values.category || null;
+      if (
+        values.metadataOwn !== saved.metadataOwn ||
+        (values.metadataOwn && values.metadata.join() !== saved.metadata.join())
+      ) {
+        changes.metadata_shown = values.metadataOwn ? values.metadata : null;
+      }
       if (Object.keys(changes).length > 0) {
         const { error } = await api.PATCH('/api/v1/albums/{id}', {
           params: { path: { id: album }, header },
@@ -348,6 +362,62 @@ export function AlbumSettings({
             <span className="ls-field-hint">{tr('settings.categoryHint')}</span>
           </label>
         </div>
+      </section>
+
+      <section className="ls-card ls-settings-card">
+        <h2>{tr('settings.metadata')}</h2>
+        <div className="ls-level-choices" role="radiogroup" aria-label={tr('settings.metadata')}>
+          <label className="ls-level-choice">
+            <input
+              type="radio"
+              name="metadata"
+              checked={!values.metadataOwn}
+              onChange={() => set('metadataOwn', false)}
+            />
+            <span>
+              <strong>
+                {tr(initial.parent ? 'settings.metadata.parent' : 'settings.metadata.site')}
+              </strong>
+              <span>
+                {samePath
+                  ? inheritedMetadata.length > 0
+                    ? FIELDS.filter((f) => inheritedMetadata.includes(f))
+                        .map((f) => tr(`metadata.field.${f}`))
+                        .join(', ')
+                    : tr('settings.metadata.nothing')
+                  : tr('settings.metadata.afterMove')}
+              </span>
+            </span>
+          </label>
+          <label className="ls-level-choice">
+            <input
+              type="radio"
+              name="metadata"
+              checked={values.metadataOwn}
+              onChange={() =>
+                setValues((v) => ({
+                  ...v,
+                  metadataOwn: true,
+                  // Start from what the album shows now.
+                  metadata: v.metadataOwn ? v.metadata : inheritedMetadata,
+                }))
+              }
+            />
+            <span>
+              <strong>{tr('settings.metadata.own')}</strong>
+              <span>{tr('settings.metadata.ownHint')}</span>
+            </span>
+          </label>
+        </div>
+        {values.metadataOwn && (
+          <FieldChoices
+            lang={lang}
+            label={tr('settings.metadata.label')}
+            value={values.metadata}
+            onChange={(v) => set('metadata', v)}
+          />
+        )}
+        <p className="ls-field-hint">{tr('settings.metadata.hint')}</p>
       </section>
 
       <StatusLine status={status} />

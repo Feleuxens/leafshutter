@@ -1236,6 +1236,63 @@ button.ls-album-toggle:hover:not(:disabled) {
   gap: 2px;
 }
 
+/* Lists of checkboxes: metadata fields, groups to remove. */
+.ls-check-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-1) var(--space-4);
+  margin: 0;
+  padding: 0;
+  border: 0;
+  min-width: 0;
+}
+
+.ls-check-grid--single {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.ls-check-grid > legend {
+  margin-bottom: var(--space-2);
+  padding: 0;
+}
+
+.ls-check-grid .ls-check {
+  min-height: 44px;
+  align-items: center;
+}
+
+.ls-check-grid input {
+  width: 20px;
+  height: 20px;
+  flex: none;
+}
+
+.ls-check-grid :disabled + span {
+  color: var(--text-muted);
+}
+
+.ls-sensitive {
+  color: var(--badge-hdr);
+}
+
+.ls-upload-removal {
+  max-width: 60rem;
+  margin-top: var(--space-4);
+}
+
+.ls-edit-removal {
+  display: grid;
+  gap: var(--space-2);
+  margin-top: var(--space-4);
+  padding-top: var(--space-4);
+}
+
+@media (max-width: 48rem) {
+  .ls-check-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
 /* --- Tables (trash, users) ------------------------------------------------------ */
 
 .ls-table {

@@ -635,6 +635,13 @@ const PRIVATE_ROUTES: &[Case] = &[
         ],
     ),
     (
+        "GET /api/v1/uploads/defaults",
+        "/api/v1/uploads/defaults",
+        "GET",
+        no_body,
+        [UNAUTHORIZED, FORBIDDEN, S::OK, S::OK, S::OK],
+    ),
+    (
         "GET /api/v1/uploads/{id}",
         "/api/v1/uploads/AbCdEfGhIjKlMnOpQrStUv",
         "GET",

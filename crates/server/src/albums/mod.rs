@@ -4,8 +4,10 @@
 use std::collections::HashMap;
 
 use leafshutter_core::ids::{Secret, ShortId};
+use leafshutter_core::metadata::{MetadataPolicy, nearest_policy};
 use leafshutter_core::slug::Slug;
 use leafshutter_core::visibility::{AlbumNode, Effective, Visibility, effective_visibility};
+use sqlx::types::Json;
 use sqlx::{PgExecutor, PgPool};
 use time::{Date, OffsetDateTime};
 use uuid::Uuid;
@@ -58,6 +60,29 @@ pub struct AlbumRow {
     pub effective_visibility: String,
     /// Slug of the category its photos have unless set otherwise.
     pub default_category: Option<String>,
+    /// The metadata the album chose to show; `None`: as its parent.
+    pub metadata_shown: Option<Json<MetadataPolicy>>,
+    /// Stored by [`refresh_effective`]: the nearest list set on the album
+    /// or an ancestor; `None`: the site's default applies.
+    pub effective_metadata_shown: Option<Json<MetadataPolicy>>,
+    /// The parent's stored list, for what the album shows without its own.
+    pub parent_metadata_shown: Option<Json<MetadataPolicy>>,
+}
+
+impl AlbumRow {
+    /// The metadata visitors of this album see.
+    pub fn metadata_policy(&self, site_default: &MetadataPolicy) -> MetadataPolicy {
+        self.effective_metadata_shown
+            .as_ref()
+            .map_or_else(|| site_default.clone(), |Json(p)| p.clone())
+    }
+
+    /// What the album would show without a list of its own.
+    pub fn inherited_metadata_policy(&self, site_default: &MetadataPolicy) -> MetadataPolicy {
+        self.parent_metadata_shown
+            .as_ref()
+            .map_or_else(|| site_default.clone(), |Json(p)| p.clone())
+    }
 }
 
 macro_rules! select_albums {
@@ -74,7 +99,10 @@ macro_rules! select_albums {
                       p.short_id AS "parent_short_id?", a.slug, a.title, a.description,
                       a.visibility, a.secret, a.password_hash IS NOT NULL AS "has_password!",
                       a.time_zone, a.event_date, a.sort_order, a.created_at, a.updated_at,
-                      a.trashed_at, a.effective_visibility, dc.slug AS "default_category?"
+                      a.trashed_at, a.effective_visibility, dc.slug AS "default_category?",
+                      a.metadata_shown AS "metadata_shown: Json<MetadataPolicy>",
+                      a.effective_metadata_shown AS "effective_metadata_shown: Json<MetadataPolicy>",
+                      p.effective_metadata_shown AS "parent_metadata_shown?: Json<MetadataPolicy>"
                FROM albums a JOIN users u ON u.id = a.owner_id
                LEFT JOIN albums p ON p.id = a.parent_id
                LEFT JOIN categories dc ON dc.id = a.default_category_id "# + $where_and_order,
@@ -118,6 +146,8 @@ pub struct PathRow {
     pub secret: Option<String>,
     pub owner_id: Uuid,
     pub trashed: bool,
+    /// The album's own metadata list; `None`: as its parent.
+    pub metadata_shown: Option<Json<MetadataPolicy>>,
 }
 
 /// The album and all its ancestors, the album first.
@@ -132,7 +162,8 @@ pub async fn path(db: impl PgExecutor<'_>, id: Uuid) -> sqlx::Result<Vec<PathRow
            SELECT id AS "id!", parent_id, short_id AS "short_id!", slug AS "slug!",
                   title AS "title!", visibility AS "visibility!",
                   password_hash IS NOT NULL AS "has_password!", secret,
-                  owner_id AS "owner_id!", trashed_at IS NOT NULL AS "trashed!"
+                  owner_id AS "owner_id!", trashed_at IS NOT NULL AS "trashed!",
+                  metadata_shown AS "metadata_shown: Json<MetadataPolicy>"
            FROM up ORDER BY depth"#,
         id
     )
@@ -159,7 +190,8 @@ pub async fn tree_around(db: impl PgExecutor<'_>, id: Uuid) -> sqlx::Result<Vec<
            SELECT id AS "id!", parent_id, short_id AS "short_id!", slug AS "slug!",
                   title AS "title!", visibility AS "visibility!",
                   password_hash IS NOT NULL AS "has_password!", secret,
-                  owner_id AS "owner_id!", trashed_at IS NOT NULL AS "trashed!"
+                  owner_id AS "owner_id!", trashed_at IS NOT NULL AS "trashed!",
+                  metadata_shown AS "metadata_shown: Json<MetadataPolicy>"
            FROM tree"#,
         id
     )
@@ -572,8 +604,20 @@ pub async fn refresh_effective(db: &mut sqlx::PgConnection, album: Uuid) -> sqlx
         }
         false
     };
-    let (mut ids, mut levels, mut secrets, mut locked, mut trashed) =
-        (vec![], vec![], vec![], vec![], vec![]);
+    // The album and its ancestors, the album first.
+    let path_up = |id: Uuid| {
+        std::iter::successors(tree.iter().find(|r| r.id == id), |row| {
+            row.parent_id
+                .and_then(|parent| tree.iter().find(|r| r.id == parent))
+        })
+    };
+    // The nearest metadata list on the path, or none (the site's default).
+    let metadata_on_path = |id: Uuid| {
+        nearest_policy(path_up(id).map(|row| row.metadata_shown.as_ref().map(|Json(p)| p)))
+            .and_then(|policy| serde_json::to_value(policy).ok())
+    };
+    let (mut ids, mut levels, mut secrets, mut locked, mut trashed, mut metadata) =
+        (vec![], vec![], vec![], vec![], vec![], vec![]);
     for id in subtree {
         let e = &effective[&id];
         ids.push(id);
@@ -581,18 +625,21 @@ pub async fn refresh_effective(db: &mut sqlx::PgConnection, album: Uuid) -> sqlx
         secrets.push(e.secret_of);
         locked.push(!e.passwords.is_empty());
         trashed.push(trashed_on_path(id));
+        metadata.push(metadata_on_path(id));
     }
     sqlx::query!(
         "UPDATE albums a SET effective_visibility = u.level, effective_secret_album = u.secret,
-                             effective_locked = u.locked, effective_trashed = u.trashed
-         FROM unnest($1::uuid[], $2::text[], $3::uuid[], $4::bool[], $5::bool[])
-              AS u(id, level, secret, locked, trashed)
+                             effective_locked = u.locked, effective_trashed = u.trashed,
+                             effective_metadata_shown = u.metadata
+         FROM unnest($1::uuid[], $2::text[], $3::uuid[], $4::bool[], $5::bool[], $6::jsonb[])
+              AS u(id, level, secret, locked, trashed, metadata)
          WHERE a.id = u.id",
         &ids,
         &levels,
         &secrets as &[Option<Uuid>],
         &locked,
         &trashed,
+        &metadata as &[Option<serde_json::Value>],
     )
     .execute(&mut *db)
     .await?;

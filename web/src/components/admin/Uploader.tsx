@@ -1,5 +1,5 @@
-// The uploader: target album, camera time zone and duplicate handling above
-// a drop zone; below, the queue with each file's state. Files go to tusd as
+// The uploader: target album, camera time zone, duplicate handling and
+// metadata to remove above a drop zone; below, the queue with each file's state. Files go to tusd as
 // resumable uploads (tus), several at a time, starting as soon as they are
 // added. Capture time, HDR and colour space are read in the browser first and
 // replaced by the server's values once the file is processed.
@@ -28,11 +28,13 @@ import {
 } from '../../admin/upload';
 import type { Level } from '../../admin/albums';
 import { useLeaveWarning } from '../../admin/draft';
+import { removalParam, type Removal } from '../../admin/metadata';
 import { browserApi, csrf, csrfHeader } from '../../api/browser';
 import type { components } from '../../api/schema';
 import { t, type Language, type MessageKey } from '../../i18n';
 import { picture, type Image } from '../../lib/images';
 import { noticeFrom, noticeText } from '../../lib/notice';
+import { RemovalChoices } from './MetadataChoices';
 
 type UploadResult = components['schemas']['UploadResult'];
 
@@ -46,6 +48,8 @@ interface Props {
   lang: Language;
   albums: UploadAlbum[];
   album?: string;
+  /** Metadata removed from originals unless changed for the batch. */
+  removeDefault: Removal[];
 }
 
 /** Uploads running at the same time. */
@@ -65,12 +69,18 @@ interface Job {
   album: string;
   timeZone: string;
   duplicates: 'skip' | 'add';
+  remove: Removal[];
 }
 
 /** For values that never change after the component starts. */
 const noSubscription = () => () => {};
 
-export function Uploader({ lang, albums: initialAlbums, album: initialAlbum }: Props) {
+export function Uploader({
+  lang,
+  albums: initialAlbums,
+  album: initialAlbum,
+  removeDefault,
+}: Props) {
   const tr = useCallback(
     (key: MessageKey, values?: Record<string, string>) => t(lang, key, values),
     [lang],
@@ -82,6 +92,7 @@ export function Uploader({ lang, albums: initialAlbums, album: initialAlbum }: P
   const [albumError, setAlbumError] = useState<string>();
   const [timeZone, setTimeZone] = useState('');
   const [duplicates, setDuplicates] = useState<'skip' | 'add'>('skip');
+  const [remove, setRemove] = useState<Removal[]>(removeDefault);
   const [entries, setEntries] = useState<Entry[]>([]);
   const [dragging, setDragging] = useState(false);
   // The page is rendered on the server: until this component runs, a choice
@@ -168,6 +179,7 @@ export function Uploader({ lang, albums: initialAlbums, album: initialAlbum }: P
         duplicates: job.duplicates,
       };
       if (job.timeZone) metadata.timeZone = job.timeZone;
+      if (job.remove.length > 0) metadata.removeMetadata = removalParam(job.remove);
       update(key, { status: 'uploading' });
       const token = await csrf();
       const upload = new tus.Upload(job.file, {
@@ -310,7 +322,7 @@ export function Uploader({ lang, albums: initialAlbums, album: initialAlbum }: P
         if (!wanted(file.webkitRelativePath || file.name)) continue;
         counter.current += 1;
         const key = `f${counter.current}`;
-        jobs.current.set(key, { file, album: target, timeZone, duplicates });
+        jobs.current.set(key, { file, album: target, timeZone, duplicates, remove });
         waiting.current.push(key);
         fresh.push({
           key,
@@ -330,7 +342,7 @@ export function Uploader({ lang, albums: initialAlbums, album: initialAlbum }: P
       }
       pump();
     },
-    [album, duplicates, inspect, pump, thumbnail, timeZone, tr],
+    [album, duplicates, inspect, pump, remove, thumbnail, timeZone, tr],
   );
 
   const onDrop = useCallback(
@@ -522,6 +534,16 @@ export function Uploader({ lang, albums: initialAlbums, album: initialAlbum }: P
             <option value="add">{tr('upload.duplicates.add')}</option>
           </select>
         </label>
+      </div>
+      <div className="ls-upload-removal">
+        <RemovalChoices
+          lang={lang}
+          label={tr('upload.remove')}
+          value={remove}
+          disabled={!ready}
+          onChange={setRemove}
+        />
+        <p className="ls-field-hint">{tr('upload.removeHint')}</p>
       </div>
 
       {album === NEW_ALBUM && (

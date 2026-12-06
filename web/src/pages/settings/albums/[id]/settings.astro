@@ -61,6 +61,8 @@ const initial = {
   cover: album.cover && items.some((i) => i.id === album.cover) ? album.cover : '',
   visibility: album.visibility ?? 'private',
   category: album.default_category ?? '',
+  metadataOwn: album.metadata?.own != null,
+  metadata: album.metadata?.own ?? album.metadata?.inherited ?? [],
 };
 const categoryOptions = categories.map((c) => ({ id: c.slug, label: categoryName(c.names, lang) }));
 ---
@@ -91,5 +93,6 @@ const categoryOptions = categories.map((c) => ({ id: c.slug, label: categoryName
     photos={photos}
     categories={categoryOptions}
     contents={contents}
+    inheritedMetadata={album.metadata?.inherited ?? []}
   />
 </AdminLayout>

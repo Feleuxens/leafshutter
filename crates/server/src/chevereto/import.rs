@@ -480,6 +480,7 @@ where
         external_id: Some(&external),
         title: &title,
         description: &description,
+        remove_metadata: &[],
     };
     match insert_item(db, &new).await {
         Ok(Created::New(_, id)) => {

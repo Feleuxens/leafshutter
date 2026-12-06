@@ -1,12 +1,45 @@
-//! Results of uploads, for clients that missed tusd's final response.
+//! Results of uploads, for clients that missed tusd's final response, and
+//! the uploader's defaults.
 
 use axum::Json;
 use axum::extract::{Path, State};
+use serde::Serialize;
+use utoipa::ToSchema;
 
 use super::AppState;
 use super::error::{ApiError, ErrorBody};
+use super::metadata::RemovalGroup;
 use crate::auth::CurrentUser;
 use crate::uploads::accept::UploadResult;
+
+/// What the uploader starts with.
+#[derive(Debug, Serialize, ToSchema)]
+pub struct UploadDefaults {
+    /// Metadata removed from originals unless the photographer changes it
+    /// for the batch (Settings → Privacy).
+    pub remove_metadata: Vec<RemovalGroup>,
+}
+
+/// The uploader's defaults, for those who may upload.
+#[utoipa::path(
+    get,
+    path = "/api/v1/uploads/defaults",
+    tag = "uploads",
+    responses((status = OK, body = UploadDefaults), (status = FORBIDDEN, body = ErrorBody))
+)]
+pub async fn upload_defaults(
+    State(state): State<AppState>,
+    CurrentUser(user): CurrentUser,
+) -> Result<Json<UploadDefaults>, ApiError> {
+    user.permit(leafshutter_core::permissions::InstanceAction::CreateAlbum)?;
+    let remove = state
+        .settings
+        .get(&crate::settings::REMOVE_METADATA_ON_UPLOAD)
+        .await?;
+    Ok(Json(UploadDefaults {
+        remove_metadata: remove.into_iter().map(Into::into).collect(),
+    }))
+}
 
 /// What happened to an upload, by its tus upload ID (the last part of the
 /// upload URL). Kept for 24 hours; only the uploader may ask.

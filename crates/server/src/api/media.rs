@@ -345,6 +345,10 @@ pub struct MediaChanges {
     /// A category's slug to set on them, `none` for no category (whatever
     /// their album's default), or an empty string for their album's default.
     pub category: Option<String>,
+    /// Metadata to delete from their originals and the database, for good.
+    /// Runs in the background; it can't be undone.
+    #[serde(default)]
+    pub remove_metadata: Vec<super::metadata::RemovalGroup>,
 }
 
 #[derive(Debug, Deserialize, ToSchema)]
@@ -444,6 +448,34 @@ pub async fn edit_batch(
                 .execute(&mut *tx)
                 .await?;
             }
+            if !changes.remove_metadata.is_empty() {
+                let row = sqlx::query!(
+                    r#"SELECT version, processed_at IS NOT NULL AS "processed!" FROM media_items WHERE id = $1"#,
+                    item.id
+                )
+                .fetch_one(&mut *tx)
+                .await?;
+                // Processing writes files of the current version; removal
+                // starts a new one. One after the other.
+                if !row.processed {
+                    return Err(ApiError::Invalid(
+                        "remove_metadata: wait until the file is processed".into(),
+                    ));
+                }
+                let version = row.version;
+                let request = crate::media::removal::Request {
+                    remove: changes.remove_metadata.iter().copied().map(Into::into).collect(),
+                    version: Some(version),
+                };
+                crate::jobs::queue::enqueue(
+                    &mut *tx,
+                    &crate::jobs::queue::NewJob::new(
+                        crate::media::removal::REMOVE_METADATA,
+                        request.payload(item.id),
+                    ),
+                )
+                .await?;
+            }
             if let Some(target) = &target {
                 // Moved items go to the end of a manual order. Unless the
                 // new album is public, they get new media keys: people who
@@ -468,7 +500,13 @@ pub async fn edit_batch(
         .await;
         result.record(id, outcome);
     }
-    tracing::info!(done = result.done.len(), failed = result.failed.len(), by = %user.user_id, "photos edited");
+    tracing::info!(
+        done = result.done.len(),
+        failed = result.failed.len(),
+        remove_metadata = ?changes.remove_metadata,
+        by = %user.user_id,
+        "photos edited"
+    );
     Ok(Json(result))
 }
 

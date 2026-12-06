@@ -304,3 +304,27 @@ async fn results_can_be_fetched_again_and_finishing_twice_changes_nothing(db: Pg
     assert_eq!(item_count(&db).await, 1);
     let _ = anna.call(Method::GET, "/api/v1/auth/session", None).await;
 }
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn the_metadata_to_remove_travels_to_the_processing_job(db: PgPool) {
+    let s = setup(&db);
+    let mut anna = User::new(&s.state, "anna", "editor").await;
+    let album = anna.album("Event").await;
+
+    let extra = json!({ "removeMetadata": "gps_position, serial_numbers" });
+    let (result, _) = upload(&s, &mut anna, &album, "a.jpg", &jpeg_bytes(7), extra).await;
+    assert_eq!(result["status"], "accepted", "{result}");
+    let job: Value = sqlx::query_scalar("SELECT payload FROM jobs WHERE kind = 'process_media'")
+        .fetch_one(&db)
+        .await
+        .unwrap();
+    assert_eq!(job["remove"], json!(["gps_position", "serial_numbers"]));
+    assert_eq!(job["version"], 1);
+
+    // Anything else is refused before the upload starts.
+    let headers = browser_headers(&mut anna).await;
+    let create = json!({ "ID": "", "Size": 10, "SizeIsDeferred": false, "Offset": 0,
+        "MetaData": { "album": album, "filename": "b.jpg", "filetype": "", "removeMetadata": "owner_name" } });
+    let (_, body) = hook(&s.state, SECRET, "pre-create", create, headers).await;
+    assert_eq!(body["RejectUpload"], true, "{body}");
+}

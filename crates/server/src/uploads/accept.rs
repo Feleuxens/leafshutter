@@ -13,7 +13,6 @@ use std::collections::BTreeMap;
 
 use leafshutter_core::media_type::{self, Kind, MediaType};
 use serde::{Deserialize, Serialize};
-use serde_json::json;
 use sha2::{Digest, Sha256};
 use time::OffsetDateTime;
 use utoipa::ToSchema;
@@ -253,6 +252,7 @@ async fn accept(state: &AppState, upload: &Upload, path: &Path) -> anyhow::Resul
         external_id: options.external_id.as_deref(),
         title: "",
         description: "",
+        remove_metadata: &options.remove_metadata,
     };
     match insert_item(&state.db, &new).await {
         Ok(Created::New(item, _)) => Ok(UploadResult::Accepted {
@@ -322,6 +322,8 @@ pub(crate) struct NewItem<'a> {
     pub external_id: Option<&'a str>,
     pub title: &'a str,
     pub description: &'a str,
+    /// Metadata to remove from the original before processing.
+    pub remove_metadata: &'a [leafshutter_core::metadata::removal::Removal],
 }
 
 /// Records a new item and queues its processing. Uploads and imports both
@@ -385,7 +387,15 @@ pub(crate) async fn insert_item(db: &sqlx::PgPool, new: &NewItem<'_>) -> anyhow:
     .await?;
     queue::enqueue(
         &mut *tx,
-        &NewJob::new(PROCESS_MEDIA, json!({ "item": item_id })),
+        &NewJob::new(
+            PROCESS_MEDIA,
+            crate::media::removal::Request {
+                remove: new.remove_metadata.to_vec(),
+                // A new item's first version.
+                version: Some(1),
+            }
+            .payload(item_id),
+        ),
     )
     .await?;
     tx.commit().await?;

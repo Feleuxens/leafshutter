@@ -1,10 +1,11 @@
-// Larger images behind the bot check. Thumbnails up to the preview size
+// Larger images and videos behind the bot check. Thumbnails up to the preview size
 // load for everyone; larger sizes answer 403 until the browser has solved
 // the check. Pages that don't ask for the check themselves (start page,
 // categories, tags, search, profiles), and pages open longer than the
 // check's cookie lasts, can then show broken images. Instead, when a media
 // image fails with 403, the page solves the check in the background, once,
-// and loads the failed images again. No reload, nothing to click.
+// and loads the failed images again. No reload, nothing to click. Videos do
+// the same through [`recoverable`] (see `VideoPlayer.tsx`).
 
 /** What recovery needs from an image: its URL and how to load it again. */
 export interface Failed {
@@ -38,6 +39,25 @@ export function isMediaUrl(url: string, origin: string): boolean {
   }
 }
 
+/** Whether loading `url` again can work: the check was the reason it
+ * failed (403) and is solved now, or it was solved meanwhile (2xx). Other
+ * failures (404, 500, the network) stay failures. */
+export async function recoverable(url: string, { status, solve }: Deps): Promise<boolean> {
+  let code: number;
+  try {
+    code = await status(url);
+  } catch {
+    return false;
+  }
+  if (code === 403) return solve();
+  return code >= 200 && code < 300;
+}
+
+/** The status of a HEAD request for `url`, with the visitor's cookies. */
+export async function headStatus(url: string): Promise<number> {
+  return (await fetch(url, { method: 'HEAD', credentials: 'same-origin' })).status;
+}
+
 /** Collects failed images and, for each batch, finds out whether the check
  * is the reason: then solves it and loads them again. */
 export function recovery({ status, solve }: Deps) {
@@ -51,15 +71,7 @@ export function recovery({ status, solve }: Deps) {
     pending = [];
     batch = undefined;
     if (failed.length === 0) return;
-    let code: number;
-    try {
-      code = await status(failed[0].url);
-    } catch {
-      return;
-    }
-    // 200: the check was solved meanwhile, for example by another image.
-    if (code === 403 && !(await solve())) return;
-    if (code !== 403 && (code < 200 || code >= 300)) return;
+    if (!(await recoverable(failed[0].url, { status, solve }))) return;
     for (const image of failed) image.reload();
   }
 
@@ -94,11 +106,7 @@ export function reloadImage(img: HTMLImageElement): void {
 /** Watches the page for media images that fail, for the whole visit. */
 export function installImageRecovery(doc: Document, solve: () => Promise<boolean>): void {
   const origin = doc.location.origin;
-  const recover = recovery({
-    status: async (url) =>
-      (await fetch(url, { method: 'HEAD', credentials: 'same-origin' })).status,
-    solve,
-  });
+  const recover = recovery({ status: headStatus, solve });
   const retry = (img: HTMLImageElement) => {
     const url = img.currentSrc || img.src;
     const tries = Number(img.dataset.lsRetries ?? '0');

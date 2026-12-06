@@ -3,12 +3,17 @@
 // browser that plays HLS itself) gets the stream natively; the others get it
 // through hls.js, loaded on demand. The quality menu offers Auto and every
 // rendition; natively, a fixed quality plays that rendition's playlist.
+// When playing fails because the bot check's cookie is missing or ran out,
+// the player solves the check in the background and starts again where it
+// was, once.
 import { useEffect, useRef, useState } from 'react';
 
 import type { components } from '../../api/schema';
 import { t, type Language } from '../../i18n/public';
 import { formatDuration } from '../../lib/format';
 import { label, variants, type Variant } from '../../lib/hls';
+import { headStatus, recoverable } from '../../lib/recover';
+import { solveCheckOnce } from '../../lib/solve';
 import type { Image } from '../../lib/images';
 import { LineIcon } from '../ui/LineIcon';
 import { Picture } from '../ui/Picture';
@@ -44,14 +49,37 @@ export function VideoPlayer({ lang, stream, image, alt, durationMs }: Props) {
   const [list, setList] = useState<Variant[]>([]);
   const [quality, setQuality] = useState('auto');
   const [failed, setFailed] = useState(false);
+  /** Increases to attach the stream again after the bot check. */
+  const [attempt, setAttempt] = useState(0);
   const video = useRef<HTMLVideoElement>(null);
   const engine = useRef<Engine | null>(null);
+  const retried = useRef(false);
+  const failure = useRef<(() => void) | undefined>(undefined);
+  const resumeAt = useRef(0);
 
   useEffect(() => {
     const element = video.current;
     if (!started || !stream || !element) return;
     let cancelled = false;
     const master = new URL(stream.playlist, window.location.href).href;
+
+    // A failure: if the bot check is the reason, solve it and attach again
+    // at the same moment; otherwise, or the second time, show the message.
+    const fail = () => {
+      if (cancelled) return;
+      if (retried.current) {
+        setFailed(true);
+        return;
+      }
+      retried.current = true;
+      resumeAt.current = element.currentTime;
+      void recoverable(master, { status: headStatus, solve: solveCheckOnce }).then((ok) => {
+        if (cancelled) return;
+        if (ok) setAttempt((n) => n + 1);
+        else setFailed(true);
+      });
+    };
+    failure.current = fail;
 
     fetch(master, { credentials: 'same-origin' })
       .then((r) => (r.ok ? r.text() : ''))
@@ -74,7 +102,7 @@ export function VideoPlayer({ lang, stream, image, alt, durationMs }: Props) {
         // Auto never picks a rendition larger than the player shows.
         const hls = new Hls({ capLevelToPlayerSize: true });
         hls.on(Hls.Events.ERROR, (_event, data) => {
-          if (data.fatal) setFailed(true);
+          if (data.fatal) fail();
         });
         hls.loadSource(master);
         hls.attachMedia(element);
@@ -90,6 +118,12 @@ export function VideoPlayer({ lang, stream, image, alt, durationMs }: Props) {
           destroy: () => hls.destroy(),
         };
       }
+      if (resumeAt.current > 0) {
+        const at = resumeAt.current;
+        element.addEventListener('loadedmetadata', () => (element.currentTime = at), {
+          once: true,
+        });
+      }
       element.focus();
       element.play().catch(() => undefined);
     }
@@ -97,13 +131,14 @@ export function VideoPlayer({ lang, stream, image, alt, durationMs }: Props) {
 
     return () => {
       cancelled = true;
+      failure.current = undefined;
       engine.current?.destroy();
       engine.current = null;
       element.pause();
       element.removeAttribute('src');
       element.load();
     };
-  }, [started, stream]);
+  }, [started, stream, attempt]);
 
   if (!stream) {
     return (
@@ -148,7 +183,12 @@ export function VideoPlayer({ lang, stream, image, alt, durationMs }: Props) {
         preload="auto"
         poster={posterUrl(image)}
         aria-label={alt || t(lang, 'video.label')}
-        onError={() => setFailed(true)}
+        onError={(event) => {
+          // Taking the stream away (when attaching again) is no failure.
+          if (!event.currentTarget.hasAttribute('src')) return;
+          if (failure.current) failure.current();
+          else setFailed(true);
+        }}
       />
       {list.length > 1 && (
         <label className="ls-video-quality">

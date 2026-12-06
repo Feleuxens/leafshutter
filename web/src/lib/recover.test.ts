@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 
-import { isMediaUrl, recovery } from './recover';
+import { isMediaUrl, recoverable, recovery } from './recover';
 
 const ORIGIN = 'https://photos.example.com';
 
@@ -68,5 +68,29 @@ describe('recovery', () => {
     await recover.failed(b);
     expect(solve).toHaveBeenCalledTimes(1);
     expect(b.reload).toHaveBeenCalledOnce();
+  });
+});
+
+describe('recoverable', () => {
+  const url = '/media/k/1-2/hls/master.m3u8';
+  it('solves the check when it is the reason', async () => {
+    const solve = vi.fn().mockResolvedValue(true);
+    expect(await recoverable(url, { status: vi.fn().mockResolvedValue(403), solve })).toBe(true);
+    expect(solve).toHaveBeenCalledOnce();
+  });
+
+  it('says whether loading again can work otherwise', async () => {
+    const solve = vi.fn();
+    const check = (status: () => Promise<number>) => recoverable(url, { status, solve });
+    expect(await check(() => Promise.resolve(200))).toBe(true);
+    expect(await check(() => Promise.resolve(404))).toBe(false);
+    expect(await check(() => Promise.reject(new Error('offline')))).toBe(false);
+    expect(solve).not.toHaveBeenCalled();
+    expect(
+      await recoverable(url, {
+        status: () => Promise.resolve(403),
+        solve: () => Promise.resolve(false),
+      }),
+    ).toBe(false);
   });
 });

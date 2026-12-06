@@ -287,7 +287,9 @@ protected by a proof-of-work check in Altcha's format
    start page, categories, tags, search, profiles), or that stay open
    longer than the cookie lasts, solve it in the background when a media
    image answers `403`, once, and then load the failed images again, without
-   a reload (`web/src/lib/recover.ts`). It is the same proof of work.
+   a reload (`web/src/lib/recover.ts`). A video that stops playing for the
+   same reason solves it, too, and starts again where it was. It is the
+   same proof of work.
 
 Exempt: everything up to the preview size (800 px on the long edge by
 default), so thumbnails on the overview, category and tag pages and in search

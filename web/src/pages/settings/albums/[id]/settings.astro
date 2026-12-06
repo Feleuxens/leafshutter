@@ -1,5 +1,7 @@
 ---
 // Album settings. Only for users who may change the album.
+import { LEAFSHUTTER_PUBLIC_URL } from 'astro:env/server';
+
 import { adminApi, albumPaths } from '../../../../admin/server';
 import { categoryName } from '../../../../lib/categories';
 import { AlbumSettings } from '../../../../components/admin/AlbumSettings';
@@ -88,7 +90,7 @@ const categoryOptions = categories.map((c) => ({ id: c.slug, label: categoryName
     initial={initial}
     effective={album.effective_visibility}
     linkSecret={album.link_secret ?? null}
-    origin={Astro.url.origin}
+    publicUrl={LEAFSHUTTER_PUBLIC_URL ?? null}
     parents={parents}
     photos={photos}
     categories={categoryOptions}

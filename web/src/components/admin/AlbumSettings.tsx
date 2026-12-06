@@ -41,7 +41,10 @@ interface Props {
   /** The level that applies, from the album path. */
   effective: Level;
   linkSecret: string | null;
-  origin: string;
+  /** `LEAFSHUTTER_PUBLIC_URL`, if set. Otherwise links use the address in
+   * the browser: behind a reverse proxy, the web app itself only sees its
+   * internal address. */
+  publicUrl: string | null;
   parents: Option[];
   photos: Option[];
   /** Categories to choose the default from: slug and name. */
@@ -61,7 +64,7 @@ export function AlbumSettings({
   initial,
   effective,
   linkSecret: initialSecret,
-  origin,
+  publicUrl,
   parents,
   photos,
   categories,
@@ -90,6 +93,7 @@ export function AlbumSettings({
   const link = secret ? `${origin}/a/${saved.slug}~${secret}` : null;
 
   async function save(event: FormEvent) {
+  const origin = (publicUrl ?? window.location.origin).replace(/\/+$/, '');
     event.preventDefault();
     if (!values.title.trim()) {
       setStatus({ kind: 'error', text: tr('admin.newAlbum.titleRequired') });

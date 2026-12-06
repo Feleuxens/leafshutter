@@ -16,9 +16,9 @@ The commands assume the Compose setup from [Install](install.md), in
 | `.env` and `compose.yaml` | `/opt/leafshutter` | `LEAFSHUTTER_SECRET_KEY`, the database password and your changes to the Compose file |
 
 The media volume also holds the derivatives, the smaller sizes and formats made
-from each original. Leafshutter can't make them again from the originals yet,
-and their files lie next to the originals under random names, so back up the
-whole volume.
+from each original. Leafshutter can make them again from the originals (see
+[Regenerate photos](regenerate.md)), but their files lie next to the
+originals under random names, so back up the whole volume.
 
 The `leafshutter_uploads` volume needs no backup. It holds uploads in progress,
 which Leafshutter deletes once it has handled them, or after 24 hours.

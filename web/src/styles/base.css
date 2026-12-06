@@ -639,6 +639,9 @@ textarea {
 
 .ls-field {
   display: grid;
+  /* Next to a taller field in a grid row, keep label, input and hint
+     together at the top instead of stretching the input. */
+  align-content: start;
   gap: var(--space-1);
   min-width: 0;
 }

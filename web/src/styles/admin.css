@@ -1418,7 +1418,7 @@ button.ls-album-toggle:hover:not(:disabled) {
 
 .ls-select-actions select,
 .ls-user-table select,
-.ls-share-table select,
+.ls-share-actions select,
 .ls-invite-form select,
 .ls-invite-form input {
   min-height: 2.5rem;
@@ -1805,4 +1805,12 @@ button.ls-album-toggle:hover:not(:disabled) {
 .ls-run-progress {
   flex-basis: 100%;
   width: 100%;
+}
+
+/* A user an album is shared with: name, then role and Remove, which wrap
+   below the name together on narrow screens. */
+.ls-share-actions {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
 }

@@ -89,47 +89,35 @@ export function ShareManager({ lang, album, initial }: Props) {
       <p className="ls-field-hint">{tr('shares.lead')}</p>
       {!shares.active && <p className="ls-field-hint">{tr('shares.inactive')}</p>}
       {shares.shares.length > 0 && (
-        <table className="ls-table ls-share-table">
-          <thead>
-            <tr>
-              <th>{tr('shares.user')}</th>
-              <th>{tr('shares.role')}</th>
-              <th>
-                <span className="ls-visually-hidden">{tr('shares.remove')}</span>
-              </th>
-            </tr>
-          </thead>
-          <tbody>
-            {shares.shares.map((s) => (
-              <tr key={s.username}>
-                <td>
-                  {s.name} <span className="ls-album-meta">@{s.username}</span>
-                </td>
-                <td>
-                  <select
-                    value={s.role}
-                    disabled={busy}
-                    aria-label={tr('shares.roleFor', { name: s.name })}
-                    onChange={(e) => void change(s.username, e.target.value as Role)}
-                  >
-                    <option value="viewer">{tr('shares.viewer')}</option>
-                    <option value="editor">{tr('shares.editor')}</option>
-                  </select>
-                </td>
-                <td>
-                  <button
-                    type="button"
-                    className="ls-button ls-button--secondary"
-                    disabled={busy}
-                    onClick={() => void remove(s.username)}
-                  >
-                    {tr('shares.remove')}
-                  </button>
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
+        <ul className="ls-overview-list ls-share-list" role="list">
+          {shares.shares.map((s) => (
+            <li key={s.username} className="ls-session">
+              <span className="ls-session-about">
+                <strong>{s.name}</strong>
+                <span className="ls-meta">@{s.username}</span>
+              </span>
+              <span className="ls-share-actions">
+                <select
+                  value={s.role}
+                  disabled={busy}
+                  aria-label={tr('shares.roleFor', { name: s.name })}
+                  onChange={(e) => void change(s.username, e.target.value as Role)}
+                >
+                  <option value="viewer">{tr('shares.viewer')}</option>
+                  <option value="editor">{tr('shares.editor')}</option>
+                </select>
+                <button
+                  type="button"
+                  className="ls-button ls-button--secondary"
+                  disabled={busy}
+                  onClick={() => void remove(s.username)}
+                >
+                  {tr('shares.remove')}
+                </button>
+              </span>
+            </li>
+          ))}
+        </ul>
       )}
       {shares.active && (
         <form className="ls-form" onSubmit={(e) => void add(e)}>

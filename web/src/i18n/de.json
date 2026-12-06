@@ -704,7 +704,6 @@
   "shares.title": "Teilen",
   "shares.lead": "Teile dieses private Album mit Personen, die hier ein Konto haben. Die Freigabe gilt auch für die Alben darin, außer eines davon ist selbst mit derselben Person geteilt.",
   "shares.inactive": "Das Album ist nicht privat, deshalb gelten diese Freigaben gerade nicht. Sie gelten wieder, sobald das Album privat ist.",
-  "shares.user": "Person",
   "shares.role": "Rolle",
   "shares.roleFor": "Rolle von {name}",
   "shares.roleHint": "Betrachter sehen die Fotos. Bearbeiter laden außerdem Fotos hoch, bearbeiten, verschieben und entfernen sie, können aber weder die Einstellungen und Freigaben des Albums ändern noch es löschen.",
@@ -782,5 +781,8 @@
   "albumDefaults.hint": "Jedes Album folgt diesen Einstellungen, außer es legt in seinen eigenen Einstellungen etwas anderes fest. Eine geänderte Voreinstellung gilt sofort für alle Alben, die ihr folgen. Welche Metadaten Alben zeigen und ob Suchmaschinen sie aufnehmen dürfen, stellst du unter Datenschutz ein.",
   "albumDefaults.downloadsHint": "Alben, die dieser Einstellung folgen, bieten Downloads allen Besuchern an, die sie öffnen können. Alben, die selbst „Aus“ gewählt haben, bleiben aus.",
   "albumDefaults.save": "Speichern",
-  "albumDefaults.saved": "Gespeichert. Alben, die den Voreinstellungen folgen, nutzen sie jetzt."
+  "albumDefaults.saved": "Gespeichert. Alben, die den Voreinstellungen folgen, nutzen sie jetzt.",
+  "overview.kind.prepare_download": "Download wird vorbereitet",
+  "overview.kind.refresh_tags": "Schlagwörter werden aktualisiert",
+  "overview.kind.remove_metadata": "Metadaten werden entfernt"
 }

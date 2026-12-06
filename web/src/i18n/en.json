@@ -704,7 +704,6 @@
   "shares.title": "Sharing",
   "shares.lead": "Share this private album with people who have an account here. The share covers the albums inside it too, unless one of them is shared with the same person itself.",
   "shares.inactive": "The album isn't private, so these shares don't count right now. They count again once the album is private.",
-  "shares.user": "Person",
   "shares.role": "Role",
   "shares.roleFor": "Role of {name}",
   "shares.roleHint": "Viewers see the photos. Editors also upload, edit, move and remove photos, but can't change the album's settings, sharing or delete it.",
@@ -782,5 +781,8 @@
   "albumDefaults.hint": "Every album follows these unless it chooses for itself in its own settings. Changing a default changes all albums that follow it, at once. What albums show of the metadata, and whether search engines may index them, is set under Privacy.",
   "albumDefaults.downloadsHint": "Albums that follow this offer downloads to every visitor who can open them. Albums that choose “Off” for themselves stay off.",
   "albumDefaults.save": "Save",
-  "albumDefaults.saved": "Saved. Albums that follow the defaults use them now."
+  "albumDefaults.saved": "Saved. Albums that follow the defaults use them now.",
+  "overview.kind.prepare_download": "Preparing download",
+  "overview.kind.refresh_tags": "Updating tags",
+  "overview.kind.remove_metadata": "Removing metadata"
 }

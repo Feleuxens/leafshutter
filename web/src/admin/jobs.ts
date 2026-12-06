@@ -9,6 +9,9 @@ const KINDS = [
   'process_avatar',
   'process_branding',
   'send_email',
+  'prepare_download',
+  'refresh_tags',
+  'remove_metadata',
   'regenerate_media',
   'build_archive',
 ];

@@ -89,5 +89,13 @@ const mode = Astro.locals.site?.colorMode;
   </head>
   <body class={bodyClass}>
     <slot />
+    <script>
+      // Larger images that need the bot check load once it is solved in the
+      // background, without a reload (see lib/recover.ts).
+      import { installImageRecovery } from '../lib/recover';
+      import { solveCheckOnce } from '../lib/solve';
+
+      installImageRecovery(document, solveCheckOnce);
+    </script>
   </body>
 </html>

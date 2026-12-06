@@ -283,6 +283,11 @@ protected by a proof-of-work check in Altcha's format
    downloads answer `check_required` (with the page's link preview), media
    files above the preview size answer `403`, which also stops hotlinking,
    and video playlists and segments answer `403`.
+3. Pages that show larger images without asking for the check first (the
+   start page, categories, tags, search, profiles), or that stay open
+   longer than the cookie lasts, solve it in the background when a media
+   image answers `403`, once, and then load the failed images again, without
+   a reload (`web/src/lib/recover.ts`). It is the same proof of work.
 
 Exempt: everything up to the preview size (800 px on the long edge by
 default), so thumbnails on the overview, category and tag pages and in search

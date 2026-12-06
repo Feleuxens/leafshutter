@@ -141,7 +141,7 @@ These apply to the worker. Each can also be changed under
 
 | Variable | Default | Example | What it does |
 |---|---|---|---|
-| `LEAFSHUTTER_WORKER_CONCURRENCY` | `process_media=2`, every other kind `1` | `process_media=4,send_email=1` | Jobs of each kind the worker runs at the same time. Kinds: `process_media`, `encode_video`, `process_avatar`, `process_branding`, `send_email`. Kinds you list are fixed; the others stay editable. |
+| `LEAFSHUTTER_WORKER_CONCURRENCY` | `process_media=2`, every other kind `1` | `process_media=4,send_email=1` | Jobs of each kind the worker runs at the same time. Kinds: `process_media`, `encode_video`, `regenerate_media`, `prepare_download`, `build_archive`, `remove_metadata`, `refresh_tags`, `import_check`, `import_run`, `process_avatar`, `process_branding`, `send_email`. Kinds you list are fixed; the others stay editable. |
 | `LEAFSHUTTER_TOOL_TIMEOUT` | `120` | `300` | Seconds one run of `vips`, `exiftool` or another media tool may take before it is stopped. Video encodes get this plus 30 seconds per second of video. |
 | `LEAFSHUTTER_TOOL_MEMORY_MIB` | `2048` | `4096` | Memory one tool run may use, in MiB. Enforced on Linux. Below `3072`, videos larger than 1080p are encoded with fewer threads, which is slower. |
 | `LEAFSHUTTER_MAX_PIXELS` | `200000000` | `100000000` | Largest image accepted, in pixels, checked before any tool decodes it. |

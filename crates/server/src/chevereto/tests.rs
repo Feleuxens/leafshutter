@@ -472,7 +472,7 @@ async fn the_worker_checks_and_copies_a_real_instance(db: sqlx::PgPool) {
     let ctx =
         || crate::jobs::JobContext::for_tests(db.clone(), serde_json::json!({ "import": run }));
 
-    super::job::check(ctx(), std::sync::Arc::clone(&f.media))
+    crate::imports::check(ctx(), std::sync::Arc::clone(&f.media))
         .await
         .unwrap();
     let (state, report, total): (String, Option<String>, i32) =
@@ -490,7 +490,7 @@ async fn the_worker_checks_and_copies_a_real_instance(db: sqlx::PgPool) {
         .await
         .unwrap();
     let started = std::time::Instant::now();
-    super::job::copy(ctx(), std::sync::Arc::clone(&f.media))
+    crate::imports::run(ctx(), std::sync::Arc::clone(&f.media))
         .await
         .unwrap();
     eprintln!("copied {total} files in {:?}", started.elapsed());

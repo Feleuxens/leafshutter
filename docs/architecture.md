@@ -205,9 +205,9 @@ processing never waits behind them. Every playlist and segment is a
 (`720/seg-00003.m4s`); a new encode replaces the old set only when it is
 complete. `crates/server/src/media/encode.rs` describes the details.
 
-Imports run as jobs too. A Chevereto import is one row in `imports`: an
-`import_check` job reads Chevereto and writes its report, and an
-`import_copy` job copies each file and creates its item like an upload, so
+Imports run as jobs too. An import is one row in `imports`, whatever its source (only Chevereto
+so far): an `import_check` job reads the source and writes its report, and an
+`import_run` job copies each file and creates its item like an upload, so
 the usual processing jobs follow. `import_items` records how long copying,
 processing and encoding took for each file, for the statistics under
 **Settings → Import**. Pausing an import stops the copy job at the next file

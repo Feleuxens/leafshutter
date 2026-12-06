@@ -2,6 +2,12 @@
 //! they hold while paused, and the statistics the settings show. The
 //! Chevereto import (`crate::chevereto`) is the only source so far.
 //!
+//! Two jobs do the work, for every source: `import_check` reads the source
+//! and writes the report; `import_run` brings the files over. Both take the
+//! import's ID and hand over to the importer the import's `source` names.
+//! Failures go into the import's row for the settings to show, not retried:
+//! an admin runs the check again or resumes.
+//!
 //! An import runs in the worker, so it doesn't depend on anyone's session.
 //! Pausing stops copying and holds the queued processing and encoding jobs of
 //! the import's files (jobs already running finish); resuming releases them
@@ -13,6 +19,99 @@ use sqlx::{PgExecutor, PgPool};
 use time::OffsetDateTime;
 use utoipa::ToSchema;
 use uuid::Uuid;
+
+/// Checks the source and writes the report.
+pub const CHECK: &str = "import_check";
+/// Brings the source's files over.
+pub const RUN: &str = "import_run";
+
+fn import_id(ctx: &crate::jobs::JobContext) -> anyhow::Result<Uuid> {
+    use anyhow::Context;
+    Ok(ctx
+        .payload
+        .get("import")
+        .and_then(serde_json::Value::as_str)
+        .context("the job has no import")?
+        .parse()?)
+}
+
+async fn source(db: &PgPool, import: Uuid) -> sqlx::Result<Option<String>> {
+    sqlx::query_scalar!("SELECT source FROM imports WHERE id = $1", import)
+        .fetch_optional(db)
+        .await
+}
+
+async fn fail(db: &PgPool, import: Uuid, error: &anyhow::Error) -> anyhow::Result<()> {
+    sqlx::query!(
+        "UPDATE imports SET state = 'failed', error = $2, paused_at = NULL WHERE id = $1",
+        import,
+        format!("{error:#}"),
+    )
+    .execute(db)
+    .await?;
+    release(db, import).await?;
+    Ok(())
+}
+
+/// The `import_check` job.
+pub async fn check(
+    ctx: crate::jobs::JobContext,
+    media: std::sync::Arc<crate::media::process::MediaContext>,
+) -> anyhow::Result<()> {
+    let import = import_id(&ctx)?;
+    let Some(source) = source(&ctx.db, import).await? else {
+        return Ok(()); // Deleted meanwhile.
+    };
+    let result = match source.as_str() {
+        "chevereto" => crate::chevereto::job::check(&ctx, &media, import).await,
+        other => Err(anyhow::anyhow!("no importer for the source {other:?}")),
+    };
+    match result {
+        Ok(()) => Ok(()),
+        Err(error) => fail(&ctx.db, import, &error).await,
+    }
+}
+
+/// The `import_run` job: brings every file over until done, paused or
+/// stopped. A resumed import starts again from the top; what is there is
+/// skipped.
+pub async fn run(
+    ctx: crate::jobs::JobContext,
+    media: std::sync::Arc<crate::media::process::MediaContext>,
+) -> anyhow::Result<()> {
+    let import = import_id(&ctx)?;
+    let Some(source) = source(&ctx.db, import).await? else {
+        return Ok(());
+    };
+    // Files left out last time get another try, and are counted afresh.
+    sqlx::query!(
+        "UPDATE imports SET skipped = '[]', failed = '[]', items_already = 0
+         WHERE id = $1 AND state = 'running'",
+        import
+    )
+    .execute(&ctx.db)
+    .await?;
+    let result = match source.as_str() {
+        "chevereto" => crate::chevereto::job::run(&ctx, &media, import).await,
+        other => Err(anyhow::anyhow!("no importer for the source {other:?}")),
+    };
+    match result {
+        Ok(false) => {
+            sqlx::query!(
+                "UPDATE imports SET state = 'copied', copy_finished_at = now()
+                 WHERE id = $1 AND state = 'running'",
+                import
+            )
+            .execute(&ctx.db)
+            .await?;
+            refresh_finished(&ctx.db, import).await?;
+            Ok(())
+        }
+        // Paused or stopped: the admin's action set the state.
+        Ok(true) => Ok(()),
+        Err(error) => fail(&ctx.db, import, &error).await,
+    }
+}
 
 /// Job kinds that process an import's files.
 const PROCESSING_KINDS: &[&str] = &[

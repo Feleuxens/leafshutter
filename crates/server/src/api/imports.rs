@@ -1,6 +1,6 @@
 //! Settings → Import: check a Chevereto instance, then start, pause, resume
 //! and stop its import, and follow it. The work happens in the worker (see
-//! `crate::imports` and `crate::chevereto::job`); these routes only change
+//! `crate::imports`); these routes only change
 //! the import's state and queue jobs. For admins.
 
 use axum::Json;
@@ -80,7 +80,7 @@ pub async fn check_import(
     inserted?;
     enqueue(
         &mut *tx,
-        &NewJob::new(crate::chevereto::job::CHECK, json!({ "import": id })),
+        &NewJob::new(crate::imports::CHECK, json!({ "import": id })),
     )
     .await?;
     tx.commit().await?;
@@ -92,7 +92,7 @@ async fn queue_copy(db: &sqlx::PgPool, import: Uuid) -> sqlx::Result<()> {
     let waiting = sqlx::query_scalar!(
         r#"SELECT EXISTS (SELECT 1 FROM jobs WHERE kind = $1 AND payload->>'import' = $2::text
                           AND status IN ('queued', 'running')) AS "waiting!""#,
-        crate::chevereto::job::COPY,
+        crate::imports::RUN,
         import.to_string(),
     )
     .fetch_one(db)
@@ -100,7 +100,7 @@ async fn queue_copy(db: &sqlx::PgPool, import: Uuid) -> sqlx::Result<()> {
     if !waiting {
         enqueue(
             db,
-            &NewJob::new(crate::chevereto::job::COPY, json!({ "import": import })),
+            &NewJob::new(crate::imports::RUN, json!({ "import": import })),
         )
         .await?;
     }

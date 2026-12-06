@@ -5,7 +5,7 @@ const KINDS = [
   'process_media',
   'encode_video',
   'import_check',
-  'import_copy',
+  'import_run',
   'process_avatar',
   'process_branding',
   'send_email',

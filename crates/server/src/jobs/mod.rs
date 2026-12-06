@@ -28,8 +28,8 @@ pub const STANDARD_CONCURRENCY: &[(&str, usize)] = &[
     // posters keep being processed meanwhile.
     (crate::media::encode::ENCODE_VIDEO, 1),
     // One import at a time; its files are processed by the jobs above.
-    (crate::chevereto::job::CHECK, 1),
-    (crate::chevereto::job::COPY, 1),
+    (crate::imports::CHECK, 1),
+    (crate::imports::RUN, 1),
     (crate::media::removal::REMOVE_METADATA, 1),
     (crate::tags::REFRESH_TAGS, 1),
     (crate::media::downloads::PREPARE_DOWNLOAD, 1),
@@ -214,28 +214,28 @@ impl Registry {
             },
         );
         registry.register(
-            crate::chevereto::job::CHECK,
+            crate::imports::CHECK,
             KindConfig {
-                concurrency: concurrency(crate::chevereto::job::CHECK),
+                concurrency: concurrency(crate::imports::CHECK),
                 // Failures go into the import's row; the admin checks again.
                 max_attempts: 1,
             },
             {
                 let media = Arc::clone(&media);
-                move |ctx| crate::chevereto::job::check(ctx, Arc::clone(&media))
+                move |ctx| crate::imports::check(ctx, Arc::clone(&media))
             },
         );
         registry.register(
-            crate::chevereto::job::COPY,
+            crate::imports::RUN,
             KindConfig {
-                concurrency: concurrency(crate::chevereto::job::COPY),
+                concurrency: concurrency(crate::imports::RUN),
                 // A worker that dies mid-copy hands the job on; copying
                 // skips what is there.
                 max_attempts: 3,
             },
             {
                 let media = Arc::clone(&media);
-                move |ctx| crate::chevereto::job::copy(ctx, Arc::clone(&media))
+                move |ctx| crate::imports::run(ctx, Arc::clone(&media))
             },
         );
         registry.register(

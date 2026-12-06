@@ -77,10 +77,7 @@ async fn an_import_starts_pauses_resumes_and_stops(db: PgPool) {
         .await;
     assert_eq!(reply.status, StatusCode::OK, "{}", reply.body);
     assert_eq!(reply.body["state"], "running");
-    assert_eq!(
-        job_status(&db, crate::chevereto::job::COPY).await,
-        ["queued"]
-    );
+    assert_eq!(job_status(&db, crate::imports::RUN).await, ["queued"]);
     let reply = owner
         .call(Method::POST, "/api/v1/admin/import/start", None)
         .await;
@@ -108,7 +105,7 @@ async fn an_import_starts_pauses_resumes_and_stops(db: PgPool) {
         ["queued"]
     );
     assert_eq!(
-        job_status(&db, crate::chevereto::job::COPY).await,
+        job_status(&db, crate::imports::RUN).await,
         ["queued"],
         "the copy job isn't queued twice"
     );
@@ -141,10 +138,7 @@ async fn an_import_starts_pauses_resumes_and_stops(db: PgPool) {
         .await;
     assert_eq!(reply.status, StatusCode::OK, "{}", reply.body);
     assert_eq!(reply.body["state"], "checking");
-    assert_eq!(
-        job_status(&db, crate::chevereto::job::CHECK).await,
-        ["queued"]
-    );
+    assert_eq!(job_status(&db, crate::imports::CHECK).await, ["queued"]);
 }
 
 #[sqlx::test(migrations = "../../migrations")]
@@ -174,11 +168,7 @@ async fn a_copied_import_finishes_when_its_last_file_is_done(db: PgPool) {
         reply.body["state"], "copied",
         "back to processing, no copying"
     );
-    assert!(
-        job_status(&db, crate::chevereto::job::COPY)
-            .await
-            .is_empty()
-    );
+    assert!(job_status(&db, crate::imports::RUN).await.is_empty());
     assert!(
         reply.body["remaining_seconds"].is_number(),
         "{}",
@@ -317,4 +307,30 @@ async fn times_per_kind_count_side_by_side_jobs_once(db: PgPool) {
     assert_eq!(status["videos"]["per_file_seconds"], 7200.0);
     // The whole import: 10:00–17:00, minus 70 minutes of pauses.
     assert_eq!(status["active_seconds"], 7.0 * 3600.0 - 4200.0);
+}
+
+/// The import jobs hand over to the importer the import's source names;
+/// a source without one fails the import with a message, not the worker.
+#[sqlx::test(migrations = "../../migrations")]
+async fn import_jobs_fail_imports_from_unknown_sources(db: PgPool) {
+    let f = crate::testing::fixture(&db);
+    let import = crate::db::new_id();
+    sqlx::query("INSERT INTO imports (id, source, state) VALUES ($1, 'elsewhere', 'checking')")
+        .bind(import)
+        .execute(&db)
+        .await
+        .unwrap();
+    let ctx =
+        crate::jobs::JobContext::for_tests(db.clone(), serde_json::json!({ "import": import }));
+    crate::imports::check(ctx, std::sync::Arc::clone(&f.media))
+        .await
+        .unwrap();
+    let (state, error): (String, Option<String>) =
+        sqlx::query_as("SELECT state, error FROM imports WHERE id = $1")
+            .bind(import)
+            .fetch_one(&db)
+            .await
+            .unwrap();
+    assert_eq!(state, "failed");
+    assert!(error.unwrap().contains("elsewhere"));
 }

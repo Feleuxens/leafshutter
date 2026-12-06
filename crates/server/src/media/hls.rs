@@ -211,6 +211,10 @@ async fn respond(
     if !allowed(state, &set_key, &set, headers).await? {
         return Ok(not_found());
     }
+    // Videos play only after the bot check (#93).
+    if !crate::check::passed(state, headers).await? {
+        return Ok(crate::media::serve::check_required());
+    }
     let file = StoredFile {
         id: *id,
         storage_path: storage_path.clone(),

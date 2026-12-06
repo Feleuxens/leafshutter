@@ -16,6 +16,7 @@ mod admin;
 pub(crate) mod albums;
 mod auth;
 mod categories;
+mod check;
 mod email;
 pub mod error;
 mod health;
@@ -212,6 +213,13 @@ fn api_router() -> OpenApiRouter<AppState> {
         .routes(routes!(uploads::upload_result))
         .routes(routes!(uploads::upload_defaults))
         .routes(routes!(media::delete_item))
+        .routes(routes!(search::search))
+        .routes(routes!(check::challenge, check::solve))
+        .routes(routes!(tags::get_tag))
+        .routes(routes!(tags::list_tag_media))
+        .routes(routes!(tags::list_managed_tags))
+        .routes(routes!(tags::update_tag, tags::delete_tag))
+        .routes(routes!(tags::merge_tag))
         .routes(routes!(media::edit_batch))
         .routes(routes!(media::set_poster))
         .routes(routes!(media::restore_item))

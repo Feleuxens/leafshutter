@@ -18,6 +18,8 @@ Generate one with: openssl rand -base64 32";
 pub struct Cipher {
     cipher: XChaCha20Poly1305,
     key_id: String,
+    /// The base for keys derived for other purposes (signing cookies).
+    derive_base: [u8; 32],
 }
 
 impl fmt::Debug for Cipher {
@@ -66,11 +68,30 @@ impl Cipher {
         let key_id = digest[..8].iter().map(|b| format!("{b:02x}")).collect();
         let cipher = XChaCha20Poly1305::new_from_slice(&bytes)
             .map_err(|_| CipherError::WrongLength(bytes.len()))?;
-        Ok(Self { cipher, key_id })
+        let derive_base = Sha256::new()
+            .chain_update(b"leafshutter derived keys\0")
+            .chain_update(&bytes)
+            .finalize()
+            .into();
+        Ok(Self {
+            cipher,
+            key_id,
+            derive_base,
+        })
     }
 
     pub fn key_id(&self) -> &str {
         &self.key_id
+    }
+
+    /// A key for one purpose, such as signing a cookie, derived from the
+    /// secret key; never the encryption key itself.
+    pub fn derived_key(&self, purpose: &str) -> [u8; 32] {
+        Sha256::new()
+            .chain_update(self.derive_base)
+            .chain_update(purpose.as_bytes())
+            .finalize()
+            .into()
     }
 
     /// Encrypts `plaintext`. `context` (the setting's name) is bound to the

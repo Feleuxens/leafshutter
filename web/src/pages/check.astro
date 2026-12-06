@@ -1,0 +1,42 @@
+---
+// The bot check, shown instead of an album or photo page until the browser
+// has solved it. It carries the link preview of the page behind it, so
+// messengers show the album or photo without solving anything.
+import { BotCheck } from '../components/public/BotCheck';
+import SiteFooter from '../components/ui/SiteFooter.astro';
+import SiteHeader from '../components/ui/SiteHeader.astro';
+import { t } from '../i18n';
+import BaseLayout from '../layouts/BaseLayout.astro';
+
+const lang = Astro.locals.lang;
+const info = Astro.locals.site;
+const check = Astro.locals.check;
+// Never cached: the same address shows the page once the check is solved.
+Astro.response.headers.set('cache-control', 'no-store');
+const share =
+  check?.preview && check.path
+    ? {
+        title: check.preview.title,
+        description: check.preview.description || info.name,
+        path: check.path,
+        image: check.preview.image ?? undefined,
+      }
+    : undefined;
+---
+
+<BaseLayout
+  title={`${share?.title ?? t(lang, 'check.title')} · ${info.name}`}
+  share={share}
+  canonical={check?.path}
+>
+  <SiteHeader site={info} />
+  <main class="ls-page ls-check" id="main">
+    <h1 class="ls-page-title">{t(lang, 'check.title')}</h1>
+    <p>{t(lang, 'check.text')}</p>
+    <BotCheck client:load lang={lang} />
+    <noscript>
+      <p>{t(lang, 'check.noscript')}</p>
+    </noscript>
+  </main>
+  <SiteFooter site={info} />
+</BaseLayout>

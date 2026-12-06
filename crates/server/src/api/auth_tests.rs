@@ -37,7 +37,19 @@ impl Browser {
         Self::from_address(state, "203.0.113.7:50000")
     }
 
+    /// A browser that has solved the bot check, as every browser that
+    /// opened an album has. Tests of the check use [`Self::without_check`].
     pub fn from_address(state: AppState, address: &str) -> Self {
+        let mut browser = Self::without_check(state.clone(), address);
+        let cookie = crate::check::cookie(&state, time::OffsetDateTime::now_utc(), 6);
+        browser
+            .cookies
+            .insert(cookie.name().to_owned(), cookie.value().to_owned());
+        browser
+    }
+
+    /// A browser that hasn't solved the bot check.
+    pub fn without_check(state: AppState, address: &str) -> Self {
         let address: SocketAddr = address.parse().unwrap();
         Self {
             app: router(state).layer(MockConnectInfo(address)),

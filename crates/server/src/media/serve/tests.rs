@@ -30,7 +30,8 @@ pub(crate) struct Reply {
     pub body: Vec<u8>,
 }
 
-/// Requests a media URL, as an anonymous visitor or with a user's cookies.
+/// Requests a media URL, as an anonymous visitor who solved the bot check
+/// or with a user's cookies. The check itself is tested in `crate::check`.
 pub(crate) async fn fetch(
     f: &Fixture,
     user: Option<&User>,
@@ -38,6 +39,13 @@ pub(crate) async fn fetch(
     extra: &[(&str, &str)],
 ) -> Reply {
     let mut request = Request::builder().method(Method::GET).uri(url);
+    if user.is_none() {
+        let check = crate::check::cookie(&f.state, time::OffsetDateTime::now_utc(), 6);
+        request = request.header(
+            header::COOKIE,
+            format!("{}={}", check.name(), check.value()),
+        );
+    }
     if let Some(user) = user {
         let cookie = user
             .browser

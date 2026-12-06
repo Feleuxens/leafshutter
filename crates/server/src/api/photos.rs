@@ -140,9 +140,13 @@ pub async fn get_photo(
     let order: Vec<(Uuid, String)> = sqlx::query!(
         r#"SELECT m.id, m.short_id
            FROM media_items m JOIN media_item_order o ON o.item_id = m.id AND o.album_id = $1
+    headers: axum::http::HeaderMap,
            WHERE m.album_id = $1 AND ($2 OR m.processed_at IS NOT NULL)
            ORDER BY o.position"#,
         album.row.id,
+    if !crate::check::passed_as(&state, &headers, user.is_some()).await? {
+        return Err(check_required(&state, &album, &item).await?);
+    }
         album.can_edit,
     )
     .fetch_all(&state.db)

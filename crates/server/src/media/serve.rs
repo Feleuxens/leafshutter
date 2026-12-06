@@ -45,6 +45,15 @@ struct MediaFile {
 
 pub(crate) fn not_found() -> Response {
     let mut response = StatusCode::NOT_FOUND.into_response();
+/// For media that needs the bot check: 403, which also stops hotlinking.
+pub(crate) fn check_required() -> Response {
+    let mut response = StatusCode::FORBIDDEN.into_response();
+    response
+        .headers_mut()
+        .insert("x-robots-tag", HeaderValue::from_static("noindex"));
+    response
+}
+
     response
         .headers_mut()
         .insert("x-robots-tag", HeaderValue::from_static("noindex"));
@@ -194,6 +203,13 @@ async fn respond(
     };
     deliver(state, &file, mime, access.public(), method, headers).await
 }
+    // Above the preview size, the bot check comes first (#93).
+    let preview_size = state.settings.get(&crate::settings::PREVIEW_SIZE).await?;
+    if crate::check::size_needs_check(size, preview_size)
+        && !crate::check::passed(state, headers).await?
+    {
+        return Ok(check_required());
+    }
 
 /// Who may load an item's files: its album's stored effective settings.
 #[derive(Debug, Clone)]

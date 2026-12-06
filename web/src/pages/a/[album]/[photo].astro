@@ -3,6 +3,7 @@
 // for shared links, link previews and visitors without JavaScript.
 import { PhotoView } from '../../../components/public/PhotoView';
 import BaseLayout from '../../../layouts/BaseLayout.astro';
+import { checkRequired } from '../../../lib/check';
 import { parseAlbumParam } from '../../../lib/route';
 import { visitorApi } from '../../../lib/visitor';
 import { albumUrl, photoUrl } from '../../../site';
@@ -20,7 +21,7 @@ if (!resolved) return Astro.rewrite('/404');
 const self = photoUrl(resolved.slug, resolved.photo ?? photoId, param.secret);
 if (resolved.redirect) return Astro.redirect(self, 301);
 
-const [{ data: album }, { data: photo }] = await Promise.all([
+const [albumReply, photoReply] = await Promise.all([
   api.GET('/api/v1/albums/{id}', {
     params: { path: { id: resolved.album }, query: { secret: param.secret } },
   }),
@@ -28,6 +29,14 @@ const [{ data: album }, { data: photo }] = await Promise.all([
     params: { path: { id: resolved.album, item: photoId }, query: { secret: param.secret } },
   }),
 ]);
+// The photo's preview first: it is what a shared link shows.
+const check = checkRequired(photoReply.error, albumReply.error);
+if (check) {
+  Astro.locals.check = { path: self, preview: check.preview };
+  return Astro.rewrite('/check');
+}
+const album = albumReply.data;
+const photo = photoReply.data;
 if (!album || !photo) return Astro.rewrite('/404');
 if (album.noindex) Astro.response.headers.set('x-robots-tag', 'noindex');
 const base = albumUrl(resolved.slug, param.secret);

@@ -968,6 +968,11 @@ impl Settings {
             "INSERT INTO settings (key, value, updated_by) VALUES ($1, $2, $3)
              ON CONFLICT (key) DO UPDATE
              SET value = excluded.value, ciphertext = NULL, nonce = NULL, key_id = NULL,
+    /// A key for one purpose, derived from `LEAFSHUTTER_SECRET_KEY`.
+    pub fn derived_key(&self, purpose: &str) -> [u8; 32] {
+        self.cipher.derived_key(purpose)
+    }
+
                  updated_at = now(), updated_by = excluded.updated_by",
             key,
             Json(value) as _,

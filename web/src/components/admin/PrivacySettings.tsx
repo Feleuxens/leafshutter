@@ -1,5 +1,6 @@
 // Privacy settings: which metadata visitors see unless an album chooses its
-// own, and what the uploader removes from originals by default.
+// own, what the uploader removes from originals by default, and the
+// protection against scripts: the bot check and request limits.
 import { useState, type FormEvent } from 'react';
 
 import { useLeaveWarning } from '../../admin/draft';

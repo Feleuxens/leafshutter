@@ -12,5 +12,11 @@ declare namespace App {
     requestId: string;
     /** Set when the page shows the error page: 500, or 503 when the API is down. */
     errorStatus?: number;
+    /** Set when the page shows the bot check instead: the page's address
+     * and the link preview of what is behind the check. */
+    check?: {
+      path: string;
+      preview: import('./api/schema').components['schemas']['CheckPreview'] | null;
+    };
   }
 }

@@ -1148,6 +1148,27 @@ export interface paths {
     "/api/v1/media/batch": {
         parameters: {
             query?: never;
+    "/api/v1/check": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** A new challenge. Browsers solve it on the check page. */
+        get: operations["challenge"];
+        put?: never;
+        /**
+         * Accepts a solved challenge and sets the check cookie, which identifies
+         *     nobody and lasts the hours set in the settings.
+         */
+        post: operations["solve"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
             header?: never;
             path?: never;
             cookie?: never;
@@ -1740,6 +1761,12 @@ export interface components {
              * @description Time the import has run so far, pauses left out, in seconds.
              */
             active_seconds: number;
+        /** @description The link preview of a page behind the bot check. */
+        CheckPreview: {
+            description: string;
+            image?: components["schemas"]["ImageSource"] | null;
+            title: string;
+        };
             /**
              * Format: double
              * @description Time spent copying, in seconds.
@@ -1797,6 +1824,7 @@ export interface components {
             /** @description Display name of the admin who made it. */
             created_by?: string | null;
             /** Format: date-time */
+            preview?: components["schemas"]["CheckPreview"] | null;
             expires_at: string;
             /** Format: uuid */
             id: string;

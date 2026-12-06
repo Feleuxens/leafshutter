@@ -8,6 +8,7 @@ mod auth;
 mod avatars;
 mod branding;
 mod categories;
+mod check;
 mod chevereto;
 mod config;
 mod db;

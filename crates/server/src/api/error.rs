@@ -20,6 +20,19 @@ pub struct ErrorBody {
     /// another language. Only for codes that have them.
     #[serde(skip_serializing_if = "BTreeMap::is_empty")]
     pub params: BTreeMap<String, String>,
+    /// With `check_required`: what a link preview of the page shows, so the
+    /// check page can carry the same preview.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub preview: Option<CheckPreview>,
+}
+
+/// The link preview of a page behind the bot check.
+#[derive(Debug, Clone, Serialize, ToSchema)]
+pub struct CheckPreview {
+    pub title: String,
+    pub description: String,
+    /// The preview image, which needs no check.
+    pub image: Option<crate::media::images::ImageSource>,
 }
 
 /// A message for people with a stable code and the values in it, so the web
@@ -63,6 +76,9 @@ pub enum ApiError {
     NotFound,
     #[error("this album needs a password")]
     PasswordRequired,
+    /// The bot check comes first (#93).
+    #[error("solve the browser check first")]
+    CheckRequired(Option<Box<CheckPreview>>),
     #[error("too many attempts; try again later")]
     TooManyRequests { retry_after: Duration },
     #[error("{0}")]
@@ -88,6 +104,7 @@ impl ApiError {
             Self::TooLarge(_) => (StatusCode::PAYLOAD_TOO_LARGE, "too_large"),
             Self::NotFound => (StatusCode::NOT_FOUND, "not_found"),
             Self::PasswordRequired => (StatusCode::UNAUTHORIZED, "password_required"),
+            Self::CheckRequired(_) => (StatusCode::FORBIDDEN, "check_required"),
             Self::TooManyRequests { .. } => (StatusCode::TOO_MANY_REQUESTS, "too_many_requests"),
             Self::Invalid(_) => (StatusCode::UNPROCESSABLE_ENTITY, "invalid"),
             Self::Refused(notice) => (StatusCode::UNPROCESSABLE_ENTITY, &notice.code),
@@ -140,6 +157,10 @@ impl IntoResponse for ApiError {
             params: match &self {
                 Self::Refused(notice) => notice.params.clone(),
                 _ => BTreeMap::new(),
+            },
+            preview: match &self {
+                Self::CheckRequired(preview) => preview.as_deref().cloned(),
+                _ => None,
             },
         };
         let mut response = (status, Json(body)).into_response();

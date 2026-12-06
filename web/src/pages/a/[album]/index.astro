@@ -12,6 +12,7 @@ import SiteHeader from '../../../components/ui/SiteHeader.astro';
 import { t } from '../../../i18n';
 import BaseLayout from '../../../layouts/BaseLayout.astro';
 import { albumMeta } from '../../../lib/format';
+import { checkRequired } from '../../../lib/check';
 import { parseAlbumParam } from '../../../lib/route';
 import { pageFrom } from '../../../lib/pages';
 import { pagesFrom, visitorApi } from '../../../lib/visitor';
@@ -36,7 +37,7 @@ const pages = endless ? pagesFrom(Astro.url) : 1;
 const page = endless ? 1 : pageFrom(Astro.url);
 const offset = endless ? 0 : (page - 1) * PAGE;
 const limit = (endless ? pages * PAGE : PAGE) + 1;
-const [{ data: album }, { data: items, response }] = await Promise.all([
+const [albumReply, itemsReply] = await Promise.all([
   api.GET('/api/v1/albums/{id}', {
     params: { path: { id: resolved.album }, query: { secret: param.secret } },
   }),
@@ -47,6 +48,14 @@ const [{ data: album }, { data: items, response }] = await Promise.all([
     },
   }),
 ]);
+const check = checkRequired(albumReply.error, itemsReply.error);
+if (check) {
+  Astro.locals.check = { path: here, preview: check.preview };
+  return Astro.rewrite('/check');
+}
+const album = albumReply.data;
+const items = itemsReply.data;
+const response = itemsReply.response;
 if (!album || !items) return Astro.rewrite('/404');
 if (album.noindex) Astro.response.headers.set('x-robots-tag', 'noindex');
 

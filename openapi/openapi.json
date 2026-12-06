@@ -3743,6 +3743,85 @@
             "description": "Used, revoked, expired, or the username or email is taken",
             "content": {
               "application/json": {
+    "/api/v1/check": {
+      "get": {
+        "tags": [
+          "check"
+        ],
+        "summary": "A new challenge. Browsers solve it on the check page.",
+        "operationId": "challenge",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Challenge"
+                }
+              }
+            }
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "check"
+        ],
+        "summary": "Accepts a solved challenge and sets the check cookie, which identifies\nnobody and lasts the hours set in the settings.",
+        "operationId": "solve",
+        "parameters": [
+          {
+            "name": "X-CSRF-Token",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Solution"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Solved; the cookie is set"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
                 "schema": {
                   "$ref": "#/components/schemas/ErrorBody"
                 }
@@ -5515,6 +5594,33 @@
           },
           "items_already": {
             "type": "integer",
+      "CheckPreview": {
+        "type": "object",
+        "description": "The link preview of a page behind the bot check.",
+        "required": [
+          "title",
+          "description"
+        ],
+        "properties": {
+          "description": {
+            "type": "string"
+          },
+          "image": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ImageSource",
+                "description": "The preview image, which needs no check."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "title": {
+            "type": "string"
+          }
+        }
+      },
             "format": "int32"
           },
           "items_total": {
@@ -5677,6 +5783,17 @@
             "type": "string",
             "format": "uuid"
           },
+          },
+          "preview": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/CheckPreview",
+                "description": "With `check_required`: what a link preview of the page shows, so the\ncheck page can carry the same preview."
+              },
+              {
+                "type": "null"
+              }
+            ]
           "item": {
             "oneOf": [
               {

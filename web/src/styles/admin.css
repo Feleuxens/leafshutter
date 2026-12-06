@@ -1418,6 +1418,7 @@ button.ls-album-toggle:hover:not(:disabled) {
 
 .ls-select-actions select,
 .ls-user-table select,
+.ls-share-table select,
 .ls-invite-form select,
 .ls-invite-form input {
   min-height: 2.5rem;
@@ -1624,6 +1625,19 @@ button.ls-album-toggle:hover:not(:disabled) {
   gap: var(--space-4);
 }
 
+/* The start page's .ls-overview (public.css) adds a larger gap and bottom
+   padding; the admin Status section shares the name, not the look. */
+.ls-admin .ls-overview {
+  gap: var(--space-4);
+  padding-bottom: 0;
+}
+
+/* Cards of one page, one below the other, at full width. */
+.ls-admin-stack {
+  display: grid;
+  gap: var(--space-4);
+}
+
 .ls-overview-stats {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr));
@@ -1778,4 +1792,17 @@ button.ls-album-toggle:hover:not(:disabled) {
   flex-wrap: wrap;
   align-items: center;
   gap: var(--space-2);
+}
+
+/* A card's subheading, below its title (API tokens: "New token"). */
+.ls-settings-card h3 {
+  margin: 0;
+  font-size: var(--text-sm);
+  font-weight: 600;
+}
+
+/* How far a background run is: a line of its own, full width. */
+.ls-run-progress {
+  flex-basis: 100%;
+  width: 100%;
 }

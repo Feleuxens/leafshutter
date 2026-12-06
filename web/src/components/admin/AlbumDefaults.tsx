@@ -89,10 +89,12 @@ export function AlbumDefaults({ lang, initial }: Props) {
         </select>
         <span className="ls-field-hint">{tr('settings.archiveVideos.hint')}</span>
       </label>
-      <button type="submit" className="ls-button ls-button--primary" disabled={busy}>
-        {tr('albumDefaults.save')}
-      </button>
       <StatusLine status={status} />
+      <div className="ls-settings-actions">
+        <button type="submit" className="ls-button ls-button--primary" disabled={busy}>
+          {tr('albumDefaults.save')}
+        </button>
+      </div>
     </form>
   );
 }

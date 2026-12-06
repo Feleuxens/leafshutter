@@ -76,14 +76,16 @@ export function RegenerationPanel({ lang, initial, album }: Props) {
     <section className="ls-card ls-settings-card" aria-labelledby="ls-regenerate">
       <h2 id="ls-regenerate">{tr('regenerate.title')}</h2>
       <p className="ls-field-hint">{tr(album ? 'regenerate.albumHint' : 'regenerate.hint')}</p>
-      <button
-        type="button"
-        className="ls-button ls-button--secondary"
-        disabled={busy}
-        onClick={() => void start()}
-      >
-        {tr(album ? 'regenerate.album' : 'regenerate.all')}
-      </button>
+      <div className="ls-settings-actions">
+        <button
+          type="button"
+          className="ls-button ls-button--secondary"
+          disabled={busy}
+          onClick={() => void start()}
+        >
+          {tr(album ? 'regenerate.album' : 'regenerate.all')}
+        </button>
+      </div>
       <StatusLine status={status} />
       {shown.length > 0 && (
         <ul className="ls-overview-list" role="list">
@@ -102,7 +104,12 @@ export function RegenerationPanel({ lang, initial, album }: Props) {
                   {run.failed > 0 && ` · ${tr('regenerate.failed', { count: String(run.failed) })}`}
                 </span>
                 {!run.finished && run.total > 0 && (
-                  <progress max={run.total} value={run.done} aria-label={what(run)} />
+                  <progress
+                    className="ls-run-progress"
+                    max={run.total}
+                    value={run.done}
+                    aria-label={what(run)}
+                  />
                 )}
               </span>
             </li>

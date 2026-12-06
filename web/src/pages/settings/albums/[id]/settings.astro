@@ -108,21 +108,23 @@ const categoryOptions = categories.map((c) => ({ id: c.slug, label: categoryName
   <div class="ls-admin-head">
     <h1 class="ls-admin-title">{t(lang, 'settings.title')}</h1>
   </div>
-  <AlbumSettings
-    client:only="react"
-    album={album.id}
-    lang={lang}
-    initial={initial}
-    effective={album.effective_visibility}
-    linkSecret={album.link_secret ?? null}
-    publicUrl={LEAFSHUTTER_PUBLIC_URL ?? null}
-    parents={parents}
-    photos={photos}
-    categories={categoryOptions}
-    contents={contents}
-    inheritedMetadata={album.metadata?.inherited ?? []}
-    defaults={album.defaults}
-  />
-  <ShareManager client:only="react" lang={lang} album={album.id} initial={shares} />
-  {admin && <RegenerationPanel client:load lang={lang} initial={runs} album={album.id} />}
+  <div class="ls-settings">
+    <AlbumSettings
+      client:only="react"
+      album={album.id}
+      lang={lang}
+      initial={initial}
+      effective={album.effective_visibility}
+      linkSecret={album.link_secret ?? null}
+      publicUrl={LEAFSHUTTER_PUBLIC_URL ?? null}
+      parents={parents}
+      photos={photos}
+      categories={categoryOptions}
+      contents={contents}
+      inheritedMetadata={album.metadata?.inherited ?? []}
+      defaults={album.defaults}
+    />
+    <ShareManager client:only="react" lang={lang} album={album.id} initial={shares} />
+    {admin && <RegenerationPanel client:load lang={lang} initial={runs} album={album.id} />}
+  </div>
 </AdminLayout>

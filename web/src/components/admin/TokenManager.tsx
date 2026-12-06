@@ -167,9 +167,11 @@ export function TokenManager({ lang, initial }: Props) {
           <input type="date" value={expires} onChange={(e) => setExpires(e.target.value)} />
           <span className="ls-field-hint">{tr('tokens.expiryHint')}</span>
         </label>
-        <button type="submit" className="ls-button ls-button--primary" disabled={busy}>
-          {tr('tokens.create')}
-        </button>
+        <div className="ls-settings-actions">
+          <button type="submit" className="ls-button ls-button--primary" disabled={busy}>
+            {tr('tokens.create')}
+          </button>
+        </div>
       </form>
       <StatusLine status={status} />
     </section>

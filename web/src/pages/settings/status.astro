@@ -19,6 +19,8 @@ const [{ data: overview }, { data: runs = [] }] = await Promise.all([
   <div class="ls-admin-head">
     <h1 class="ls-admin-title">{t(lang, 'admin.overview.title')}</h1>
   </div>
-  {overview && <Overview client:load lang={lang} initial={overview} />}
-  <RegenerationPanel client:load lang={lang} initial={runs} />
+  <div class="ls-admin-stack">
+    {overview && <Overview client:load lang={lang} initial={overview} />}
+    <RegenerationPanel client:load lang={lang} initial={runs} />
+  </div>
 </AdminLayout>

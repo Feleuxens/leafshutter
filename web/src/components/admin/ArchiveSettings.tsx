@@ -66,10 +66,12 @@ export function ArchiveSettings({ lang, initial }: Props) {
           <span className="ls-field-hint">{tr('archives.expiryHint')}</span>
         </label>
       </div>
-      <button type="submit" className="ls-button ls-button--primary" disabled={busy}>
-        {tr('archives.save')}
-      </button>
       <StatusLine status={status} />
+      <div className="ls-settings-actions">
+        <button type="submit" className="ls-button ls-button--primary" disabled={busy}>
+          {tr('archives.save')}
+        </button>
+      </div>
     </form>
   );
 }

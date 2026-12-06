@@ -89,7 +89,7 @@ export function ShareManager({ lang, album, initial }: Props) {
       <p className="ls-field-hint">{tr('shares.lead')}</p>
       {!shares.active && <p className="ls-field-hint">{tr('shares.inactive')}</p>}
       {shares.shares.length > 0 && (
-        <table className="ls-table">
+        <table className="ls-table ls-share-table">
           <thead>
             <tr>
               <th>{tr('shares.user')}</th>
@@ -151,9 +151,11 @@ export function ShareManager({ lang, album, initial }: Props) {
             </select>
             <span className="ls-field-hint">{tr('shares.roleHint')}</span>
           </label>
-          <button type="submit" className="ls-button ls-button--primary" disabled={busy}>
-            {tr('shares.add')}
-          </button>
+          <div className="ls-settings-actions">
+            <button type="submit" className="ls-button ls-button--primary" disabled={busy}>
+              {tr('shares.add')}
+            </button>
+          </div>
         </form>
       )}
       <StatusLine status={status} />

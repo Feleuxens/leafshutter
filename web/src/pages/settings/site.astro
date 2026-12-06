@@ -46,13 +46,15 @@ const albumDefaults: AlbumDefaultValues = {
   <div class="ls-admin-head">
     <h1 class="ls-admin-title">{t(lang, 'admin.nav.site')}</h1>
   </div>
-  <SiteSettings
-    client:only="react"
-    lang={lang}
-    initial={initial}
-    site={site}
-    assets={assets}
-    origin={publicOrigin(LEAFSHUTTER_PUBLIC_URL, Astro.url)}
-  />
-  <AlbumDefaults client:load lang={lang} initial={albumDefaults} />
+  <div class="ls-settings">
+    <SiteSettings
+      client:only="react"
+      lang={lang}
+      initial={initial}
+      site={site}
+      assets={assets}
+      origin={publicOrigin(LEAFSHUTTER_PUBLIC_URL, Astro.url)}
+    />
+    <AlbumDefaults client:load lang={lang} initial={albumDefaults} />
+  </div>
 </AdminLayout>

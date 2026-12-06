@@ -775,7 +775,7 @@
   "archives.expiryHint": "Ab dem letzten Download gerechnet. Archive verschwinden außerdem, sobald sich ihr Album ändert.",
   "archives.save": "Speichern",
   "archives.saved": "Gespeichert.",
-  "settings.siteDefault": "Voreinstellung der Website ({value})",
+  "settings.siteDefault": "Standard ({value})",
   "settings.archiveVideos.yes": "Mit Videos",
   "settings.archiveVideos.no": "Nur Fotos",
   "albumDefaults.title": "Voreinstellungen für Alben",

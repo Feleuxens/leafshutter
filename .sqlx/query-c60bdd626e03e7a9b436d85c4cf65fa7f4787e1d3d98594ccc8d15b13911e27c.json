@@ -1,0 +1,24 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE albums SET\n             show_views = CASE WHEN $2 THEN $3 ELSE show_views END,\n             show_downloads = CASE WHEN $4 THEN $5 ELSE show_downloads END,\n             show_shares = CASE WHEN $6 THEN $7 ELSE show_shares END,\n             button_label = coalesce($8, button_label),\n             button_url = coalesce($9, button_url),\n             seo_title = coalesce($10, seo_title),\n             seo_description = coalesce($11, seo_description)\n         WHERE id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Bool",
+        "Bool",
+        "Bool",
+        "Bool",
+        "Bool",
+        "Bool",
+        "Text",
+        "Text",
+        "Text",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "c60bdd626e03e7a9b436d85c4cf65fa7f4787e1d3d98594ccc8d15b13911e27c"
+}

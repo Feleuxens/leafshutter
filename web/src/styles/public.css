@@ -214,6 +214,18 @@
   gap: var(--space-2);
 }
 
+/* The album's call-to-action button: a long label is cut short rather than
+   pushing the other actions off a phone screen. */
+.ls-album-cta {
+  max-width: min(16rem, 50vw);
+}
+
+.ls-album-cta > span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
 .ls-photo-grid {
   --row: 280px;
   display: flex;

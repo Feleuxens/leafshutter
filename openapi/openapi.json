@@ -2841,7 +2841,7 @@
         "tags": [
           "albums"
         ],
-        "summary": "Changes an album's title, description, time zone, sort order, event date,\ncover, default category or the metadata it shows.",
+        "summary": "Changes an album's title, description, button, SEO texts, time zone, sort order, event date,\ncover, default category or the metadata it shows.",
         "operationId": "update_album",
         "parameters": [
           {
@@ -6268,6 +6268,31 @@
             ],
             "description": "The album's own choice for videos in archives; null: the site's\ndefault. Only for those who may change the album."
           },
+          "button": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/AlbumButton",
+                "description": "The call-to-action button, when both its label and address are set."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "button_label": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The button's label as entered, also when the address is missing.\nOnly for those who may change the album."
+          },
+          "button_url": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The button's address as entered. Only for those who may change the\nalbum."
+          },
           "can_edit": {
             "type": "boolean",
             "description": "The signed-in user may change this album: its settings, visibility,\nsharing, photos and videos."
@@ -6400,6 +6425,20 @@
             ],
             "description": "The album's own choice for search engines; null: the site's\ndefault. Only for those who may change the album."
           },
+          "seo_description": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The description for search results and link previews; null: the\ndescription."
+          },
+          "seo_title": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The title for search results and link previews; null: the title."
+          },
           "shared_as": {
             "oneOf": [
               {
@@ -6472,6 +6511,23 @@
           }
         }
       },
+      "AlbumButton": {
+        "type": "object",
+        "description": "An album's call-to-action button: a link to another website, opened in a\nnew tab.",
+        "required": [
+          "label",
+          "url"
+        ],
+        "properties": {
+          "label": {
+            "type": "string"
+          },
+          "url": {
+            "type": "string",
+            "description": "An `https://` or `http://` address."
+          }
+        }
+      },
       "AlbumChanges": {
         "type": "object",
         "description": "Fields to change; missing fields stay as they are.",
@@ -6482,6 +6538,20 @@
               "null"
             ],
             "description": "Whether the album's archive includes its videos, or null for the\nsite's default."
+          },
+          "button_label": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The call-to-action button's label, at most 60 characters; empty\nremoves it. The button shows only when label and address are set."
+          },
+          "button_url": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The button's `https://` or `http://` address; empty removes it."
           },
           "cover": {
             "type": [
@@ -6537,6 +6607,20 @@
               "null"
             ],
             "description": "Whether search engines may index the album, or null for the site's\ndefault. Only public albums without a password are ever indexed."
+          },
+          "seo_description": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The description for search results and link previews, at most 500\ncharacters; empty uses the album's description."
+          },
+          "seo_title": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The title for search results and link previews, at most 200\ncharacters; empty uses the album's title."
           },
           "show_downloads": {
             "type": [

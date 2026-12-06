@@ -823,7 +823,7 @@ export interface paths {
         options?: never;
         head?: never;
         /**
-         * Changes an album's title, description, time zone, sort order, event date,
+         * Changes an album's title, description, button, SEO texts, time zone, sort order, event date,
          *     cover, default category or the metadata it shows.
          */
         patch: operations["update_album"];
@@ -1793,6 +1793,17 @@ export interface components {
              *     default. Only for those who may change the album.
              */
             archive_videos_own?: boolean | null;
+            button?: components["schemas"]["AlbumButton"] | null;
+            /**
+             * @description The button's label as entered, also when the address is missing.
+             *     Only for those who may change the album.
+             */
+            button_label?: string | null;
+            /**
+             * @description The button's address as entered. Only for those who may change the
+             *     album.
+             */
+            button_url?: string | null;
             /**
              * @description The signed-in user may change this album: its settings, visibility,
              *     sharing, photos and videos.
@@ -1842,6 +1853,13 @@ export interface components {
              *     default. Only for those who may change the album.
              */
             search_engines?: boolean | null;
+            /**
+             * @description The description for search results and link previews; null: the
+             *     description.
+             */
+            seo_description?: string | null;
+            /** @description The title for search results and link previews; null: the title. */
+            seo_title?: string | null;
             shared_as?: components["schemas"]["ShareRoleName"] | null;
             show_counts?: components["schemas"]["ShowCounts"] | null;
             /** @description Used in page URLs: `/a/{slug}`. */
@@ -1858,6 +1876,15 @@ export interface components {
             video_count: number;
             visibility?: components["schemas"]["VisibilityLevel"] | null;
         };
+        /**
+         * @description An album's call-to-action button: a link to another website, opened in a
+         *     new tab.
+         */
+        AlbumButton: {
+            label: string;
+            /** @description An `https://` or `http://` address. */
+            url: string;
+        };
         /** @description Fields to change; missing fields stay as they are. */
         AlbumChanges: {
             /**
@@ -1865,6 +1892,13 @@ export interface components {
              *     site's default.
              */
             archive_videos?: boolean | null;
+            /**
+             * @description The call-to-action button's label, at most 60 characters; empty
+             *     removes it. The button shows only when label and address are set.
+             */
+            button_label?: string | null;
+            /** @description The button's `https://` or `http://` address; empty removes it. */
+            button_url?: string | null;
             /** @description Short ID of a photo in this album, or null for the first in sort order. */
             cover?: string | null;
             /**
@@ -1887,6 +1921,16 @@ export interface components {
              *     default. Only public albums without a password are ever indexed.
              */
             search_engines?: boolean | null;
+            /**
+             * @description The description for search results and link previews, at most 500
+             *     characters; empty uses the album's description.
+             */
+            seo_description?: string | null;
+            /**
+             * @description The title for search results and link previews, at most 200
+             *     characters; empty uses the album's title.
+             */
+            seo_title?: string | null;
             /**
              * @description Whether visitors see the download counts, or null for the site's
              *     default.

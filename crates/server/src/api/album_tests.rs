@@ -850,3 +850,84 @@ async fn albums_name_their_photographer_and_link_a_public_profile(db: PgPool) {
         "deactivated: no profile"
     );
 }
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn albums_have_a_button_and_texts_for_search_results(db: PgPool) {
+    let state = AppState::for_tests(db.clone());
+    let mut anna = User::new(&state, "anna", "editor").await;
+    let album = anna.album("Stadtlauf").await;
+    set_visibility(&db, &album, "public").await;
+
+    // A label alone shows no button.
+    let reply = anna
+        .call(
+            Method::PATCH,
+            &path(&album),
+            Some(json!({ "button_label": "Results" })),
+        )
+        .await;
+    assert_eq!(reply.status, StatusCode::OK, "{}", reply.body);
+    assert_eq!(reply.body["button"], Value::Null);
+    assert_eq!(reply.body["button_label"], "Results");
+
+    let reply = anna
+        .call(
+            Method::PATCH,
+            &path(&album),
+            Some(json!({
+                "button_url": " https://results.example/2026 ",
+                "seo_title": "Stadtlauf 2026: all photos",
+                "seo_description": "Photos of every runner.",
+            })),
+        )
+        .await;
+    assert_eq!(reply.status, StatusCode::OK, "{}", reply.body);
+    assert_eq!(
+        reply.body["button"],
+        json!({ "label": "Results", "url": "https://results.example/2026" })
+    );
+
+    // Visitors see the button and the texts, not the raw fields.
+    let mut visitor = super::auth_tests::Browser::new(state.clone());
+    let seen = visitor.get(&path(&album)).await;
+    assert_eq!(seen.status, StatusCode::OK, "{}", seen.body);
+    assert_eq!(seen.body["button"]["url"], "https://results.example/2026");
+    assert_eq!(seen.body["button_url"], Value::Null);
+    assert_eq!(seen.body["seo_title"], "Stadtlauf 2026: all photos");
+    assert_eq!(seen.body["seo_description"], "Photos of every runner.");
+
+    // The check page's link preview uses them too.
+    let mut unchecked = super::auth_tests::Browser::without_check(state.clone(), "198.51.100.7:1");
+    let check = unchecked.get(&path(&album)).await;
+    assert_eq!(check.body["error"], "check_required");
+    assert_eq!(check.body["preview"]["title"], "Stadtlauf 2026: all photos");
+    assert_eq!(
+        check.body["preview"]["description"],
+        "Photos of every runner."
+    );
+
+    for invalid in [
+        json!({ "button_url": "javascript:alert(1)" }),
+        json!({ "button_url": "ftp://files.example/x" }),
+        json!({ "button_url": "results.example" }),
+        json!({ "button_label": "x".repeat(61) }),
+        json!({ "seo_title": "line\nbreak" }),
+    ] {
+        let reply = anna
+            .call(Method::PATCH, &path(&album), Some(invalid.clone()))
+            .await;
+        assert_eq!(reply.status, StatusCode::UNPROCESSABLE_ENTITY, "{invalid}");
+    }
+
+    // Empty removes them.
+    let reply = anna
+        .call(
+            Method::PATCH,
+            &path(&album),
+            Some(json!({ "button_url": "", "seo_title": "", "seo_description": "" })),
+        )
+        .await;
+    assert_eq!(reply.body["button"], Value::Null);
+    assert_eq!(reply.body["seo_title"], Value::Null);
+    assert_eq!(reply.body["seo_description"], Value::Null);
+}

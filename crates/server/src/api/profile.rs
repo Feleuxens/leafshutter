@@ -91,28 +91,15 @@ fn invalid(field: &str) -> impl Fn(String) -> ApiError + '_ {
 }
 
 fn check_website(value: &str) -> Result<Option<String>, ApiError> {
-    let value = value.trim();
-    if value.is_empty() {
+    if value.trim().is_empty() {
         return Ok(None);
     }
-    // A plain web address: scheme, a host, no spaces or quotes. Shown as a
-    // link with rel="nofollow ugc", so nothing else is needed.
-    let rest = value
-        .strip_prefix("https://")
-        .or_else(|| value.strip_prefix("http://"));
-    let host = rest.map(|r| r.split(['/', '?', '#']).next().unwrap_or_default());
-    let fine = host.is_some_and(|h| h.contains('.') && !h.starts_with('.'))
-        && value.len() <= MAX_WEBSITE
-        && !value
-            .chars()
-            .any(|c| c.is_whitespace() || c.is_control() || matches!(c, '"' | '<' | '>' | '\\'));
-    if fine {
-        Ok(Some(value.to_owned()))
-    } else {
-        Err(ApiError::Invalid(
-            "website: use a full address that starts with https://".into(),
-        ))
-    }
+    // Shown as a link with rel="nofollow ugc", so a plain address is enough.
+    leafshutter_core::links::web_address(value, MAX_WEBSITE)
+        .map(|v| Some(v.to_owned()))
+        .ok_or_else(|| {
+            ApiError::Invalid("website: use a full address that starts with https://".into())
+        })
 }
 
 /// Changes the signed-in user's profile. Only the fields given change.

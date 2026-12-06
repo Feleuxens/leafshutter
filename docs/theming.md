@@ -115,6 +115,7 @@ has `aria-current="page"`, the selected filter chip `aria-current="true"` or
 | `.ls-banner`, `.ls-banner-title`, `.ls-banner-button` | The newest album, large |
 | `.ls-album-grid`, `.ls-album-tile`, `.ls-album-tile-title` | Square album tiles |
 | `.ls-album-head`, `.ls-album-description`, `.ls-album-actions` | The album page's title area |
+| `.ls-album-cta` | The album's call-to-action button, among the actions |
 | `.ls-category-filter` | The row of category chips on the start page and on category pages |
 | `.ls-sort-filter` | The chips for newest or most viewed albums on the start page, while visitors see view counts |
 | `.ls-category` | A category page (`/c/{slug}`) or tag page (`/t/{slug}`), with the album page's title area and grid classes |

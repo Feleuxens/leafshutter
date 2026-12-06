@@ -219,10 +219,32 @@ pub struct Album {
     /// The album's own choices for which counts visitors see; each null
     /// follows the site's default. Only for those who may change the album.
     pub show_counts: Option<ShowCounts>,
+    /// The call-to-action button, when both its label and address are set.
+    pub button: Option<AlbumButton>,
+    /// The button's label as entered, also when the address is missing.
+    /// Only for those who may change the album.
+    pub button_label: Option<String>,
+    /// The button's address as entered. Only for those who may change the
+    /// album.
+    pub button_url: Option<String>,
+    /// The title for search results and link previews; null: the title.
+    pub seo_title: Option<String>,
+    /// The description for search results and link previews; null: the
+    /// description.
+    pub seo_description: Option<String>,
     #[serde(with = "time::serde::rfc3339")]
     pub created_at: OffsetDateTime,
     #[serde(with = "time::serde::rfc3339")]
     pub updated_at: OffsetDateTime,
+}
+
+/// An album's call-to-action button: a link to another website, opened in a
+/// new tab.
+#[derive(Debug, Clone, Serialize, ToSchema)]
+pub struct AlbumButton {
+    pub label: String,
+    /// An `https://` or `http://` address.
+    pub url: String,
 }
 
 /// Whether visitors see each counter: an album's own choices (null: the
@@ -320,6 +342,14 @@ pub(super) fn album_response(
                 .map(|sqlx::types::Json(p)| super::metadata::names(p)),
             inherited: super::metadata::names(&row.inherited_metadata_policy(site_metadata)),
         }),
+        button: (!row.button_label.is_empty() && !row.button_url.is_empty()).then(|| AlbumButton {
+            label: row.button_label.clone(),
+            url: row.button_url.clone(),
+        }),
+        button_label: can_edit.then(|| row.button_label.clone()),
+        button_url: can_edit.then(|| row.button_url.clone()),
+        seo_title: Some(row.seo_title.clone()).filter(|t| !t.is_empty()),
+        seo_description: Some(row.seo_description.clone()).filter(|t| !t.is_empty()),
         created_at: row.created_at,
         updated_at: row.updated_at,
     }
@@ -471,8 +501,8 @@ pub(super) async fn require_check(
     } else {
         let stats = albums::stats(&state.db, &[opened.row.id], state.hdr_delivery().await?).await?;
         Some(Box::new(super::error::CheckPreview {
-            title: opened.row.title.clone(),
-            description: opened.row.description.clone(),
+            title: opened.row.preview_title().to_owned(),
+            description: opened.row.preview_description().to_owned(),
             image: stats
                 .get(&opened.row.id)
                 .and_then(|s| s.cover_image.as_ref())
@@ -525,6 +555,34 @@ fn check_title(title: &str) -> Result<String, ApiError> {
         return Err(ApiError::Invalid("title: use 1 to 200 characters".into()));
     }
     Ok(title.to_owned())
+}
+
+const MAX_BUTTON_LABEL: usize = 60;
+const MAX_BUTTON_URL: usize = 2000;
+const MAX_SEO_TITLE: usize = 200;
+const MAX_SEO_DESCRIPTION: usize = 500;
+
+/// A one-line text of at most `max` characters, trimmed.
+fn check_text(field: &str, value: &str, max: usize) -> Result<String, ApiError> {
+    let value = value.trim();
+    if value.chars().count() > max || value.chars().any(char::is_control) {
+        return Err(ApiError::Invalid(format!(
+            "{field}: at most {max} characters on one line"
+        )));
+    }
+    Ok(value.to_owned())
+}
+
+/// The button's address: empty, or an `https://` or `http://` address.
+fn check_button_url(value: &str) -> Result<String, ApiError> {
+    if value.trim().is_empty() {
+        return Ok(String::new());
+    }
+    leafshutter_core::links::web_address(value, MAX_BUTTON_URL)
+        .map(str::to_owned)
+        .ok_or_else(|| {
+            ApiError::Invalid("button_url: use a full address that starts with https://".into())
+        })
 }
 
 fn check_description(description: &str) -> Result<(), ApiError> {
@@ -1169,6 +1227,17 @@ pub struct AlbumChanges {
     #[serde(default, deserialize_with = "present")]
     #[schema(value_type = Option<bool>)]
     pub show_shares: Option<Option<bool>>,
+    /// The call-to-action button's label, at most 60 characters; empty
+    /// removes it. The button shows only when label and address are set.
+    pub button_label: Option<String>,
+    /// The button's `https://` or `http://` address; empty removes it.
+    pub button_url: Option<String>,
+    /// The title for search results and link previews, at most 200
+    /// characters; empty uses the album's title.
+    pub seo_title: Option<String>,
+    /// The description for search results and link previews, at most 500
+    /// characters; empty uses the album's description.
+    pub seo_description: Option<String>,
 }
 
 /// A category's ID from its slug, for album and photo changes.
@@ -1179,7 +1248,7 @@ pub(super) async fn category_id(state: &AppState, slug: &str) -> Result<Uuid, Ap
         .id)
 }
 
-/// Changes an album's title, description, time zone, sort order, event date,
+/// Changes an album's title, description, button, SEO texts, time zone, sort order, event date,
 /// cover, default category or the metadata it shows.
 #[utoipa::path(
     patch,
@@ -1209,6 +1278,26 @@ pub async fn update_album(
     if let Some(Some(zone)) = &changes.time_zone {
         check_time_zone(&state, zone).await?;
     }
+    let button_label = changes
+        .button_label
+        .as_deref()
+        .map(|v| check_text("button_label", v, MAX_BUTTON_LABEL))
+        .transpose()?;
+    let button_url = changes
+        .button_url
+        .as_deref()
+        .map(check_button_url)
+        .transpose()?;
+    let seo_title = changes
+        .seo_title
+        .as_deref()
+        .map(|v| check_text("seo_title", v, MAX_SEO_TITLE))
+        .transpose()?;
+    let seo_description = changes
+        .seo_description
+        .as_deref()
+        .map(|v| check_text("seo_description", v, MAX_SEO_DESCRIPTION))
+        .transpose()?;
     let event_date = match &changes.event_date {
         Some(Some(date)) => Some(Some(parse_date(date)?)),
         Some(None) => Some(None),
@@ -1304,7 +1393,11 @@ pub async fn update_album(
         "UPDATE albums SET
              show_views = CASE WHEN $2 THEN $3 ELSE show_views END,
              show_downloads = CASE WHEN $4 THEN $5 ELSE show_downloads END,
-             show_shares = CASE WHEN $6 THEN $7 ELSE show_shares END
+             show_shares = CASE WHEN $6 THEN $7 ELSE show_shares END,
+             button_label = coalesce($8, button_label),
+             button_url = coalesce($9, button_url),
+             seo_title = coalesce($10, seo_title),
+             seo_description = coalesce($11, seo_description)
          WHERE id = $1",
         album.id,
         changes.show_views.is_some(),
@@ -1313,6 +1406,10 @@ pub async fn update_album(
         changes.show_downloads.flatten(),
         changes.show_shares.is_some(),
         changes.show_shares.flatten(),
+        button_label,
+        button_url,
+        seo_title,
+        seo_description,
     )
     .execute(&mut *tx)
     .await?;

@@ -70,6 +70,10 @@ const choice = (own: boolean | null | undefined) =>
 const initial = {
   title: album.title,
   description: album.description,
+  buttonLabel: album.button_label ?? '',
+  buttonUrl: album.button_url ?? '',
+  seoTitle: album.seo_title ?? '',
+  seoDescription: album.seo_description ?? '',
   slug: album.slug,
   parent: album.parent ?? '',
   eventDate: album.event_date ?? '',

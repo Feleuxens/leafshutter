@@ -76,8 +76,10 @@ const share =
   album.effective_visibility === 'private'
     ? undefined
     : {
-        title: album.title,
-        description: album.description || albumMeta(album, lang).join(' · ') || info.name,
+        title: album.seo_title ?? album.title,
+        description:
+          album.seo_description ??
+          (album.description || albumMeta(album, lang).join(' · ') || info.name),
         path: here,
         image: album.cover_image?.preview,
       };
@@ -86,7 +88,7 @@ const meta = [...albumMeta(album, lang), ...countTexts(album.counts, lang)];
 ---
 
 <BaseLayout
-  title={`${album.title} · ${info.name}`}
+  title={album.seo_title ?? `${album.title} · ${info.name}`}
   canonical={!endless && page > 1 ? `${here}?page=${page}` : here}
   indexable={!album.noindex}
   share={share}
@@ -108,7 +110,11 @@ const meta = [...albumMeta(album, lang), ...countTexts(album.counts, lang)];
       </nav>
       <h1 class="ls-page-title">{album.title}</h1>
       <div class="ls-album-actions">
-        {/* The call-to-action button (v1) goes here. */}
+        {album.button && (
+          <a class="ls-button ls-album-cta" href={album.button.url} target="_blank" rel="noopener">
+            <span>{album.button.label}</span>
+          </a>
+        )}
         {album.downloads !== 'off' && total > 0 && (
           <AlbumDownload client:idle lang={lang} album={album.id} secret={param.secret} />
         )}

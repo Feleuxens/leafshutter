@@ -16,6 +16,12 @@ import { useCopy } from '../ui/useCopy';
 export interface SettingsValues {
   title: string;
   description: string;
+  /** Call-to-action button; shown when both are set. */
+  buttonLabel: string;
+  buttonUrl: string;
+  /** Texts for search results and link previews; empty: title and description. */
+  seoTitle: string;
+  seoDescription: string;
   slug: string;
   parent: string;
   eventDate: string;
@@ -48,6 +54,14 @@ const COUNTERS = [
   ['showViews', 'show_views', 'views'],
   ['showDownloads', 'show_downloads', 'downloads'],
   ['showShares', 'show_shares', 'shares'],
+] as const;
+
+/** One-line texts sent as they are; empty removes them. */
+const TEXTS = [
+  ['buttonLabel', 'button_label'],
+  ['buttonUrl', 'button_url'],
+  ['seoTitle', 'seo_title'],
+  ['seoDescription', 'seo_description'],
 ] as const;
 
 interface Option {
@@ -131,6 +145,9 @@ export function AlbumSettings({
       const changes: Record<string, unknown> = {};
       if (values.title !== saved.title) changes.title = values.title.trim();
       if (values.description !== saved.description) changes.description = values.description;
+      for (const [key, field] of TEXTS) {
+        if (values[key] !== saved[key]) changes[field] = values[key].trim();
+      }
       if (values.slug !== saved.slug) changes.slug = values.slug.trim();
       if (values.eventDate !== saved.eventDate) changes.event_date = values.eventDate || null;
       if (values.timeZone !== saved.timeZone) changes.time_zone = values.timeZone || null;
@@ -323,6 +340,47 @@ export function AlbumSettings({
               onChange={(e) => set('description', e.target.value)}
               rows={4}
             />
+          </label>
+          <label className="ls-field">
+            <span className="ls-field-label">{tr('settings.buttonLabel')}</span>
+            <input
+              value={values.buttonLabel}
+              maxLength={60}
+              onChange={(e) => set('buttonLabel', e.target.value)}
+            />
+          </label>
+          <label className="ls-field">
+            <span className="ls-field-label">{tr('settings.buttonUrl')}</span>
+            <input
+              type="url"
+              inputMode="url"
+              value={values.buttonUrl}
+              maxLength={2000}
+              autoCapitalize="none"
+              spellCheck={false}
+              placeholder="https://"
+              onChange={(e) => set('buttonUrl', e.target.value)}
+            />
+          </label>
+          <p className="ls-field-hint ls-settings-wide">{tr('settings.buttonHint')}</p>
+          <label className="ls-field ls-settings-wide">
+            <span className="ls-field-label">{tr('settings.seoTitle')}</span>
+            <input
+              value={values.seoTitle}
+              maxLength={200}
+              placeholder={values.title}
+              onChange={(e) => set('seoTitle', e.target.value)}
+            />
+          </label>
+          <label className="ls-field ls-settings-wide">
+            <span className="ls-field-label">{tr('settings.seoDescription')}</span>
+            <textarea
+              value={values.seoDescription}
+              maxLength={500}
+              rows={2}
+              onChange={(e) => set('seoDescription', e.target.value.replace(/\s*\n\s*/g, ' '))}
+            />
+            <span className="ls-field-hint">{tr('settings.seoHint')}</span>
           </label>
           <label className="ls-field">
             <span className="ls-field-label">{tr('settings.slug')}</span>

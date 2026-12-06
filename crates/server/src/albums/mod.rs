@@ -89,6 +89,13 @@ pub struct AlbumRow {
     pub show_views: Option<bool>,
     pub show_downloads: Option<bool>,
     pub show_shares: Option<bool>,
+    /// The call-to-action button; empty when not set.
+    pub button_label: String,
+    pub button_url: String,
+    /// Texts for search results and link previews; empty: title and
+    /// description.
+    pub seo_title: String,
+    pub seo_description: String,
 }
 
 impl AlbumRow {
@@ -104,6 +111,24 @@ impl AlbumRow {
         self.parent_metadata_shown
             .as_ref()
             .map_or_else(|| site_default.clone(), |Json(p)| p.clone())
+    }
+
+    /// The title for search results and link previews.
+    pub fn preview_title(&self) -> &str {
+        if self.seo_title.is_empty() {
+            &self.title
+        } else {
+            &self.seo_title
+        }
+    }
+
+    /// The description for search results and link previews.
+    pub fn preview_description(&self) -> &str {
+        if self.seo_description.is_empty() {
+            &self.description
+        } else {
+            &self.seo_description
+        }
     }
 }
 
@@ -131,7 +156,8 @@ macro_rules! select_albums {
                       album_downloads(a.downloads) AS "downloads!", a.downloads AS downloads_own,
                       album_archive_videos(a.archive_videos) AS "archive_videos!",
                       a.archive_videos AS archive_videos_own,
-                      a.show_views, a.show_downloads, a.show_shares
+                      a.show_views, a.show_downloads, a.show_shares,
+                      a.button_label, a.button_url, a.seo_title, a.seo_description
                FROM albums a JOIN users u ON u.id = a.owner_id
                LEFT JOIN albums p ON p.id = a.parent_id
                LEFT JOIN categories dc ON dc.id = a.default_category_id "# + $where_and_order,

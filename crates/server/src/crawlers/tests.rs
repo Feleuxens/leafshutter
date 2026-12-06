@@ -141,10 +141,12 @@ async fn noindex_and_the_sitemap_follow_the_settings(db: PgPool) {
     let mut visitor = Browser::new(state.clone());
     let public = anna.album("Public").await;
     let unlisted = anna.album("Unlisted").await;
+    let private = anna.album("Private").await;
     let locked = anna.album("Locked").await;
     let refused = anna.album("Refused").await;
     set_visibility(&db, &public, "public").await;
     set_visibility(&db, &unlisted, "unlisted").await;
+    set_visibility(&db, &private, "private").await;
     set_visibility(&db, &locked, "public").await;
     set_visibility(&db, &refused, "public").await;
     sqlx::query("UPDATE albums SET password_hash = 'x' WHERE short_id = $1")
@@ -154,6 +156,7 @@ async fn noindex_and_the_sitemap_follow_the_settings(db: PgPool) {
         .unwrap();
     set_visibility(&db, &locked, "public").await;
     allow(&mut anna, &unlisted, Some(true)).await;
+    allow(&mut anna, &private, Some(true)).await;
     allow(&mut anna, &refused, Some(false)).await;
 
     let slugs = |body: &serde_json::Value| -> Vec<String> {

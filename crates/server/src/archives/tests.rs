@@ -13,7 +13,7 @@ use super::*;
 use crate::api::album_tests::{User, secret_of, set_visibility};
 use crate::api::auth_tests::Browser;
 use crate::media::downloads::tests::{PRIVATE, set_downloads, tag, tags_of, uploaded};
-use crate::testing::{Fixture, fixture, test_image};
+use crate::testing::{Fixture, small_fixture, test_image};
 
 fn archive(album: &str) -> String {
     format!("/api/v1/albums/{album}/archive")
@@ -129,7 +129,7 @@ async fn photo(f: &Fixture, album: &str, dir: &Path, name: &str) -> String {
 
 #[sqlx::test(migrations = "../../migrations")]
 async fn an_archive_holds_what_single_downloads_give(db: PgPool) {
-    let f = fixture(&db);
+    let f = small_fixture(&db).await;
     let mut anna = User::new(&f.state, "anna", "editor").await;
     let album = anna.album("Race").await;
     set_visibility(&db, &album, "public").await;
@@ -203,7 +203,7 @@ async fn an_archive_holds_what_single_downloads_give(db: PgPool) {
 
 #[sqlx::test(migrations = "../../migrations")]
 async fn archives_are_reused_until_the_album_changes(db: PgPool) {
-    let f = fixture(&db);
+    let f = small_fixture(&db).await;
     let mut anna = User::new(&f.state, "anna", "editor").await;
     let album = anna.album("Race").await;
     set_visibility(&db, &album, "public").await;
@@ -274,7 +274,7 @@ async fn archives_are_reused_until_the_album_changes(db: PgPool) {
 
 #[sqlx::test(migrations = "../../migrations")]
 async fn purging_a_photo_deletes_the_archives_that_hold_it(db: PgPool) {
-    let f = fixture(&db);
+    let f = small_fixture(&db).await;
     let mut anna = User::new(&f.state, "anna", "editor").await;
     let album = anna.album("Race").await;
     set_visibility(&db, &album, "public").await;
@@ -305,7 +305,7 @@ async fn purging_a_photo_deletes_the_archives_that_hold_it(db: PgPool) {
 
 #[sqlx::test(migrations = "../../migrations")]
 async fn archives_follow_the_album_rules(db: PgPool) {
-    let f = fixture(&db);
+    let f = small_fixture(&db).await;
     let mut anna = User::new(&f.state, "anna", "editor").await;
     let private = anna.album("Private").await;
     let unlisted = anna.album("Unlisted").await;
@@ -343,7 +343,7 @@ async fn archives_follow_the_album_rules(db: PgPool) {
 
 #[sqlx::test(migrations = "../../migrations")]
 async fn archives_larger_than_the_limit_are_refused(db: PgPool) {
-    let f = fixture(&db);
+    let f = small_fixture(&db).await;
     let mut anna = User::new(&f.state, "anna", "editor").await;
     let album = anna.album("Race").await;
     set_visibility(&db, &album, "public").await;
@@ -381,7 +381,7 @@ async fn archives_larger_than_the_limit_are_refused(db: PgPool) {
 
 #[sqlx::test(migrations = "../../migrations")]
 async fn albums_can_leave_videos_out_of_archives(db: PgPool) {
-    let f = fixture(&db);
+    let f = small_fixture(&db).await;
     let mut anna = User::new(&f.state, "anna", "editor").await;
     let album = anna.album("Race").await;
     set_downloads(&mut anna, &album, "web").await;

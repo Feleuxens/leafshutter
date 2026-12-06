@@ -11,7 +11,7 @@ use super::*;
 use crate::api::album_tests::{User, add_item, set_visibility};
 use crate::media::serve::tests::fetch;
 use crate::storage::{LOCAL_TARGET, Storage};
-use crate::testing::{fixture, test_image};
+use crate::testing::{small_fixture, test_image};
 
 async fn item_id(db: &PgPool, short: &str) -> Uuid {
     sqlx::query_scalar("SELECT id FROM media_items WHERE short_id = $1")
@@ -46,7 +46,7 @@ async fn queued(db: &PgPool) -> (Vec<Uuid>, Vec<i16>) {
 
 #[sqlx::test(migrations = "../../migrations")]
 async fn a_run_queues_low_priority_jobs_for_what_it_covers(db: PgPool) {
-    let f = fixture(&db);
+    let f = small_fixture(&db).await;
     let mut anna = User::new(&f.state, "anna", "editor").await;
     let season = anna.album("Season").await;
     let race = anna.child(&season, "Race").await;
@@ -101,7 +101,7 @@ async fn a_run_queues_low_priority_jobs_for_what_it_covers(db: PgPool) {
 
 #[sqlx::test(migrations = "../../migrations")]
 async fn new_uploads_go_before_regeneration(db: PgPool) {
-    let f = fixture(&db);
+    let f = small_fixture(&db).await;
     let mut anna = User::new(&f.state, "anna", "editor").await;
     let album = anna.album("Race").await;
     add_item(&db, &album, "image", None).await;
@@ -129,7 +129,7 @@ async fn new_uploads_go_before_regeneration(db: PgPool) {
 
 #[sqlx::test(migrations = "../../migrations")]
 async fn regeneration_makes_a_new_generation_from_the_original(db: PgPool) {
-    let f = fixture(&db);
+    let f = small_fixture(&db).await;
     let mut anna = User::new(&f.state, "anna", "editor").await;
     let album = anna.album("Race").await;
     set_visibility(&db, &album, "public").await;
@@ -264,7 +264,7 @@ async fn regeneration_makes_a_new_generation_from_the_original(db: PgPool) {
 
 #[sqlx::test(migrations = "../../migrations")]
 async fn the_command_line_names_albums_by_slug_or_id_and_photos_by_id(db: PgPool) {
-    let f = fixture(&db);
+    let f = small_fixture(&db).await;
     let mut anna = User::new(&f.state, "anna", "editor").await;
     let album = anna.album("Stadtlauf 2026").await;
     let photo = add_item(&db, &album, "image", None).await;

@@ -8,7 +8,7 @@ use sqlx::PgPool;
 
 use super::*;
 use crate::api::album_tests::{User, set_visibility};
-use crate::testing::{self, Fixture, fixture, test_image};
+use crate::testing::{self, Fixture, small_fixture, test_image};
 
 /// Writes metadata into a test JPEG with exiftool (outside the sandbox: this
 /// is trusted test setup).
@@ -90,7 +90,7 @@ async fn run_job(f: &Fixture, item: Uuid) -> anyhow::Result<()> {
 
 #[sqlx::test(migrations = "../../migrations")]
 async fn processing_reads_and_keeps_all_metadata(db: PgPool) {
-    let f = fixture(&db);
+    let f = small_fixture(&db).await;
     let mut anna = User::new(&f.state, "anna", "editor").await;
     let album = anna.album("Event").await;
     let source = tempfile::tempdir().unwrap();
@@ -166,7 +166,7 @@ async fn processing_reads_and_keeps_all_metadata(db: PgPool) {
 
 #[sqlx::test(migrations = "../../migrations")]
 async fn a_copyright_set_by_the_photographer_stays(db: PgPool) {
-    let f = fixture(&db);
+    let f = small_fixture(&db).await;
     let mut anna = User::new(&f.state, "anna", "editor").await;
     let album = anna.album("Event").await;
     let source = tempfile::tempdir().unwrap();
@@ -190,7 +190,7 @@ async fn a_copyright_set_by_the_photographer_stays(db: PgPool) {
 
 #[sqlx::test(migrations = "../../migrations")]
 async fn a_damaged_file_fails_the_job_cleanly(db: PgPool) {
-    let f = fixture(&db);
+    let f = small_fixture(&db).await;
     let mut anna = User::new(&f.state, "anna", "editor").await;
     let album = anna.album("Event").await;
     let source = tempfile::tempdir().unwrap();
@@ -215,7 +215,7 @@ async fn a_damaged_file_fails_the_job_cleanly(db: PgPool) {
 /// that has them.
 #[sqlx::test(migrations = "../../migrations")]
 async fn no_route_returns_raw_metadata(db: PgPool) {
-    let f = fixture(&db);
+    let f = small_fixture(&db).await;
     let mut anna = User::new(&f.state, "anna", "editor").await;
     let album = anna.album("Event").await;
     set_visibility(&db, &album, "public").await;
@@ -271,7 +271,7 @@ async fn capture(
 
 #[sqlx::test(migrations = "../../migrations")]
 async fn the_capture_time_comes_from_the_file_and_the_zones(db: PgPool) {
-    let f = fixture(&db);
+    let f = small_fixture(&db).await;
     let mut anna = User::new(&f.state, "anna", "editor").await;
     let album = anna.album("Event").await;
     let source = tempfile::tempdir().unwrap();
@@ -345,7 +345,7 @@ async fn the_capture_time_comes_from_the_file_and_the_zones(db: PgPool) {
 
 #[sqlx::test(migrations = "../../migrations")]
 async fn a_capture_time_set_by_hand_stays(db: PgPool) {
-    let f = fixture(&db);
+    let f = small_fixture(&db).await;
     let mut anna = User::new(&f.state, "anna", "editor").await;
     let album = anna.album("Event").await;
     let source = tempfile::tempdir().unwrap();
@@ -373,7 +373,7 @@ async fn a_capture_time_set_by_hand_stays(db: PgPool) {
 
 #[sqlx::test(migrations = "../../migrations")]
 async fn bursts_keep_their_order_by_file_name(db: PgPool) {
-    let f = fixture(&db);
+    let f = small_fixture(&db).await;
     let mut anna = User::new(&f.state, "anna", "editor").await;
     let album = anna.album("Burst").await;
     let mut shorts = Vec::new();
@@ -403,7 +403,8 @@ async fn bursts_keep_their_order_by_file_name(db: PgPool) {
 
 #[sqlx::test(migrations = "../../migrations")]
 async fn a_video_is_probed_and_gets_poster_derivatives(db: PgPool) {
-    let f = fixture(&db);
+    // Every default format, each checked for leftover metadata below.
+    let f = testing::fixture(&db);
     let mut anna = User::new(&f.state, "anna", "editor").await;
     let album = anna.album("Event").await;
     let source = tempfile::tempdir().unwrap();
@@ -530,7 +531,7 @@ async fn a_video_is_probed_and_gets_poster_derivatives(db: PgPool) {
 
 #[sqlx::test(migrations = "../../migrations")]
 async fn a_new_poster_moment_replaces_the_derivatives(db: PgPool) {
-    let f = fixture(&db);
+    let f = small_fixture(&db).await;
     let mut anna = User::new(&f.state, "anna", "editor").await;
     let album = anna.album("Event").await;
     let source = tempfile::tempdir().unwrap();
@@ -571,7 +572,7 @@ async fn a_new_poster_moment_replaces_the_derivatives(db: PgPool) {
 
 #[sqlx::test(migrations = "../../migrations")]
 async fn videos_above_the_limits_are_rejected_with_the_reason(db: PgPool) {
-    let f = fixture(&db);
+    let f = small_fixture(&db).await;
     let mut anna = User::new(&f.state, "anna", "editor").await;
     let album = anna.album("Event").await;
     let source = tempfile::tempdir().unwrap();
@@ -600,7 +601,7 @@ async fn videos_above_the_limits_are_rejected_with_the_reason(db: PgPool) {
 
 #[sqlx::test(migrations = "../../migrations")]
 async fn an_unreadable_video_fails_the_job(db: PgPool) {
-    let f = fixture(&db);
+    let f = small_fixture(&db).await;
     let mut anna = User::new(&f.state, "anna", "editor").await;
     let album = anna.album("Event").await;
     let source = tempfile::tempdir().unwrap();
@@ -616,7 +617,7 @@ async fn an_hlg_video_is_recorded_as_hdr(db: PgPool) {
     if !testing::ffmpeg_tone_maps() {
         return;
     }
-    let f = fixture(&db);
+    let f = small_fixture(&db).await;
     let mut anna = User::new(&f.state, "anna", "editor").await;
     let album = anna.album("Event").await;
     let source = tempfile::tempdir().unwrap();
@@ -635,7 +636,7 @@ async fn an_hlg_video_is_recorded_as_hdr(db: PgPool) {
 
 #[sqlx::test(migrations = "../../migrations")]
 async fn a_processed_video_queues_one_encode(db: PgPool) {
-    let f = fixture(&db);
+    let f = small_fixture(&db).await;
     let mut anna = User::new(&f.state, "anna", "editor").await;
     let album = anna.album("Event").await;
     let source = tempfile::tempdir().unwrap();

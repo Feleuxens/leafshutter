@@ -37,6 +37,29 @@ pub fn fixture(db: &PgPool) -> Fixture {
     }
 }
 
+/// A [`fixture`] whose processing makes two sizes in JPEG only, for tests
+/// that need processed photos but don't check the set of derivatives (that
+/// is `media/derivatives/tests.rs`). Two sizes, so "the largest size" still
+/// means something. AVIF encoding of every default size would otherwise
+/// take most of the test run.
+pub async fn small_fixture(db: &PgPool) -> Fixture {
+    let f = fixture(db);
+    let settings = &f.state.settings;
+    settings
+        .set(&crate::settings::DERIVATIVE_SIZES, &vec![400, 800], None)
+        .await
+        .unwrap();
+    settings
+        .set(
+            &crate::settings::DERIVATIVE_FORMATS,
+            &vec!["jpeg".to_owned()],
+            None,
+        )
+        .await
+        .unwrap();
+    f
+}
+
 /// The content of the files [`stored_photo`] stores.
 pub const BYTES: &[u8] = b"0123456789abcdefghij";
 

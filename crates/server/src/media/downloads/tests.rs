@@ -14,7 +14,7 @@ use super::*;
 use crate::api::album_tests::{User, set_visibility};
 use crate::api::auth_tests::Browser;
 use crate::jobs::JobContext;
-use crate::testing::{self, Fixture, fixture, test_image};
+use crate::testing::{self, Fixture, small_fixture, test_image};
 
 #[test]
 fn file_names_are_readable_and_safe() {
@@ -179,7 +179,7 @@ pub(crate) const PRIVATE: &[&str] = &[
 
 #[sqlx::test(migrations = "../../migrations")]
 async fn originals_lose_what_the_album_hides(db: PgPool) {
-    let f = fixture(&db);
+    let f = small_fixture(&db).await;
     let mut anna = User::new(&f.state, "anna", "editor").await;
     let album = anna.album("Race").await;
     set_visibility(&db, &album, "public").await;
@@ -350,7 +350,7 @@ async fn hdr_downloads_lift_highlights_and_keep_a_gain_map(db: PgPool) {
     if !uhdr_tools() {
         return;
     }
-    let f = fixture(&db);
+    let f = small_fixture(&db).await;
     let mut anna = User::new(&f.state, "anna", "editor").await;
     let album = anna.album("HDR").await;
     set_visibility(&db, &album, "public").await;
@@ -415,7 +415,7 @@ async fn heic_photos_also_offer_a_full_size_gain_map_jpeg(db: PgPool) {
         eprintln!("skipped: test-files/IMG_8021.HEIC or the HDR tools are missing");
         return;
     }
-    let f = fixture(&db);
+    let f = small_fixture(&db).await;
     let mut anna = User::new(&f.state, "anna", "editor").await;
     let album = anna.album("iPhone").await;
     set_visibility(&db, &album, "public").await;
@@ -454,7 +454,7 @@ async fn heic_photos_also_offer_a_full_size_gain_map_jpeg(db: PgPool) {
 
 #[sqlx::test(migrations = "../../migrations")]
 async fn videos_download_as_one_file(db: PgPool) {
-    let f = fixture(&db);
+    let f = small_fixture(&db).await;
     let mut anna = User::new(&f.state, "anna", "editor").await;
     let album = anna.album("Clips").await;
     set_visibility(&db, &album, "public").await;
@@ -503,7 +503,8 @@ async fn videos_download_as_one_file(db: PgPool) {
 
 #[sqlx::test(migrations = "../../migrations")]
 async fn large_photos_load_in_full_resolution_where_downloads_allow_it(db: PgPool) {
-    let f = fixture(&db);
+    // The default sizes: full resolution starts above the largest.
+    let f = testing::fixture(&db);
     let mut anna = User::new(&f.state, "anna", "editor").await;
     let album = anna.album("Panorama").await;
     set_visibility(&db, &album, "public").await;

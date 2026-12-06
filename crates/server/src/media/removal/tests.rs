@@ -14,7 +14,7 @@ use super::*;
 use crate::api::album_tests::{User, set_visibility};
 use crate::api::auth_tests::Browser;
 use crate::jobs::JobContext;
-use crate::testing::{self, Fixture, fixture, test_image};
+use crate::testing::{self, Fixture, small_fixture, test_image};
 
 /// Writes tags with exiftool (trusted test setup, outside the sandbox).
 fn tag(path: &Path, tags: &[&str]) {
@@ -164,7 +164,7 @@ async fn remove_now(f: &Fixture, item: Uuid, remove: &[Removal]) -> anyhow::Resu
 
 #[sqlx::test(migrations = "../../migrations")]
 async fn each_group_is_removed_before_processing_reads_the_file(db: PgPool) {
-    let f = fixture(&db);
+    let f = small_fixture(&db).await;
     let mut anna = User::new(&f.state, "anna", "editor").await;
     let album = anna.album("Event").await;
     let src = tempfile::tempdir().unwrap();
@@ -219,7 +219,7 @@ async fn each_group_is_removed_before_processing_reads_the_file(db: PgPool) {
 
 #[sqlx::test(migrations = "../../migrations")]
 async fn removing_later_keeps_derivatives_under_a_new_version(db: PgPool) {
-    let f = fixture(&db);
+    let f = small_fixture(&db).await;
     let mut anna = User::new(&f.state, "anna", "editor").await;
     let album = anna.album("Event").await;
     set_visibility(&db, &album, "public").await;
@@ -298,7 +298,7 @@ async fn removing_later_keeps_derivatives_under_a_new_version(db: PgPool) {
 
 #[sqlx::test(migrations = "../../migrations")]
 async fn a_capture_time_stays_even_when_the_file_loses_it(db: PgPool) {
-    let f = fixture(&db);
+    let f = small_fixture(&db).await;
     let mut anna = User::new(&f.state, "anna", "editor").await;
     let album = anna.album("Event").await;
     let src = tempfile::tempdir().unwrap();
@@ -327,7 +327,7 @@ async fn a_capture_time_stays_even_when_the_file_loses_it(db: PgPool) {
 
 #[sqlx::test(migrations = "../../migrations")]
 async fn every_photo_format_can_be_cleaned(db: PgPool) {
-    let f = fixture(&db);
+    let f = small_fixture(&db).await;
     let mut anna = User::new(&f.state, "anna", "editor").await;
     let album = anna.album("Formats").await;
     let src = tempfile::tempdir().unwrap();
@@ -354,7 +354,7 @@ async fn every_photo_format_can_be_cleaned(db: PgPool) {
 
 #[sqlx::test(migrations = "../../migrations")]
 async fn videos_lose_their_location_and_keep_their_data(db: PgPool) {
-    let f = fixture(&db);
+    let f = small_fixture(&db).await;
     let mut anna = User::new(&f.state, "anna", "editor").await;
     let album = anna.album("Clips").await;
     let src = tempfile::tempdir().unwrap();
@@ -380,7 +380,7 @@ async fn videos_lose_their_location_and_keep_their_data(db: PgPool) {
 
 #[sqlx::test(migrations = "../../migrations")]
 async fn matroska_files_are_refused_with_a_reason(db: PgPool) {
-    let f = fixture(&db);
+    let f = small_fixture(&db).await;
     let mut anna = User::new(&f.state, "anna", "editor").await;
     let album = anna.album("Clips").await;
     let src = tempfile::tempdir().unwrap();
@@ -442,7 +442,7 @@ async fn ultra_hdr_jpegs_keep_their_gain_map(db: PgPool) {
     if !has_uhdrsave() {
         return;
     }
-    let f = fixture(&db);
+    let f = small_fixture(&db).await;
     let mut anna = User::new(&f.state, "anna", "editor").await;
     let album = anna.album("HDR").await;
     let src = tempfile::tempdir().unwrap();
@@ -496,7 +496,7 @@ async fn apple_gain_maps_survive_removing_everything(db: PgPool) {
         eprintln!("skipped: the Apple samples in test-files/ are missing");
         return;
     }
-    let f = fixture(&db);
+    let f = small_fixture(&db).await;
     let mut anna = User::new(&f.state, "anna", "editor").await;
     let album = anna.album("Apple").await;
     let src = tempfile::tempdir().unwrap();

@@ -301,6 +301,14 @@ pub fn in_search<K, U: PartialEq>(album: &AlbumAccess<'_, K, U>, viewer: &Viewer
     }
 }
 
+/// Whether an album's content appears in a viewer's search results: the
+/// albums of [`in_search`], without those behind a password the viewer
+/// would have to type, since search can't ask for it. Owners and admins
+/// skip passwords, as when opening the album.
+pub fn searchable<K, U: PartialEq>(album: &AlbumAccess<'_, K, U>, viewer: &Viewer<U>) -> bool {
+    in_search(album, viewer) && (album.effective.passwords.is_empty() || album.managed_by(viewer))
+}
+
 /// Whether a viewer may load a media file (a derivative) of an item.
 ///
 /// For public and unlisted albums the media key in the URL is the secret:

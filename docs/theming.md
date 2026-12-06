@@ -116,7 +116,8 @@ has `aria-current="page"`, the selected filter chip `aria-current="true"` or
 | `.ls-album-grid`, `.ls-album-tile`, `.ls-album-tile-title` | Square album tiles |
 | `.ls-album-head`, `.ls-album-description`, `.ls-album-actions` | The album page's title area |
 | `.ls-category-filter` | The row of category chips on the start page and on category pages |
-| `.ls-category` | A category page (`/c/{slug}`), with the album page's title area and grid classes |
+| `.ls-category` | A category page (`/c/{slug}`) or tag page (`/t/{slug}`), with the album page's title area and grid classes |
+| `.ls-search`, `.ls-search-form`, `.ls-search-input`, `.ls-search-section`, `.ls-section-title` | The search page (`/search`): the field, and the albums and photos found |
 | `.ls-header-end` | The right end of the header: links, search and the profile circle |
 | `.ls-profile`, `.ls-profile-button`, `.ls-profile-menu` | The profile circle and its menu |
 | `.ls-picture` | A photo's frame; `--ls-ratio` holds the photo's own shape, which a frame can replace with its own `aspect-ratio` |

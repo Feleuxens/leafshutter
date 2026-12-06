@@ -1,5 +1,6 @@
-// A category's photos from public albums, newest first, in the masonry grid.
-// Each photo links to its page in its album; more load while scrolling.
+// Photos across albums in the masonry grid: a category's or a tag's photos
+// from public albums, or search results. Each photo links to its page in its
+// album; more load while scrolling.
 import { useEffect, useMemo, useRef, useState } from 'react';
 
 import { browserApi } from '../../api/browser';
@@ -9,10 +10,35 @@ import { masonryStyle, MASONRY_COLUMNS, placeMasonry } from '../../lib/masonry';
 import { Picture } from '../ui/Picture';
 import { VideoBadge } from '../ui/VideoBadge';
 
-type Item = components['schemas']['CategoryItem'];
+type Item = components['schemas']['CategoryItem'] | components['schemas']['ListedPhoto'];
+
+/** Where more photos come from. */
+export type Source =
+  | { kind: 'category'; slug: string }
+  | { kind: 'tag'; slug: string }
+  | { kind: 'search'; q: string };
+
+/** The next page of photos from `source`, one more than asked to see if
+ * there are more. */
+async function load(source: Source, offset: number, limit: number): Promise<Item[] | undefined> {
+  const api = browserApi();
+  const query = { offset, limit };
+  const request =
+    source.kind === 'category'
+      ? api.GET('/api/v1/categories/{slug}/media', {
+          params: { path: { slug: source.slug }, query },
+        })
+      : source.kind === 'tag'
+        ? api.GET('/api/v1/tags/{slug}/media', { params: { path: { slug: source.slug }, query } })
+        : api
+            .GET('/api/v1/search', { params: { query: { q: source.q, ...query } } })
+            .then((r) => ({ data: r.data?.photos }));
+  const { data } = await request.catch(() => ({ data: undefined }));
+  return data;
+}
 
 interface Props {
-  category: string;
+  source: Source;
   items: Item[];
   pageSize: number;
   hasMore: boolean;
@@ -23,8 +49,8 @@ interface Props {
 /** How wide a masonry column is shown, matching the column counts in public.css. */
 const SIZES = '(max-width: 40rem) 50vw, (max-width: 64rem) 34vw, 26vw';
 
-export function CategoryGrid({
-  category,
+export function PhotoMasonry({
+  source,
   items: initial,
   pageSize,
   hasMore: initialMore,
@@ -45,14 +71,7 @@ export function CategoryGrid({
         if (!entries.some((e) => e.isIntersecting) || busy.current) return;
         busy.current = true;
         setLoading(true);
-        const { data } = await browserApi()
-          .GET('/api/v1/categories/{slug}/media', {
-            params: {
-              path: { slug: category },
-              query: { offset: items.length, limit: pageSize + 1 },
-            },
-          })
-          .catch(() => ({ data: undefined }));
+        const data = await load(source, items.length, pageSize + 1);
         if (data) {
           setItems((list) => [...list, ...data.slice(0, pageSize)]);
           setHasMore(data.length > pageSize);
@@ -64,7 +83,7 @@ export function CategoryGrid({
     );
     observer.observe(target);
     return () => observer.disconnect();
-  }, [category, hasMore, items.length, pageSize]);
+  }, [source, hasMore, items.length, pageSize]);
 
   const ratios = items.map((item) => (item.image ? item.image.width / item.image.height : 1));
   const key = ratios.join(',');

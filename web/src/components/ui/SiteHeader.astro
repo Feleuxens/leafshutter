@@ -15,7 +15,8 @@ interface Props {
   searchHref?: string;
 }
 
-const { site, current, searchHref } = Astro.props;
+// Every page links to search unless it says otherwise.
+const { site, current, searchHref = '/search' } = Astro.props;
 const lang = Astro.locals.lang;
 const user = Astro.locals.user;
 // Visitors see the circle unless the layout hides it; logged-in users

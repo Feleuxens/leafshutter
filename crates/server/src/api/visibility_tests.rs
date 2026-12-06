@@ -247,7 +247,8 @@ fn rank(level: &str) -> usize {
 }
 
 /// Every combination of levels along Top > Middle > Bottom, against the
-/// album API, child listings and the overview, for each kind of visitor.
+/// album API, child listings, the overview, category and tag pages, and
+/// search, for each kind of visitor.
 #[sqlx::test(migrations = "../../migrations")]
 async fn every_combination_of_levels_along_a_path(db: PgPool) {
     let state = AppState::for_tests(db.clone());
@@ -255,6 +256,14 @@ async fn every_combination_of_levels_along_a_path(db: PgPool) {
     let mut ben = User::new(&state, "ben", "editor").await;
     let mut admin = User::new(&state, "chief", "admin").await;
     let mut visitor = Browser::new(state.clone());
+    let reply = admin
+        .call(
+            Method::POST,
+            "/api/v1/admin/categories",
+            Some(json!({ "names": { "en": "Throws" } })),
+        )
+        .await;
+    assert_eq!(reply.status, StatusCode::CREATED, "{}", reply.body);
 
     for top_level in LEVELS {
         for middle_level in LEVELS {
@@ -383,6 +392,79 @@ async fn every_combination_of_levels_along_a_path(db: PgPool) {
                 );
 
                 // Clean up, so the overview only ever holds this case.
+                // A photo in Bottom, with a tag and a category: lists across
+                // albums show it only when Bottom is effectively public.
+                let photo = add_item(&db, &bottom, "image", None).await;
+                super::album_media_tests::process(&db, &photo).await;
+                sqlx::query("UPDATE media_items SET title = 'Needle' WHERE short_id = $1")
+                    .bind(&photo)
+                    .execute(&db)
+                    .await
+                    .unwrap();
+                let reply = anna
+                    .call(
+                        Method::POST,
+                        "/api/v1/media/batch",
+                        Some(json!({ "items": [photo], "changes": {
+                            "add_tags": ["Haystack"], "category": "throws" } })),
+                    )
+                    .await;
+                assert_eq!(reply.status, StatusCode::OK, "{}", reply.body);
+                let listed_in = |body: &Value| {
+                    body.as_array()
+                        .is_some_and(|items| items.iter().any(|i| i["id"] == photo.as_str()))
+                };
+                let public = effective == "public";
+                let tag_page = visitor.get("/api/v1/tags/haystack/media").await.body;
+                assert_eq!(listed_in(&tag_page), public, "tag page {case}");
+                let category_page = visitor.get("/api/v1/categories/throws/media").await.body;
+                assert_eq!(listed_in(&category_page), public, "category page {case}");
+                // Counts next to lists count public photos only.
+                let categories = visitor.get("/api/v1/categories").await.body;
+                let counted = categories
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .find(|c| c["slug"] == "throws")
+                    .map_or(0, |c| c["photos"].as_i64().unwrap());
+                assert_eq!(counted, i64::from(public), "category count {case}");
+                let tag = visitor.get("/api/v1/tags/haystack").await;
+                assert_eq!(
+                    tag.body["photos"].as_i64().unwrap_or(0),
+                    i64::from(public),
+                    "tag count {case}"
+                );
+
+                // Search: visitors and other users find public content;
+                // the owner finds their own at every level; admins find
+                // private albums, never other users' unlisted ones.
+                let found = |body: Value| {
+                    body["photos"]
+                        .as_array()
+                        .unwrap()
+                        .iter()
+                        .any(|p| p["id"] == photo.as_str())
+                };
+                assert_eq!(
+                    found(visitor.get("/api/v1/search?q=needle").await.body),
+                    public,
+                    "visitor's search {case}"
+                );
+                assert_eq!(
+                    found(ben.get("/api/v1/search?q=haystack").await.body),
+                    public,
+                    "other editor's search {case}"
+                );
+                assert!(
+                    found(anna.get("/api/v1/search?q=needle").await.body),
+                    "owner's search {case}"
+                );
+                assert_eq!(
+                    found(admin.get("/api/v1/search?q=throws").await.body),
+                    effective != "unlisted",
+                    "admin's search {case}"
+                );
+
                 anna.call(Method::DELETE, &path(&top), None).await;
             }
         }

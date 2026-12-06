@@ -323,10 +323,25 @@ Search uses PostgreSQL only:
 - `unaccent` on both the index and the query, through an immutable wrapper
   function.
 
-Search applies its own filter from `crates/core`: public content for visitors
-who aren't signed in; for signed-in users also their own albums, all albums for
-admins, and private albums shared with them. Other users' unlisted albums never
-appear. See [Privacy and security](privacy-security.md#visibility).
+Search applies its own filter from `crates/core` (`visibility::searchable`):
+public content for visitors who aren't signed in; for signed-in users also
+their own albums, all albums for admins, and private albums shared with them.
+Other users' unlisted albums never appear, and albums behind a password only
+for their owner and admins. See [Privacy and security](privacy-security.md#visibility).
+
+- The input is cleaned in `crates/core` (`search::Query`): split into words of
+  letters and digits, lower-cased, at most 8 words of 40 characters. Words of
+  three or more characters also match as the start of a word.
+- `search_text()` (a migration) lowers and removes accents with a fixed
+  dictionary, so it can be indexed; titles and descriptions of photos and
+  albums have full-text and trigram indexes on it.
+- Photos match on their title and description, their tags (camera and lens
+  tags only where the album's policy shows them) and their category's names;
+  albums on their title and description.
+- Results are ranked: every word as a whole word, then as prefixes, then
+  trigram matches; newer photos first within a tier.
+- With 10,000 photos, a search for a bib number takes about 50 ms on the test
+  database (`crates/server/src/search/tests.rs` checks it stays under 200 ms).
 
 ## Counters
 

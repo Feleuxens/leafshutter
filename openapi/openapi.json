@@ -4372,7 +4372,7 @@
         }
       }
     },
-    "/api/v1/uploads/defaults": {
+    "/api/v1/search": {
       "get": {
         "tags": [
           "uploads"
@@ -4384,7 +4384,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/UploadDefaults"
+                  "$ref": "#/components/schemas/SearchResults"
                 }
               }
             }
@@ -4404,7 +4404,48 @@
     "/api/v1/uploads/{id}": {
       "get": {
         "tags": [
-          "uploads"
+          "search"
+        ],
+        "summary": "Albums and photos matching a search. Visitors who aren't signed in find\npublic content only; signed-in users also find their own albums, and\nadmins every private album. Other users' unlisted albums never appear.",
+        "operationId": "search",
+        "parameters": [
+          {
+            "name": "q",
+            "in": "query",
+            "description": "What the visitor typed.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "description": "Photos to skip; albums come with the first page only.",
+            "required": false,
+            "schema": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "format": "int32",
+              "minimum": 0
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "description": "Photos to return, at most 100 (default 60).",
+            "required": false,
+            "schema": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "format": "int32",
+              "minimum": 0
+            }
+          }
         ],
         "summary": "What happened to an upload, by its tus upload ID (the last part of the\nupload URL). Kept for 24 hours; only the uploader may ask.",
         "operationId": "upload_result",
@@ -6384,6 +6425,50 @@
                 "$ref": "#/components/schemas/VideoStream",
                 "description": "Videos, once encoded: the HLS stream."
               },
+      "ListedPhoto": {
+        "type": "object",
+        "description": "A photo or video in a list across albums (tag pages, search).",
+        "required": [
+          "id",
+          "kind",
+          "title",
+          "album"
+        ],
+        "properties": {
+          "album": {
+            "type": "string",
+            "description": "The album's slug."
+          },
+          "duration_ms": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32"
+          },
+          "id": {
+            "type": "string",
+            "description": "Short ID; the photo page is `/a/{album}/{id}`."
+          },
+          "image": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Image"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "kind": {
+            "type": "string",
+            "description": "`image` or `video`."
+          },
+          "title": {
+            "type": "string"
+          }
+        }
+      },
               {
                 "type": "null"
               }
@@ -7459,6 +7544,35 @@
         "type": "object",
         "description": "What the uploader starts with.",
         "required": [
+      "SearchResults": {
+        "type": "object",
+        "required": [
+          "albums",
+          "photos",
+          "photo_total"
+        ],
+        "properties": {
+          "albums": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Album"
+            },
+            "description": "Matching albums, best first; on the first page only."
+          },
+          "photo_total": {
+            "type": "integer",
+            "format": "int64",
+            "description": "All matching photos and videos, for \"load more\"."
+          },
+          "photos": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ListedPhoto"
+            },
+            "description": "Matching photos and videos, best first."
+          }
+        }
+      },
           "remove_metadata"
         ],
         "properties": {

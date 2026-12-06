@@ -27,6 +27,7 @@ mod photos;
 mod profile;
 mod request_id;
 mod server;
+mod search;
 mod site;
 mod uploads;
 mod users;

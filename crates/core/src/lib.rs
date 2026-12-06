@@ -10,6 +10,7 @@ pub mod ids;
 pub mod media_type;
 pub mod metadata;
 pub mod permissions;
+pub mod search;
 pub mod slug;
 pub mod sort_key;
 pub mod svg;

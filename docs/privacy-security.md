@@ -43,7 +43,11 @@ Each album is **public**, **unlisted** or **private**:
 - **Search** is the one exception. Visitors who aren't signed in find public
   content only. Signed-in users also find their own albums, every album if they
   are admins, and private albums shared with them. Other users' unlisted albums
-  never appear.
+  never appear. Albums behind a password appear only to their owner and
+  admins, since search can't ask for the password.
+- **Tags** follow the metadata policy too: camera and lens tags appear on a
+  photo, on tag pages and in search only where the album shows the camera or
+  the lens, and nowhere while automatic tags are turned off.
 - **Profiles** exist only for users with at least one public album. For everyone
   else, `/u/{username}` returns the same 404 as an unknown username, so the
   instance reveals no list of its accounts.

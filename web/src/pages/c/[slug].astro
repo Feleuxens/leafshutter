@@ -2,7 +2,7 @@
 // A category's page: its photos from public albums, newest first, in the
 // masonry grid. Categories without public photos answer 404, so nothing
 // private shows through.
-import { CategoryGrid } from '../../components/public/CategoryGrid';
+import { PhotoMasonry } from '../../components/public/PhotoMasonry';
 import Chip from '../../components/ui/Chip.astro';
 import SiteFooter from '../../components/ui/SiteFooter.astro';
 import SiteHeader from '../../components/ui/SiteHeader.astro';
@@ -59,9 +59,9 @@ const description = categoryDescription(category.descriptions, lang);
         ))}
       </nav>
     )}
-    <CategoryGrid
+    <PhotoMasonry
       client:visible
-      category={category.slug}
+      source={{ kind: 'category', slug: category.slug }}
       items={items}
       pageSize={PAGE}
       hasMore={list.data.length > PAGE}

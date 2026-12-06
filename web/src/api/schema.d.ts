@@ -1361,6 +1361,27 @@ export interface paths {
             query?: never;
             header?: never;
             path?: never;
+    "/api/v1/search": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Albums and photos matching a search. Visitors who aren't signed in find
+         *     public content only; signed-in users also find their own albums, and
+         *     admins every private album. Other users' unlisted albums never appear.
+         */
+        get: operations["search"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
             cookie?: never;
         };
         /**
@@ -2098,6 +2119,19 @@ export interface components {
             /** @description The text for screen readers: alt text, otherwise title, otherwise empty. */
             alt: string;
             /** @description Local capture date where it was taken, `YYYY-MM-DD`, when shown. */
+        /** @description A photo or video in a list across albums (tag pages, search). */
+        ListedPhoto: {
+            /** @description The album's slug. */
+            album: string;
+            /** Format: int32 */
+            duration_ms?: number | null;
+            /** @description Short ID; the photo page is `/a/{album}/{id}`. */
+            id: string;
+            image?: components["schemas"]["Image"] | null;
+            /** @description `image` or `video`. */
+            kind: string;
+            title: string;
+        };
             captured_date?: string | null;
             /** @description Local capture time, `HH:MM`, when shown. */
             captured_time?: string | null;
@@ -2482,6 +2516,17 @@ export interface components {
              * @description Short ID: restore with `POST /api/v1/albums/{id}/restore` or
              *     `POST /api/v1/media/{id}/restore`.
              */
+        SearchResults: {
+            /** @description Matching albums, best first; on the first page only. */
+            albums: components["schemas"]["Album"][];
+            /**
+             * Format: int64
+             * @description All matching photos and videos, for "load more".
+             */
+            photo_total: number;
+            /** @description Matching photos and videos, best first. */
+            photos: components["schemas"]["ListedPhoto"][];
+        };
             id: string;
             /** @description `album`, `image` or `video`. */
             kind: string;
@@ -6001,3 +6046,37 @@ export interface operations {
         };
     };
 }
+    search: {
+        parameters: {
+            query: {
+                /** @description What the visitor typed. */
+                q: string;
+                /** @description Photos to skip; albums come with the first page only. */
+                offset?: number | null;
+                /** @description Photos to return, at most 100 (default 60). */
+                limit?: number | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SearchResults"];
+                };
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };

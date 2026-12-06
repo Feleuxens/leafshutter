@@ -22,6 +22,7 @@ mod redirects;
 mod serve;
 mod settings;
 mod shutdown;
+mod search;
 mod storage;
 mod telemetry;
 #[cfg(test)]

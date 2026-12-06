@@ -495,6 +495,30 @@ fn search_follows_the_documented_rules() {
     }
 }
 
+#[test]
+fn search_leaves_out_albums_behind_a_password_unless_managed() {
+    for level in LEVELS {
+        for shared in [false, true] {
+            for viewer in [ANON, OWNER_VIEWER, OTHER_VIEWER, ADMIN] {
+                let open = effective(level, vec![]);
+                let locked = effective(level, vec![1]);
+                assert_eq!(
+                    searchable(&access(&open, shared), &viewer),
+                    in_search(&access(&open, shared), &viewer),
+                    "{level:?} {viewer:?}"
+                );
+                let managed = matches!(viewer, Viewer::User { id: OWNER, .. })
+                    || matches!(viewer, Viewer::User { admin: true, .. });
+                assert_eq!(
+                    searchable(&access(&locked, shared), &viewer),
+                    in_search(&access(&locked, shared), &viewer) && managed,
+                    "locked {level:?} {viewer:?}"
+                );
+            }
+        }
+    }
+}
+
 proptest! {
     #[test]
     fn anonymous_visitors_never_find_or_list_anything_but_public(

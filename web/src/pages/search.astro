@@ -1,0 +1,101 @@
+---
+// Search: a field, then matching albums and photos, best first. Works
+// without JavaScript (a plain form); more photos load while scrolling. What
+// a visitor finds is decided by the API: signed-in users also find their
+// own albums, so the page is never cached for others.
+import { AlbumTile } from '../components/public/AlbumTile';
+import { PhotoMasonry } from '../components/public/PhotoMasonry';
+import SiteFooter from '../components/ui/SiteFooter.astro';
+import SiteHeader from '../components/ui/SiteHeader.astro';
+import { t, tCount } from '../i18n';
+import BaseLayout from '../layouts/BaseLayout.astro';
+import { albumMeta } from '../lib/format';
+import { visitorApi } from '../lib/visitor';
+
+const PAGE = 60;
+const lang = Astro.locals.lang;
+const info = Astro.locals.site;
+const q = (Astro.url.searchParams.get('q') ?? '').slice(0, 200);
+const titles = info.layout.tile_titles === 'below' ? 'below' : 'over';
+const { data: results } = q.trim()
+  ? await visitorApi(Astro).GET('/api/v1/search', {
+      params: { query: { q, offset: 0, limit: PAGE + 1 } },
+    })
+  : { data: undefined };
+const photos = results?.photos.slice(0, PAGE) ?? [];
+const albums = results?.albums ?? [];
+const nothing = results !== undefined && albums.length === 0 && photos.length === 0;
+---
+
+<BaseLayout
+  title={
+    q
+      ? `${q} · ${t(lang, 'search.title')} · ${info.name}`
+      : `${t(lang, 'search.title')} · ${info.name}`
+  }
+>
+  <SiteHeader site={info} />
+  <main class="ls-page ls-search" id="main">
+    <form class="ls-search-form" action="/search" method="get" role="search">
+      <label class="ls-visually-hidden" for="search-q">
+        {t(lang, 'search.label')}
+      </label>
+      <input
+        id="search-q"
+        class="ls-search-input"
+        type="search"
+        name="q"
+        value={q}
+        maxlength={200}
+        placeholder={t(lang, 'search.placeholder')}
+        autofocus={!q}
+        enterkeyhint="search"
+      />
+      <button class="ls-button ls-button--primary" type="submit">
+        {t(lang, 'search.submit')}
+      </button>
+    </form>
+
+    {nothing && <p class="ls-empty-line">{t(lang, 'search.none', { q })}</p>}
+
+    {albums.length > 0 && (
+      <section class="ls-search-section" aria-labelledby="search-albums">
+        <h2 class="ls-section-title" id="search-albums">
+          {t(lang, 'search.albums')}
+        </h2>
+        <ul class="ls-album-grid" role="list">
+          {albums.map((album) => (
+            <li>
+              <AlbumTile
+                album={album}
+                href={`/a/${album.slug}`}
+                meta={albumMeta(album, lang, false).join(' · ')}
+                sizes="(max-width: 40rem) 50vw, (max-width: 64rem) 33vw, 20vw"
+                titles={titles}
+              />
+            </li>
+          ))}
+        </ul>
+      </section>
+    )}
+
+    {photos.length > 0 && results && (
+      <section class="ls-search-section" aria-labelledby="search-photos">
+        <h2 class="ls-section-title" id="search-photos">
+          {t(lang, 'search.photos')}
+          <span class="ls-meta"> · {tCount(lang, 'count.photos', results.photo_total)}</span>
+        </h2>
+        <PhotoMasonry
+          client:visible
+          source={{ kind: 'search', q }}
+          items={photos}
+          pageSize={PAGE}
+          hasMore={results.photos.length > PAGE}
+          total={results.photo_total}
+          lang={lang}
+        />
+      </section>
+    )}
+  </main>
+  <SiteFooter site={info} />
+</BaseLayout>

@@ -1,7 +1,7 @@
 ---
-// Every page's frame: language, colour mode, fonts, favicon and noindex.
-// Public pages carry noindex until the search engine settings exist (#95);
-// admin pages always do.
+// Every page's frame: language, colour mode, fonts, favicon and robots.
+// Pages are noindex unless they say they may be indexed: the overview and
+// album pages, when the search engine settings allow them (#95).
 import '../styles/base.css';
 import '../styles/public.css';
 import { LEAFSHUTTER_PUBLIC_URL } from 'astro:env/server';
@@ -16,9 +16,11 @@ interface Props {
   share?: ShareMeta;
   /** The canonical path; defaults to this page's path. */
   canonical?: string;
+  /** Search engines may index the page. */
+  indexable?: boolean;
 }
 
-const { title, bodyClass, share, canonical } = Astro.props;
+const { title, bodyClass, share, canonical, indexable = false } = Astro.props;
 const origin = publicOrigin(LEAFSHUTTER_PUBLIC_URL, Astro.url);
 // After a rewrite (404, 500) the address asked for, not the error route.
 const canonicalPath =
@@ -37,7 +39,7 @@ const mode = Astro.locals.site?.colorMode;
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-    <meta name="robots" content="noindex, nofollow" />
+    <meta name="robots" content={indexable ? 'index, follow' : 'noindex, nofollow'} />
     <meta name="color-scheme" content={mode ?? 'light dark'} />
     {mode ? (
       <meta name="theme-color" content={mode === 'dark' ? '#0d0d0e' : '#f6f6f4'} />

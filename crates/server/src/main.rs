@@ -11,6 +11,7 @@ mod categories;
 mod check;
 mod chevereto;
 mod config;
+mod crawlers;
 mod db;
 mod healthcheck;
 mod imports;

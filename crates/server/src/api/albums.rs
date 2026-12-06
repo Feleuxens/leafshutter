@@ -21,7 +21,7 @@ use super::error::{ApiError, ErrorBody};
 use super::metadata::{MetadataFieldName, visible_capture};
 use crate::albums::order::{OrderError, Position};
 use crate::albums::{self, AlbumRow, PathRow, Stats};
-use crate::auth::{CurrentUser, MaybeUser, SessionUser};
+use crate::auth::{ClientIp, CurrentUser, MaybeUser, SessionUser};
 use leafshutter_core::metadata::{MetadataField, MetadataPolicy};
 
 const DATE_FORMAT: &[time::format_description::FormatItem<'static>] =
@@ -307,6 +307,63 @@ fn check_title(title: &str) -> Result<String, ApiError> {
         return Err(ApiError::Invalid("title: use 1 to 200 characters".into()));
     }
     Ok(title.to_owned())
+/// Whether search engines may index the album's page.
+pub(crate) async fn indexable(state: &AppState, row: &AlbumRow) -> Result<bool, ApiError> {
+    Ok(crate::crawlers::indexable(
+        row.effective_visibility == "public",
+        row.effective_locked,
+        row.search_engines,
+        state
+            .settings
+            .get(&crate::settings::SEARCH_ENGINES_DEFAULT)
+            .await?,
+        !crate::crawlers::enabled(&state.settings).await?.is_empty(),
+    ))
+}
+
+/// The bot check for an album the visitor may open: passes, or answers
+/// `check_required` with the album's link preview (none for private albums,
+/// which have no link previews).
+pub(super) async fn require_check(
+    state: &AppState,
+    headers: &axum::http::HeaderMap,
+    user: Option<&SessionUser>,
+    ip: std::net::IpAddr,
+    opened: &Opened,
+) -> Result<(), ApiError> {
+    if crate::check::passed_as(state, headers, user.is_some()).await? {
+        return Ok(());
+    }
+    // Verified search engine crawlers, on albums they may index.
+    if indexable(state, &opened.row).await?
+        && let Some(engine) = state
+            .crawlers
+            .verified(&state.db, &state.settings, ip)
+            .await?
+    {
+        tracing::debug!(
+            engine = engine.as_str(),
+            album = opened.row.short_id,
+            "crawler"
+        );
+        return Ok(());
+    }
+    let preview = if opened.effective.visibility == Visibility::Private {
+        None
+    } else {
+        let stats = albums::stats(&state.db, &[opened.row.id], state.hdr_delivery().await?).await?;
+        Some(Box::new(super::error::CheckPreview {
+            title: opened.row.title.clone(),
+            description: opened.row.description.clone(),
+            image: stats
+                .get(&opened.row.id)
+                .and_then(|s| s.cover_image.as_ref())
+                .and_then(|i| i.preview.clone()),
+        }))
+    };
+    Err(ApiError::CheckRequired(preview))
+}
+
 }
 
 fn check_description(description: &str) -> Result<(), ApiError> {
@@ -528,9 +585,12 @@ pub async fn get_album(
     // may open. Unlisted children never appear.
     let children = albums::children(&state.db, opened.row.id).await?;
     let child_effective = albums::effective_with(&opened.path, &children);
+    ClientIp(ip): ClientIp,
+    headers: axum::http::HeaderMap,
     let listed: Vec<AlbumRow> = children
         .into_iter()
         .filter(|row| {
+    require_check(&state, &headers, user.as_ref(), ip, &opened).await?;
             let child = ChildAlbum {
                 id: row.id,
                 visibility: albums::parse_visibility(&row.visibility),
@@ -571,7 +631,7 @@ pub async fn get_album(
         breadcrumbs,
         children,
         effective_visibility: opened.effective.visibility.into(),
-        noindex: opened.effective.visibility != Visibility::Public,
+        noindex: !indexable(&state, &opened.row).await?,
         link_secret,
     }))
 }
@@ -596,7 +656,9 @@ pub struct AlbumDetail {
     /// The level that applies, taking ancestors into account: the strictest
     /// along the path.
     pub effective_visibility: VisibilityLevel,
-    /// Pages of albums that aren't public must not be indexed.
+    /// The page must not be indexed: always, unless the album is public,
+    /// has no password, and allows search engines (its own choice or the
+    /// site's default) with at least one engine allowed.
     pub noindex: bool,
     /// The secret for sharing links (`/a/{slug}~{secret}`), when the album is
     /// unlisted. Only for those who may change the album.
@@ -1514,9 +1576,12 @@ pub async fn list_album_media(
                     filename: album.can_edit.then_some(r.original_filename),
                     captured_at: r.captured_at.filter(|_| shows_capture),
                     processed: r.processed,
+    ClientIp(ip): ClientIp,
+    headers: axum::http::HeaderMap,
                     color_space: r.color_space.filter(|_| album.can_edit),
                     hdr: r.hdr,
                     hdr_enabled: album.can_edit.then_some(r.hdr_enabled),
+    require_check(&state, &headers, user.as_ref(), ip, &album).await?;
                     duration_ms: r.duration_ms,
                     poster_time_ms: r.poster_time_ms.filter(|_| album.can_edit),
                     category: r.category,

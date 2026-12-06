@@ -22,6 +22,13 @@ export interface RateLimits {
 
   'privacy.metadata_shown': Field[];
   'privacy.remove_metadata_on_upload': Removal[];
+  'search_engines.default': boolean;
+  'search_engines.google': boolean;
+  'search_engines.bing': boolean;
+  'search_engines.block_ai': boolean;
+  'bot_check.enabled': boolean;
+  'bot_check.hours': number;
+  rate_limits: RateLimits;
 }
 
 type Key = keyof PrivacyValues;
@@ -88,6 +95,80 @@ export function PrivacySettings({ lang, initial }: Props) {
           value={values['privacy.remove_metadata_on_upload']}
           onChange={(v) => setValues((s) => ({ ...s, 'privacy.remove_metadata_on_upload': v }))}
         />
+      </section>
+      <section className="ls-card ls-settings-card">
+        <h2>{tr('privacy.engines.title')}</h2>
+        <p className="ls-field-hint">{tr('privacy.engines.hint')}</p>
+        {(
+          [
+            'search_engines.default',
+            'search_engines.google',
+            'search_engines.bing',
+            'search_engines.block_ai',
+          ] as const
+        ).map((key) => (
+          <label key={key} className="ls-check">
+            <input
+              type="checkbox"
+              checked={values[key]}
+              onChange={(e) => setValues((s) => ({ ...s, [key]: e.target.checked }))}
+            />
+            <span>
+              {tr(`privacy.engines.${key}`)}
+              <small className="ls-field-hint">{tr(`privacy.engines.${key}.hint`)}</small>
+            </span>
+          </label>
+        ))}
+      </section>
+      <section className="ls-card ls-settings-card">
+        <h2>{tr('privacy.check.title')}</h2>
+        <p className="ls-field-hint">{tr('privacy.check.hint')}</p>
+        <label className="ls-check">
+          <input
+            type="checkbox"
+            checked={values['bot_check.enabled']}
+            onChange={(e) => setValues((s) => ({ ...s, 'bot_check.enabled': e.target.checked }))}
+          />
+          <span>
+            {tr('privacy.check.enabled')}
+            <small className="ls-field-hint">{tr('privacy.check.enabledHint')}</small>
+          </span>
+        </label>
+        <label className="ls-field">
+          <span className="ls-field-label">{tr('privacy.check.hours')}</span>
+          <input
+            type="number"
+            min={1}
+            max={720}
+            value={values['bot_check.hours']}
+            onChange={(e) =>
+              setValues((s) => ({ ...s, 'bot_check.hours': Number(e.target.value) }))
+            }
+          />
+        </label>
+      </section>
+      <section className="ls-card ls-settings-card">
+        <h2>{tr('privacy.limits.title')}</h2>
+        <p className="ls-field-hint">{tr('privacy.limits.hint')}</p>
+        <div className="ls-settings-grid">
+          {LIMITS.map((key) => (
+            <label key={key} className="ls-field">
+              <span className="ls-field-label">{tr(`privacy.limits.${key}`)}</span>
+              <input
+                type="number"
+                min={1}
+                max={100000}
+                value={values.rate_limits[key]}
+                onChange={(e) =>
+                  setValues((s) => ({
+                    ...s,
+                    rate_limits: { ...s.rate_limits, [key]: Number(e.target.value) },
+                  }))
+                }
+              />
+            </label>
+          ))}
+        </div>
       </section>
       <StatusLine status={status} />
       <div className="ls-settings-actions">

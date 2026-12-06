@@ -4526,6 +4526,220 @@
             }
           }
         ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SearchResults"
+                }
+              }
+            }
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/site": {
+      "get": {
+        "tags": [
+          "site"
+        ],
+        "summary": "The site's name, logo, icons, texts and links, for every page. Changes\ntake effect on the next page view.",
+        "operationId": "site_info",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SiteInfo"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/sitemap": {
+      "get": {
+        "tags": [
+          "site"
+        ],
+        "summary": "What `sitemap.xml` lists: only pages search engines may index.",
+        "operationId": "sitemap",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Sitemap"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/tags/{slug}": {
+      "get": {
+        "tags": [
+          "tags"
+        ],
+        "summary": "One tag. Answers 404 for an unknown slug and for a tag without photos\nvisitors may see, so its page shows nothing private exists.",
+        "operationId": "get_tag",
+        "parameters": [
+          {
+            "name": "slug",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicTag"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/tags/{slug}/media": {
+      "get": {
+        "tags": [
+          "tags"
+        ],
+        "summary": "A tag's photos and videos from public albums, newest first.",
+        "operationId": "list_tag_media",
+        "parameters": [
+          {
+            "name": "slug",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "description": "Entries to skip.",
+            "required": false,
+            "schema": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "format": "int32",
+              "minimum": 0
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "description": "Entries to return, at most 200. Without it, all.",
+            "required": false,
+            "schema": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "format": "int32",
+              "minimum": 0
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "headers": {
+              "x-total-count": {
+                "schema": {
+                  "type": "integer",
+                  "format": "int64"
+                },
+                "description": "All photos with the tag visitors see"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ListedPhoto"
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/uploads/defaults": {
+      "get": {
+        "tags": [
+          "uploads"
+        ],
+        "summary": "The uploader's defaults, for those who may upload.",
+        "operationId": "upload_defaults",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UploadDefaults"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/uploads/{id}": {
+      "get": {
+        "tags": [
+          "uploads"
+        ],
         "summary": "What happened to an upload, by its tus upload ID (the last part of the\nupload URL). Kept for 24 hours; only the uploader may ask.",
         "operationId": "upload_result",
         "parameters": [
@@ -4835,6 +5049,13 @@
             "type": [
               "string",
               "null"
+          "search_engines": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "The album's own choice for search engines; null: the site's\ndefault. Only for those who may change the album."
+          },
             ],
             "description": "A new URL slug. The old URL keeps working and redirects here."
           },
@@ -4913,7 +5134,7 @@
               },
               "noindex": {
                 "type": "boolean",
-                "description": "Pages of albums that aren't public must not be indexed."
+                "description": "The page must not be indexed: always, unless the album is public,\nhas no password, and allows search engines (its own choice or the\nsite's default) with at least one engine allowed."
               }
             }
           }
@@ -4925,6 +5146,13 @@
         "required": [
           "id",
           "kind",
+          "search_engines": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "Whether search engines may index the album, or null for the site's\ndefault. Only public albums without a password are ever indexed."
+          },
           "title",
           "processed",
           "hdr"
@@ -7279,16 +7507,14 @@
           "legal_notice_url",
           "privacy_url",
           "theme",
-          "layout"
+          "layout",
+          "indexable",
+          "block_ai_crawlers"
         ],
         "properties": {
-          "copyright_notice": {
-          "tags": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/Tag"
-            },
-            "description": "Its tags: editors' first, then camera and lens where the album's\nmetadata policy shows them."
+          "block_ai_crawlers": {
+            "type": "boolean",
+            "description": "robots.txt asks AI crawlers to stay away."
           },
             "type": "string",
             "description": "The footer's copyright line, and the fallback for photos without one."
@@ -7624,6 +7850,10 @@
       },
       "TrashItem": {
         "type": "object",
+          "indexable": {
+            "type": "boolean",
+            "description": "Search engines may index the overview (the site's default allows\nthem, and at least one engine is allowed)."
+          },
         "description": "One entry of a batch on the trash.",
         "required": [
           "kind",
@@ -7747,6 +7977,73 @@
               "item": {
                 "type": "string"
               },
+      "Sitemap": {
+        "type": "object",
+        "required": [
+          "overview",
+          "albums"
+        ],
+        "properties": {
+          "albums": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SitemapAlbum"
+            },
+            "description": "Albums search engines may index: public, without a password,\nallowed by their own choice or the site's default."
+          },
+          "overview": {
+            "type": "boolean",
+            "description": "The overview is listed."
+          }
+        }
+      },
+      "SitemapAlbum": {
+        "type": "object",
+        "description": "A page in the sitemap.",
+        "required": [
+          "slug",
+          "updated_at"
+        ],
+        "properties": {
+          "slug": {
+            "type": "string"
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "Solution": {
+        "type": "object",
+        "description": "A solved challenge, as the browser sends it back.",
+        "required": [
+          "algorithm",
+          "challenge",
+          "number",
+          "salt",
+          "signature"
+        ],
+        "properties": {
+          "algorithm": {
+            "type": "string"
+          },
+          "challenge": {
+            "type": "string"
+          },
+          "number": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "salt": {
+            "type": "string"
+          },
+          "signature": {
+            "type": "string"
+          }
+        }
+      },
               "link": {
                 "type": "string"
               },

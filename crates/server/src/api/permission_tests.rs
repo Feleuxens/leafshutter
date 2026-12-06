@@ -41,6 +41,16 @@ const PUBLIC_ROUTES: &[(&str, &str)] = &[
     ("GET", "/api/v1/users/{username}"),
     // "Forgot password": the same answer for everyone; tested in email/tests.rs.
     ("GET", "/api/v1/auth/forgot-password"),
+    // Public albums and the metadata policy decide; tested in tags/tests.rs.
+    ("GET", "/api/v1/tags/{slug}"),
+    ("GET", "/api/v1/tags/{slug}/media"),
+    // Indexable albums only; tested in crawlers/tests.rs.
+    ("GET", "/api/v1/sitemap"),
+    // The bot check, for visitors before anything else; tested in check/tests.rs.
+    ("GET", "/api/v1/check"),
+    ("POST", "/api/v1/check"),
+    // The search scope decides who finds what; tested in search/tests.rs.
+    ("GET", "/api/v1/search"),
     ("POST", "/api/v1/auth/forgot-password"),
 ];
 

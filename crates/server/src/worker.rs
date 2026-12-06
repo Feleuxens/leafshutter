@@ -94,7 +94,8 @@ pub async fn run(args: &config::Worker) -> anyhow::Result<()> {
 }
 
 /// Regular housekeeping while the worker runs: removes uploads that never
-/// finished, and purges the trash after its retention period.
+/// finished, purges the trash after its retention period, and updates the
+/// search engines' crawler addresses once a day while any album allows them.
 async fn maintenance(
     db: sqlx::PgPool,
     upload_dir: std::path::PathBuf,
@@ -127,6 +128,9 @@ async fn maintenance(
             Ok(0) => {}
             Ok(purged) => tracing::info!(purged, "purged expired items from the trash"),
             Err(error) => tracing::warn!("cannot purge the trash: {error:#}"),
+        }
+        if let Err(error) = crate::crawlers::refresh_if_due(&db, &media.settings).await {
+            tracing::warn!("cannot update the crawler addresses: {error:#}");
         }
     }
 }

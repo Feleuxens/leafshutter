@@ -79,6 +79,7 @@ const empty = !banner && tiles.length === 0 && !category;
 
 <BaseLayout
   title={info.name}
+  indexable={info.indexable}
   canonical={!endless && page > 1 ? `${base}${base.includes('?') ? '&' : '?'}page=${page}` : base}
   share={{
     title: info.name,

@@ -18,6 +18,13 @@ const initial: PrivacyValues = {
   'privacy.metadata_shown': (value('privacy.metadata_shown') as Field[] | undefined) ?? [],
   'privacy.remove_metadata_on_upload':
     (value('privacy.remove_metadata_on_upload') as Removal[] | undefined) ?? [],
+  'search_engines.default': (value('search_engines.default') as boolean | undefined) ?? false,
+  'search_engines.google': (value('search_engines.google') as boolean | undefined) ?? true,
+  'search_engines.bing': (value('search_engines.bing') as boolean | undefined) ?? true,
+  'search_engines.block_ai': (value('search_engines.block_ai') as boolean | undefined) ?? true,
+  'bot_check.enabled': (value('bot_check.enabled') as boolean | undefined) ?? true,
+  'bot_check.hours': (value('bot_check.hours') as number | undefined) ?? 6,
+  rate_limits: value('rate_limits') as RateLimits,
 };
 ---
 

@@ -71,6 +71,12 @@ pub struct AppState {
     pub owner_known: Arc<AtomicBool>,
     /// Recently looked-up HLS sets and access decisions.
     pub hls: Arc<crate::media::hls::Cache>,
+    /// Request counters per client address.
+    pub limits: Arc<crate::limits::RequestLimits>,
+    /// Bot-check challenges already used.
+    pub checks: Arc<crate::check::Checks>,
+    /// Search engine crawler addresses.
+    pub crawlers: Arc<crate::crawlers::Crawlers>,
 }
 
 impl AppState {
@@ -91,6 +97,9 @@ impl AppState {
             public_url: public_url.map(Arc::from),
             owner_known: Arc::new(AtomicBool::new(false)),
             hls: Arc::default(),
+            limits: Arc::default(),
+            checks: Arc::default(),
+            crawlers: Arc::default(),
         }
     }
 
@@ -243,6 +252,7 @@ fn api_router() -> OpenApiRouter<AppState> {
         .routes(routes!(photos::get_photo))
         .routes(routes!(site::site_info))
         .routes(routes!(site::branding_status))
+        .routes(routes!(site::sitemap))
         .routes(routes!(site::upload_branding, site::remove_branding))
         .routes(routes!(site::upload_font))
         .routes(routes!(site::delete_font))

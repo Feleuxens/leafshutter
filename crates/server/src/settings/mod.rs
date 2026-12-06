@@ -418,6 +418,69 @@ pub const SITE_LANGUAGE: Setting<String> = Setting {
     check: |language| {
         if matches!(language.as_str(), "en" | "de") {
             Ok(())
+/// Camera and lens tags, made from the metadata (#99). Off: visitors see
+/// none, wherever the album's metadata policy would allow them.
+pub const AUTOMATIC_TAGS: Setting<bool> = Setting {
+    key: "tags.automatic",
+    description: "Show camera and lens tags made from the metadata (true or false)",
+    default: || true,
+    check: |_| Ok(()),
+};
+
+/// The bot check in front of album pages, photo pages and media (#93).
+pub const BOT_CHECK: Setting<bool> = Setting {
+    key: "bot_check.enabled",
+    description: "Ask browsers for a short proof of work before album pages and larger media (true or false)",
+    default: || true,
+    check: |_| Ok(()),
+};
+
+/// How long a solved check lasts.
+pub const BOT_CHECK_HOURS: Setting<u32> = Setting {
+    key: "bot_check.hours",
+    description: "Hours a solved bot check lasts in a browser",
+    default: || 6,
+    check: |&v| whole_number_between(1, 720, v),
+};
+
+/// Whether search engines may index albums that don't choose (#95).
+pub const SEARCH_ENGINES_DEFAULT: Setting<bool> = Setting {
+    key: "search_engines.default",
+    description: "Let search engines index public albums that don't choose for themselves, and the overview (true or false)",
+    default: || false,
+    check: |_| Ok(()),
+};
+
+pub const SEARCH_ENGINE_GOOGLE: Setting<bool> = Setting {
+    key: "search_engines.google",
+    description: "Let Google's crawler index the albums that allow search engines (true or false)",
+    default: || true,
+    check: |_| Ok(()),
+};
+
+pub const SEARCH_ENGINE_BING: Setting<bool> = Setting {
+    key: "search_engines.bing",
+    description: "Let Bing's crawler index the albums that allow search engines (true or false)",
+    default: || true,
+    check: |_| Ok(()),
+};
+
+/// Whether robots.txt keeps AI crawlers out.
+pub const BLOCK_AI_CRAWLERS: Setting<bool> = Setting {
+    key: "search_engines.block_ai",
+    description: "Ask AI crawlers, such as Google-Extended and GPTBot, to stay away in robots.txt (true or false)",
+    default: || true,
+    check: |_| Ok(()),
+};
+
+/// Request limits per client address (#94).
+pub const RATE_LIMITS: Setting<crate::limits::RateLimits> = Setting {
+    key: "rate_limits",
+    description: "Requests per client address: sign_in_per_15_minutes, search_per_minute, api_per_minute, downloads_per_hour, check_per_minute",
+    default: crate::limits::RateLimits::default,
+    check: crate::limits::RateLimits::check,
+};
+
         } else {
             Err("use en or de".into())
         }
@@ -776,6 +839,14 @@ pub static ALL: &[&dyn Definition] = &[
     &DERIVATIVE_SIZES,
     &DERIVATIVE_FORMATS,
     &QUALITY_AVIF,
+    &AUTOMATIC_TAGS,
+    &RATE_LIMITS,
+    &BOT_CHECK,
+    &BOT_CHECK_HOURS,
+    &SEARCH_ENGINES_DEFAULT,
+    &SEARCH_ENGINE_GOOGLE,
+    &SEARCH_ENGINE_BING,
+    &BLOCK_AI_CRAWLERS,
     &QUALITY_WEBP,
     &QUALITY_JPEG,
     &PREVIEW_SIZE,

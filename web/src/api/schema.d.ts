@@ -1360,15 +1360,15 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/uploads/defaults": {
+    "/api/v1/sitemap": {
         parameters: {
             query?: never;
             header?: never;
             path?: never;
             cookie?: never;
         };
-        /** The uploader's defaults, for those who may upload. */
-        get: operations["upload_defaults"];
+        /** What `sitemap.xml` lists: only pages search engines may index. */
+        get: operations["sitemap"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1533,7 +1533,11 @@ export interface components {
              *     unlisted. Only for those who may change the album.
              */
             link_secret?: string | null;
-            /** @description Pages of albums that aren't public must not be indexed. */
+            /**
+             * @description The page must not be indexed: always, unless the album is public,
+             *     has no password, and allows search engines (its own choice or the
+             *     site's default) with at least one engine allowed.
+             */
             noindex: boolean;
         };
         AlbumItem: {
@@ -1557,6 +1561,11 @@ export interface components {
              */
             duration_ms?: number | null;
             /** @description The uploaded file's name. Only for those who may change the album. */
+            /**
+             * @description The album's own choice for search engines; null: the site's
+             *     default. Only for those who may change the album.
+             */
+            search_engines?: boolean | null;
             filename?: string | null;
             /** @description The photo has HDR data (a gain map, PQ or HLG). */
             hdr: boolean;
@@ -1588,6 +1597,11 @@ export interface components {
              */
             inherited: components["schemas"]["MetadataFieldName"][];
             /** @description The album's own choice; null: the same as `inherited`. */
+            /**
+             * @description Whether search engines may index the album, or null for the site's
+             *     default. Only public albums without a password are ever indexed.
+             */
+            search_engines?: boolean | null;
             own?: components["schemas"]["MetadataFieldName"][] | null;
         };
         BrandingAsset: {
@@ -2600,6 +2614,8 @@ export interface components {
             /** @description The item's page: `/a/{slug}/{item}`. */
             link: string;
             /** @enum {string} */
+            /** @description robots.txt asks AI crawlers to stay away. */
+            block_ai_crawlers: boolean;
             status: "accepted";
         } | {
             /** @description `duplicate_file` or `duplicate_external_id`. */
@@ -2610,6 +2626,11 @@ export interface components {
             params?: {
                 [key: string]: string;
             };
+            /**
+             * @description Search engines may index the overview (the site's default allows
+             *     them, and at least one engine is allowed).
+             */
+            indexable: boolean;
             /** @enum {string} */
             status: "duplicate";
         } | {
@@ -2649,6 +2670,30 @@ export interface components {
             /** @description `owner`, `admin`, `editor` or `viewer`. */
             role: string;
             username: string;
+        Sitemap: {
+            /**
+             * @description Albums search engines may index: public, without a password,
+             *     allowed by their own choice or the site's default.
+             */
+            albums: components["schemas"]["SitemapAlbum"][];
+            /** @description The overview is listed. */
+            overview: boolean;
+        };
+        /** @description A page in the sitemap. */
+        SitemapAlbum: {
+            slug: string;
+            /** Format: date-time */
+            updated_at: string;
+        };
+        /** @description A solved challenge, as the browser sends it back. */
+        Solution: {
+            algorithm: string;
+            challenge: string;
+            /** Format: int64 */
+            number: number;
+            salt: string;
+            signature: string;
+        };
         };
         /** @description The signed-in user. */
         UserInfo: {
@@ -5986,7 +6031,7 @@ export interface operations {
             };
         };
     };
-    upload_defaults: {
+    sitemap: {
         parameters: {
             query?: never;
             header?: never;
@@ -6000,7 +6045,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["UploadDefaults"];
+                    "application/json": components["schemas"]["Sitemap"];
                 };
             };
             403: {

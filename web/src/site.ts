@@ -33,6 +33,10 @@ export interface Site {
   layout: SiteInfo['layout'];
   /** Forced colour mode, or undefined to follow the visitor's system. */
   colorMode?: 'light' | 'dark';
+  /** Search engines may index the overview. */
+  indexable: boolean;
+  /** robots.txt asks AI crawlers to stay away. */
+  blockAiCrawlers: boolean;
 }
 
 /** What a fresh instance shows, and what pages use if the API is down. */
@@ -66,6 +70,8 @@ export const DEFAULT_SITE: SiteInfo = {
     profile_menu: true,
     color_mode: 'system',
   },
+  indexable: false,
+  block_ai_crawlers: true,
 };
 
 /** The airy grid gap; tight is tokens.css's default. */
@@ -147,6 +153,8 @@ export function siteFor(info: SiteInfo, lang: Language): Site {
       info.layout.color_mode === 'light' || info.layout.color_mode === 'dark'
         ? info.layout.color_mode
         : undefined,
+    indexable: info.indexable,
+    blockAiCrawlers: info.block_ai_crawlers,
   };
 }
 

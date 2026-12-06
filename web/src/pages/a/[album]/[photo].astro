@@ -38,7 +38,8 @@ if (check) {
 const album = albumReply.data;
 const photo = photoReply.data;
 if (!album || !photo) return Astro.rewrite('/404');
-if (album.noindex) Astro.response.headers.set('x-robots-tag', 'noindex');
+// Photo pages are never indexed, whatever the album allows (#95).
+Astro.response.headers.set('x-robots-tag', 'noindex');
 const base = albumUrl(resolved.slug, param.secret);
 const links = {
   close: `${base}#${photo.id}`,

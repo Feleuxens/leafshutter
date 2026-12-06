@@ -84,6 +84,7 @@ const meta = albumMeta(album, lang);
 <BaseLayout
   title={`${album.title} · ${info.name}`}
   canonical={!endless && page > 1 ? `${here}?page=${page}` : here}
+  indexable={!album.noindex}
   share={share}
 >
   <SiteHeader site={info} />

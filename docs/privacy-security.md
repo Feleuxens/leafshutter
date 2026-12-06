@@ -188,7 +188,8 @@ metadata, and stay.
   every visitor sees in the grid. Crawlers never get a different version of a
   file than visitors (no cloaking).
 - Everything not allowed carries `noindex`. Individual photo pages and media are
-  always `noindex`.
+  always `noindex`. The overview may be indexed when the site's default allows
+  search engines.
 - `robots.txt` excludes known AI crawlers by default, including `Google-Extended`.
 
 ## Bot protection
@@ -214,6 +215,8 @@ client IP is taken from forwarded headers only when the request comes from a
 configured trusted proxy.
 
 ## Counters
+  `sitemap.xml` lists the overview (when allowed) and the albums that may be
+  indexed, nothing else.
 
 - Views, downloads and share-button uses are counted on the server.
 - No cookies, no stored IP addresses, no identifiers. Repeated views within a

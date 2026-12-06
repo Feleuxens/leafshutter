@@ -337,7 +337,8 @@ async fn every_combination_of_levels_along_a_path(db: PgPool) {
                 }
                 let reply = anna.get(&path(&bottom)).await;
                 assert_eq!(reply.body["effective_visibility"], effective, "{case}");
-                assert_eq!(reply.body["noindex"], effective != "public", "{case}");
+                // Search engines are off by default: nothing is indexed.
+                assert_eq!(reply.body["noindex"], true, "{case}");
 
                 // Child listings: Bottom inside Middle, as the owner and as a
                 // visitor who can open Middle.

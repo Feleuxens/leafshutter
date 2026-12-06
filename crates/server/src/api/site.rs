@@ -48,6 +48,11 @@ pub struct SiteInfo {
     pub theme: SiteTheme,
     /// Banner, tiles, grid, pagination and colour mode.
     pub layout: settings::Layout,
+    /// Search engines may index the overview (the site's default allows
+    /// them, and at least one engine is allowed).
+    pub indexable: bool,
+    /// robots.txt asks AI crawlers to stay away.
+    pub block_ai_crawlers: bool,
 }
 
 /// The site's name, logo, icons, texts and links, for every page. Changes
@@ -79,6 +84,62 @@ pub async fn site_info(State(state): State<AppState>) -> Result<Json<SiteInfo>, 
         privacy_url: s.get(&settings::PRIVACY_URL),
         theme: theme(&state, &s).await?,
         layout: s.get(&settings::SITE_LAYOUT),
+        indexable: s.get(&settings::SEARCH_ENGINES_DEFAULT)
+            && (s.get(&settings::SEARCH_ENGINE_GOOGLE) || s.get(&settings::SEARCH_ENGINE_BING)),
+        block_ai_crawlers: s.get(&settings::BLOCK_AI_CRAWLERS),
+    }))
+}
+
+/// A page in the sitemap.
+#[derive(Debug, Serialize, ToSchema)]
+pub struct SitemapAlbum {
+    pub slug: String,
+    #[serde(with = "time::serde::rfc3339")]
+    pub updated_at: time::OffsetDateTime,
+}
+
+#[derive(Debug, Serialize, ToSchema)]
+pub struct Sitemap {
+    /// The overview is listed.
+    pub overview: bool,
+    /// Albums search engines may index: public, without a password,
+    /// allowed by their own choice or the site's default.
+    pub albums: Vec<SitemapAlbum>,
+}
+
+/// What `sitemap.xml` lists: only pages search engines may index.
+#[utoipa::path(
+    get,
+    path = "/api/v1/sitemap",
+    tag = "site",
+    responses((status = OK, body = Sitemap))
+)]
+pub async fn sitemap(State(state): State<AppState>) -> Result<Json<Sitemap>, ApiError> {
+    let site_default = state
+        .settings
+        .get(&settings::SEARCH_ENGINES_DEFAULT)
+        .await?;
+    if crate::crawlers::enabled(&state.settings).await?.is_empty() {
+        return Ok(Json(Sitemap {
+            overview: false,
+            albums: vec![],
+        }));
+    }
+    // The rule of crate::crawlers::indexable, as a query.
+    let albums = sqlx::query_as!(
+        SitemapAlbum,
+        "SELECT slug, updated_at FROM albums
+         WHERE effective_visibility = 'public' AND NOT effective_locked AND NOT effective_trashed
+           AND coalesce(search_engines, $1)
+         ORDER BY updated_at DESC
+         LIMIT 50000",
+        site_default
+    )
+    .fetch_all(&state.db)
+    .await?;
+    Ok(Json(Sitemap {
+        overview: site_default,
+        albums,
     }))
 }
 

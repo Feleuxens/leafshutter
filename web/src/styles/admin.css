@@ -310,11 +310,11 @@
   }
 }
 
-/* The sign-in page: a single narrow column. */
+/* The sign-in page: a single narrow column. It fills the screen above the
+   site footer (main grows in the body's column). */
 .ls-signin {
   display: grid;
   place-items: center;
-  min-height: 100dvh;
   padding: var(--space-5) var(--page-padding);
 }
 

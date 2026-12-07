@@ -4,6 +4,7 @@
 import { AccountLinkForm } from '../../components/admin/AccountLinkForm';
 import { t, type MessageKey } from '../../i18n';
 import BaseLayout from '../../layouts/BaseLayout.astro';
+import SiteFooter from '../../components/ui/SiteFooter.astro';
 import { visitorApi } from '../../lib/visitor';
 import '../../styles/admin.css';
 
@@ -37,4 +38,6 @@ const intro = t(lang, 'account.resetIntro', { username: link.username ?? '' });
       )}
     </div>
   </main>
+  {/* The legal notice and privacy policy, also where accounts are made. */}
+  <SiteFooter site={Astro.locals.site} customCode={false} />
 </BaseLayout>

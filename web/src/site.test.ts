@@ -8,6 +8,7 @@ describe('site view', () => {
     expect(s.name).toBe('Leafshutter');
     expect(s.navLinks).toEqual([]);
     expect(s.footerLinks).toEqual([]);
+    expect(s.legalLinks).toEqual([]);
     expect(s.copyright).toBe(`© ${new Date().getFullYear()} Leafshutter`);
     expect(s.intro).toEqual({ label: '', heading: '', text: '' });
   });
@@ -40,5 +41,20 @@ describe('site view', () => {
       { label: 'Privacy policy', href: 'https://example.org/privacy', external: true },
     ]);
     expect(s.privacyUrl).toBe('https://example.org/privacy');
+    expect(s.legalLinks).toEqual(s.footerLinks);
+  });
+
+  it('puts the legal links after the operator’s own footer links', () => {
+    const s = siteFor(
+      {
+        ...DEFAULT_SITE,
+        footer_links: [{ url: '/a/about', labels: { en: 'About' } }],
+        legal_notice_url: '/imprint',
+        privacy_url: '/privacy',
+      },
+      'en',
+    );
+    expect(s.legalLinks.map((l) => l.label)).toEqual(['Legal notice', 'Privacy policy']);
+    expect(s.footerLinks.map((l) => l.label)).toEqual(['About', 'Legal notice', 'Privacy policy']);
   });
 });

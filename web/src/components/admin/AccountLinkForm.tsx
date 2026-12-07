@@ -9,9 +9,11 @@ interface Props {
   lang: Language;
   kind: 'invite' | 'reset';
   token: string;
+  /** The operator's privacy policy, when one is set; linked on invites. */
+  privacyUrl?: string;
 }
 
-export function AccountLinkForm({ lang, kind, token }: Props) {
+export function AccountLinkForm({ lang, kind, token, privacyUrl }: Props) {
   const [error, setError] = useState<string>();
   const [busy, setBusy] = useState(false);
   const [done, setDone] = useState(false);
@@ -110,6 +112,18 @@ export function AccountLinkForm({ lang, kind, token }: Props) {
         <span className="ls-field-label">{t(lang, 'account.confirm')}</span>
         <input name="confirm" type="password" autoComplete="new-password" required />
       </label>
+      {kind === 'invite' && (
+        // Where the account data is collected, say what it is used for (Art. 13 GDPR).
+        <p className="ls-field-hint">
+          {t(lang, 'account.privacy')}
+          {privacyUrl && (
+            <>
+              {' '}
+              <a href={privacyUrl}>{t(lang, 'account.privacyLink')}</a>
+            </>
+          )}
+        </p>
+      )}
       <p className="ls-form-error" role="alert">
         {error}
       </p>

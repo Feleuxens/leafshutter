@@ -128,6 +128,7 @@ has `aria-current="page"`, the selected filter chip `aria-current="true"` or
 | `.ls-search`, `.ls-search-form`, `.ls-search-input`, `.ls-search-section`, `.ls-section-title` | The search page (`/search`): the field, and the albums and photos found |
 | `.ls-header-end` | The right end of the header: links, search and the profile circle |
 | `.ls-profile`, `.ls-profile-button`, `.ls-profile-menu` | The profile circle and its menu |
+| `.ls-profile-legal` | The legal notice and privacy policy in a visitor's profile menu |
 | `.ls-picture` | A photo's frame; `--ls-ratio` holds the photo's own shape, which a frame can replace with its own `aspect-ratio` |
 | `.ls-photo-grid`, `.ls-photo-tile` | The album's photos in justified rows; `--row` sets the row height |
 | `.ls-photo-masonry`, `.ls-photo-grid[data-layout='masonry']` | The album's photos in masonry columns (layout option **Photos in albums**); `--cols` is the column count |

@@ -139,8 +139,10 @@ in both modes.
 ## Header and log-in
 
 - A profile circle at the top right of every public page. Logged out: a
-  placeholder icon whose menu offers **Log in** (`/login`); operators can hide
-  it for visitors. Logged in: the profile picture (or initials) and a menu with
+  placeholder icon whose menu offers **Log in** (`/login`) and, below it in
+  quieter text, the legal notice and privacy policy when they are set, so
+  they stay in reach where endless scrolling keeps moving the footer;
+  operators can hide it for visitors. Logged in: the profile picture (or initials) and a menu with
   the name, **Upload**, **My albums**, **Settings** and **Log out**.
 - On an album the user may change, a gear button left of the share button
   opens the album in the settings.
@@ -150,6 +152,9 @@ in both modes.
 
 - The copyright line and the operator's links (imprint, privacy and their own
   links) in one centred row, wrapping only when they don't fit.
+- The log-in, password and invitation pages show the footer too, so the legal
+  links are there wherever an account is made or used. The invitation form
+  says what the account data is used for and links the privacy policy.
 
 ## Settings area
 

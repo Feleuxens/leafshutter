@@ -3,6 +3,7 @@ import { safeNext } from '../admin/nav';
 import { SignInForm } from '../components/admin/SignInForm';
 import { t } from '../i18n';
 import BaseLayout from '../layouts/BaseLayout.astro';
+import SiteFooter from '../components/ui/SiteFooter.astro';
 import { visitorApi } from '../lib/visitor';
 import '../styles/admin.css';
 
@@ -28,4 +29,6 @@ const { data: reset } = await visitorApi(Astro).GET('/api/v1/auth/forgot-passwor
       <p class="ls-signin-note">{t(lang, 'signin.invited')}</p>
     </div>
   </main>
+  {/* The legal notice and privacy policy, also where accounts are made. */}
+  <SiteFooter site={Astro.locals.site} customCode={false} />
 </BaseLayout>

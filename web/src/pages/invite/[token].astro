@@ -4,6 +4,7 @@
 import { AccountLinkForm } from '../../components/admin/AccountLinkForm';
 import { t, type MessageKey } from '../../i18n';
 import BaseLayout from '../../layouts/BaseLayout.astro';
+import SiteFooter from '../../components/ui/SiteFooter.astro';
 import { visitorApi } from '../../lib/visitor';
 import '../../styles/admin.css';
 
@@ -32,11 +33,19 @@ const intro = t(lang, 'account.inviteIntro', {
       {link.state === 'open' ? (
         <>
           <p class="ls-signin-note">{intro}</p>
-          <AccountLinkForm client:load lang={lang} kind="invite" token={token} />
+          <AccountLinkForm
+            client:load
+            lang={lang}
+            kind="invite"
+            token={token}
+            privacyUrl={Astro.locals.site.privacyUrl}
+          />
         </>
       ) : (
         <p class="ls-signin-note">{t(lang, `account.state.${link.state}` as MessageKey)}</p>
       )}
     </div>
   </main>
+  {/* The legal notice and privacy policy, also where accounts are made. */}
+  <SiteFooter site={Astro.locals.site} customCode={false} />
 </BaseLayout>

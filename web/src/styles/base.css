@@ -242,6 +242,16 @@ textarea {
   background: var(--surface-2);
 }
 
+/* The legal links under "Log in": quieter, set apart by a gap, not a line. */
+.ls-profile-legal a {
+  color: var(--text-muted);
+  font-size: var(--text-sm);
+}
+
+.ls-profile-legal--first {
+  margin-block-start: var(--space-2);
+}
+
 .ls-profile-who {
   display: grid;
   padding: var(--space-2) var(--space-3) var(--space-3);

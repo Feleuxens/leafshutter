@@ -23,6 +23,9 @@ export interface Site {
   icons: Record<string, string>;
   navLinks: SiteLink[];
   footerLinks: SiteLink[];
+  /** The legal notice and privacy policy, when set; also at the end of
+   * `footerLinks`. */
+  legalLinks: SiteLink[];
   copyright: string;
   intro: { label: string; heading: string; text: string };
   privacyUrl?: string;
@@ -132,17 +135,17 @@ function links(list: ApiLink[], lang: Language, fallback: string): SiteLink[] {
 
 export function siteFor(info: SiteInfo, lang: Language): Site {
   const fallback = isLanguage(info.language) ? info.language : 'en';
-  const footer = links(info.footer_links, lang, fallback);
   // Legal links appear on every page when set; never otherwise.
+  const legal: SiteLink[] = [];
   if (info.legal_notice_url.trim()) {
-    footer.push({
+    legal.push({
       label: t(lang, 'footer.legal'),
       href: info.legal_notice_url.trim(),
       external: isExternal(info.legal_notice_url),
     });
   }
   if (info.privacy_url.trim()) {
-    footer.push({
+    legal.push({
       label: t(lang, 'footer.privacy'),
       href: info.privacy_url.trim(),
       external: isExternal(info.privacy_url),
@@ -166,7 +169,8 @@ export function siteFor(info: SiteInfo, lang: Language): Site {
       Object.entries(info.icons).filter((e): e is [string, string] => typeof e[1] === 'string'),
     ),
     navLinks: links(info.header_links, lang, fallback),
-    footerLinks: footer,
+    footerLinks: [...links(info.footer_links, lang, fallback), ...legal],
+    legalLinks: legal,
     copyright: info.copyright_notice.trim() || `© ${new Date().getFullYear()} ${info.name}`,
     intro,
     privacyUrl: info.privacy_url.trim() || undefined,

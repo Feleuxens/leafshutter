@@ -1,5 +1,6 @@
 // The profile circle at the top right of every public page. Logged out: a
-// placeholder icon whose menu offers "Log in". Logged in: the profile picture
+// placeholder icon whose menu offers "Log in", then the legal notice and
+// privacy policy when they are set. Logged in: the profile picture
 // (or initials), and a menu with the user's name, Upload, My albums, Settings
 // and Log out (albums the user may change have their own edit button). A menu button
 // with the usual keys: Enter or Space opens it, arrows move, Escape closes.
@@ -8,6 +9,7 @@ import { useEffect, useId, useRef, useState, type KeyboardEvent } from 'react';
 import { atLeast, roleOf } from '../../admin/nav';
 import { browserApi, csrfHeader, setCsrf } from '../../api/browser';
 import { t, type Language, type PublicKey as MessageKey } from '../../i18n/public';
+import type { SiteLink } from '../../site';
 import { LineIcon } from '../ui/LineIcon';
 
 export interface MenuUser {
@@ -21,6 +23,8 @@ interface Props {
   user: MenuUser | null;
   /** This page, to come back to after logging in or out. */
   here: string;
+  /** The legal notice and privacy policy, shown to visitors who aren't logged in. */
+  legal?: SiteLink[];
 }
 
 function initials(name: string): string {
@@ -30,7 +34,7 @@ function initials(name: string): string {
   return letters.toUpperCase();
 }
 
-export function ProfileMenu({ lang, user, here }: Props) {
+export function ProfileMenu({ lang, user, here, legal = [] }: Props) {
   const tr = (k: MessageKey, values?: Record<string, string>) => t(lang, k, values);
   const [open, setOpen] = useState(false);
   const button = useRef<HTMLButtonElement>(null);
@@ -124,6 +128,24 @@ export function ProfileMenu({ lang, user, here }: Props) {
               </a>
             </li>
           )}
+          {!user &&
+            legal.map((link, index) => (
+              <li
+                key={link.href}
+                role="presentation"
+                className={
+                  index === 0 ? 'ls-profile-legal ls-profile-legal--first' : 'ls-profile-legal'
+                }
+              >
+                <a
+                  role="menuitem"
+                  href={link.href}
+                  {...(link.external ? { target: '_blank', rel: 'noopener' } : {})}
+                >
+                  {link.label}
+                </a>
+              </li>
+            ))}
           {editor && (
             <>
               <li role="presentation">

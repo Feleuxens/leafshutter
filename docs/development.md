@@ -8,6 +8,9 @@ database. You also know which checks to run before you commit.
 
 - **Rust** through [rustup](https://rustup.rs). The repository's
   `rust-toolchain.toml` selects the right toolchain the first time you build.
+- **OpenSSL** headers, for passkeys (webauthn-rs links OpenSSL). On macOS:
+  `brew install openssl@3 pkg-config`. On Debian or Ubuntu:
+  `sudo apt install libssl-dev pkg-config`.
 - **Node.js** in the version from `web/.nvmrc`. With a version manager such as
   fnm or nvm, run `fnm use` or `nvm use` in `web/`.
 - **Docker** with Compose, for the development database. Docker Desktop,

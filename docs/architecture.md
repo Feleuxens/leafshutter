@@ -144,8 +144,12 @@ soon. Non-public files are sent with `Cache-Control: private`.
 - Accounts are created by invitation only. There is no registration page.
 - Sessions are HTTP-only cookies issued by the server and stored in PostgreSQL.
   State-changing requests require a CSRF token.
-- Passwords are hashed with Argon2id. Passkeys and TOTP are supported as second
-  factors.
+- Passwords are hashed with Argon2id. Passkeys (webauthn-rs) and TOTP are
+  second factors (`crate::second_factor`). After a right password, an
+  account with one gets a pending sign-in (`pending_sign_ins`) instead of a
+  session, and the session only after the second step; WebAuthn ceremony
+  state waits in `passkey_challenges`. Removing a second factor needs a
+  recent `sessions.reauthenticated_at`.
 - API tokens are for integrations: `Authorization: Bearer lsh_…`. Each token
   belongs to a user and has scopes; only its hash is stored. Every route
   names the scopes it accepts in its `#[utoipa::path(security(...))]`, and

@@ -66,6 +66,40 @@ Each album is **public**, **unlisted** or **private**:
   else, `/u/{username}` returns the same 404 as an unknown username, so the
   instance reveals no list of its accounts.
 
+## Two-step sign-in
+
+- Users add passkeys (WebAuthn) and an authenticator app (TOTP) under
+  **Settings → Profile**, card **Two-step sign-in**. Accounts with one
+  sign in with the password first, then with a passkey, a code from the app
+  or a recovery code (`crates/server/src/second_factor.rs`,
+  `leafshutter_core::second_factor`).
+- Between the two steps, the browser holds the cookie `__Host-ls_pending`
+  (HttpOnly, Secure, SameSite=Strict): a random 256-bit token whose SHA-256
+  is stored. It lasts five minutes and ends after five wrong codes; then
+  the sign-in starts again with the password. No session exists before the
+  second step.
+- Each TOTP code works once (the last used time step is stored), within
+  one step of the server's clock. The TOTP secret is encrypted with
+  `LEAFSHUTTER_SECRET_KEY`, like secret settings.
+- Adding the first second factor makes ten recovery codes, shown once.
+  They carry 80 random bits each and are stored as SHA-256; a used code is
+  deleted. Removing the last second factor deletes the codes.
+- Passkeys need user verification (the device's PIN, face or fingerprint)
+  and work only on the site's public address (`LEAFSHUTTER_PUBLIC_URL`);
+  without it, the site offers the authenticator app only.
+- Removing a second factor or making new recovery codes needs the password
+  or a passkey confirmed in the last ten minutes.
+- **Requiring a second factor:** **Settings → Users**, card **Two-step
+  sign-in**, makes it required for admin and owner accounts. An account
+  without one adds it at its next sign-in, before it gets a session;
+  sessions already open stay. The last required second factor can't be
+  removed. The user list shows each user's second factors.
+- **Last way back in:** `leafshutter reset-password <user>
+  --remove-second-factors` sets a new password and removes the account's
+  passkeys, authenticator app and recovery codes.
+- API tokens are unaffected: they act for their user without a second
+  step, so make them only where you need them.
+
 ## Album passwords
 
 - The album's owner or an admin sets a password in the album's settings
@@ -487,8 +521,9 @@ Views, downloads and share-button uses are counted on the server
 
 ## Secrets at rest
 
-Secrets entered in the settings (SMTP password, storage credentials) are
-encrypted with a key from the environment. A database dump does not reveal them.
+Secrets entered in the settings (SMTP password, storage credentials) and
+the secrets of authenticator apps are encrypted with a key from the
+environment. A database dump does not reveal them.
 Queued emails (address, text and one-time link) are encrypted the same way
 while they wait for the worker.
 

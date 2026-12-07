@@ -10,11 +10,13 @@ publish.workspace = true
 # Pass clocks and random generators in, so tests can control them.
 [dependencies]
 deunicode = "1.6.2"
+hmac = "0.13"
 jiff = { version = "1.1.0", default-features = false, features = ["std", "alloc", "tzdb-bundle-always"] }
 quick-xml = "0.42.0"
 rand_core = "0.10"
 serde = { version = "1.0.229", features = ["derive"] }
 serde_json = "1.0.154"
+sha1 = "0.11"
 uuid = { version = "1.29.3", default-features = false, features = ["std"] }
 
 [lints]

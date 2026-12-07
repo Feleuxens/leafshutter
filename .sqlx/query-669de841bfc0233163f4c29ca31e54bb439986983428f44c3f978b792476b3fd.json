@@ -1,0 +1,18 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO pending_sign_ins (token_hash, user_id, purpose, user_agent, expires_at)\n         VALUES ($1, $2, $3, $4, now() + make_interval(mins => $5))",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Bytea",
+        "Uuid",
+        "Text",
+        "Text",
+        "Int4"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "669de841bfc0233163f4c29ca31e54bb439986983428f44c3f978b792476b3fd"
+}

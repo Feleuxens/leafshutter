@@ -81,6 +81,13 @@ pub enum ApiError {
     PasswordRequired(Option<Box<CheckPreview>>),
     #[error("the password is wrong")]
     WrongPassword,
+    /// A wrong code, recovery code or passkey in the second step of signing
+    /// in, or while adding a second factor.
+    #[error("the code is wrong or was used before")]
+    WrongCode,
+    /// Removing a second factor needs the password or a passkey first.
+    #[error("confirm your password or a passkey first")]
+    ReauthenticationRequired,
     /// The bot check comes first (#93).
     #[error("solve the browser check first")]
     CheckRequired(Option<Box<CheckPreview>>),
@@ -123,6 +130,8 @@ impl ApiError {
             Self::NotFound => (StatusCode::NOT_FOUND, "not_found"),
             Self::PasswordRequired(_) => (StatusCode::UNAUTHORIZED, "password_required"),
             Self::WrongPassword => (StatusCode::FORBIDDEN, "wrong_password"),
+            Self::WrongCode => (StatusCode::UNAUTHORIZED, "wrong_code"),
+            Self::ReauthenticationRequired => (StatusCode::FORBIDDEN, "reauthentication_required"),
             Self::CheckRequired(_) => (StatusCode::FORBIDDEN, "check_required"),
             Self::TooManyRequests { .. } => (StatusCode::TOO_MANY_REQUESTS, "too_many_requests"),
             Self::Invalid(_) => (StatusCode::UNPROCESSABLE_ENTITY, "invalid"),

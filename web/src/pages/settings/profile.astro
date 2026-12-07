@@ -2,6 +2,7 @@
 // The signed-in user's profile. Every role.
 import { adminApi } from '../../admin/server';
 import { ProfileSettings } from '../../components/admin/ProfileSettings';
+import { SecondFactors } from '../../components/admin/SecondFactors';
 import { SessionList } from '../../components/admin/SessionList';
 import { TokenManager } from '../../components/admin/TokenManager';
 import { t } from '../../i18n';
@@ -9,12 +10,14 @@ import AdminLayout from '../../layouts/AdminLayout.astro';
 
 const lang = Astro.locals.lang;
 const api = adminApi(Astro);
-const [{ data: profile }, { data: sessions = [] }, { data: tokens = [] }] = await Promise.all([
-  api.GET('/api/v1/profile'),
-  api.GET('/api/v1/auth/sessions'),
-  api.GET('/api/v1/auth/tokens'),
-]);
-if (!profile) return Astro.redirect('/settings', 302);
+const [{ data: profile }, { data: sessions = [] }, { data: tokens = [] }, { data: factors }] =
+  await Promise.all([
+    api.GET('/api/v1/profile'),
+    api.GET('/api/v1/auth/sessions'),
+    api.GET('/api/v1/auth/tokens'),
+    api.GET('/api/v1/auth/second-factors'),
+  ]);
+if (!profile || !factors) return Astro.redirect('/settings', 302);
 ---
 
 <AdminLayout title={t(lang, 'admin.nav.profile')}>
@@ -26,6 +29,7 @@ if (!profile) return Astro.redirect('/settings', 302);
   </p>
   <div class="ls-settings">
     <ProfileSettings client:load lang={lang} initial={profile} />
+    <SecondFactors client:load lang={lang} initial={factors} />
     <SessionList client:load lang={lang} initial={sessions} />
     <TokenManager client:load lang={lang} initial={tokens} />
   </div>

@@ -2,6 +2,7 @@
 // Users and invites. Admins and the owner.
 import { roleOf } from '../../admin/nav';
 import { adminApi } from '../../admin/server';
+import { SecondFactorPolicy } from '../../components/admin/SecondFactorPolicy';
 import { UserManager } from '../../components/admin/UserManager';
 import { t } from '../../i18n';
 import AdminLayout from '../../layouts/AdminLayout.astro';
@@ -9,11 +10,14 @@ import AdminLayout from '../../layouts/AdminLayout.astro';
 const lang = Astro.locals.lang;
 const role = roleOf(Astro.locals.user!);
 const api = adminApi(Astro);
-const [{ data: users = [] }, { data: invites = [] }, { data: email }] = await Promise.all([
-  api.GET('/api/v1/admin/users'),
-  api.GET('/api/v1/admin/invites'),
-  api.GET('/api/v1/admin/email'),
-]);
+const [{ data: users = [] }, { data: invites = [] }, { data: email }, { data: settings = [] }] =
+  await Promise.all([
+    api.GET('/api/v1/admin/users'),
+    api.GET('/api/v1/admin/invites'),
+    api.GET('/api/v1/admin/email'),
+    api.GET('/api/v1/admin/settings'),
+  ]);
+const required = settings.find((s) => s.key === 'auth.require_second_factor')?.value === true;
 ---
 
 <AdminLayout title={t(lang, 'admin.nav.users')}>
@@ -29,4 +33,7 @@ const [{ data: users = [] }, { data: invites = [] }, { data: email }] = await Pr
     invites={invites}
     emailReady={email?.ready ?? false}
   />
+  <div class="ls-settings">
+    <SecondFactorPolicy client:load lang={lang} required={required} />
+  </div>
 </AdminLayout>

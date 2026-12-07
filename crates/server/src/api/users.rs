@@ -51,6 +51,13 @@ pub struct UserEntry {
     pub created_at: OffsetDateTime,
     /// The signed-in admin may change this user.
     pub manageable: bool,
+    /// The user has an authenticator app.
+    pub totp: bool,
+    /// How many passkeys the user has.
+    pub passkeys: i64,
+    /// A second factor is required for the user's role, and missing: they
+    /// add one at their next sign-in.
+    pub second_factor_missing: bool,
 }
 
 /// Every user, for admins.
@@ -65,15 +72,24 @@ pub async fn list_users(
     CurrentUser(user): CurrentUser,
 ) -> Result<Json<Vec<UserEntry>>, ApiError> {
     let actor = admin(&user).await?;
+    let required = state
+        .settings
+        .get(&crate::settings::REQUIRE_SECOND_FACTOR)
+        .await?;
     let rows = sqlx::query!(
-        "SELECT id, username, display_name, email, role, deactivated, last_seen_at, created_at
-         FROM users ORDER BY deactivated, lower(display_name), id"
+        r#"SELECT u.id, u.username, u.display_name, u.email, u.role, u.deactivated, u.last_seen_at,
+                  u.created_at,
+                  EXISTS (SELECT 1 FROM user_totp t
+                          WHERE t.user_id = u.id AND t.confirmed_at IS NOT NULL) AS "totp!",
+                  (SELECT count(*) FROM user_passkeys p WHERE p.user_id = u.id) AS "passkeys!"
+           FROM users u ORDER BY u.deactivated, lower(u.display_name), u.id"#
     )
     .fetch_all(&state.db)
     .await?;
     Ok(Json(
         rows.into_iter()
             .map(|r| {
+                let admin_role = r.role.parse::<Role>().is_ok_and(Role::is_admin);
                 let manageable = r.id != user.user_id
                     && r.role
                         .parse::<Role>()
@@ -88,6 +104,9 @@ pub async fn list_users(
                     last_seen_at: r.last_seen_at,
                     created_at: r.created_at,
                     manageable,
+                    second_factor_missing: required && admin_role && !r.totp && r.passkeys == 0,
+                    totp: r.totp,
+                    passkeys: r.passkeys,
                 }
             })
             .collect(),

@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "DELETE FROM pending_sign_ins WHERE expires_at < now() OR user_id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "079516403ec0ccd9a99da5f14772d1eef1c4a34944704f0e431b392a7f278f0a"
+}

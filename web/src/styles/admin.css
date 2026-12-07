@@ -2051,3 +2051,41 @@ button.ls-album-toggle:hover:not(:disabled) {
     grid-template-columns: 5rem minmax(0, 1fr);
   }
 }
+
+/* --- Two-step sign-in ------------------------------------------------------------- */
+
+.ls-totp-setup {
+  justify-items: start;
+}
+
+.ls-totp-qr {
+  width: 12rem;
+  height: 12rem;
+  border-radius: 4px;
+  background: #fff;
+}
+
+.ls-totp-secret {
+  overflow-wrap: anywhere;
+  user-select: all;
+}
+
+.ls-recovery-codes {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(12rem, 1fr));
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.ls-recovery-codes code {
+  font-size: var(--text-md, 1rem);
+  user-select: all;
+}
+
+.ls-reauth {
+  padding: var(--space-3);
+  border-radius: 4px;
+  background: var(--surface-2);
+}

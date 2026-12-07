@@ -285,6 +285,7 @@ export function UserManager({
             <tr>
               <th>{tr('users.name')}</th>
               <th>{tr('users.role')}</th>
+              <th>{tr('users.secondStep')}</th>
               <th>{tr('users.lastSeen')}</th>
               <th>
                 <span className="ls-visually-hidden">{tr('users.actions')}</span>
@@ -316,6 +317,17 @@ export function UserManager({
                     </select>
                   ) : (
                     roleName(u.role)
+                  )}
+                </td>
+                <td>
+                  {[
+                    u.passkeys > 0 ? tr('users.passkeys', { count: String(u.passkeys) }) : '',
+                    u.totp ? tr('users.totp') : '',
+                  ]
+                    .filter(Boolean)
+                    .join(' · ') || tr('users.noSecondStep')}
+                  {u.second_factor_missing && (
+                    <span className="ls-badge">{tr('users.secondStepMissing')}</span>
                   )}
                 </td>
                 <td>

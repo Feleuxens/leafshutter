@@ -41,6 +41,10 @@ ARG FFMPEG_SHA256=1a4d394ae63d190a526cd052eb4415c156b5c5e2df37efab41a7de0b8fde24
 
 FROM rust:1-slim-trixie AS rust-build
 WORKDIR /src
+# Passkeys (webauthn-rs) link OpenSSL.
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends pkg-config libssl-dev \
+    && rm -rf /var/lib/apt/lists/*
 # The toolchain named in rust-toolchain.toml.
 COPY rust-toolchain.toml ./
 RUN rustup toolchain install --profile minimal
@@ -120,10 +124,11 @@ FROM debian:trixie-slim AS server
 # The tools the worker runs on uploads (always in its sandbox): libvips (from
 # the stage above) with the runtime libraries it was built against, HEIC and
 # AVIF codecs, libultrahdr's `ultrahdr_app`, libheif's `heif-dec` (reads the
-# gain maps of HEIC photos), exiftool and ffmpeg.
+# gain maps of HEIC photos), exiftool and ffmpeg. OpenSSL is for passkeys
+# (webauthn-rs), in the server process.
 RUN apt-get update \
     && apt-get install -y --no-install-recommends \
-        ca-certificates \
+        ca-certificates libssl3t64 \
         libglib2.0-0t64 libexpat1 libjpeg62-turbo libpng16-16t64 libspng0 \
         libwebp7 libwebpmux3 libwebpdemux2 libtiff6 libheif1 libexif12 liblcms2-2 \
         libhwy1t64 libimagequant0 libcgif0 libarchive13t64 \

@@ -129,7 +129,7 @@ next sets a password.
 
 | Variable | Default | Example | What it does |
 |---|---|---|---|
-| `LEAFSHUTTER_PUBLIC_URL` | Not set | `https://photos.example.com` | The address visitors open, without a trailing slash. Links in emails, canonical URLs, link previews and the JSON feed of albums use it, and photos name it as their copyright address unless the site settings name another. Without it, no email is sent. |
+| `LEAFSHUTTER_PUBLIC_URL` | Not set | `https://photos.example.com` | The address visitors open, without a trailing slash. Links in emails, canonical URLs, link previews, passkeys (they work only on this address) and the JSON feed of albums use it, and photos name it as their copyright address unless the site settings name another. Without it, no email is sent. |
 | `LEAFSHUTTER_TRUSTED_PROXIES` | Empty; `compose.yaml` sets `10.0.0.0/8,172.16.0.0/12,192.168.0.0/16` | `127.0.0.1,172.16.0.0/12` | Addresses or networks, comma-separated, whose `X-Forwarded-For` header names the visitor. List your reverse proxy and the web app. Request limits and the counters' recognition of repeat visits rely on it. [Reverse proxy](reverse-proxy.md#trusted-proxies) explains what goes wrong when it is wrong. |
 | `LEAFSHUTTER_LISTEN` | `0.0.0.0:8080` | `0.0.0.0:9000` | Address and port the API server listens on, inside its container. `leafshutter healthcheck` asks this address. With Compose, keep the default and change `LEAFSHUTTER_SERVER_PORT` instead. |
 | `LEAFSHUTTER_API_URL` | `http://127.0.0.1:8080` | `http://server:8080` | Where the web app reaches the API server. `compose.yaml` sets it to the server's container. |

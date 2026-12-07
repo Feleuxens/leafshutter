@@ -33,6 +33,7 @@ mod regenerate;
 mod removals;
 mod request_id;
 mod search;
+mod second_factor;
 mod server;
 mod shares;
 mod site;
@@ -67,6 +68,8 @@ mod redirect_tests;
 mod regenerate_tests;
 #[cfg(test)]
 mod removal_tests;
+#[cfg(test)]
+mod second_factor_tests;
 #[cfg(test)]
 mod share_tests;
 #[cfg(test)]
@@ -263,6 +266,22 @@ fn api_router() -> OpenApiRouter<AppState> {
         .routes(routes!(health::ready))
         .routes(routes!(auth::current_session))
         .routes(routes!(auth::sign_in))
+        .routes(routes!(second_factor::sign_in_with_code))
+        .routes(routes!(second_factor::start_passkey_sign_in))
+        .routes(routes!(second_factor::sign_in_with_passkey))
+        .routes(routes!(second_factor::second_factors))
+        .routes(routes!(second_factor::start_totp))
+        .routes(routes!(
+            second_factor::confirm_totp,
+            second_factor::remove_totp
+        ))
+        .routes(routes!(second_factor::start_passkey))
+        .routes(routes!(second_factor::finish_passkey))
+        .routes(routes!(second_factor::remove_passkey))
+        .routes(routes!(second_factor::renew_recovery_codes))
+        .routes(routes!(second_factor::reauthenticate))
+        .routes(routes!(second_factor::start_passkey_reauthentication))
+        .routes(routes!(second_factor::reauthenticate_with_passkey))
         .routes(routes!(auth::sign_out))
         .routes(routes!(auth::list_sessions))
         .routes(routes!(auth::end_session))

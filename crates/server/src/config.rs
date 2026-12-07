@@ -136,6 +136,13 @@ pub struct ResetPassword {
     /// Read the new password from standard input instead of asking for it.
     #[arg(long)]
     pub password_stdin: bool,
+
+    /// Also remove the account's passkeys, authenticator app and recovery
+    /// codes, for when they are lost. The account can then sign in with the
+    /// password alone (and must add a second factor first where one is
+    /// required).
+    #[arg(long)]
+    pub remove_second_factors: bool,
 }
 
 /// `leafshutter regenerate`: makes the derivatives of photos and videos

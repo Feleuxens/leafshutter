@@ -27,6 +27,7 @@ mod redirects;
 mod regenerate;
 mod removals;
 mod search;
+mod second_factor;
 mod serve;
 mod settings;
 mod shares;

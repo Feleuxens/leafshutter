@@ -1,0 +1,20 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO passkey_challenges (id, session_id, pending_hash, purpose, name, state, expires_at)\n         VALUES ($1, $2, $3, $4, $5, $6, now() + make_interval(secs => $7))",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Bytea",
+        "Text",
+        "Text",
+        "Jsonb",
+        "Float8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "8d7385b9c34ad1acc3383df13a97be852163a071c1003e7bcffc44cf7d645268"
+}

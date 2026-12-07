@@ -112,7 +112,24 @@ pub struct SignIn {
     pub password: String,
 }
 
-/// Signs in with username or email and password.
+/// The next step of a sign-in, when the password alone doesn't make a
+/// session (#19). The browser holds the cookie `__Host-ls_pending` for it.
+#[derive(Debug, Serialize, ToSchema)]
+pub struct SignInStep {
+    /// `second_factor`: send a code (`POST /api/v1/auth/sign-in/second-factor`)
+    /// or use a passkey (`/api/v1/auth/sign-in/passkey`). `add_second_factor`:
+    /// the account must add one first (`/api/v1/auth/totp`,
+    /// `/api/v1/auth/passkeys`); adding it signs in.
+    pub step: String,
+    /// What the account can use: `totp`, `passkey`, `recovery_code`.
+    pub methods: Vec<String>,
+    /// Passkeys work on this site (it knows its public address).
+    pub passkeys_available: bool,
+}
+
+/// Signs in with username or email and password. Accounts with a second
+/// factor, and admin accounts that must add one, answer `202` with the
+/// next step instead of a session.
 #[utoipa::path(
     post,
     path = "/api/v1/auth/sign-in",
@@ -121,6 +138,7 @@ pub struct SignIn {
     params(("X-CSRF-Token" = String, Header, description = "Token from GET /api/v1/auth/session")),
     responses(
         (status = OK, body = SessionInfo, description = "Signed in; the session cookie is set"),
+        (status = ACCEPTED, body = SignInStep, description = "The password is right; a second factor comes next"),
         (status = UNAUTHORIZED, body = ErrorBody, description = "Unknown user or wrong password"),
         (status = TOO_MANY_REQUESTS, body = ErrorBody),
     )
@@ -131,7 +149,8 @@ pub async fn sign_in(
     headers: HeaderMap,
     jar: CookieJar,
     Json(body): Json<SignIn>,
-) -> Result<(CookieJar, Json<SessionInfo>), ApiError> {
+) -> Result<axum::response::Response, ApiError> {
+    use axum::response::IntoResponse;
     let now = Instant::now();
     let auth = &state.auth;
     let account = body.login.trim().to_lowercase();
@@ -148,7 +167,7 @@ pub async fn sign_in(
     }
 
     let user = sqlx::query!(
-        "SELECT id, password_hash, deactivated FROM users
+        "SELECT id, password_hash, deactivated, role FROM users
          WHERE lower(username) = $1 OR lower(email) = $1",
         account
     )
@@ -167,38 +186,90 @@ pub async fn sign_in(
     };
     auth.account_failures.clear(&account);
 
-    let idle = state.settings.get(&SESSION_IDLE_MINUTES).await?;
-    let lifetime = state.settings.get(&SESSION_LIFETIME_DAYS).await?;
-    session::delete_expired(&state.db, user.id, idle).await?;
     let user_agent = headers
         .get(header::USER_AGENT)
         .and_then(|v| v.to_str().ok());
-    let new = session::create(&state.db, user.id, user_agent, lifetime).await?;
+    let factors = crate::second_factor::factors(&state.db, user.id).await?;
+    let step = if factors.any() {
+        Some("second_factor")
+    } else if crate::second_factor::required(&state.settings, &user.role).await? {
+        Some("add_second_factor")
+    } else {
+        None
+    };
+    if let Some(step) = step {
+        let purpose = if step == "second_factor" {
+            "verify"
+        } else {
+            "enroll"
+        };
+        let token =
+            crate::second_factor::start_pending(&state.db, user.id, purpose, user_agent).await?;
+        let mut methods = Vec::new();
+        if factors.totp {
+            methods.push("totp".to_owned());
+        }
+        if factors.passkeys > 0 {
+            methods.push("passkey".to_owned());
+        }
+        if factors.recovery_codes > 0 {
+            methods.push("recovery_code".to_owned());
+        }
+        tracing::info!(user = %user.id, step, "password right, second factor next");
+        let jar = jar.add(crate::second_factor::pending_cookie(token));
+        return Ok((
+            StatusCode::ACCEPTED,
+            jar,
+            Json(SignInStep {
+                step: step.to_owned(),
+                methods,
+                passkeys_available: state.public_url.is_some(),
+            }),
+        )
+            .into_response());
+    }
+    let (jar, info) = start_session(&state, jar, user.id, user_agent).await?;
+    Ok((jar, Json(info)).into_response())
+}
+
+/// Starts a session for a user who signed in, sets its cookie and returns
+/// what the web app needs to know.
+pub(super) async fn start_session(
+    state: &AppState,
+    jar: CookieJar,
+    user_id: Uuid,
+    user_agent: Option<&str>,
+) -> Result<(CookieJar, SessionInfo), ApiError> {
+    let idle = state.settings.get(&SESSION_IDLE_MINUTES).await?;
+    let lifetime = state.settings.get(&SESSION_LIFETIME_DAYS).await?;
+    session::delete_expired(&state.db, user_id, idle).await?;
+    let new = session::create(&state.db, user_id, user_agent, lifetime).await?;
     sqlx::query!(
         "UPDATE users SET last_seen_at = now() WHERE id = $1",
-        user.id
+        user_id
     )
     .execute(&state.db)
     .await?;
-    tracing::info!(user = %user.id, "signed in");
+    tracing::info!(user = %user_id, "signed in");
 
     let session = session::lookup(&state.db, &new.token, idle)
         .await?
         .ok_or_else(|| ApiError::Internal(anyhow::anyhow!("new session not found")))?;
     let jar = jar
         .add(auth::session_cookie(new.token, lifetime))
-        .remove(auth::CSRF_COOKIE);
+        .remove(auth::CSRF_COOKIE)
+        .add(crate::second_factor::pending_removal_cookie());
     Ok((
         jar,
-        Json(SessionInfo {
+        SessionInfo {
             user: Some(UserInfo {
-                handles_removals: crate::removals::handles(&state, &session).await?,
+                handles_removals: crate::removals::handles(state, &session).await?,
                 ..UserInfo::from(&session)
             }),
             csrf_token: new.csrf_token,
             setup_required: false,
             site_language: state.settings.get(&crate::settings::SITE_LANGUAGE).await?,
-        }),
+        },
     ))
 }
 

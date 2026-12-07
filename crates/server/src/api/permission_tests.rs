@@ -16,6 +16,10 @@ const PUBLIC_ROUTES: &[(&str, &str)] = &[
     ("GET", "/api/ready"),
     ("GET", "/api/v1/auth/session"),
     ("POST", "/api/v1/auth/sign-in"),
+    // The pending sign-in's cookie decides; tested in second_factor_tests.rs.
+    ("POST", "/api/v1/auth/sign-in/second-factor"),
+    ("POST", "/api/v1/auth/sign-in/passkey/start"),
+    ("POST", "/api/v1/auth/sign-in/passkey"),
     // Visibility rules decide; tested in album_tests.rs.
     ("GET", "/api/v1/albums"),
     ("GET", "/api/v1/albums/{id}"),
@@ -137,6 +141,18 @@ fn move_media() -> Option<Value> {
 }
 fn move_top() -> Option<Value> {
     Some(json!({ "parent": null }))
+}
+fn wrong_code() -> Option<Value> {
+    Some(json!({ "code": "000000" }))
+}
+fn passkey_name() -> Option<Value> {
+    Some(json!({ "name": "Security key" }))
+}
+fn no_credential() -> Option<Value> {
+    Some(json!({ "credential": {} }))
+}
+fn wrong_password() -> Option<Value> {
+    Some(json!({ "password": "not the password" }))
 }
 fn dismiss() -> Option<Value> {
     Some(json!({ "action": "dismiss" }))
@@ -1009,6 +1025,113 @@ const PRIVATE_ROUTES: &[Case] = &[
         "POST",
         viewer_invite,
         [UNAUTHORIZED, FORBIDDEN, FORBIDDEN, S::CREATED, S::CREATED],
+    ),
+    (
+        "GET /api/v1/auth/second-factors",
+        "/api/v1/auth/second-factors",
+        "GET",
+        no_body,
+        [UNAUTHORIZED, S::OK, S::OK, S::OK, S::OK],
+    ),
+    (
+        "POST /api/v1/auth/totp/start",
+        "/api/v1/auth/totp/start",
+        "POST",
+        no_body,
+        [UNAUTHORIZED, S::OK, S::OK, S::OK, S::OK],
+    ),
+    (
+        "POST /api/v1/auth/totp",
+        "/api/v1/auth/totp",
+        "POST",
+        wrong_code,
+        [
+            UNAUTHORIZED,
+            UNAUTHORIZED,
+            UNAUTHORIZED,
+            UNAUTHORIZED,
+            UNAUTHORIZED,
+        ],
+    ),
+    (
+        "DELETE /api/v1/auth/totp",
+        "/api/v1/auth/totp",
+        "DELETE",
+        no_body,
+        [UNAUTHORIZED, FORBIDDEN, FORBIDDEN, FORBIDDEN, FORBIDDEN],
+    ),
+    (
+        "POST /api/v1/auth/passkeys/start",
+        "/api/v1/auth/passkeys/start",
+        "POST",
+        passkey_name,
+        [
+            UNAUTHORIZED,
+            S::UNPROCESSABLE_ENTITY,
+            S::UNPROCESSABLE_ENTITY,
+            S::UNPROCESSABLE_ENTITY,
+            S::UNPROCESSABLE_ENTITY,
+        ],
+    ),
+    (
+        "POST /api/v1/auth/passkeys",
+        "/api/v1/auth/passkeys",
+        "POST",
+        no_credential,
+        [
+            UNAUTHORIZED,
+            S::UNPROCESSABLE_ENTITY,
+            S::UNPROCESSABLE_ENTITY,
+            S::UNPROCESSABLE_ENTITY,
+            S::UNPROCESSABLE_ENTITY,
+        ],
+    ),
+    (
+        "DELETE /api/v1/auth/passkeys/{id}",
+        "/api/v1/auth/passkeys/00000000-0000-7000-8000-000000000001",
+        "DELETE",
+        no_body,
+        [UNAUTHORIZED, FORBIDDEN, FORBIDDEN, FORBIDDEN, FORBIDDEN],
+    ),
+    (
+        "POST /api/v1/auth/recovery-codes",
+        "/api/v1/auth/recovery-codes",
+        "POST",
+        no_body,
+        [UNAUTHORIZED, FORBIDDEN, FORBIDDEN, FORBIDDEN, FORBIDDEN],
+    ),
+    (
+        "POST /api/v1/auth/reauthenticate",
+        "/api/v1/auth/reauthenticate",
+        "POST",
+        wrong_password,
+        [UNAUTHORIZED, FORBIDDEN, FORBIDDEN, FORBIDDEN, FORBIDDEN],
+    ),
+    (
+        "POST /api/v1/auth/reauthenticate/passkey/start",
+        "/api/v1/auth/reauthenticate/passkey/start",
+        "POST",
+        no_body,
+        [
+            UNAUTHORIZED,
+            S::UNPROCESSABLE_ENTITY,
+            S::UNPROCESSABLE_ENTITY,
+            S::UNPROCESSABLE_ENTITY,
+            S::UNPROCESSABLE_ENTITY,
+        ],
+    ),
+    (
+        "POST /api/v1/auth/reauthenticate/passkey",
+        "/api/v1/auth/reauthenticate/passkey",
+        "POST",
+        no_credential,
+        [
+            UNAUTHORIZED,
+            S::UNPROCESSABLE_ENTITY,
+            S::UNPROCESSABLE_ENTITY,
+            S::UNPROCESSABLE_ENTITY,
+            S::UNPROCESSABLE_ENTITY,
+        ],
     ),
     (
         "GET /api/v1/admin/removal-requests",

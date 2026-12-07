@@ -121,6 +121,18 @@ docker compose exec server leafshutter reset-password your-username
 Enter the new password twice. You should see `Set a new password for …`.
 Every session of the account ends, so log in again with the new password.
 
+If the account also lost its passkeys and authenticator app (a lost phone,
+no recovery codes), add `--remove-second-factors`:
+
+```sh
+docker compose exec server leafshutter reset-password your-username --remove-second-factors
+```
+
+You should also see `Removed the account's passkeys, authenticator app and
+recovery codes.` Log in with the new password and add a second step again
+under **Settings → Profile**, card **Two-step sign-in**. Where the site
+requires a second step for admins, the sign-in asks for it right away.
+
 ## Hardware video encoding
 
 The worker section of `compose.yaml` contains commented-out lines for Intel

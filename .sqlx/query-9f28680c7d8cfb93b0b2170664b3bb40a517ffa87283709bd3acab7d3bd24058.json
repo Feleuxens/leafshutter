@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT id, password_hash, deactivated FROM users\n         WHERE lower(username) = $1 OR lower(email) = $1",
+  "query": "SELECT id, password_hash, deactivated, role FROM users\n         WHERE lower(username) = $1 OR lower(email) = $1",
   "describe": {
     "columns": [
       {
@@ -35,6 +35,17 @@
             "name": "deactivated"
           }
         }
+      },
+      {
+        "ordinal": 3,
+        "name": "role",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "users",
+            "name": "role"
+          }
+        }
       }
     ],
     "parameters": {
@@ -45,8 +56,9 @@
     "nullable": [
       false,
       true,
+      false,
       false
     ]
   },
-  "hash": "2b963908a253522b452aff806c7cff86ab75f032e56769824c77e395657b086b"
+  "hash": "9f28680c7d8cfb93b0b2170664b3bb40a517ffa87283709bd3acab7d3bd24058"
 }

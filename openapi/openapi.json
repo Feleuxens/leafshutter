@@ -4527,6 +4527,190 @@
         }
       }
     },
+    "/api/v1/auth/passkeys": {
+      "post": {
+        "tags": [
+          "second factors"
+        ],
+        "summary": "Finishes adding a passkey with the browser's answer. As the first second\nfactor, it comes with recovery codes; for an account that had to add\none, it finishes the sign-in.",
+        "operationId": "finish_passkey",
+        "parameters": [
+          {
+            "name": "X-CSRF-Token",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PasskeyResponse"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Enrolled"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Refused, or nothing started",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/api/v1/auth/passkeys/start": {
+      "post": {
+        "tags": [
+          "second factors"
+        ],
+        "summary": "Starts adding a passkey. Finish with the browser's answer\n(`POST /api/v1/auth/passkeys`) within two minutes.",
+        "operationId": "start_passkey",
+        "parameters": [
+          {
+            "name": "X-CSRF-Token",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NewPasskey"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PasskeyOptions"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "`passkeys_unavailable`, or no name",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/api/v1/auth/passkeys/{id}": {
+      "delete": {
+        "tags": [
+          "second factors"
+        ],
+        "summary": "Removes a passkey. Needs the password or a passkey confirmed in the last\nten minutes. Where the site requires a second factor, the last one\ncan't be removed.",
+        "operationId": "remove_passkey",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "X-CSRF-Token",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {},
+          "403": {
+            "description": "`reauthentication_required`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The last required second factor",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      }
+    },
     "/api/v1/auth/password": {
       "put": {
         "tags": [
@@ -4586,6 +4770,242 @@
             }
           }
         }
+      }
+    },
+    "/api/v1/auth/reauthenticate": {
+      "post": {
+        "tags": [
+          "second factors"
+        ],
+        "summary": "Confirms the password, so second factors can be removed for the next ten\nminutes.",
+        "operationId": "reauthenticate",
+        "parameters": [
+          {
+            "name": "X-CSRF-Token",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Reauthenticate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {},
+          "403": {
+            "description": "`wrong_password`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/api/v1/auth/reauthenticate/passkey": {
+      "post": {
+        "tags": [
+          "second factors"
+        ],
+        "summary": "Confirms with a passkey, so second factors can be removed for the next\nten minutes.",
+        "operationId": "reauthenticate_with_passkey",
+        "parameters": [
+          {
+            "name": "X-CSRF-Token",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PasskeyResponse"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {},
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/api/v1/auth/reauthenticate/passkey/start": {
+      "post": {
+        "tags": [
+          "second factors"
+        ],
+        "summary": "Starts confirming with a passkey instead of the password.",
+        "operationId": "start_passkey_reauthentication",
+        "parameters": [
+          {
+            "name": "X-CSRF-Token",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PasskeyOptions"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No passkeys",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/api/v1/auth/recovery-codes": {
+      "post": {
+        "tags": [
+          "second factors"
+        ],
+        "summary": "Makes ten new recovery codes; the earlier ones stop working. Needs the\npassword or a passkey confirmed in the last ten minutes.",
+        "operationId": "renew_recovery_codes",
+        "parameters": [
+          {
+            "name": "X-CSRF-Token",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RecoveryCodes"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`reauthentication_required`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "No second factor yet",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/api/v1/auth/second-factors": {
+      "get": {
+        "tags": [
+          "second factors"
+        ],
+        "summary": "The second factors of the signed-in user, or of an account that must\nadd one before signing in.",
+        "operationId": "second_factors",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SecondFactors"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
       }
     },
     "/api/v1/auth/session": {
@@ -4715,7 +5135,7 @@
         "tags": [
           "auth"
         ],
-        "summary": "Signs in with username or email and password.",
+        "summary": "Signs in with username or email and password. Accounts with a second\nfactor, and admin accounts that must add one, answer `202` with the\nnext step instead of a session.",
         "operationId": "sign_in",
         "parameters": [
           {
@@ -4749,8 +5169,169 @@
               }
             }
           },
+          "202": {
+            "description": "The password is right; a second factor comes next",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SignInStep"
+                }
+              }
+            }
+          },
           "401": {
             "description": "Unknown user or wrong password",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/auth/sign-in/passkey": {
+      "post": {
+        "tags": [
+          "auth"
+        ],
+        "summary": "The second step of signing in with a passkey.",
+        "operationId": "sign_in_with_passkey",
+        "parameters": [
+          {
+            "name": "X-CSRF-Token",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PasskeyResponse"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Signed in; the session cookie is set",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SessionInfo"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Refused, or the sign-in expired",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/auth/sign-in/passkey/start": {
+      "post": {
+        "tags": [
+          "auth"
+        ],
+        "summary": "Starts signing in with a passkey, after the password. Finish with the\nbrowser's answer (`POST /api/v1/auth/sign-in/passkey`).",
+        "operationId": "start_passkey_sign_in",
+        "parameters": [
+          {
+            "name": "X-CSRF-Token",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PasskeyOptions"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The sign-in expired, or no passkeys",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/auth/sign-in/second-factor": {
+      "post": {
+        "tags": [
+          "auth"
+        ],
+        "summary": "The second step of signing in: a code from the authenticator app or a\nrecovery code. Five wrong codes end the sign-in; start again with the\npassword.",
+        "operationId": "sign_in_with_code",
+        "parameters": [
+          {
+            "name": "X-CSRF-Token",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Code"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Signed in; the session cookie is set",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SessionInfo"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Wrong code, or the sign-in expired",
             "content": {
               "application/json": {
                 "schema": {
@@ -4937,6 +5518,160 @@
             }
           }
         }
+      }
+    },
+    "/api/v1/auth/totp": {
+      "post": {
+        "tags": [
+          "second factors"
+        ],
+        "summary": "Confirms the authenticator app with a code from it. As the first second\nfactor, it comes with recovery codes; for an account that had to add\none, it finishes the sign-in.",
+        "operationId": "confirm_totp",
+        "parameters": [
+          {
+            "name": "X-CSRF-Token",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Code"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Enrolled"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Wrong code, or no app being added",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      },
+      "delete": {
+        "tags": [
+          "second factors"
+        ],
+        "summary": "Removes the authenticator app. Needs the password or a passkey confirmed\nin the last ten minutes. Where the site requires a second factor, the\nlast one can't be removed.",
+        "operationId": "remove_totp",
+        "parameters": [
+          {
+            "name": "X-CSRF-Token",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {},
+          "403": {
+            "description": "`reauthentication_required`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The last required second factor",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/api/v1/auth/totp/start": {
+      "post": {
+        "tags": [
+          "second factors"
+        ],
+        "summary": "Starts adding an authenticator app: a new secret, as text and QR code.\nConfirm it with a code from the app (`POST /api/v1/auth/totp`).",
+        "operationId": "start_totp",
+        "parameters": [
+          {
+            "name": "X-CSRF-Token",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TotpSetup"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "An app is already set up",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
       }
     },
     "/api/v1/categories": {
@@ -7736,6 +8471,18 @@
           }
         }
       },
+      "Code": {
+        "type": "object",
+        "required": [
+          "code"
+        ],
+        "properties": {
+          "code": {
+            "type": "string",
+            "description": "The six digits from the app (spaces are ignored), or a recovery code\nwhere one is accepted."
+          }
+        }
+      },
       "Copyright": {
         "type": "object",
         "properties": {
@@ -7969,6 +8716,33 @@
             "type": "integer",
             "format": "int64",
             "minimum": 0
+          }
+        }
+      },
+      "Enrolled": {
+        "type": "object",
+        "description": "The answer after adding a second factor.",
+        "properties": {
+          "recovery_codes": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "string"
+            },
+            "description": "With the first second factor: ten recovery codes, shown once. Each\nsigns in once when no other second factor is at hand."
+          },
+          "session": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/SessionInfo",
+                "description": "When adding it finished a sign-in: the new session."
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         }
       },
@@ -9248,6 +10022,18 @@
           }
         }
       },
+      "NewPasskey": {
+        "type": "object",
+        "required": [
+          "name"
+        ],
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "A name to recognise it by, such as \"MacBook\" or \"Security key\"."
+          }
+        }
+      },
       "NewPassword": {
         "type": "object",
         "required": [
@@ -9404,6 +10190,59 @@
             "type": "integer",
             "format": "int64",
             "description": "How many jobs wait to run."
+          }
+        }
+      },
+      "PasskeyInfo": {
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "created_at"
+        ],
+        "properties": {
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "last_used_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "name": {
+            "type": "string"
+          }
+        }
+      },
+      "PasskeyOptions": {
+        "type": "object",
+        "description": "Options for the browser's `navigator.credentials` call, in WebAuthn's\nJSON form (`publicKey` with base64url fields).",
+        "required": [
+          "options"
+        ],
+        "properties": {
+          "options": {
+            "type": "object"
+          }
+        }
+      },
+      "PasskeyResponse": {
+        "type": "object",
+        "description": "The browser's part of a passkey ceremony.",
+        "required": [
+          "credential"
+        ],
+        "properties": {
+          "credential": {
+            "type": "object",
+            "description": "The credential as `PublicKeyCredential.toJSON()` gives it."
           }
         }
       },
@@ -9889,6 +10728,17 @@
           "unavailable"
         ]
       },
+      "Reauthenticate": {
+        "type": "object",
+        "required": [
+          "password"
+        ],
+        "properties": {
+          "password": {
+            "type": "string"
+          }
+        }
+      },
       "RecentAlbum": {
         "type": "object",
         "required": [
@@ -9913,6 +10763,21 @@
           "visibility": {
             "type": "string",
             "description": "`public`, `unlisted` or `private` (its own setting)."
+          }
+        }
+      },
+      "RecoveryCodes": {
+        "type": "object",
+        "required": [
+          "recovery_codes"
+        ],
+        "properties": {
+          "recovery_codes": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Shown once. Each works once; the earlier ones no longer work."
           }
         }
       },
@@ -10288,6 +11153,42 @@
           }
         }
       },
+      "SecondFactors": {
+        "type": "object",
+        "description": "What the user has set up.",
+        "required": [
+          "totp",
+          "passkeys",
+          "recovery_codes",
+          "required",
+          "passkeys_available"
+        ],
+        "properties": {
+          "passkeys": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PasskeyInfo"
+            }
+          },
+          "passkeys_available": {
+            "type": "boolean",
+            "description": "Passkeys work on this site (it knows its public address)."
+          },
+          "recovery_codes": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Unused recovery codes."
+          },
+          "required": {
+            "type": "boolean",
+            "description": "The site requires a second factor for this account."
+          },
+          "totp": {
+            "type": "boolean",
+            "description": "An authenticator app is set up."
+          }
+        }
+      },
       "SecretLink": {
         "type": "object",
         "required": [
@@ -10609,6 +11510,32 @@
           },
           "password": {
             "type": "string"
+          }
+        }
+      },
+      "SignInStep": {
+        "type": "object",
+        "description": "The next step of a sign-in, when the password alone doesn't make a\nsession (#19). The browser holds the cookie `__Host-ls_pending` for it.",
+        "required": [
+          "step",
+          "methods",
+          "passkeys_available"
+        ],
+        "properties": {
+          "methods": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "What the account can use: `totp`, `passkey`, `recovery_code`."
+          },
+          "passkeys_available": {
+            "type": "boolean",
+            "description": "Passkeys work on this site (it knows its public address)."
+          },
+          "step": {
+            "type": "string",
+            "description": "`second_factor`: send a code (`POST /api/v1/auth/sign-in/second-factor`)\nor use a passkey (`/api/v1/auth/sign-in/passkey`). `add_second_factor`:\nthe account must add one first (`/api/v1/auth/totp`,\n`/api/v1/auth/passkeys`); adding it signs in."
           }
         }
       },
@@ -11079,6 +12006,28 @@
           }
         ]
       },
+      "TotpSetup": {
+        "type": "object",
+        "required": [
+          "secret",
+          "uri",
+          "qr_svg"
+        ],
+        "properties": {
+          "qr_svg": {
+            "type": "string",
+            "description": "The QR code as an SVG document."
+          },
+          "secret": {
+            "type": "string",
+            "description": "The secret in base32, for typing it into the app."
+          },
+          "uri": {
+            "type": "string",
+            "description": "The `otpauth://` link the QR code holds."
+          }
+        }
+      },
       "TrashBatch": {
         "type": "object",
         "required": [
@@ -11394,7 +12343,10 @@
           "role",
           "deactivated",
           "created_at",
-          "manageable"
+          "manageable",
+          "totp",
+          "passkeys",
+          "second_factor_missing"
         ],
         "properties": {
           "created_at": {
@@ -11425,9 +12377,22 @@
             "type": "boolean",
             "description": "The signed-in admin may change this user."
           },
+          "passkeys": {
+            "type": "integer",
+            "format": "int64",
+            "description": "How many passkeys the user has."
+          },
           "role": {
             "type": "string",
             "description": "`owner`, `admin`, `editor` or `viewer`."
+          },
+          "second_factor_missing": {
+            "type": "boolean",
+            "description": "A second factor is required for the user's role, and missing: they\nadd one at their next sign-in."
+          },
+          "totp": {
+            "type": "boolean",
+            "description": "The user has an authenticator app."
           },
           "username": {
             "type": "string"

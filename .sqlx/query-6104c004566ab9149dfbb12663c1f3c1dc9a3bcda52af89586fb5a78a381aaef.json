@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT id, username, display_name, email, role, deactivated, last_seen_at, created_at\n         FROM users ORDER BY deactivated, lower(display_name), id",
+  "query": "SELECT u.id, u.username, u.display_name, u.email, u.role, u.deactivated, u.last_seen_at,\n                  u.created_at,\n                  EXISTS (SELECT 1 FROM user_totp t\n                          WHERE t.user_id = u.id AND t.confirmed_at IS NOT NULL) AS \"totp!\",\n                  (SELECT count(*) FROM user_passkeys p WHERE p.user_id = u.id) AS \"passkeys!\"\n           FROM users u ORDER BY u.deactivated, lower(u.display_name), u.id",
   "describe": {
     "columns": [
       {
@@ -90,6 +90,18 @@
             "name": "created_at"
           }
         }
+      },
+      {
+        "ordinal": 8,
+        "name": "totp!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 9,
+        "name": "passkeys!",
+        "type_info": "Int8",
+        "origin": "Expression"
       }
     ],
     "parameters": {
@@ -103,8 +115,10 @@
       false,
       false,
       true,
-      false
+      false,
+      null,
+      null
     ]
   },
-  "hash": "823d4f2e79186b94ba82fe1cb765b877316df06be0f31bbe401d19e581d83cab"
+  "hash": "6104c004566ab9149dfbb12663c1f3c1dc9a3bcda52af89586fb5a78a381aaef"
 }

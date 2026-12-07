@@ -200,6 +200,15 @@ pub const TRASH_RETENTION_DAYS: Setting<u32> = Setting {
     check: |&v| whole_number_between(1, 365, v),
 };
 
+/// Whether admin and owner accounts need a second factor (#19). Those
+/// without one add it at their next sign-in, before they get a session.
+pub const REQUIRE_SECOND_FACTOR: Setting<bool> = Setting {
+    key: "auth.require_second_factor",
+    description: "Admin and owner accounts need a passkey or an authenticator app; those without one add it at their next sign-in (true or false)",
+    default: || false,
+    check: |_| Ok(()),
+};
+
 /// Days a closed removal request is kept before it is deleted (#90).
 pub const REMOVAL_RETENTION_DAYS: Setting<u32> = Setting {
     key: "removal_requests.retention_days",
@@ -998,6 +1007,7 @@ pub static ALL: &[&dyn Definition] = &[
     &SEARCH_ENGINE_BING,
     &BLOCK_AI_CRAWLERS,
     &COUNTS_PUBLIC_VIEWS,
+    &REQUIRE_SECOND_FACTOR,
     &REMOVAL_RETENTION_DAYS,
     &REMOVAL_ALBUM_OWNERS,
     &COUNTS_PUBLIC_DOWNLOADS,

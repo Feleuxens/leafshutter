@@ -1232,6 +1232,68 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/auth/passkeys": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Finishes adding a passkey with the browser's answer. As the first second
+         *     factor, it comes with recovery codes; for an account that had to add
+         *     one, it finishes the sign-in.
+         */
+        post: operations["finish_passkey"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/auth/passkeys/start": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Starts adding a passkey. Finish with the browser's answer
+         *     (`POST /api/v1/auth/passkeys`) within two minutes.
+         */
+        post: operations["start_passkey"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/auth/passkeys/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Removes a passkey. Needs the password or a passkey confirmed in the last
+         *     ten minutes. Where the site requires a second factor, the last one
+         *     can't be removed.
+         */
+        delete: operations["remove_passkey"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/auth/password": {
         parameters: {
             query?: never;
@@ -1242,6 +1304,103 @@ export interface paths {
         get?: never;
         /** Changes the signed-in user's password and ends all their other sessions. */
         put: operations["change_password"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/auth/reauthenticate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Confirms the password, so second factors can be removed for the next ten
+         *     minutes.
+         */
+        post: operations["reauthenticate"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/auth/reauthenticate/passkey": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Confirms with a passkey, so second factors can be removed for the next
+         *     ten minutes.
+         */
+        post: operations["reauthenticate_with_passkey"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/auth/reauthenticate/passkey/start": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Starts confirming with a passkey instead of the password. */
+        post: operations["start_passkey_reauthentication"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/auth/recovery-codes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Makes ten new recovery codes; the earlier ones stop working. Needs the
+         *     password or a passkey confirmed in the last ten minutes.
+         */
+        post: operations["renew_recovery_codes"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/auth/second-factors": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The second factors of the signed-in user, or of an account that must
+         *     add one before signing in.
+         */
+        get: operations["second_factors"];
+        put?: never;
         post?: never;
         delete?: never;
         options?: never;
@@ -1329,8 +1488,70 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Signs in with username or email and password. */
+        /**
+         * Signs in with username or email and password. Accounts with a second
+         *     factor, and admin accounts that must add one, answer `202` with the
+         *     next step instead of a session.
+         */
         post: operations["sign_in"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/auth/sign-in/passkey": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** The second step of signing in with a passkey. */
+        post: operations["sign_in_with_passkey"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/auth/sign-in/passkey/start": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Starts signing in with a passkey, after the password. Finish with the
+         *     browser's answer (`POST /api/v1/auth/sign-in/passkey`).
+         */
+        post: operations["start_passkey_sign_in"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/auth/sign-in/second-factor": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * The second step of signing in: a code from the authenticator app or a
+         *     recovery code. Five wrong codes end the sign-in; start again with the
+         *     password.
+         */
+        post: operations["sign_in_with_code"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1387,6 +1608,52 @@ export interface paths {
         post?: never;
         /** Revokes one of the signed-in user's tokens. It stops working at once. */
         delete: operations["revoke_token"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/auth/totp": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Confirms the authenticator app with a code from it. As the first second
+         *     factor, it comes with recovery codes; for an account that had to add
+         *     one, it finishes the sign-in.
+         */
+        post: operations["confirm_totp"];
+        /**
+         * Removes the authenticator app. Needs the password or a passkey confirmed
+         *     in the last ten minutes. Where the site requires a second factor, the
+         *     last one can't be removed.
+         */
+        delete: operations["remove_totp"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/auth/totp/start": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Starts adding an authenticator app: a new secret, as text and QR code.
+         *     Confirm it with a code from the app (`POST /api/v1/auth/totp`).
+         */
+        post: operations["start_totp"];
+        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -2334,6 +2601,13 @@ export interface components {
             image?: components["schemas"]["ImageSource"] | null;
             title: string;
         };
+        Code: {
+            /**
+             * @description The six digits from the app (spaces are ignored), or a recovery code
+             *     where one is accepted.
+             */
+            code: string;
+        };
         Copyright: {
             creator?: string | null;
             notice?: string | null;
@@ -2409,6 +2683,15 @@ export interface components {
         EndedSessions: {
             /** Format: int64 */
             ended: number;
+        };
+        /** @description The answer after adding a second factor. */
+        Enrolled: {
+            /**
+             * @description With the first second factor: ten recovery codes, shown once. Each
+             *     signs in once when no other second factor is at hand.
+             */
+            recovery_codes?: string[] | null;
+            session?: components["schemas"]["SessionInfo"] | null;
         };
         /** @description The body of every error response. */
         ErrorBody: {
@@ -2944,6 +3227,10 @@ export interface components {
             /** @description The new secret for sharing links. The old link stops working at once. */
             link_secret: string;
         };
+        NewPasskey: {
+            /** @description A name to recognise it by, such as "MacBook" or "Security key". */
+            name: string;
+        };
         NewPassword: {
             password: string;
         };
@@ -3008,6 +3295,27 @@ export interface components {
              * @description How many jobs wait to run.
              */
             waiting: number;
+        };
+        PasskeyInfo: {
+            /** Format: date-time */
+            created_at: string;
+            /** Format: uuid */
+            id: string;
+            /** Format: date-time */
+            last_used_at?: string | null;
+            name: string;
+        };
+        /**
+         * @description Options for the browser's `navigator.credentials` call, in WebAuthn's
+         *     JSON form (`publicKey` with base64url fields).
+         */
+        PasskeyOptions: {
+            options: Record<string, never>;
+        };
+        /** @description The browser's part of a passkey ceremony. */
+        PasskeyResponse: {
+            /** @description The credential as `PublicKeyCredential.toJSON()` gives it. */
+            credential: Record<string, never>;
         };
         Photo: {
             /** @description The text for screen readers: alt text, otherwise title, otherwise empty. */
@@ -3161,6 +3469,9 @@ export interface components {
         };
         /** @enum {string} */
         ReadinessStatus: "ready" | "unavailable";
+        Reauthenticate: {
+            password: string;
+        };
         RecentAlbum: {
             /**
              * Format: date-time
@@ -3172,6 +3483,10 @@ export interface components {
             title: string;
             /** @description `public`, `unlisted` or `private` (its own setting). */
             visibility: string;
+        };
+        RecoveryCodes: {
+            /** @description Shown once. Each works once; the earlier ones no longer work. */
+            recovery_codes: string[];
         };
         /** @description A redirect from an old URL. */
         Redirect: {
@@ -3309,6 +3624,21 @@ export interface components {
             /** @description Matching photos and videos, best first. */
             photos: components["schemas"]["ListedPhoto"][];
         };
+        /** @description What the user has set up. */
+        SecondFactors: {
+            passkeys: components["schemas"]["PasskeyInfo"][];
+            /** @description Passkeys work on this site (it knows its public address). */
+            passkeys_available: boolean;
+            /**
+             * Format: int64
+             * @description Unused recovery codes.
+             */
+            recovery_codes: number;
+            /** @description The site requires a second factor for this account. */
+            required: boolean;
+            /** @description An authenticator app is set up. */
+            totp: boolean;
+        };
         SecretLink: {
             /** @description The link was also sent by email. */
             emailed: boolean;
@@ -3432,6 +3762,23 @@ export interface components {
             /** @description Username or email address. */
             login: string;
             password: string;
+        };
+        /**
+         * @description The next step of a sign-in, when the password alone doesn't make a
+         *     session (#19). The browser holds the cookie `__Host-ls_pending` for it.
+         */
+        SignInStep: {
+            /** @description What the account can use: `totp`, `passkey`, `recovery_code`. */
+            methods: string[];
+            /** @description Passkeys work on this site (it knows its public address). */
+            passkeys_available: boolean;
+            /**
+             * @description `second_factor`: send a code (`POST /api/v1/auth/sign-in/second-factor`)
+             *     or use a passkey (`/api/v1/auth/sign-in/passkey`). `add_second_factor`:
+             *     the account must add one first (`/api/v1/auth/totp`,
+             *     `/api/v1/auth/passkeys`); adding it signs in.
+             */
+            step: string;
         };
         SiteInfo: {
             /** @description robots.txt asks AI crawlers to stay away. */
@@ -3592,6 +3939,14 @@ export interface components {
             /** @description Its title, else its file name. */
             name: string;
         };
+        TotpSetup: {
+            /** @description The QR code as an SVG document. */
+            qr_svg: string;
+            /** @description The secret in base32, for typing it into the app. */
+            secret: string;
+            /** @description The `otpauth://` link the QR code holds. */
+            uri: string;
+        };
         TrashBatch: {
             items: components["schemas"]["TrashItem"][];
         };
@@ -3708,8 +4063,20 @@ export interface components {
             last_seen_at?: string | null;
             /** @description The signed-in admin may change this user. */
             manageable: boolean;
+            /**
+             * Format: int64
+             * @description How many passkeys the user has.
+             */
+            passkeys: number;
             /** @description `owner`, `admin`, `editor` or `viewer`. */
             role: string;
+            /**
+             * @description A second factor is required for the user's role, and missing: they
+             *     add one at their next sign-in.
+             */
+            second_factor_missing: boolean;
+            /** @description The user has an authenticator app. */
+            totp: boolean;
             username: string;
         };
         /** @description The signed-in user. */
@@ -6851,6 +7218,129 @@ export interface operations {
             };
         };
     };
+    finish_passkey: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-CSRF-Token": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PasskeyResponse"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Enrolled"];
+                };
+            };
+            /** @description Refused, or nothing started */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    start_passkey: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-CSRF-Token": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NewPasskey"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PasskeyOptions"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description `passkeys_unavailable`, or no name */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    remove_passkey: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-CSRF-Token": string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `reauthentication_required` */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description The last required second factor */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
     change_password: {
         parameters: {
             query?: never;
@@ -6891,6 +7381,173 @@ export interface operations {
                 };
             };
             429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    reauthenticate: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-CSRF-Token": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Reauthenticate"];
+            };
+        };
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `wrong_password` */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    reauthenticate_with_passkey: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-CSRF-Token": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PasskeyResponse"];
+            };
+        };
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    start_passkey_reauthentication: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-CSRF-Token": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PasskeyOptions"];
+                };
+            };
+            /** @description No passkeys */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    renew_recovery_codes: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-CSRF-Token": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RecoveryCodes"];
+                };
+            };
+            /** @description `reauthentication_required` */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description No second factor yet */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    second_factors: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SecondFactors"];
+                };
+            };
+            401: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -7021,7 +7678,124 @@ export interface operations {
                     "application/json": components["schemas"]["SessionInfo"];
                 };
             };
+            /** @description The password is right; a second factor comes next */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SignInStep"];
+                };
+            };
             /** @description Unknown user or wrong password */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    sign_in_with_passkey: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-CSRF-Token": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PasskeyResponse"];
+            };
+        };
+        responses: {
+            /** @description Signed in; the session cookie is set */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SessionInfo"];
+                };
+            };
+            /** @description Refused, or the sign-in expired */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    start_passkey_sign_in: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-CSRF-Token": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PasskeyOptions"];
+                };
+            };
+            /** @description The sign-in expired, or no passkeys */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    sign_in_with_code: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-CSRF-Token": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Code"];
+            };
+        };
+        responses: {
+            /** @description Signed in; the session cookie is set */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SessionInfo"];
+                };
+            };
+            /** @description Wrong code, or the sign-in expired */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -7163,6 +7937,115 @@ export interface operations {
                 };
             };
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    confirm_totp: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-CSRF-Token": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Code"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Enrolled"];
+                };
+            };
+            /** @description Wrong code, or no app being added */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    remove_totp: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-CSRF-Token": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `reauthentication_required` */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description The last required second factor */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    start_totp: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-CSRF-Token": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TotpSetup"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description An app is already set up */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };

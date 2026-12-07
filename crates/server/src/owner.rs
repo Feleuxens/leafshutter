@@ -190,13 +190,15 @@ pub async fn run_command(args: &config::CreateOwner) -> anyhow::Result<()> {
 }
 
 /// Sets a new password for the account with this username or email address.
-/// Every session and open reset link of the account ends. Returns the
-/// username.
+/// Every session and open reset link of the account ends;
+/// `remove_second_factors` also removes its passkeys, authenticator app and
+/// recovery codes. Returns the username.
 pub async fn reset_password(
     db: &PgPool,
     passwords: &Passwords,
     login: &str,
     new_password: &str,
+    remove_second_factors: bool,
 ) -> anyhow::Result<String> {
     password::check_new(new_password).map_err(|m| anyhow::anyhow!("password: {m}"))?;
     let login = login.trim().to_lowercase();
@@ -225,8 +227,16 @@ pub async fn reset_password(
     )
     .execute(&mut *tx)
     .await?;
+    sqlx::query!("DELETE FROM pending_sign_ins WHERE user_id = $1", user.id)
+        .execute(&mut *tx)
+        .await?;
+    let removed = if remove_second_factors {
+        crate::second_factor::remove_all(&mut tx, user.id).await?
+    } else {
+        0
+    };
     tx.commit().await?;
-    tracing::info!(user = %user.id, "password set from the command line");
+    tracing::info!(user = %user.id, second_factors_removed = removed, "password set from the command line");
     Ok(user.username)
 }
 
@@ -236,8 +246,18 @@ pub async fn reset_password_command(args: &config::ResetPassword) -> anyhow::Res
     let db = crate::db::connect(&args.database.database_url).await?;
     let passwords = args.argon2.passwords()?;
     let new_password = read_new_password(args.password_stdin, "New password")?;
-    let username = reset_password(&db, &passwords, &args.username, &new_password).await?;
+    let username = reset_password(
+        &db,
+        &passwords,
+        &args.username,
+        &new_password,
+        args.remove_second_factors,
+    )
+    .await?;
     println!("Set a new password for {username}. Every session of the account has ended.");
+    if args.remove_second_factors {
+        println!("Removed the account's passkeys, authenticator app and recovery codes.");
+    }
     db.close().await;
     Ok(())
 }
@@ -268,19 +288,25 @@ mod tests {
             .await
             .unwrap();
         assert!(
-            reset_password(&db, &passwords, "Anna@Example.test", "short")
+            reset_password(&db, &passwords, "Anna@Example.test", "short", false)
                 .await
                 .is_err(),
             "too short"
         );
         assert!(
-            reset_password(&db, &passwords, "nobody", "a new long password")
+            reset_password(&db, &passwords, "nobody", "a new long password", false)
                 .await
                 .is_err()
         );
-        let name = reset_password(&db, &passwords, "Anna@Example.test", "a new long password")
-            .await
-            .unwrap();
+        let name = reset_password(
+            &db,
+            &passwords,
+            "Anna@Example.test",
+            "a new long password",
+            false,
+        )
+        .await
+        .unwrap();
         assert_eq!(name, "anna");
         let sessions: i64 = sqlx::query_scalar("SELECT count(*) FROM sessions")
             .fetch_one(&db)

@@ -34,6 +34,8 @@ interface Props {
   endless?: boolean;
   /** Masonry columns instead of justified rows. */
   masonry?: boolean;
+  /** Items moved to the trash from the photo view: taken out of the grid. */
+  removed?: ReadonlySet<string>;
 }
 
 /** Row heights in CSS pixels, matching `--row` in public.css. */
@@ -62,6 +64,7 @@ export function PhotoGrid({
   exposeLoader,
   endless = true,
   masonry = false,
+  removed,
 }: Props) {
   const [items, setItems] = useState(initial);
   const [pages, setPages] = useState(initialPages);
@@ -102,6 +105,15 @@ export function PhotoGrid({
     }
     return next;
   }
+
+  // Trashed items leave the list, so the next page starts where it should.
+  useEffect(() => {
+    if (!removed?.size) return;
+    const kept = state.current.items.filter((i) => !removed.has(i.id));
+    if (kept.length === state.current.items.length) return;
+    state.current.items = kept;
+    setItems(kept);
+  }, [removed]);
 
   useEffect(() => {
     exposeLoader?.(loadMore);
@@ -191,7 +203,7 @@ export function PhotoGrid({
           >
             {t(lang, 'album.progress', {
               shown: String(items.length),
-              total: String(Math.max(total, items.length)),
+              total: String(Math.max(total - (removed?.size ?? 0), items.length)),
             })}
             {' · '}
             {loading ? t(lang, 'album.loading') : t(lang, 'album.more')}

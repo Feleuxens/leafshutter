@@ -195,6 +195,7 @@ const meta = [...albumMeta(album, lang), ...countTexts(album.counts, lang)];
         lang={lang}
         endless={endless}
         masonry={info.layout.photo_layout === 'masonry'}
+        canTrash={album.can_edit}
       />
     ) : (
       children.length === 0 && <p class="ls-empty-line">{t(lang, 'album.empty')}</p>

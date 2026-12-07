@@ -3,8 +3,9 @@
 // component renders the photo page on the server and the overlay over the
 // album. Every control is a link or button that works without JavaScript;
 // the overlay replaces the links' navigation with its own.
-import { useEffect, useRef, useState, type TouchEvent } from 'react';
+import { useEffect, useRef, useState, useSyncExternalStore, type TouchEvent } from 'react';
 
+import { browserApi, csrfHeader } from '../../api/browser';
 import type { components } from '../../api/schema';
 import { t, type Language } from '../../i18n/public';
 import { categoryName } from '../../lib/categories';
@@ -38,9 +39,16 @@ interface Props {
   onClose?: () => void;
   onPrevious?: () => void;
   onNext?: () => void;
+  /** The signed-in user may change the album (its owner or an admin): offer
+   * to move the photo to the trash. */
+  canTrash?: boolean;
+  /** In the overlay: called once the photo is in the trash, instead of
+   * going on to its neighbour's page. */
+  onTrashed?: () => void;
 }
 
 const SWIPE = 50;
+const noSubscription = () => () => {};
 /** Height of a video's own control bar, where swipes don't navigate. */
 const CONTROLS = 72;
 
@@ -54,9 +62,18 @@ export function PhotoView({
   onClose,
   onPrevious,
   onNext,
+  canTrash = false,
+  onTrashed,
 }: Props) {
   const [details, setDetails] = useState(false);
   const [full, setFull] = useState(false);
+  const [trashing, setTrashing] = useState(false);
+  // Trashing needs the script: until it runs, the button isn't offered.
+  const hydrated = useSyncExternalStore(
+    noSubscription,
+    () => true,
+    () => false,
+  );
   const megabytes = photo.full_resolution
     ? new Intl.NumberFormat(lang, { maximumFractionDigits: 1 }).format(
         photo.full_resolution.bytes / 1e6,
@@ -96,6 +113,40 @@ export function PhotoView({
     event.preventDefault();
     handler();
   };
+
+  // To the trash, not deleted for good: the owner can restore it from there.
+  async function trash() {
+    if (!window.confirm(t(lang, 'photo.trashConfirm'))) return;
+    setTrashing(true);
+    const { response } = await browserApi()
+      .DELETE('/api/v1/media/{id}', {
+        params: { path: { id: photo.id }, header: await csrfHeader() },
+      })
+      .catch(() => ({ response: undefined }));
+    setTrashing(false);
+    if (!response?.ok) {
+      window.alert(t(lang, 'photo.trashFailed'));
+      return;
+    }
+    if (onTrashed) onTrashed();
+    // The photo's page is gone: replace it, so Back doesn't lead there.
+    else window.location.replace(links.next ?? links.previous ?? links.close);
+  }
+
+  const trashButton = (className: string) =>
+    canTrash &&
+    hydrated && (
+      <button
+        type="button"
+        className={`ls-button ${className} ls-button--icon ls-photo-trash`}
+        aria-label={t(lang, 'photo.trash')}
+        title={t(lang, 'photo.trash')}
+        disabled={trashing}
+        onClick={() => void trash()}
+      >
+        <LineIcon name="trash" />
+      </button>
+    );
 
   function onTouchStart(event: TouchEvent) {
     const t0 = event.touches[0];
@@ -170,6 +221,7 @@ export function PhotoView({
             >
               <LineIcon name="info" />
             </button>
+            {trashButton('ls-button--ghost')}
           </div>
         </div>
 
@@ -253,6 +305,7 @@ export function PhotoView({
           >
             {details ? t(lang, 'photo.hideDetails') : t(lang, 'photo.info')}
           </button>
+          {trashButton('ls-button--danger')}
         </div>
         <div className="ls-photo-more">
           {photo.description && <p className="ls-photo-description">{photo.description}</p>}

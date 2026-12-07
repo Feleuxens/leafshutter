@@ -146,6 +146,7 @@ has `aria-current="page"`, the selected filter chip `aria-current="true"` or
 | `.ls-photo-overlay` | The photo opened over the album |
 | `.ls-photo-view`, `.ls-photo-stage`, `.ls-photo-frame` | The layout: photo area and frame |
 | `.ls-photo-bar`, `.ls-photo-position`, `.ls-photo-arrow` | Close, position and arrows |
+| `.ls-photo-trash` | The button that moves the photo to the trash, shown to the album's owner and admins |
 | `.ls-photo-info`, `.ls-photo-title`, `.ls-photo-meta`, `.ls-photo-copyright` | The info panel; on phones a bottom sheet |
 | `.ls-photo-category` | The photo's category, a chip that leads to its page |
 | `.ls-photo-tags` | The photo's tags, chips (`.ls-chip--tag`) that lead to their pages |

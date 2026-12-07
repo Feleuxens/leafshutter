@@ -428,6 +428,16 @@
   gap: var(--space-1);
 }
 
+/* Move to trash, for those who may change the album: red only on hover in
+   the bar, and set apart at the end of the phone sheet's buttons. */
+.ls-photo-tools .ls-photo-trash:hover {
+  color: var(--danger);
+}
+
+.ls-photo-sheet-tools .ls-photo-trash {
+  margin-inline-start: auto;
+}
+
 .ls-photo-frame {
   container-type: size;
   display: grid;

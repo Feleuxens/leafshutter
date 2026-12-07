@@ -30,6 +30,8 @@ interface Props {
   endless?: boolean;
   /** Masonry columns instead of justified rows. */
   masonry?: boolean;
+  /** The signed-in user may change the album: the photo view offers the trash. */
+  canTrash?: boolean;
 }
 
 interface Open {
@@ -41,8 +43,9 @@ interface Open {
 const MARK = 'ls-photo';
 
 export function AlbumViewer(props: Props) {
-  const { album, albumTitle, secret, base, lang } = props;
+  const { album, albumTitle, secret, base, lang, canTrash } = props;
   const [open, setOpen] = useState<Open | null>(null);
+  const [removed, setRemoved] = useState<ReadonlySet<string>>(new Set());
   const items = useRef<Item[]>(props.items);
   const loadMore = useRef<(() => Promise<Item[]>) | null>(null);
   const dialog = useRef<HTMLDivElement>(null);
@@ -130,6 +133,20 @@ export function AlbumViewer(props: Props) {
     else setOpen(null);
   }, []);
 
+  // A photo moved to the trash: out of the grid, on to its neighbour. Every
+  // loaded photo's position and neighbours changed, so none is kept.
+  const trashed = useCallback(
+    (photo: Photo) => {
+      cache.current.clear();
+      items.current = items.current.filter((i) => i.id !== photo.id);
+      setRemoved((set) => new Set(set).add(photo.id));
+      const neighbour = photo.next ?? photo.previous;
+      if (neighbour) move(neighbour);
+      else close();
+    },
+    [move, close],
+  );
+
   // Back and Forward.
   useEffect(() => {
     const onPop = (event: PopStateEvent) => {
@@ -211,6 +228,7 @@ export function AlbumViewer(props: Props) {
     <>
       <PhotoGrid
         {...props}
+        removed={removed}
         onOpen={openPhoto}
         exposeLoader={(load) => {
           loadMore.current = async () => {
@@ -253,6 +271,8 @@ export function AlbumViewer(props: Props) {
                 onClose={close}
                 onPrevious={() => move(photo.previous)}
                 onNext={() => move(photo.next)}
+                canTrash={canTrash}
+                onTrashed={() => trashed(photo)}
               />
             </Suspense>
           ) : (

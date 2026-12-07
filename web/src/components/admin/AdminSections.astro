@@ -1,0 +1,32 @@
+---
+// The admin sections under "Administration", in folding groups (Public site,
+// Content, System), for the sidebar and the phone menu alike. Only the group
+// that holds the current page starts open, so the list stays short.
+import { adminSections, type NavItem } from '../../admin/nav';
+import { t } from '../../i18n';
+import Icon from '../ui/Icon.astro';
+import NavLinks from './NavLinks.astro';
+
+interface Props {
+  items: NavItem[];
+  current: string | undefined;
+}
+
+const { items, current } = Astro.props;
+const lang = Astro.locals.lang;
+---
+
+{adminSections(items).map(({ section, items: links }) => (
+  <details
+    class="ls-admin-nav-section"
+    open={links.some((item) => item.href === current) ? true : undefined}
+  >
+    <summary class="ls-admin-nav-link ls-admin-nav-summary">
+      <Icon name="chevron-right" />
+      {t(lang, `admin.nav.section.${section}`)}
+    </summary>
+    <div class="ls-admin-nav-section-links">
+      <NavLinks items={links} current={current} />
+    </div>
+  </details>
+))}

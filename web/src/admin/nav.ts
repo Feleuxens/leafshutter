@@ -13,7 +13,13 @@ export interface NavItem {
   group: 'personal' | 'admin';
   /** Shown only to users who handle removal requests (`handles_removals`). */
   removals?: boolean;
+  /** For admin items: the folding group under "Administration". */
+  section?: AdminSection;
 }
+
+/** The groups that fold the admin sections, in the order they are shown. */
+export const ADMIN_SECTIONS = ['website', 'content', 'system'] as const;
+export type AdminSection = (typeof ADMIN_SECTIONS)[number];
 
 const RANK: Record<Role, number> = { viewer: 0, editor: 1, admin: 2, owner: 3 };
 
@@ -62,76 +68,88 @@ export const NAV: readonly NavItem[] = [
     removals: true,
   },
   {
-    href: '/settings/status',
-    label: 'admin.nav.status',
-    minimum: 'admin',
-    group: 'admin',
-  },
-  {
-    href: '/settings/users',
-    label: 'admin.nav.users',
-    minimum: 'admin',
-    group: 'admin',
-  },
-  {
     href: '/settings/site',
     label: 'admin.nav.site',
     minimum: 'admin',
     group: 'admin',
-  },
-  {
-    href: '/settings/privacy',
-    label: 'admin.nav.privacy',
-    minimum: 'admin',
-    group: 'admin',
+    section: 'website',
   },
   {
     href: '/settings/appearance',
     label: 'admin.nav.appearance',
     minimum: 'admin',
     group: 'admin',
+    section: 'website',
   },
   {
     href: '/settings/code',
     label: 'admin.nav.code',
     minimum: 'admin',
     group: 'admin',
+    section: 'website',
   },
   {
-    href: '/settings/email',
-    label: 'admin.nav.email',
+    href: '/settings/privacy',
+    label: 'admin.nav.privacy',
     minimum: 'admin',
     group: 'admin',
-  },
-  {
-    href: '/settings/server',
-    label: 'admin.nav.server',
-    minimum: 'admin',
-    group: 'admin',
+    section: 'website',
   },
   {
     href: '/settings/categories',
     label: 'admin.nav.categories',
     minimum: 'admin',
     group: 'admin',
+    section: 'content',
   },
   {
     href: '/settings/tags',
     label: 'admin.nav.tags',
     minimum: 'admin',
     group: 'admin',
+    section: 'content',
   },
   {
     href: '/settings/import',
     label: 'admin.nav.import',
     minimum: 'admin',
     group: 'admin',
+    section: 'content',
   },
   {
     href: '/settings/redirects',
     label: 'admin.nav.redirects',
     minimum: 'admin',
     group: 'admin',
+    section: 'content',
+  },
+  {
+    href: '/settings/status',
+    label: 'admin.nav.status',
+    minimum: 'admin',
+    group: 'admin',
+    section: 'system',
+  },
+  {
+    href: '/settings/users',
+    label: 'admin.nav.users',
+    minimum: 'admin',
+    group: 'admin',
+    section: 'system',
+  },
+  {
+    href: '/settings/email',
+    label: 'admin.nav.email',
+    minimum: 'admin',
+    group: 'admin',
+    section: 'system',
+  },
+  {
+    href: '/settings/server',
+    label: 'admin.nav.server',
+    minimum: 'admin',
+    group: 'admin',
+    section: 'system',
   },
 ];
 
@@ -153,6 +171,14 @@ export function atLeast(role: Role, minimum: Role): boolean {
  * requests (admins, and album owners when the site lets them). */
 export function navFor(role: Role, removals = false): NavItem[] {
   return NAV.filter((item) => atLeast(role, item.minimum) && (!item.removals || removals));
+}
+
+/** The admin items in their folding groups, leaving out empty groups. */
+export function adminSections(items: NavItem[]): { section: AdminSection; items: NavItem[] }[] {
+  return ADMIN_SECTIONS.map((section) => ({
+    section,
+    items: items.filter((item) => item.group === 'admin' && item.section === section),
+  })).filter((group) => group.items.length > 0);
 }
 
 /** The item that `pathname` belongs to, for `aria-current`. */

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { currentItem, navFor, safeNext, settingsHome } from './nav';
+import { adminSections, currentItem, navFor, safeNext, settingsHome } from './nav';
 
 const hrefs = (role: Parameters<typeof navFor>[0]) => navFor(role).map((item) => item.href);
 
@@ -32,6 +32,19 @@ describe('settings navigation', () => {
   it('puts the personal sections first and administration last', () => {
     const groups = navFor('owner').map((item) => item.group);
     expect(groups.indexOf('admin')).toBeGreaterThan(groups.lastIndexOf('personal'));
+  });
+
+  it('folds every admin section into exactly one group', () => {
+    const admin = navFor('owner').filter((item) => item.group === 'admin');
+    const grouped = adminSections(admin).flatMap((group) => group.items);
+    expect(grouped).toHaveLength(admin.length);
+    expect(new Set(grouped).size).toBe(admin.length);
+    expect(adminSections(admin).map((group) => group.section)).toEqual([
+      'website',
+      'content',
+      'system',
+    ]);
+    expect(adminSections(navFor('editor'))).toEqual([]);
   });
 
   it('finds the current section', () => {

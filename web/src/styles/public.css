@@ -388,6 +388,21 @@
   .ls-photo-grid {
     --row: 100px;
   }
+
+  /* Phones: the title gets the full width, then the metadata line and the
+     description, then the actions in a row of their own at the right. */
+  .ls-album-head {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .ls-album-head > .ls-album-actions {
+    grid-column: 1;
+    grid-row: auto;
+    order: 1;
+    justify-self: end;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+  }
 }
 
 /* --- Photo view ------------------------------------------------------------ */

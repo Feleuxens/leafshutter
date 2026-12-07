@@ -336,13 +336,14 @@ textarea {
   margin-top: var(--space-8);
 }
 
-/* The copyright centred, the operator's links centred below it. */
+/* The copyright and the operator's links in one centred row, wrapping only
+   when they don't fit; the footer snippet gets a row of its own below. */
 .ls-footer-inner {
   display: flex;
-  flex-direction: column;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: center;
-  gap: var(--space-2);
+  gap: var(--space-2) var(--space-5);
   text-align: center;
   min-height: 4rem;
   padding-block: var(--space-4);
@@ -359,6 +360,23 @@ textarea {
 
 .ls-footer-links a {
   text-decoration: none;
+}
+
+.ls-footer-snippet {
+  flex-basis: 100%;
+}
+
+/* Phones: smaller text and gaps, so the usual copyright and two legal links
+   still fit in one row. */
+@media (max-width: 40rem) {
+  .ls-footer-inner {
+    gap: var(--space-2) var(--space-3);
+    font-size: var(--text-xs);
+  }
+
+  .ls-footer-links {
+    gap: var(--space-1) var(--space-3);
+  }
 }
 
 .ls-footer-links a:hover {

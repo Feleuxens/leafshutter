@@ -1,6 +1,7 @@
 ---
 // The settings area's frame: a sidebar on wide screens, with the user's own
-// sections at the top and, for admins, "Administration" at the bottom; on
+// sections at the top and, for admins, "Administration" at the bottom in
+// folding groups; on
 // phones a bar with the most used action (Upload) and the same sections in a
 // menu. Only sections the user's role may use are listed. The middleware
 // makes sure a user is signed in.
@@ -8,6 +9,7 @@ import '../styles/admin.css';
 import { adminApi } from '../admin/server';
 import { atLeast, currentItem, navFor, roleOf } from '../admin/nav';
 import { SignOutButton } from '../components/admin/SignOutButton';
+import AdminSections from '../components/admin/AdminSections.astro';
 import NavLinks from '../components/admin/NavLinks.astro';
 import Icon from '../components/ui/Icon.astro';
 import { t } from '../i18n';
@@ -59,7 +61,7 @@ const update = atLeast(role, 'admin')
             {administration.length > 0 && (
               <p class="ls-admin-nav-group">{t(lang, 'admin.nav.administration')}</p>
             )}
-            <NavLinks items={administration} current={current} />
+            <AdminSections items={administration} current={current} />
             <a class="ls-admin-nav-link" href="/">
               {t(lang, 'admin.viewSite')} <Icon name="external" />
             </a>
@@ -82,7 +84,7 @@ const update = atLeast(role, 'admin')
         {administration.length > 0 && (
           <nav class="ls-admin-nav" aria-label={t(lang, 'admin.nav.administration')}>
             <p class="ls-admin-nav-group">{t(lang, 'admin.nav.administration')}</p>
-            <NavLinks items={administration} current={current} />
+            <AdminSections items={administration} current={current} />
           </nav>
         )}
         <a class="ls-admin-nav-link ls-admin-site-link" href="/">

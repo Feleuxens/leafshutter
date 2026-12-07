@@ -107,8 +107,10 @@ in both modes.
 ### Album page
 
 - Breadcrumb, title, metadata line (date, place, counts), description.
-- Actions sit beside the title, on phones too: optional call-to-action button,
-  album download (ZIP, when the album allows downloads), share.
+- Actions sit beside the title: optional call-to-action button, album download
+  (ZIP, when the album allows downloads), share. On phones the title takes the
+  full width, the metadata line and description follow, and the actions form
+  a row of their own at the right below them.
 - Photos in **justified rows** of equal height, or in a **masonry** grid (a
   layout option); both keep each photo's aspect ratio. Badges for HDR and for
   videos (with duration).
@@ -146,8 +148,8 @@ in both modes.
 
 ## Footer
 
-- The copyright line, centred, with the operator's links (imprint, privacy and
-  their own links) centred below it.
+- The copyright line and the operator's links (imprint, privacy and their own
+  links) in one centred row, wrapping only when they don't fit.
 
 ## Settings area
 
@@ -155,9 +157,11 @@ in both modes.
   the public site.
 - A sidebar on desktop. At the top the user's own sections: Profile, Albums,
   Upload, Trash (by role). Aligned to the bottom of the column: under
-  **Administration** the admin sections (Status, Users, Site, Appearance,
-  Email, Server), then the link to the site and the account. Categories, Tags and
-  Statistics join when they exist.
+  **Administration** the admin sections in three folding groups, **Public
+  site** (Site, Appearance, Custom code, Privacy), **Content** (Categories,
+  Tags, Import, Redirects) and **System** (Status, Users, Email, Server), then
+  the link to the site and the account. Only the group holding the current
+  page starts open. The phone menu uses the same groups.
 - When the update check is on and a newer release exists, admins see a
   notice above every settings page with the version and a link to its
   release notes: a quiet fill for a normal release, tinted red for a

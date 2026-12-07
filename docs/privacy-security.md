@@ -230,7 +230,12 @@ never carries an unlisted album's secret.
   changes it; a changed default applies at once to every album that
   follows it, never to albums that chose for themselves. Downloads are made
   in the worker on the first request, kept, and handed out only while the
-  album still allows them (`crates/server/src/media/downloads.rs`).
+  album still allows them (`crates/server/src/media/downloads.rs`). With
+  **Settings → Server → Downloads** set to make them ahead of time, the
+  worker makes them after upload or every night, but only for photos that
+  are not hidden or in the trash, in albums that offer the download, with
+  the album's metadata policy at that moment. They are the same files a
+  request would make, and they go with the photo like every other file.
 - A full-resolution download is the original image data, not re-encoded, with
   every field the album's metadata policy hides removed. Colour profile and HDR
   gain maps (including Apple's gain-map parameters in maker notes or XMP)
@@ -242,7 +247,10 @@ never carries an unlisted album's secret.
 - The original download keeps only the fields the album shows, plus what the
   image needs to look right and copyright (the same rules as removing
   "everything" from an original); the result is checked like a removal. It is
-  stored per policy, so a changed policy makes a new file. Capture date and
+  stored per policy, so a changed policy makes a new file. When the check
+  fails, the download job fails: visitors are told that the download can't
+  be prepared, and no new job is queued until an admin tries the failed job
+  again or discards it in the overview. Capture date and
   time are one timestamp in the file: they stay only when the album shows
   both. Videos' header times are set to zero when they don't. MKV and WebM
   originals aren't offered.
@@ -316,6 +324,12 @@ metadata, and stay.
   recognized as a duplicate.
 - MKV and WebM files can't be written by exiftool: removal fails for them
   with a message, and the original stays as it was.
+- exiftool deletes every APP segment it can't name when it removes
+  everything, the ISO 21496-1 segment (`urn:iso:std:iso:ts:21496:-1`)
+  included. JPEGs whose primary image announces the gain map only there,
+  without `hdrgm` XMP, would lose HDR in Chrome, so removing everything and
+  the original download fail for them, and the original stays. Removing
+  location, serial numbers or software works.
 
 ## Search engines and crawlers
 

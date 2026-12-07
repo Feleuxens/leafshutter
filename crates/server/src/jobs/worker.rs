@@ -4,6 +4,7 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::Duration;
 
 use sqlx::PgPool;
+use sqlx::postgres::PgListener;
 use tokio::task::JoinSet;
 use tokio_util::sync::CancellationToken;
 
@@ -11,7 +12,10 @@ use super::{JobContext, Registry, backoff, queue};
 
 #[derive(Debug, Clone)]
 pub struct WorkerConfig {
-    /// How often to look for new jobs when the queue is empty.
+    /// How often to look for jobs when the queue is empty and no
+    /// notification came: jobs that became due later, expired leases, or a
+    /// lost notification connection. New jobs wake the worker at once
+    /// (migration `albums_media_sign_in_and_jobs`).
     pub poll_interval: Duration,
     /// How long a claimed job is reserved. Renewed while the job runs.
     pub lease: Duration,
@@ -51,6 +55,7 @@ pub async fn run(
         .collect();
     let mut running = JoinSet::new();
     tracing::info!(%worker, kinds = ?running_per_kind.keys().collect::<Vec<_>>(), "worker started");
+    let mut listener = listen(&db).await;
 
     while !shutdown.is_cancelled() {
         while running.try_join_next().is_some() {}
@@ -76,10 +81,19 @@ pub async fn run(
         };
 
         let Some(job) = claimed else {
+            if listener.is_none() {
+                listener = listen(&db).await;
+            }
             tokio::select! {
                 () = shutdown.cancelled() => {}
                 () = tokio::time::sleep(config.poll_interval) => {}
                 Some(_) = running.join_next(), if !running.is_empty() => {}
+                woken = notified(&mut listener) => {
+                    if let Err(error) = woken {
+                        tracing::warn!(%error, "lost the job notifications; polling until they are back");
+                        listener = None;
+                    }
+                }
             }
             continue;
         };
@@ -131,6 +145,34 @@ pub async fn run(
         tracing::info!(handed_back, "unfinished jobs returned to the queue");
     }
     Ok(())
+}
+
+/// The channel the `jobs_notify` trigger sends on.
+pub const CHANNEL: &str = "leafshutter_jobs";
+
+/// Listens for new jobs; `None` when that isn't possible right now (the
+/// worker then polls).
+async fn listen(db: &PgPool) -> Option<PgListener> {
+    let connected = async {
+        let mut listener = PgListener::connect_with(db).await?;
+        listener.listen(CHANNEL).await?;
+        Ok::<_, sqlx::Error>(listener)
+    };
+    match connected.await {
+        Ok(listener) => Some(listener),
+        Err(error) => {
+            tracing::warn!(%error, "cannot listen for new jobs; polling instead");
+            None
+        }
+    }
+}
+
+/// Returns when a job notification arrives; never without a listener.
+async fn notified(listener: &mut Option<PgListener>) -> sqlx::Result<()> {
+    match listener {
+        Some(listener) => listener.recv().await.map(|_| ()),
+        None => std::future::pending().await,
+    }
 }
 
 async fn run_job(

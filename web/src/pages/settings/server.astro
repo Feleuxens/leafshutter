@@ -3,6 +3,7 @@
 // Admins only.
 import { adminApi } from '../../admin/server';
 import { ArchiveSettings } from '../../components/admin/ArchiveSettings';
+import { DownloadPreparation } from '../../components/admin/DownloadPreparation';
 import { ServerSettings } from '../../components/admin/ServerSettings';
 import { t } from '../../i18n';
 import AdminLayout from '../../layouts/AdminLayout.astro';
@@ -14,6 +15,13 @@ const [{ data: info }, { data: settings = [] }] = await Promise.all([
   api.GET('/api/v1/admin/settings'),
 ]);
 const value = (key: string) => settings.find((s) => s.key === key)?.value as number | undefined;
+const text = (key: string) => settings.find((s) => s.key === key)?.value as string | undefined;
+const mode = text('downloads.prepare');
+const preparation = {
+  mode: mode === 'after_upload' || mode === 'nightly' ? mode : 'on_request',
+  time: text('downloads.prepare_time') ?? '03:00',
+} as const;
+const timeZone = text('site.time_zone') ?? 'UTC';
 const archives = {
   maxMb: value('downloads.archive_max_mb') ?? 4096,
   expiryHours: value('downloads.archive_expiry_hours') ?? 24,
@@ -26,6 +34,7 @@ const archives = {
   </div>
   <div class="ls-settings">
     {info && <ServerSettings client:load lang={lang} initial={info} />}
+    <DownloadPreparation client:load lang={lang} initial={preparation} timeZone={timeZone} />
     <ArchiveSettings client:load lang={lang} initial={archives} />
   </div>
 </AdminLayout>

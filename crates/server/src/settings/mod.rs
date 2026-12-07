@@ -498,6 +498,37 @@ pub const ARCHIVE_MAX_MEGABYTES: Setting<u32> = Setting {
     check: |&v| whole_number_between(10, 1_000_000, v),
 };
 
+/// When downloads that take real work are made (`downloads::ahead`): the
+/// full-size JPEG of HEIC photos, the web size of HDR photos and photo
+/// originals. `on_request`: when a visitor first asks; `after_upload`: right
+/// after processing, and when an album starts offering them; `nightly`:
+/// every night at `downloads.prepare_time`. Files not made yet are always
+/// made on request.
+pub const DOWNLOAD_PREPARATION: Setting<String> = Setting {
+    key: "downloads.prepare",
+    description: "When downloads that take work are made: on_request, after_upload or nightly",
+    default: || "on_request".into(),
+    check: |value| {
+        one_of(
+            "download preparation",
+            value,
+            &["on_request", "after_upload", "nightly"],
+        )
+    },
+};
+
+/// The time of the nightly run, `HH:MM` in the site's time zone.
+pub const DOWNLOAD_PREPARATION_TIME: Setting<String> = Setting {
+    key: "downloads.prepare_time",
+    description: "Time of day for making downloads every night (HH:MM, in the site's time zone)",
+    default: || "03:00".into(),
+    check: |value| {
+        leafshutter_core::schedule::parse_time_of_day(value)
+            .map(|_| ())
+            .ok_or_else(|| format!("{value:?} is not a time like 03:00"))
+    },
+};
+
 /// Hours an album archive is kept after it was last asked for.
 pub const ARCHIVE_EXPIRY_HOURS: Setting<u32> = Setting {
     key: "downloads.archive_expiry_hours",
@@ -1051,6 +1082,8 @@ pub static ALL: &[&dyn Definition] = &[
     &SORT_ORDER_DEFAULT,
     &ARCHIVE_MAX_MEGABYTES,
     &ARCHIVE_EXPIRY_HOURS,
+    &DOWNLOAD_PREPARATION,
+    &DOWNLOAD_PREPARATION_TIME,
     &SESSION_IDLE_MINUTES,
     &SESSION_LIFETIME_DAYS,
     &MAX_IMAGE_MEGABYTES,

@@ -84,7 +84,23 @@ jobs:
         with:
           tool: just,sqlx-cli
       - name: Install the media tools the tests run
-        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libvips-tools libimage-exiftool-perl libheif-plugin-aomenc libheif-plugin-libde265 ffmpeg
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libvips-tools libheif-plugin-aomenc libheif-plugin-libde265 ffmpeg
+      # Ubuntu's exiftool is older than the image's and loses Apple gain
+      # curves; the tests use the release the Dockerfile pins, installed like
+      # there (under /usr, which the tool sandbox lets tools read).
+      - name: Install the exiftool release the Dockerfile names
+        run: |
+          version="$(sed -n 's/^ARG EXIFTOOL_VERSION=//p' Dockerfile)"
+          sha256="$(sed -n 's/^ARG EXIFTOOL_SHA256=//p' Dockerfile)"
+          curl -fsSL -o "$RUNNER_TEMP/exiftool.tar.gz" \
+            "https://github.com/exiftool/exiftool/archive/refs/tags/${version}.tar.gz"
+          echo "${sha256}  $RUNNER_TEMP/exiftool.tar.gz" | sha256sum -c -
+          tar xzf "$RUNNER_TEMP/exiftool.tar.gz" -C "$RUNNER_TEMP"
+          sudo mkdir -p /usr/local/lib/exiftool
+          sudo cp -R "$RUNNER_TEMP/exiftool-${version}/exiftool" "$RUNNER_TEMP/exiftool-${version}/lib" /usr/local/lib/exiftool/
+          sudo ln -sf /usr/local/lib/exiftool/exiftool /usr/local/bin/exiftool
+          exiftool -ver | grep -qx "$version"
+          exiftool -listd | grep -qw AROT
       - name: Formatting and Clippy (run `just lint-rust`)
         run: just lint-rust
       - name: Tests (run `just test-rust`)

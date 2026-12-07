@@ -1,0 +1,28 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "WITH RECURSIVE tree AS (\n                   SELECT id FROM albums WHERE id = $1\n                   UNION ALL\n                   SELECT a.id FROM albums a JOIN tree t ON a.parent_id = t.id\n               )\n               SELECT m.id FROM media_items m JOIN albums a ON a.id = m.album_id\n               WHERE m.kind = 'image' AND m.processed_at IS NOT NULL AND m.trashed_at IS NULL\n                 AND m.hidden_at IS NULL AND NOT a.effective_trashed\n                 AND album_downloads(a.downloads) <> 'off'\n                 AND ($1::uuid IS NULL OR m.album_id IN (SELECT id FROM tree))\n               ORDER BY m.album_id, m.id",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "media_items",
+            "name": "id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "a4f380dc5dc19777cfdec36294184334be7269698cc061b4ee653fdb3be36418"
+}

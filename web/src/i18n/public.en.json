@@ -84,6 +84,7 @@
   "download.webVideo": "Web size ({size} MP4)",
   "download.preparing": "preparing…",
   "download.failed": "The download couldn’t be prepared. Try again in a moment.",
+  "download.unavailable": "This download can’t be prepared. Choose another one, or ask the people who run this site.",
   "full.load": "Load full resolution ({size})",
   "full.title": "Full resolution",
   "full.close": "Close full resolution",

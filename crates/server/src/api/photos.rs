@@ -295,17 +295,26 @@ pub async fn get_photo(
     }))
 }
 
+/// How long a download request waits for its file before answering
+/// `ready: false`, and how often it looks meanwhile.
+pub const DOWNLOAD_WAIT: std::time::Duration = std::time::Duration::from_secs(4);
+const DOWNLOAD_CHECK: std::time::Duration = std::time::Duration::from_millis(100);
+
 /// Whether a download is ready, with its address.
 #[derive(Debug, Serialize, ToSchema)]
 pub struct DownloadState {
     /// The file is made; `url` loads it.
     pub ready: bool,
     pub url: Option<String>,
+    /// The file can't be made, for example because it would lose HDR data.
+    /// Asking again gives the same answer until an admin tries again.
+    pub failed: bool,
 }
 
 /// Asks for a download. Files are made on the first request, in the
-/// background: until then the answer is `ready: false`; ask again after a
-/// moment.
+/// background. The answer waits up to a few seconds for the file; while it
+/// isn't made, the answer is `ready: false`: ask again right away.
+/// `failed: true` means it won't be ready; stop asking.
 #[utoipa::path(
     get,
     path = "/api/v1/albums/{id}/media/{item}/downloads/{kind}",
@@ -355,23 +364,34 @@ pub async fn request_download(
         .await?;
     let policy = album.row.metadata_policy(&state.metadata_default().await?);
     let key = dl::key_for(kind, &policy);
-    if dl::ready(&state.db, row.id, kind, &key).await?.is_some() {
-        return Ok(Json(DownloadState {
-            ready: true,
-            url: Some(format!(
-                "/media/{}/{}-{}/download/{}",
-                row.media_key,
-                row.version,
-                row.generation,
-                kind.as_str()
-            )),
-        }));
+    // Most files are made within a few seconds: wait for them here, so the
+    // download starts as soon as the file exists, without the browser
+    // polling (and spending the visitor's download allowance).
+    let deadline = tokio::time::Instant::now() + state.download_wait;
+    loop {
+        if dl::ready(&state.db, row.id, kind, &key).await?.is_some() {
+            return Ok(Json(DownloadState {
+                ready: true,
+                url: Some(format!(
+                    "/media/{}/{}-{}/download/{}",
+                    row.media_key,
+                    row.version,
+                    row.generation,
+                    kind.as_str()
+                )),
+                failed: false,
+            }));
+        }
+        let requested = dl::request(&state.db, row.id, kind, &policy).await?;
+        if requested == dl::Requested::Failed || tokio::time::Instant::now() >= deadline {
+            return Ok(Json(DownloadState {
+                ready: false,
+                url: None,
+                failed: requested == dl::Requested::Failed,
+            }));
+        }
+        tokio::time::sleep(DOWNLOAD_CHECK).await;
     }
-    dl::request(&state.db, row.id, kind, &policy).await?;
-    Ok(Json(DownloadState {
-        ready: false,
-        url: None,
-    }))
 }
 
 /// `check_required` with the photo's link preview: its title (or the

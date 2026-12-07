@@ -118,6 +118,174 @@ pub fn exiftool(args: &[&str]) -> String {
     String::from_utf8_lossy(&out.stdout).into_owned()
 }
 
+/// Whether vips can write Ultra HDR JPEGs (8.18 and later); tests that need
+/// one are skipped without it.
+pub fn has_uhdrsave() -> bool {
+    let ops = std::process::Command::new("vips")
+        .arg("-l")
+        .output()
+        .map(|o| String::from_utf8_lossy(&o.stdout).into_owned())
+        .unwrap_or_default();
+    let found = ops.contains("uhdrsave");
+    if !found {
+        eprintln!("skipped: vips can't write Ultra HDR JPEGs (8.18 or later needed)");
+    }
+    found
+}
+
+/// A JPEG with a second image indexed by MPF, the way gain-map JPEGs store
+/// their gain map: a noise image of `width` × `height` and a half-size one.
+/// Needs only vips, unlike a real gain map.
+pub fn test_mpf_jpeg(dir: &Path, name: &str, width: u32, height: u32) -> PathBuf {
+    let primary = test_image(dir, &format!("{name}-primary.jpg"), width, height, &[]);
+    let second = test_image(
+        dir,
+        &format!("{name}-second.jpg"),
+        width / 2,
+        height / 2,
+        &[],
+    );
+    let (primary, second) = (
+        std::fs::read(primary).unwrap(),
+        std::fs::read(second).unwrap(),
+    );
+    // The index goes after the JFIF and EXIF segments, where cameras put it:
+    // exiftool doesn't move MPF offsets, so the segments it rewrites must come
+    // first. "MPF\0", then a big-endian TIFF structure with version, image
+    // count and two 16-byte entries; its offsets count from its header.
+    const SEGMENT: usize = 90;
+    let mut at = 2;
+    while matches!(primary[at + 1], 0xE0 | 0xE1) {
+        at += 2 + usize::from(u16::from_be_bytes([primary[at + 2], primary[at + 3]]));
+    }
+    let tiff_start = at + 4 + 4;
+    let primary_size = u32::try_from(primary.len() + SEGMENT).unwrap();
+    let second_size = u32::try_from(second.len()).unwrap();
+    let mut tiff = b"MM\0\x2a\0\0\0\x08".to_vec();
+    tiff.extend_from_slice(&3u16.to_be_bytes());
+    let entry = |tiff: &mut Vec<u8>, tag: u16, kind: u16, count: u32, value: [u8; 4]| {
+        tiff.extend_from_slice(&tag.to_be_bytes());
+        tiff.extend_from_slice(&kind.to_be_bytes());
+        tiff.extend_from_slice(&count.to_be_bytes());
+        tiff.extend_from_slice(&value);
+    };
+    entry(&mut tiff, 0xB000, 7, 4, *b"0100");
+    entry(&mut tiff, 0xB001, 4, 1, 2u32.to_be_bytes());
+    entry(&mut tiff, 0xB002, 7, 32, 50u32.to_be_bytes());
+    tiff.extend_from_slice(&0u32.to_be_bytes());
+    for (attributes, size, offset) in [
+        // Baseline MP primary image, then a dependent image.
+        (0x0003_0000u32, primary_size, 0u32),
+        (
+            0,
+            second_size,
+            primary_size - u32::try_from(tiff_start).unwrap(),
+        ),
+    ] {
+        tiff.extend_from_slice(&attributes.to_be_bytes());
+        tiff.extend_from_slice(&size.to_be_bytes());
+        tiff.extend_from_slice(&offset.to_be_bytes());
+        tiff.extend_from_slice(&[0; 4]);
+    }
+    let mut segment = vec![0xFF, 0xE2];
+    segment.extend_from_slice(&u16::try_from(SEGMENT - 2).unwrap().to_be_bytes());
+    segment.extend_from_slice(b"MPF\0");
+    segment.extend_from_slice(&tiff);
+    assert_eq!(segment.len(), SEGMENT);
+    let mut bytes = primary[..at].to_vec();
+    bytes.extend_from_slice(&segment);
+    bytes.extend_from_slice(&primary[at..]);
+    bytes.extend_from_slice(&second);
+    let path = dir.join(name);
+    std::fs::write(&path, bytes).unwrap();
+    path
+}
+
+/// Adds Apple's gain curve to a gain-map JPEG, as Photomator writes it: an
+/// APP10 segment (`AROT`) right after the MPF index, with the index's
+/// offsets moved past it. exiftool 13.25 (Debian 13) deleted this segment
+/// when removing metadata without moving the offsets, so the gain map was
+/// lost.
+pub fn add_apple_gain_curve(path: &Path) {
+    let mut bytes = std::fs::read(path).unwrap();
+    // The curve: "AROT\0\0", a count, then that many values.
+    let mut payload = b"AROT\0\0".to_vec();
+    let curve: [u32; 8] = [0, 4_000, 9_000, 16_000, 25_000, 36_000, 49_000, 64_000];
+    payload.extend_from_slice(&(curve.len() as u32).to_be_bytes());
+    for value in curve {
+        payload.extend_from_slice(&value.to_be_bytes());
+    }
+    let mut segment = vec![0xFF, 0xEA];
+    segment.extend_from_slice(&u16::try_from(payload.len() + 2).unwrap().to_be_bytes());
+    segment.extend_from_slice(&payload);
+    let added = u32::try_from(segment.len()).unwrap();
+
+    // Find the APP2 segment with the MPF index.
+    let mut at = 2;
+    let mpf = loop {
+        assert_eq!(bytes[at], 0xFF, "a JPEG marker at {at}");
+        let marker = bytes[at + 1];
+        assert_ne!(marker, 0xDA, "the JPEG has no MPF index");
+        let length = usize::from(u16::from_be_bytes([bytes[at + 2], bytes[at + 3]]));
+        if marker == 0xE2 && bytes[at + 4..].starts_with(b"MPF\0") {
+            break at;
+        }
+        at += 2 + length;
+    };
+    let end = mpf + 2 + usize::from(u16::from_be_bytes([bytes[mpf + 2], bytes[mpf + 3]]));
+
+    // The index is a TIFF structure; its offsets count from its header.
+    let tiff = mpf + 8;
+    let big = &bytes[tiff..tiff + 2] == b"MM";
+    let u16_at = |b: &[u8], i: usize| {
+        let v = [b[i], b[i + 1]];
+        if big {
+            u16::from_be_bytes(v)
+        } else {
+            u16::from_le_bytes(v)
+        }
+    };
+    let u32_at = |b: &[u8], i: usize| {
+        let v = [b[i], b[i + 1], b[i + 2], b[i + 3]];
+        if big {
+            u32::from_be_bytes(v)
+        } else {
+            u32::from_le_bytes(v)
+        }
+    };
+    let put = |b: &mut [u8], i: usize, v: u32| {
+        let v = if big {
+            v.to_be_bytes()
+        } else {
+            v.to_le_bytes()
+        };
+        b[i..i + 4].copy_from_slice(&v);
+    };
+    let ifd = tiff + u32_at(&bytes, tiff + 4) as usize;
+    let entries = (0..usize::from(u16_at(&bytes, ifd)))
+        .map(|n| ifd + 2 + 12 * n)
+        .find(|&e| u16_at(&bytes, e) == 0xB002)
+        .expect("an MP entry list");
+    let (count, list) = (
+        u32_at(&bytes, entries + 4) as usize / 16,
+        tiff + u32_at(&bytes, entries + 8) as usize,
+    );
+    for n in 0..count {
+        // Each entry: attributes, size, offset, two dependent images.
+        let entry = list + 16 * n;
+        if n == 0 {
+            // The primary image now includes the new segment.
+            let size = u32_at(&bytes, entry + 4);
+            put(&mut bytes, entry + 4, size + added);
+        } else {
+            let offset = u32_at(&bytes, entry + 8);
+            put(&mut bytes, entry + 8, offset + added);
+        }
+    }
+    bytes.splice(end..end, segment);
+    std::fs::write(path, bytes).unwrap();
+}
+
 /// A colour noise image of `width` × `height`, in the format of `name`'s
 /// extension; `extra` are save options for vips, such as `--Q 90`.
 pub fn test_image(dir: &Path, name: &str, width: u32, height: u32, extra: &[&str]) -> PathBuf {

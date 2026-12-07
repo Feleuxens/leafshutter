@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "DELETE FROM jobs WHERE kind = $1 AND status = 'queued' AND payload ? 'night'",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "de3b43315eee9f4063d3a371c43da708c7d68202231c42131746ce95f49e1877"
+}

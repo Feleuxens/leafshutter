@@ -1046,8 +1046,9 @@ export interface paths {
         };
         /**
          * Asks for a download. Files are made on the first request, in the
-         *     background: until then the answer is `ready: false`; ask again after a
-         *     moment.
+         *     background. The answer waits up to a few seconds for the file; while it
+         *     isn't made, the answer is `ready: false`: ask again right away.
+         *     `failed: true` means it won't be ready; stop asking.
          */
         get: operations["request_download"];
         put?: never;
@@ -2667,6 +2668,11 @@ export interface components {
         DownloadSetting: "off" | "web" | "full";
         /** @description Whether a download is ready, with its address. */
         DownloadState: {
+            /**
+             * @description The file can't be made, for example because it would lose HDR data.
+             *     Asking again gives the same answer until an admin tries again.
+             */
+            failed: boolean;
             /** @description The file is made; `url` loads it. */
             ready: boolean;
             url?: string | null;

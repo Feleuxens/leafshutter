@@ -177,6 +177,12 @@ Jobs live in a PostgreSQL table. Workers claim them with
 job has a kind, a payload, an attempt counter and a lease. A job whose lease
 expires is picked up again, so a crashed worker does not lose work.
 
+Idle workers don't wait for their next poll: a trigger on the `jobs` table
+sends a notification on the channel `leafshutter_jobs` whenever a job becomes
+queued and due, whichever code queued it, and workers `LISTEN` on it. They
+still poll every two seconds, for jobs held until later (`run_after`),
+expired leases, and while the notification connection is down.
+
 Untrusted files are only ever opened by the worker, and only through `vips`,
 `ffmpeg`, `exiftool`, `ultrahdr_app` and `heif-dec` running as separate processes
 with limited time and memory. A crash or an exploit in a decoder stays inside that process.
@@ -272,6 +278,17 @@ housekeeping deletes closed requests after their retention period.
 Job kinds include: process image or video, encode video, regenerate derivatives, purge
 media, send email, build album archive, export user data, import from
 Chevereto.
+
+Single downloads (`crates/server/src/media/downloads.rs`) are made by a
+`prepare_download` job on the first request and kept. The request itself
+waits up to four seconds for the file, so most downloads start without the
+browser polling. Downloads that take real work (the full-size JPEG of HEIC
+photos, the web size of HDR photos, photo originals) can also be made ahead
+of time (`downloads/ahead.rs`, setting `downloads.prepare`): after
+processing, or in a nightly `prepare_downloads` job held until the time
+the admin picked and queueing the next night when it finishes. Those files
+come from `prepare_download_ahead` jobs at a lower priority, a kind of their
+own, so a backlog never delays a visitor's request.
 
 Album archives (`crates/server/src/archives.rs`): a visitor's request
 adds a row to `album_archives` and a `build_archive` job, which makes the

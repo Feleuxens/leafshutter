@@ -101,6 +101,9 @@ pub struct AppState {
     pub crawlers: Arc<crate::crawlers::Crawlers>,
     /// Views, downloads and shares not yet written.
     pub counters: Arc<crate::counters::Counters>,
+    /// How long a download request waits for its file before answering
+    /// "not ready yet"; zero in tests, which run no worker.
+    pub download_wait: std::time::Duration,
 }
 
 impl AppState {
@@ -125,6 +128,7 @@ impl AppState {
             checks: Arc::default(),
             crawlers: Arc::default(),
             counters: Arc::default(),
+            download_wait: photos::DOWNLOAD_WAIT,
         }
     }
 
@@ -172,6 +176,12 @@ impl AppState {
             },
             None,
         )
+        .without_download_wait()
+    }
+
+    fn without_download_wait(mut self) -> Self {
+        self.download_wait = std::time::Duration::ZERO;
+        self
     }
 }
 

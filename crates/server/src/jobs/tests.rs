@@ -392,3 +392,48 @@ async fn shutting_down_hands_long_jobs_back(db: PgPool) {
             .unwrap();
     assert_eq!((status.as_str(), attempts, locked_by), ("queued", 0, None));
 }
+
+/// A new job wakes an idle worker at once, long before its next poll.
+#[sqlx::test(migrations = "../../migrations")]
+async fn a_new_job_wakes_an_idle_worker(db: PgPool) {
+    let done = Arc::new(AtomicUsize::new(0));
+    let mut registry = Registry::new();
+    let counter = Arc::clone(&done);
+    registry.register(
+        "wake",
+        KindConfig {
+            concurrency: 1,
+            max_attempts: 1,
+        },
+        move |_ctx: JobContext| {
+            let counter = Arc::clone(&counter);
+            async move {
+                counter.fetch_add(1, Ordering::SeqCst);
+                Ok(())
+            }
+        },
+    );
+    let config = WorkerConfig {
+        poll_interval: Duration::from_secs(60),
+        ..fast()
+    };
+    let (token, handle) = start(&db, registry, config);
+    // Let the worker find the queue empty and go to sleep.
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    let queued = std::time::Instant::now();
+    queue::enqueue(&db, &NewJob::new("wake", json!({})))
+        .await
+        .unwrap();
+    wait_until("the job ran", || {
+        let done = Arc::clone(&done);
+        async move { done.load(Ordering::SeqCst) == 1 }
+    })
+    .await;
+    assert!(
+        queued.elapsed() < Duration::from_secs(2),
+        "took {:?}",
+        queued.elapsed()
+    );
+    token.cancel();
+    handle.await.unwrap().unwrap();
+}

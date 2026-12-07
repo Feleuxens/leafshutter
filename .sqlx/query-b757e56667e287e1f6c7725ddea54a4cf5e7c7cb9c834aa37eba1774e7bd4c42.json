@@ -1,0 +1,30 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT status FROM jobs\n         WHERE payload = $2\n           AND ((kind = $1 AND status IN ('queued', 'running', 'failed'))\n                OR (kind = $3 AND status = 'running'))\n         ORDER BY status = 'failed' LIMIT 1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "status",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "jobs",
+            "name": "status"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Jsonb",
+        "Text"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "b757e56667e287e1f6c7725ddea54a4cf5e7c7cb9c834aa37eba1774e7bd4c42"
+}

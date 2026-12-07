@@ -34,6 +34,13 @@ pub async fn run(args: &config::Worker) -> anyhow::Result<()> {
         &name,
     )
     .await?;
+    // The nightly download run, at the time the settings name now.
+    if let Err(error) = crate::media::downloads::ahead::schedule_night(&db, &media.settings).await {
+        tracing::warn!(
+            error = format!("{error:#}"),
+            "cannot schedule the nightly download run"
+        );
+    }
     let shutdown = CancellationToken::new();
     tokio::spawn({
         let shutdown = shutdown.clone();

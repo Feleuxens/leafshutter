@@ -37,6 +37,20 @@ Albums can offer downloads (album settings, **Downloads**):
 | JPEG, full size | HEIC and HEIF photos only: a full-size JPEG, with a gain map for HDR photos. |
 | Web size | Photos: the largest web version as a JPEG; HDR photos with a brighter SDR image and a gain map. Videos: the largest rendition up to 1080p as one MP4. |
 
+Downloads are made when a visitor first asks for one, and kept. The
+full-size JPEG of HEIC photos, the web size of HDR photos and photo originals
+take the most work, so visitors wait longest for them. To have them ready before
+anyone asks, go to **Settings → Server → Downloads** and choose one of these:
+
+- **Right after upload**: made as soon as a photo is processed, and when an
+  album starts offering downloads. Uploads of many photos take longer to
+  finish.
+- **Every night**: made once a night, at the time you set, in the site's time
+  zone. Until then, new photos are made on request.
+
+Files made ahead take disk space like a second copy of each photo, and only
+albums that offer a download get it made.
+
 Photos larger than the largest web version also get a full-resolution version
 (AVIF and JPEG, plus a gain-map JPEG for HDR photos) that the photo view loads
 when a visitor asks for it, in albums that allow full-resolution downloads.
@@ -49,6 +63,12 @@ camera, exposure, capture time and copyright from your originals, when you
 upload them or later. This works for every photo format above and for MP4,
 M4V and MOV videos. The image itself, its colour profile and its HDR gain map
 stay exactly as they were.
+
+Some JPEGs with an ISO 21496-1 gain map announce it in a way exiftool can't
+keep. Removing everything from them, and the **Original** download, fail
+instead of showing the photo in SDR. Removing location, serial numbers or
+software still works. Visitors who choose such a download see that it can't
+be prepared; the failed job appears in the admin overview.
 
 MKV and WebM videos can't be changed: removing fails with a message that
 says so, and the file stays as it was. Upload them without removing metadata, or convert them to MP4

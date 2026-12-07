@@ -1085,6 +1085,13 @@ pub async fn move_album(
     albums::renew_media_keys(&mut tx, &stricter).await?;
     tx.commit().await?;
     tracing::info!(album = album.row.short_id, by = %user.user_id, less_visible = !stricter.is_empty(), "album moved");
+    // It may show other metadata under its new parent.
+    crate::media::downloads::ahead::changed(
+        &state.db,
+        &state.settings,
+        crate::media::downloads::ahead::Scope::Album(album.row.id),
+    )
+    .await;
     let row = albums::by_short_id(&state.db, &id)
         .await?
         .ok_or(ApiError::NotFound)?;
@@ -1467,6 +1474,14 @@ pub async fn update_album(
         tracing::info!(album = album.short_id, "metadata shown changed");
     }
     tx.commit().await?;
+    if metadata_shown.is_some() || changes.downloads.is_some() {
+        crate::media::downloads::ahead::changed(
+            &state.db,
+            &state.settings,
+            crate::media::downloads::ahead::Scope::Album(album.id),
+        )
+        .await;
+    }
     let row = albums::by_short_id(&state.db, &id)
         .await?
         .ok_or(ApiError::NotFound)?;

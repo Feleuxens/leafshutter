@@ -26,13 +26,15 @@ use anyhow::Context;
 use leafshutter_core::metadata::MetadataPolicy;
 use leafshutter_core::metadata::removal::{download_key, download_runs, needs_apple_maker_notes};
 use serde::{Deserialize, Serialize};
-use serde_json::json;
+use serde_json::{Value, json};
 use uuid::Uuid;
 
 use super::process::{MediaContext, read_metadata};
 use super::tools::{self, Run, arg};
 use crate::jobs::JobContext;
 use crate::storage::{LOCAL_TARGET, Storage};
+
+pub mod ahead;
 
 pub const PREPARE_DOWNLOAD: &str = "prepare_download";
 
@@ -211,30 +213,57 @@ pub async fn ready(
     .await
 }
 
-/// Queues the job that makes a download, unless one is queued or running.
+/// What a download job is asked to make.
+pub(crate) fn payload(item: Uuid, kind: Kind, policy: &MetadataPolicy) -> Value {
+    json!({ "item": item, "kind": kind.as_str(), "policy": policy })
+}
+
+/// Where a download that isn't ready stands.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Requested {
+    /// The worker makes it, or will.
+    Preparing,
+    /// Its job ran out of attempts, for example because the file would lose
+    /// HDR data. It stays failed until an admin tries the job again or
+    /// discards it in the overview; asking again doesn't queue another.
+    Failed,
+}
+
+/// Queues the job that makes a download, unless one is queued or running,
+/// or failed.
 pub async fn request(
     db: &sqlx::PgPool,
     item: Uuid,
     kind: Kind,
     policy: &MetadataPolicy,
-) -> sqlx::Result<()> {
-    let payload = json!({ "item": item, "kind": kind.as_str(), "policy": policy });
-    let pending = sqlx::query_scalar!(
-        r#"SELECT EXISTS (SELECT 1 FROM jobs WHERE kind = $1 AND payload = $2
-                          AND status IN ('queued', 'running')) AS "pending!""#,
+) -> sqlx::Result<Requested> {
+    let payload = payload(item, kind, policy);
+    // A queued or running job counts before a failed one. A background job
+    // counts only while it runs: a queued one may wait behind many others.
+    let status = sqlx::query_scalar!(
+        "SELECT status FROM jobs
+         WHERE payload = $2
+           AND ((kind = $1 AND status IN ('queued', 'running', 'failed'))
+                OR (kind = $3 AND status = 'running'))
+         ORDER BY status = 'failed' LIMIT 1",
         PREPARE_DOWNLOAD,
-        payload
+        payload,
+        ahead::PREPARE_AHEAD,
     )
-    .fetch_one(db)
+    .fetch_optional(db)
     .await?;
-    if !pending {
-        crate::jobs::queue::enqueue(
-            db,
-            &crate::jobs::queue::NewJob::new(PREPARE_DOWNLOAD, payload),
-        )
-        .await?;
+    match status.as_deref() {
+        Some("failed") => Ok(Requested::Failed),
+        Some(_) => Ok(Requested::Preparing),
+        None => {
+            crate::jobs::queue::enqueue(
+                db,
+                &crate::jobs::queue::NewJob::new(PREPARE_DOWNLOAD, payload),
+            )
+            .await?;
+            Ok(Requested::Preparing)
+        }
     }
-    Ok(())
 }
 
 #[derive(Debug, Deserialize)]

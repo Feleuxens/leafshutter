@@ -12,6 +12,7 @@ pub mod links;
 pub mod media_type;
 pub mod metadata;
 pub mod permissions;
+pub mod schedule;
 pub mod search;
 pub mod second_factor;
 pub mod slug;

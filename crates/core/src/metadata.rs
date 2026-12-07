@@ -311,6 +311,15 @@ pub fn normalize(raw: &Value) -> Normalized {
     .filter(|key| raw.get(key).is_some())
     .map(str::to_owned)
     .collect();
+    // ISO 21496-1 gain maps announce themselves in the primary image with an
+    // APP2 segment naming the standard. Without it, Chrome ignores the gain
+    // map. exiftool deletes it with any `-all=`, so a removal that loses it
+    // is refused.
+    if text(raw, &["JPEG:UniformResourceName"])
+        .is_some_and(|urn| urn.starts_with("urn:iso:std:iso:ts:21496"))
+    {
+        hdr_markers.push("JPEG:UniformResourceName".into());
+    }
     if text(raw, &["MPF:MPImageType"]).is_some()
         && raw
             .get("MPF:NumberOfImages")
@@ -709,6 +718,14 @@ mod tests {
         assert_eq!(n.copyright.as_deref(), Some("© 2026 Anna Schmidt"));
         assert_eq!(n.time.exif_offset.as_deref(), Some("+02:00"));
         assert_eq!(n.time.xmp_created.as_deref(), Some("2026:05:17 14:30:05"));
+    }
+
+    #[test]
+    fn the_iso_gain_map_announcement_counts_as_hdr_data() {
+        let iso = json!({ "JPEG:UniformResourceName": "urn:iso:std:iso:ts:21496:-1" });
+        assert_eq!(normalize(&iso).hdr_markers, ["JPEG:UniformResourceName"]);
+        let other = json!({ "JPEG:UniformResourceName": "urn:example:other" });
+        assert!(normalize(&other).hdr_markers.is_empty());
     }
 
     #[test]

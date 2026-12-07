@@ -720,6 +720,7 @@ pub async fn queue_again(db: &sqlx::PgPool, item_id: Uuid, priority: i16) -> any
                 kind: ENCODE_VIDEO,
                 payload: serde_json::json!({ "item": item_id }),
                 priority,
+                run_after: None,
             },
         )
         .await?;

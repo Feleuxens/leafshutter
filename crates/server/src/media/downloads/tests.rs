@@ -151,6 +151,98 @@ async fn download_url(
     panic!("{kind} never got ready");
 }
 
+/// Runs the queued download jobs once. A job that fails is marked failed,
+/// as if it ran out of attempts; returns the errors.
+async fn run_download_jobs(f: &Fixture) -> Vec<String> {
+    let jobs: Vec<(Uuid, Value)> = sqlx::query_as(
+        "SELECT id, payload FROM jobs WHERE kind = 'prepare_download' AND status = 'queued'",
+    )
+    .fetch_all(&f.state.db)
+    .await
+    .unwrap();
+    let mut errors = Vec::new();
+    for (id, payload) in jobs {
+        let ctx = JobContext::for_tests(f.state.db.clone(), payload);
+        match job(ctx, Arc::clone(&f.media)).await {
+            Ok(()) => {
+                sqlx::query("DELETE FROM jobs WHERE id = $1")
+                    .bind(id)
+                    .execute(&f.state.db)
+                    .await
+                    .unwrap();
+            }
+            Err(error) => {
+                let message = format!("{error:#}");
+                sqlx::query("UPDATE jobs SET status = 'failed', last_error = $2 WHERE id = $1")
+                    .bind(id)
+                    .bind(&message)
+                    .execute(&f.state.db)
+                    .await
+                    .unwrap();
+                errors.push(message);
+            }
+        }
+    }
+    errors
+}
+
+async fn queued_downloads(db: &PgPool) -> i64 {
+    sqlx::query_scalar(
+        "SELECT count(*) FROM jobs WHERE kind = 'prepare_download' AND status = 'queued'",
+    )
+    .fetch_one(db)
+    .await
+    .unwrap()
+}
+
+/// A download whose job ran out of attempts: the visitor learns at once,
+/// and asking again doesn't queue another job, until an admin tries again.
+#[sqlx::test(migrations = "../../migrations")]
+async fn failed_downloads_are_reported_and_not_queued_again(db: PgPool) {
+    let f = small_fixture(&db).await;
+    let mut anna = User::new(&f.state, "anna", "editor").await;
+    let album = anna.album("Broken").await;
+    set_visibility(&db, &album, "public").await;
+    set_downloads(&mut anna, &album, "full").await;
+    let src = tempfile::tempdir().unwrap();
+    let file = test_image(src.path(), "photo.jpg", 4000, 3000, &[]);
+    let (item, short) = uploaded(&f, &album, &file).await;
+    let mut visitor = Browser::new(f.state.clone());
+    let path = format!("/api/v1/albums/{album}/media/{short}/downloads/original");
+
+    let reply = visitor.get(&path).await;
+    assert_eq!(reply.body["ready"], false, "{}", reply.body);
+    assert_eq!(reply.body["failed"], false, "{}", reply.body);
+    // The original goes missing, so the job fails.
+    let stored: String = sqlx::query_scalar(
+        "SELECT storage_path FROM media_files WHERE item_id = $1 AND role = 'original'",
+    )
+    .bind(item)
+    .fetch_one(&db)
+    .await
+    .unwrap();
+    std::fs::remove_file(f.media.storage.path(&stored).unwrap()).unwrap();
+    assert_eq!(run_download_jobs(&f).await.len(), 1);
+
+    for _ in 0..2 {
+        let reply = visitor.get(&path).await;
+        assert_eq!(reply.status, StatusCode::OK);
+        assert_eq!(reply.body["failed"], true, "{}", reply.body);
+        assert_eq!(reply.body["ready"], false, "{}", reply.body);
+    }
+    assert_eq!(queued_downloads(&db).await, 0, "no new job");
+
+    // An admin tries again: the download is being prepared again.
+    let failed: Uuid = sqlx::query_scalar("SELECT id FROM jobs WHERE kind = 'prepare_download'")
+        .fetch_one(&db)
+        .await
+        .unwrap();
+    assert!(crate::jobs::queue::retry_failed(&db, failed).await.unwrap());
+    let reply = visitor.get(&path).await;
+    assert_eq!(reply.body["failed"], false, "{}", reply.body);
+    assert_eq!(queued_downloads(&db).await, 1);
+}
+
 /// Loads a download and keeps it as a file.
 async fn fetch(f: &Fixture, url: &str, dir: &Path, name: &str) -> (Value, PathBuf) {
     let reply = crate::media::serve::tests::fetch(f, None, url, &[]).await;
@@ -332,22 +424,9 @@ fn mean(path: &Path) -> f64 {
         .unwrap()
 }
 
-fn uhdr_tools() -> bool {
-    let ops = std::process::Command::new("vips")
-        .arg("-l")
-        .output()
-        .map(|o| String::from_utf8_lossy(&o.stdout).into_owned())
-        .unwrap_or_default();
-    let found = ops.contains("uhdrsave");
-    if !found {
-        eprintln!("skipped: vips can't write Ultra HDR JPEGs (8.18 or later needed)");
-    }
-    found
-}
-
 #[sqlx::test(migrations = "../../migrations")]
 async fn hdr_downloads_lift_highlights_and_keep_a_gain_map(db: PgPool) {
-    if !uhdr_tools() {
+    if !testing::has_uhdrsave() {
         return;
     }
     let f = small_fixture(&db).await;
@@ -401,17 +480,60 @@ async fn hdr_downloads_lift_highlights_and_keep_a_gain_map(db: PgPool) {
         mean(&web),
         mean(&site)
     );
-    // The original stays the original.
+    // vips writes ISO 21496-1 only. Without metadata, the original would
+    // lose the primary image's announcement of the gain map, which browsers
+    // need: it is refused, and the visitor is told.
+    let path = format!("/api/v1/albums/{album}/media/{short}/downloads/original");
+    assert_eq!(visitor.get(&path).await.body["failed"], false);
+    let errors = run_download_jobs(&f).await;
+    assert_eq!(errors.len(), 1);
+    assert!(
+        errors[0].contains("HDR data would be lost"),
+        "{}",
+        errors[0]
+    );
+    assert_eq!(visitor.get(&path).await.body["failed"], true);
+}
+
+/// A Photomator-style JPEG: Apple's gain curve (APP10) after the MPF index.
+/// The full-resolution download loses the hidden fields and keeps the gain
+/// map and the curve.
+#[sqlx::test(migrations = "../../migrations")]
+async fn full_downloads_keep_apple_gain_curves_and_the_gain_map(db: PgPool) {
+    let f = small_fixture(&db).await;
+    let mut anna = User::new(&f.state, "anna", "editor").await;
+    let album = anna.album("Photomator").await;
+    set_visibility(&db, &album, "public").await;
+    set_downloads(&mut anna, &album, "full").await;
+    let src = tempfile::tempdir().unwrap();
+    let original = testing::test_mpf_jpeg(src.path(), "curve.jpg", 1200, 800);
+    tag(&original, PRIVATE);
+    testing::add_apple_gain_curve(&original);
+    let second = |path: &Path| {
+        std::process::Command::new("exiftool")
+            .args(["-b", "-MPImage2", path.to_str().unwrap()])
+            .output()
+            .unwrap()
+            .stdout
+    };
+    let gain_map = second(&original);
+    assert!(!gain_map.is_empty(), "the generated file has a gain map");
+    let (_, short) = uploaded(&f, &album, &original).await;
+    let mut visitor = Browser::new(f.state.clone());
+
     let url = download_url(&f, &mut visitor, &album, &short, "original").await;
     let (_, full) = fetch(&f, &url, src.path(), "full.jpg").await;
-    assert!(gain_map(&full).is_some());
+    assert_eq!(second(&full), gain_map);
+    let tags = tags_of(&full);
+    assert_eq!(tags["AROT:HDRGainCurveSize"], 8, "{tags}");
+    assert!(!tags.to_string().contains("SERIAL-123"), "{tags}");
 }
 
 /// The iPhone HEIC from the HDR prototype, when present locally.
 #[sqlx::test(migrations = "../../migrations")]
 async fn heic_photos_also_offer_a_full_size_gain_map_jpeg(db: PgPool) {
     let heic = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../test-files/IMG_8021.HEIC");
-    if !heic.exists() || !uhdr_tools() {
+    if !heic.exists() || !testing::has_uhdrsave() {
         eprintln!("skipped: test-files/IMG_8021.HEIC or the HDR tools are missing");
         return;
     }
@@ -572,4 +694,59 @@ async fn large_photos_load_in_full_resolution_where_downloads_allow_it(db: PgPoo
         .find(|o| o["kind"] == "web")
         .unwrap();
     assert_eq!(web["width"], 3200);
+}
+
+/// The request waits for a file the worker makes meanwhile: one request,
+/// and the download starts as soon as the file exists.
+#[sqlx::test(migrations = "../../migrations")]
+async fn a_download_request_waits_for_its_file(db: PgPool) {
+    let f = small_fixture(&db).await;
+    let mut anna = User::new(&f.state, "anna", "editor").await;
+    let album = anna.album("Waiting").await;
+    set_visibility(&db, &album, "public").await;
+    set_downloads(&mut anna, &album, "full").await;
+    let src = tempfile::tempdir().unwrap();
+    let file = test_image(src.path(), "photo.jpg", 2000, 1500, &[]);
+    let (_, short) = uploaded(&f, &album, &file).await;
+    let mut state = f.state.clone();
+    state.download_wait = std::time::Duration::from_secs(10);
+    let mut visitor = Browser::new(state);
+    let path = format!("/api/v1/albums/{album}/media/{short}/downloads/original");
+
+    // The worker, half a second after the request.
+    let worker = {
+        let f_db = db.clone();
+        let media = Arc::clone(&f.media);
+        tokio::spawn(async move {
+            loop {
+                tokio::time::sleep(std::time::Duration::from_millis(500)).await;
+                let payloads: Vec<Value> = sqlx::query_scalar(
+                    "DELETE FROM jobs WHERE kind = 'prepare_download' RETURNING payload",
+                )
+                .fetch_all(&f_db)
+                .await
+                .unwrap();
+                for payload in &payloads {
+                    job(
+                        JobContext::for_tests(f_db.clone(), payload.clone()),
+                        Arc::clone(&media),
+                    )
+                    .await
+                    .unwrap();
+                }
+                if !payloads.is_empty() {
+                    return;
+                }
+            }
+        })
+    };
+    let started = std::time::Instant::now();
+    let reply = visitor.get(&path).await;
+    assert_eq!(reply.body["ready"], true, "{}", reply.body);
+    assert!(
+        started.elapsed() < std::time::Duration::from_secs(8),
+        "answered when ready, not at the deadline: {:?}",
+        started.elapsed()
+    );
+    worker.await.unwrap();
 }

@@ -423,23 +423,14 @@ fn second_image(path: &Path) -> Vec<u8> {
         .stdout
 }
 
-fn has_uhdrsave() -> bool {
-    let ops = std::process::Command::new("vips")
-        .arg("-l")
-        .output()
-        .map(|o| String::from_utf8_lossy(&o.stdout).into_owned())
-        .unwrap_or_default();
-    let found = ops.contains("uhdrsave");
-    if !found {
-        eprintln!("skipped: vips can't write Ultra HDR JPEGs (8.18 or later needed)");
-    }
-    found
-}
-
-/// A generated Ultra HDR JPEG with private tags, through each group.
+/// A generated Ultra HDR JPEG with private tags, through each group. vips
+/// writes ISO 21496-1 only: removing everything would delete the primary
+/// image's announcement of the gain map, which browsers need, so it is
+/// refused and the original stays as it was. With `hdrgm` XMP as well, as
+/// phones write it, browsers find the gain map without it.
 #[sqlx::test(migrations = "../../migrations")]
 async fn ultra_hdr_jpegs_keep_their_gain_map(db: PgPool) {
-    if !has_uhdrsave() {
+    if !testing::has_uhdrsave() {
         return;
     }
     let f = small_fixture(&db).await;
@@ -469,8 +460,19 @@ async fn ultra_hdr_jpegs_keep_their_gain_map(db: PgPool) {
 
     for remove in Removal::ALL {
         let item = item_from(&f, &album, &source).await;
-        process_with(&f, item, &[remove]).await.unwrap();
+        let result = process_with(&f, item, &[remove]).await;
         let stored = original(&f, item).await;
+        if remove == Removal::Everything {
+            let error = format!("{:#}", result.unwrap_err());
+            assert!(error.contains("HDR data would be lost"), "{error}");
+            assert_eq!(
+                std::fs::read(&stored).unwrap(),
+                std::fs::read(&source).unwrap(),
+                "the original stays as it was"
+            );
+            continue;
+        }
+        result.unwrap();
         assert_eq!(second_image(&stored), gain_map, "{remove:?}");
         let hdr: Option<String> =
             sqlx::query_scalar("SELECT hdr_format FROM media_items WHERE id = $1")
@@ -479,6 +481,49 @@ async fn ultra_hdr_jpegs_keep_their_gain_map(db: PgPool) {
                 .await
                 .unwrap();
         assert_eq!(hdr.as_deref(), Some("gain_map"), "{remove:?}: still HDR");
+    }
+
+    tag(&source, &["-XMP-hdrgm:Version=1.0"]);
+    let item = item_from(&f, &album, &source).await;
+    process_with(&f, item, &[Removal::Everything])
+        .await
+        .unwrap();
+    let stored = original(&f, item).await;
+    assert_eq!(second_image(&stored), gain_map);
+    let tags = tags_of(&stored);
+    assert_eq!(tags["XMP-hdrgm:Version"], 1.0, "{tags}");
+}
+
+/// A gain-map JPEG with Apple's gain curve after the MPF index, as
+/// Photomator writes it: the curve and the gain map stay, through each group.
+/// Only the MPF structure matters, so the gain map is a plain second JPEG.
+#[sqlx::test(migrations = "../../migrations")]
+async fn apple_gain_curves_after_the_gain_map_index_stay(db: PgPool) {
+    let f = small_fixture(&db).await;
+    let mut anna = User::new(&f.state, "anna", "editor").await;
+    let album = anna.album("Photomator").await;
+    let src = tempfile::tempdir().unwrap();
+    let source = testing::test_mpf_jpeg(src.path(), "curve.jpg", 900, 600);
+    tag(&source, PRIVATE_TAGS);
+    testing::add_apple_gain_curve(&source);
+    let gain_map = second_image(&source);
+    assert!(!gain_map.is_empty(), "the generated file has a gain map");
+    let curve = tags_of(&source)["AROT:HDRGainCurveSize"].clone();
+    assert_eq!(
+        curve, 8,
+        "exiftool 13.28 or later reads the generated curve"
+    );
+
+    for remove in Removal::ALL {
+        let item = item_from(&f, &album, &source).await;
+        process_with(&f, item, &[remove]).await.unwrap();
+        let stored = original(&f, item).await;
+        assert_eq!(second_image(&stored), gain_map, "{remove:?}");
+        assert_eq!(
+            tags_of(&stored)["AROT:HDRGainCurveSize"],
+            curve,
+            "{remove:?}"
+        );
     }
 }
 

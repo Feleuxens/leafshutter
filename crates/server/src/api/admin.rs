@@ -180,7 +180,20 @@ pub async fn set_setting(
         .set_json(&key, &body.value, Some(user.user_id))
         .await?;
     tracing::info!(setting = key, by = %user.user_id, "setting changed");
+    after_setting_change(&state, &key).await?;
     Ok(StatusCode::NO_CONTENT)
+}
+
+/// Background work a changed setting needs: downloads made ahead of time.
+async fn after_setting_change(state: &AppState, key: &str) -> Result<(), ApiError> {
+    use crate::media::downloads::ahead;
+    if ahead::moves_the_night(key) {
+        ahead::schedule_night(&state.db, &state.settings).await?;
+    }
+    if ahead::changes_all_downloads(key) {
+        ahead::changed(&state.db, &state.settings, ahead::Scope::All).await;
+    }
+    Ok(())
 }
 
 /// Resets a setting to its default (for secrets: removes it).
@@ -199,6 +212,7 @@ pub async fn reset_setting(
     user.permit(InstanceAction::ManageSettings)?;
     state.settings.reset(&key).await?;
     tracing::info!(setting = key, by = %user.user_id, "setting reset");
+    after_setting_change(&state, &key).await?;
     Ok(StatusCode::NO_CONTENT)
 }
 

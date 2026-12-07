@@ -559,6 +559,16 @@ pub async fn edit_batch(
                 .await?;
             }
             tx.commit().await?;
+            if target.is_some() || changes.hdr == Some(true) {
+                // Another album may offer other downloads; HDR switched on
+                // makes the web size a download that takes work.
+                crate::media::downloads::ahead::changed(
+                    &state.db,
+                    &state.settings,
+                    crate::media::downloads::ahead::Scope::Item(item.id),
+                )
+                .await;
+            }
             Ok(())
         }
         .await;

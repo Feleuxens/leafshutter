@@ -21,6 +21,12 @@ database. You also know which checks to run before you commit.
   files. On macOS: `brew install vips exiftool ffmpeg`. On Debian or Ubuntu:
   `sudo apt install libvips-tools libimage-exiftool-perl libheif-plugin-aomenc libheif-plugin-libde265 ffmpeg`
   (the two plugins add AVIF output and HEIC input).
+- **A current exiftool**, for Apple HDR photos. Homebrew's is new enough.
+  Debian 13 and Ubuntu 24.04 ship an older one, which deletes the gain curve of
+  Photomator and iPhone JPEGs when it removes metadata: removals and
+  full-resolution downloads of these photos then fail with "the gain map image
+  can't be read", and so do the tests for them. Install the release the
+  `Dockerfile` names (`EXIFTOOL_VERSION`) instead, as the CI workflow does.
 - **FFmpeg 8.0 or later**, for HDR videos: it is the first version that
   tone-maps them. Homebrew's is new enough. Debian 13 and Ubuntu 24.04 ship an
   older one; the server image builds its own (see the `Dockerfile`). With an

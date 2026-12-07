@@ -25,6 +25,8 @@ pub struct NewJob {
     pub kind: &'static str,
     pub payload: Value,
     pub priority: i16,
+    /// Not before this time; `None` for now.
+    pub run_after: Option<OffsetDateTime>,
 }
 
 impl NewJob {
@@ -33,6 +35,15 @@ impl NewJob {
             kind,
             payload,
             priority: 0,
+            run_after: None,
+        }
+    }
+
+    /// The same job, held until `at`.
+    pub fn at(self, at: OffsetDateTime) -> Self {
+        Self {
+            run_after: Some(at),
+            ..self
         }
     }
 }
@@ -41,11 +52,13 @@ impl NewJob {
 pub async fn enqueue(db: impl PgExecutor<'_>, job: &NewJob) -> sqlx::Result<Uuid> {
     let id = new_id();
     sqlx::query!(
-        "INSERT INTO jobs (id, kind, payload, priority) VALUES ($1, $2, $3, $4)",
+        "INSERT INTO jobs (id, kind, payload, priority, run_after)
+         VALUES ($1, $2, $3, $4, coalesce($5, now()))",
         id,
         job.kind,
         Json(&job.payload) as _,
         job.priority,
+        job.run_after,
     )
     .execute(db)
     .await?;

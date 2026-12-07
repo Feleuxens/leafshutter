@@ -1,7 +1,9 @@
 // The download button: a menu of what the album allows, labelled by what
 // the visitor gets ("Original (HEIC, 24 MP)", "Web size (2560 px)"). Files
 // are made on the first request; the button waits for them, then the
-// browser downloads the file.
+// browser downloads the file. Each request waits up to a few seconds on the
+// server, so the button asks again right away while a file isn't ready. A file that can't be made (the server says
+// `failed`) shows a message at once instead of waiting.
 import { useEffect, useRef, useState } from 'react';
 
 import { browserApi } from '../../api/browser';
@@ -22,8 +24,8 @@ interface Props {
   labelled?: boolean;
 }
 
-const POLL_MS = 1500;
-const ATTEMPTS = 120;
+/** Requests before giving up: each waits up to 4 s on the server. */
+const ATTEMPTS = 45;
 
 /** "24 MP" for photos, "3840 × 2160" for videos. */
 function size(offer: Offer): string {
@@ -54,7 +56,8 @@ export function offerLabel(lang: Language, offer: Offer): string {
 export function DownloadMenu({ lang, album, secret, photo, offers, className, labelled }: Props) {
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState<string>();
-  const [failed, setFailed] = useState(false);
+  /** `failed`: no answer in time, try again. `unavailable`: it can't be made. */
+  const [error, setError] = useState<'failed' | 'unavailable'>();
   const menu = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -76,7 +79,7 @@ export function DownloadMenu({ lang, album, secret, photo, offers, className, la
 
   async function download(offer: Offer) {
     setBusy(offer.kind);
-    setFailed(false);
+    setError(undefined);
     for (let i = 0; i < ATTEMPTS; i += 1) {
       const { data } = await browserApi()
         .GET('/api/v1/albums/{id}/media/{item}/downloads/{kind}', {
@@ -90,10 +93,14 @@ export function DownloadMenu({ lang, album, secret, photo, offers, className, la
         window.location.assign(data.url);
         return;
       }
-      await new Promise((resolve) => window.setTimeout(resolve, POLL_MS));
+      if (data.failed) {
+        setBusy(undefined);
+        setError('unavailable');
+        return;
+      }
     }
     setBusy(undefined);
-    setFailed(true);
+    setError('failed');
   }
 
   return (
@@ -127,7 +134,11 @@ export function DownloadMenu({ lang, album, secret, photo, offers, className, la
               )}
             </button>
           ))}
-          {failed && <p className="ls-download-error">{t(lang, 'download.failed')}</p>}
+          {error && (
+            <p className="ls-download-error" role="alert">
+              {t(lang, error === 'failed' ? 'download.failed' : 'download.unavailable')}
+            </p>
+          )}
         </div>
       )}
     </div>

@@ -84,6 +84,7 @@
   "download.webVideo": "Webgröße ({size} MP4)",
   "download.preparing": "wird vorbereitet…",
   "download.failed": "Der Download konnte nicht vorbereitet werden. Versuche es gleich noch einmal.",
+  "download.unavailable": "Dieser Download kann nicht vorbereitet werden. Wähle einen anderen oder frag die Betreiber dieser Seite.",
   "full.load": "Volle Auflösung laden ({size})",
   "full.title": "Volle Auflösung",
   "full.close": "Volle Auflösung schließen",

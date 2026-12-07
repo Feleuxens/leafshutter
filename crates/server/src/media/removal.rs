@@ -66,6 +66,13 @@ pub async fn job(ctx: JobContext, media: Arc<MediaContext>) -> anyhow::Result<()
         &Request::from_payload(&ctx.payload),
     )
     .await?;
+    // A new version: its downloads are made again.
+    super::downloads::ahead::changed(
+        &ctx.db,
+        &media.settings,
+        super::downloads::ahead::Scope::Item(item_id),
+    )
+    .await;
     ctx.set_progress(1.0).await?;
     Ok(())
 }
@@ -271,6 +278,10 @@ pub(crate) async fn delete_older_originals(
     Ok(())
 }
 
+/// The HDR marker of an ISO 21496-1 gain map in the primary image (see
+/// `leafshutter_core::metadata::normalize`).
+const ISO_ANNOUNCEMENT: &str = "JPEG:UniformResourceName";
+
 pub(crate) struct Check<'a> {
     pub limits: &'a Limits,
     pub workdir: &'a Path,
@@ -295,11 +306,17 @@ impl Check<'_> {
             b.color_profile,
             a.color_profile
         );
-        let lost: Vec<&String> = b
+        let mut lost: Vec<&String> = b
             .hdr_markers
             .iter()
             .filter(|m| !a.hdr_markers.contains(m))
             .collect();
+        // exiftool always deletes the ISO 21496-1 announcement with `-all=`.
+        // Browsers find the gain map through the `hdrgm` XMP instead, when
+        // the file has it.
+        if lost.iter().any(|m| *m == ISO_ANNOUNCEMENT) && self.has_hdrgm(cleaned).await? {
+            lost.retain(|m| *m != ISO_ANNOUNCEMENT);
+        }
         anyhow::ensure!(lost.is_empty(), "HDR data would be lost: {lost:?}");
         if kind == "video" {
             let size = |raw: &Value| raw.get("QuickTime:MediaDataSize").cloned();
@@ -313,6 +330,21 @@ impl Check<'_> {
             );
         }
         self.same_pixels(original, cleaned).await
+    }
+
+    /// Whether a JPEG announces its gain map in `hdrgm` XMP (Ultra HDR).
+    /// Asked separately: `-G` metadata names it `XMP:Version`, like other
+    /// namespaces' versions.
+    async fn has_hdrgm(&self, file: &Path) -> anyhow::Result<bool> {
+        let out = tools::tool(
+            self.limits,
+            "exiftool",
+            &["-s3", "-XMP-hdrgm:Version", &arg(file)],
+            file,
+            self.workdir,
+        )
+        .await?;
+        Ok(!String::from_utf8_lossy(&out).trim().is_empty())
     }
 
     /// A hash of a JPEG's second image (the gain map), as exiftool finds it

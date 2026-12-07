@@ -37,6 +37,19 @@ ARG UHDR_SHA256=aa8d193bb887c348c419780511dd03b374f4e07af8812b6d3f80c8537cf1ef2c
 ARG FFMPEG_VERSION=9.1
 ARG FFMPEG_SHA256=1a4d394ae63d190a526cd052eb4415c156b5c5e2df37efab41a7de0b8fde2433
 
+# --- exiftool ---------------------------------------------------------------------
+#
+# Reads metadata and removes it from originals and downloads. Debian 13 ships
+# 13.25, which can't keep Apple's APP10 (AROT) segment while removing other
+# metadata: it deletes the segment without moving the MPF offsets, and the
+# gain map of Photomator and iPhone JPEGs can't be found any more. It also
+# reports the gain curve under another group than the HDR check looks for.
+# To update, change both lines; use a production release (see the Changes
+# file), and the checksum is the SHA-256 of GitHub's X.Y.tar.gz source
+# archive. CI installs the same release, read from these two lines.
+ARG EXIFTOOL_VERSION=13.66
+ARG EXIFTOOL_SHA256=6441c87a9b169e67fbad46b27b37899da8f0aee9484bdf53d70fcd5fd756aeb8
+
 # --- Rust ---------------------------------------------------------------------
 
 FROM rust:1-slim-trixie AS rust-build
@@ -120,6 +133,22 @@ RUN curl -fsSL -o /tmp/ffmpeg.tar.xz \
     && make -j"$(nproc)" \
     && make install
 
+# --- exiftool download ---------------------------------------------------------
+
+# Plain Perl: the script and its modules, unpacked into /opt/exiftool.
+FROM debian:trixie-slim AS exiftool-build
+ARG EXIFTOOL_VERSION
+ARG EXIFTOOL_SHA256
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends ca-certificates curl \
+    && rm -rf /var/lib/apt/lists/*
+RUN curl -fsSL -o /tmp/exiftool.tar.gz \
+        "https://github.com/exiftool/exiftool/archive/refs/tags/${EXIFTOOL_VERSION}.tar.gz" \
+    && echo "${EXIFTOOL_SHA256}  /tmp/exiftool.tar.gz" | sha256sum -c - \
+    && tar xzf /tmp/exiftool.tar.gz -C /tmp \
+    && mkdir -p /opt/exiftool \
+    && cp -R "/tmp/exiftool-${EXIFTOOL_VERSION}/exiftool" "/tmp/exiftool-${EXIFTOOL_VERSION}/lib" /opt/exiftool/
+
 FROM debian:trixie-slim AS server
 # The tools the worker runs on uploads (always in its sandbox): libvips (from
 # the stage above) with the runtime libraries it was built against, HEIC and
@@ -135,11 +164,14 @@ RUN apt-get update \
         libheif-plugin-aomenc \
         libheif-plugin-libde265 \
         libheif-examples \
-        libimage-exiftool-perl \
+        perl \
         zlib1g libx264-164 libdav1d7 \
     && rm -rf /var/lib/apt/lists/*
 COPY --from=vips-build /opt/vips /usr/local
 COPY --from=ffmpeg-build /opt/ffmpeg/bin/ffmpeg /opt/ffmpeg/bin/ffprobe /usr/local/bin/
+# exiftool finds its modules next to the script, following the link.
+COPY --from=exiftool-build /opt/exiftool /usr/local/lib/exiftool
+RUN ln -s /usr/local/lib/exiftool/exiftool /usr/local/bin/exiftool
 # Every library libvips needs must be installed: fail the build otherwise.
 RUN ldconfig \
     && if ldd /usr/local/lib/libvips.so.42 /usr/local/bin/vips | grep "not found"; then exit 1; fi \
@@ -148,7 +180,8 @@ RUN ldconfig \
     && vips -l | grep -q uhdrsave \
     && command -v ultrahdr_app heif-dec \
     && if ldd /usr/local/bin/ffmpeg /usr/local/bin/ffprobe | grep "not found"; then exit 1; fi \
-    && ffmpeg -hide_banner -h filter=scale | grep -q intent
+    && ffmpeg -hide_banner -h filter=scale | grep -q intent \
+    && exiftool -listd | grep -qw AROT
 # User and group 10001, the default of LEAFSHUTTER_UID and LEAFSHUTTER_GID.
 RUN groupadd --system --gid 10001 leafshutter \
     && useradd --system --uid 10001 --gid 10001 --home-dir /nonexistent --shell /usr/sbin/nologin leafshutter \

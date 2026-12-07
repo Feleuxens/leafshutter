@@ -33,6 +33,9 @@ pub const STANDARD_CONCURRENCY: &[(&str, usize)] = &[
     (crate::media::removal::REMOVE_METADATA, 1),
     (crate::tags::REFRESH_TAGS, 1),
     (crate::media::downloads::PREPARE_DOWNLOAD, 1),
+    // Downloads made ahead of time: beside visitors' own requests.
+    (crate::media::downloads::ahead::PREPARE_AHEAD, 1),
+    (crate::media::downloads::ahead::SWEEP, 1),
     // Regeneration runs beside new uploads, one at a time.
     (crate::regenerate::REGENERATE_MEDIA, 1),
     (crate::archives::BUILD_ARCHIVE, 1),
@@ -169,6 +172,29 @@ impl Registry {
             {
                 let media = Arc::clone(&media);
                 move |ctx| crate::media::downloads::job(ctx, Arc::clone(&media))
+            },
+        );
+        registry.register(
+            crate::media::downloads::ahead::PREPARE_AHEAD,
+            KindConfig {
+                concurrency: concurrency(crate::media::downloads::ahead::PREPARE_AHEAD),
+                // A failure stays in the overview; visitors still try.
+                max_attempts: 1,
+            },
+            {
+                let media = Arc::clone(&media);
+                move |ctx| crate::media::downloads::job(ctx, Arc::clone(&media))
+            },
+        );
+        registry.register(
+            crate::media::downloads::ahead::SWEEP,
+            KindConfig {
+                concurrency: concurrency(crate::media::downloads::ahead::SWEEP),
+                max_attempts: 3,
+            },
+            {
+                let media = Arc::clone(&media);
+                move |ctx| crate::media::downloads::ahead::sweep_job(ctx, media.settings.clone())
             },
         );
         registry.register(

@@ -290,6 +290,13 @@ pub async fn process(ctx: JobContext, media: Arc<MediaContext>) -> anyhow::Resul
     }
     // For an import's statistics; nothing for other items.
     crate::imports::record_processing(&ctx.db, item_id, started.elapsed().as_millis()).await?;
+    // New files: downloads made ahead of time, if the site wants that.
+    super::downloads::ahead::changed(
+        &ctx.db,
+        &media.settings,
+        super::downloads::ahead::Scope::Item(item_id),
+    )
+    .await;
     ctx.set_progress(1.0).await?;
     Ok(())
 }

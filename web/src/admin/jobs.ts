@@ -10,6 +10,8 @@ const KINDS = [
   'process_branding',
   'send_email',
   'prepare_download',
+  'prepare_download_ahead',
+  'prepare_downloads',
   'refresh_tags',
   'remove_metadata',
   'regenerate_media',

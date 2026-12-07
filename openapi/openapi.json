@@ -3757,7 +3757,7 @@
         "tags": [
           "albums"
         ],
-        "summary": "Asks for a download. Files are made on the first request, in the\nbackground: until then the answer is `ready: false`; ask again after a\nmoment.",
+        "summary": "Asks for a download. Files are made on the first request, in the\nbackground. The answer waits up to a few seconds for the file; while it\nisn't made, the answer is `ready: false`: ask again right away.\n`failed: true` means it won't be ready; stop asking.",
         "operationId": "request_download",
         "parameters": [
           {
@@ -8666,9 +8666,14 @@
         "type": "object",
         "description": "Whether a download is ready, with its address.",
         "required": [
-          "ready"
+          "ready",
+          "failed"
         ],
         "properties": {
+          "failed": {
+            "type": "boolean",
+            "description": "The file can't be made, for example because it would lose HDR data.\nAsking again gives the same answer until an admin tries again."
+          },
           "ready": {
             "type": "boolean",
             "description": "The file is made; `url` loads it."

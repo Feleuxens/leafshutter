@@ -1296,11 +1296,16 @@ button.ls-album-toggle:hover:not(:disabled) {
   margin-top: var(--space-4);
 }
 
+.ls-edit-replace,
 .ls-edit-removal {
   display: grid;
   gap: var(--space-2);
   margin-top: var(--space-4);
   padding-top: var(--space-4);
+}
+
+.ls-edit-replace .ls-button {
+  justify-self: start;
 }
 
 @media (max-width: 48rem) {

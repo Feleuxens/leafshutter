@@ -1,7 +1,8 @@
 // An album's photos in the admin area: select many (click, Shift for a range,
 // Ctrl/Cmd+A for all, drag across on phones), then move them, make one the
 // cover, trash them, edit title, description and HDR display together, or
-// add and remove tags, or remove metadata from their originals. In manual
+// add and remove tags, or remove metadata from their originals. One photo
+// at a time can be replaced with a new file. In manual
 // order, selected photos can be dragged to a new place. Escape clears.
 import { useCallback, useEffect, useRef, useState, type DragEvent, type TouchEvent } from 'react';
 
@@ -15,9 +16,11 @@ import {
   type Selection,
 } from '../../admin/selection';
 import type { Removal } from '../../admin/metadata';
+import { uploadReplacement } from '../../admin/replace';
 import { browserApi, csrfHeader } from '../../api/browser';
 import type { components } from '../../api/schema';
 import { t, type Language, type MessageKey } from '../../i18n';
+import { noticeText, type Notice } from '../../lib/notice';
 import { VideoBadge } from '../ui/VideoBadge';
 import { RemovalChoices } from './MetadataChoices';
 import { PosterMoment } from './PosterMoment';
@@ -43,6 +46,8 @@ interface Props {
   admin?: boolean;
   /** Views, downloads and shares of the photos that have any, by short ID. */
   counts?: Record<string, ItemCounts>;
+  /** Metadata removed from replacement files, as from new uploads. */
+  removeDefault?: Removal[];
 }
 
 type ItemCounts = components['schemas']['Window'];
@@ -66,6 +71,7 @@ export function PhotoManager({
   albumCategory,
   tagNames: initialTagNames,
   admin = false,
+  removeDefault = [],
 }: Props) {
   const tr = (k: MessageKey, values?: Record<string, string>) => t(lang, k, values);
   const [albumItems, setItems] = useState(initial);
@@ -99,6 +105,7 @@ export function PhotoManager({
   const [status, setStatus] = useState<Status>();
   const [dragged, setDragged] = useState<string>();
   const touchDrag = useRef<{ start: string; before: Selection } | null>(null);
+  const replacePicker = useRef<HTMLInputElement>(null);
   const [sheetOpen, setSheetOpen] = useState(false);
   // Reordering by drag is for mice; on touch screens dragging selects.
   const [touch, setTouch] = useState(false);
@@ -292,6 +299,29 @@ export function PhotoManager({
     const gone = new Set(data.done);
     setItems((list) => list.filter((i) => !gone.has(i.id)));
     setSelection({ ids: new Set([...selection.ids].filter((id) => !gone.has(id))) });
+  }
+
+  async function replace(file: File, item: Item) {
+    setBusy(true);
+    setStatus({ kind: 'ok', text: tr('photos.replacing', { percent: '0' }) });
+    try {
+      const result = await uploadReplacement(file, item.id, removeDefault, (share) =>
+        setStatus({
+          kind: 'ok',
+          text: tr('photos.replacing', { percent: String(Math.round(share * 100)) }),
+        }),
+      );
+      if (result.status === 'accepted') {
+        setItems((list) => list.map((i) => (i.id === item.id ? { ...i, replacing: true } : i)));
+        setStatus({ kind: 'ok', text: tr('photos.replaceQueued') });
+      } else {
+        setStatus({ kind: 'error', text: noticeText(lang, result) });
+      }
+    } catch (error) {
+      const reason = noticeText(lang, error as Notice) || tr('upload.error.network');
+      setStatus({ kind: 'error', text: tr('photos.replaceFailed', { reason }) });
+    }
+    setBusy(false);
   }
 
   async function setCover() {
@@ -512,7 +542,11 @@ export function PhotoManager({
                       className="ls-admin-tile-kind"
                     />
                   )}
-                  {!item.processed ? (
+                  {item.replacing ? (
+                    <span className="ls-badge ls-badge--on-photo ls-admin-tile-state">
+                      {tr('admin.album.replacing')}
+                    </span>
+                  ) : !item.processed ? (
                     <span className="ls-badge ls-badge--on-photo ls-admin-tile-state">
                       {tr('admin.album.processing')}
                     </span>
@@ -698,6 +732,31 @@ export function PhotoManager({
             >
               {tr('photos.apply', { count: String(count) })}
             </button>
+            {count === 1 && (
+              <div className="ls-edit-replace">
+                <span className="ls-field-label">{tr('photos.replace')}</span>
+                <p className="ls-field-hint">{tr('photos.replaceHint')}</p>
+                <input
+                  ref={replacePicker}
+                  type="file"
+                  hidden
+                  accept={chosen[0].kind === 'video' ? 'video/*' : 'image/*,.heic,.heif'}
+                  onChange={(e) => {
+                    const file = e.target.files?.[0];
+                    e.target.value = '';
+                    if (file) void replace(file, chosen[0]);
+                  }}
+                />
+                <button
+                  type="button"
+                  className="ls-button ls-button--secondary"
+                  disabled={busy}
+                  onClick={() => replacePicker.current?.click()}
+                >
+                  {tr('photos.replaceChoose')}
+                </button>
+              </div>
+            )}
             <div className="ls-edit-removal">
               <RemovalChoices
                 lang={lang}

@@ -49,7 +49,10 @@ pub enum UploadResult {
         params: BTreeMap<String, String>,
     },
     /// The file isn't accepted. Codes: `upload_expired`, `svg_not_accepted`,
-    /// `raw_not_accepted`, `unsupported_type`, `too_large`, `album_deleted`.
+    /// `raw_not_accepted`, `unsupported_type`, `too_large`, `album_deleted`;
+    /// for replacements also `replace_kind` (a photo for a video or the
+    /// other way round), `replace_same` (the file the item already has)
+    /// and `item_deleted`.
     Rejected {
         code: String,
         #[serde(alias = "reason")]
@@ -179,6 +182,10 @@ async fn accept(state: &AppState, upload: &Upload, path: &Path) -> anyhow::Resul
         )));
     }
 
+    if let Some(item) = upload.options.0.replace {
+        return accept_replacement(state, upload, path, item, media_type, sha256, size).await;
+    }
+
     let album = sqlx::query!(
         "SELECT owner_id, slug FROM albums WHERE id = $1 AND trashed_at IS NULL",
         upload.album_id
@@ -266,6 +273,129 @@ async fn accept(state: &AppState, upload: &Upload, path: &Path) -> anyhow::Resul
                 format!("/a/{slug}/{item}"),
                 same_external_id(),
             ))
+        }
+        Err(e) => {
+            if let Err(cleanup) = state.storage.delete(&storage_path) {
+                tracing::warn!(path = storage_path, error = %cleanup, "cannot remove a stored file");
+            }
+            Err(e)
+        }
+    }
+}
+
+/// What a replacement needs to know about the item it replaces.
+struct Replaced {
+    short_id: String,
+    kind: String,
+    original_sha256: Vec<u8>,
+    version: i32,
+    generation: i32,
+    slug: String,
+}
+
+/// A replacement for an existing photo or video (#35). The file is stored as
+/// the item's `replacement` and the processing job checks it like a new
+/// upload; the item shows its current version until the new one is ready.
+/// A newer replacement supersedes one that is still waiting.
+async fn accept_replacement(
+    state: &AppState,
+    upload: &Upload,
+    path: &Path,
+    item_id: Uuid,
+    media_type: MediaType,
+    sha256: [u8; 32],
+    size: u64,
+) -> anyhow::Result<UploadResult> {
+    let item = sqlx::query_as!(
+        Replaced,
+        "SELECT m.short_id, m.kind, m.original_sha256, m.version, m.generation, a.slug
+         FROM media_items m JOIN albums a ON a.id = m.album_id
+         WHERE m.id = $1 AND m.trashed_at IS NULL AND a.trashed_at IS NULL",
+        item_id
+    )
+    .fetch_optional(&state.db)
+    .await?;
+    let Some(item) = item else {
+        return Ok(UploadResult::rejected(Notice::new(
+            "item_deleted",
+            "the photo was deleted while uploading its replacement",
+            &[],
+        )));
+    };
+    let video = item.kind == "video";
+    if (media_type.kind() == Kind::Video) != video {
+        return Ok(UploadResult::rejected(super::other_kind(
+            &upload.filename,
+            video,
+        )));
+    }
+    if item.original_sha256 == sha256 {
+        return Ok(UploadResult::rejected(Notice::new(
+            "replace_same",
+            format!("{} is the file the photo already has", upload.filename),
+            &[("filename", &upload.filename)],
+        )));
+    }
+
+    let storage_path = Storage::random_path(media_type.name());
+    let (storage, source, target) = (state.storage.clone(), path.to_owned(), storage_path.clone());
+    tokio::task::spawn_blocking(move || storage.put(&source, &target)).await??;
+    let options = &upload.options.0;
+    let file_id = crate::db::new_id();
+    let queued = async {
+        let mut tx = state.db.begin().await?;
+        // A replacement still waiting is superseded; its file goes below.
+        let superseded = sqlx::query_scalar!(
+            "DELETE FROM media_files WHERE item_id = $1 AND role = 'replacement'
+             RETURNING storage_path",
+            item_id
+        )
+        .fetch_all(&mut *tx)
+        .await?;
+        sqlx::query!(
+            "INSERT INTO media_files (id, item_id, role, item_version, generation, format,
+                                      byte_size, storage_target_id, storage_path)
+             VALUES ($1, $2, 'replacement', $3, $4, $5, $6, $7, $8)",
+            file_id,
+            item_id,
+            item.version,
+            item.generation,
+            media_type.name(),
+            i64::try_from(size)?,
+            LOCAL_TARGET,
+            storage_path,
+        )
+        .execute(&mut *tx)
+        .await?;
+        let replacement = crate::media::process::Replacement {
+            file: file_id,
+            sha256: sha256.iter().map(|b| format!("{b:02x}")).collect(),
+            file_modified_ms: options.last_modified_ms,
+            time_zone: options.time_zone.clone(),
+        };
+        let mut payload = crate::media::removal::Request {
+            remove: options.remove_metadata.clone(),
+            version: None,
+        }
+        .payload(item_id);
+        payload["replace"] = serde_json::to_value(&replacement)?;
+        queue::enqueue(&mut *tx, &NewJob::new(PROCESS_MEDIA, payload)).await?;
+        tx.commit().await?;
+        anyhow::Ok(superseded)
+    }
+    .await;
+    match queued {
+        Ok(superseded) => {
+            for old in &superseded {
+                if let Err(e) = state.storage.delete(old) {
+                    tracing::warn!(path = old, error = %e, "cannot remove a superseded replacement");
+                }
+            }
+            tracing::info!(item = item.short_id, "replacement queued");
+            Ok(UploadResult::Accepted {
+                link: format!("/a/{}/{}", item.slug, item.short_id),
+                item: item.short_id,
+            })
         }
         Err(e) => {
             if let Err(cleanup) = state.storage.delete(&storage_path) {

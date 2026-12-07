@@ -1,0 +1,17 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE media_files SET role = 'original', item_version = $3, generation = $4\n         WHERE id = $2 AND item_id = $1 AND role = 'replacement'",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Int4",
+        "Int4"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "caa1b657418191e22e0b8af4ac3a8da5b2bb8c048eb142fcf8a42b1aab9c72bf"
+}

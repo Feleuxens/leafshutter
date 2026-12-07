@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE media_files SET item_version = $3\n         WHERE item_id = $1 AND role IN ('playlist', 'segment') AND item_version = $2",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Int4",
+        "Int4"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "5c70b1cf4252f082fbb24b07a43ef385a62b377dcb524d603704b44eb8336823"
+}

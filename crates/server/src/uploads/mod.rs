@@ -4,8 +4,8 @@
 //! calls the hook endpoint with a shared secret in the URL:
 //!
 //! - `pre-create`: checks the session and CSRF token (or the API token and
-//!   its scope), album and declared size,
-//!   and chooses the upload ID;
+//!   its scope), album (or the photo a replacement names) and declared
+//!   size, and chooses the upload ID;
 //! - `pre-finish`: hands the finished file to [`accept`] (see there);
 //! - `post-finish`, `post-terminate`: remove tusd's copy and the record.
 //!
@@ -93,6 +93,45 @@ pub struct UploadOptions {
     /// Metadata to remove from the original before it is processed.
     #[serde(default)]
     pub remove_metadata: Vec<leafshutter_core::metadata::removal::Removal>,
+    /// The photo or video this file replaces, instead of adding a new one.
+    #[serde(default)]
+    pub replace: Option<uuid::Uuid>,
+}
+
+/// A photo or video an upload replaces, as the pre-create hook checks it.
+struct ToReplace {
+    id: uuid::Uuid,
+    album_short_id: String,
+    kind: String,
+}
+
+/// Finds the item a replacement names by its short ID; not in the trash.
+async fn item_to_replace(db: &PgPool, short_id: &str) -> Result<ToReplace, ApiError> {
+    sqlx::query_as!(
+        ToReplace,
+        "SELECT m.id, a.short_id AS album_short_id, m.kind
+         FROM media_items m JOIN albums a ON a.id = m.album_id
+         WHERE m.short_id = $1 AND m.trashed_at IS NULL",
+        short_id
+    )
+    .fetch_optional(db)
+    .await?
+    .ok_or(ApiError::NotFound)
+}
+
+/// A replacement of another kind: a photo is replaced by a photo, a video
+/// by a video.
+pub(crate) fn other_kind(filename: &str, video: bool) -> Notice {
+    let (kind, wanted) = if video {
+        ("video", "a video")
+    } else {
+        ("photo", "a photo")
+    };
+    Notice::new(
+        "replace_kind",
+        format!("{filename}: a {kind} can only be replaced by {wanted}"),
+        &[("filename", filename), ("kind", kind)],
+    )
 }
 
 #[derive(Debug, Deserialize)]
@@ -227,8 +266,20 @@ async fn check_new_upload(
             .map(String::as_str)
             .filter(|v| !v.is_empty())
     };
-    let album_id = meta("album")
-        .ok_or_else(|| ApiError::Invalid("album: name the album to upload into".into()))?;
+    // A replacement names the photo; it goes into that photo's album.
+    let replace = match meta("replace") {
+        Some(short_id) => Some(item_to_replace(&state.db, short_id).await?),
+        None => None,
+    };
+    let album_id = match (&replace, meta("album")) {
+        (Some(item), _) => item.album_short_id.as_str(),
+        (None, Some(album)) => album,
+        (None, None) => {
+            return Err(ApiError::Invalid(
+                "album: name the album to upload into".into(),
+            ));
+        }
+    };
     let album =
         crate::api::albums::album_for(state, &user, album_id, AlbumAction::ManageMedia).await?;
 
@@ -252,6 +303,15 @@ async fn check_new_upload(
             &filename,
             kind == DeclaredKind::Video,
             limit_mb,
+        )));
+    }
+    // The content decides again when the file is complete.
+    if let Some(item) = &replace
+        && (item.kind == "video") != (kind == DeclaredKind::Video)
+    {
+        return Err(ApiError::Refused(other_kind(
+            &filename,
+            item.kind == "video",
         )));
     }
 
@@ -283,6 +343,7 @@ async fn check_new_upload(
         last_modified_ms: meta("lastModified").and_then(|v| v.parse().ok()),
         add_duplicates: meta("duplicates") == Some("add"),
         external_id: meta("externalId").map(|v| v.chars().take(200).collect()),
+        replace: replace.as_ref().map(|item| item.id),
     };
 
     // The upload ID is the secret in the upload URL.
@@ -383,5 +444,7 @@ pub mod accept;
 
 #[cfg(test)]
 mod accept_tests;
+#[cfg(test)]
+mod replace_tests;
 #[cfg(test)]
 pub(crate) mod tests;

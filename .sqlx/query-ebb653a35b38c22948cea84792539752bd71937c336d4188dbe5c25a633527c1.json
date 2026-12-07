@@ -1,0 +1,17 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE media_files SET storage_path = $3, byte_size = $4\n         WHERE id = $1 AND storage_path = $2 AND role = 'replacement'",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text",
+        "Text",
+        "Int8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "ebb653a35b38c22948cea84792539752bd71937c336d4188dbe5c25a633527c1"
+}

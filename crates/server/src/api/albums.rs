@@ -1928,6 +1928,9 @@ pub struct AlbumItem {
     pub captured_at: Option<OffsetDateTime>,
     /// Derivatives exist; until then there is no image.
     pub processed: bool,
+    /// A replacement file is waiting or being processed; the item shows its
+    /// current version until then. Only for those who may change the album.
+    pub replacing: Option<bool>,
     /// The original's colour profile, for example `Display P3`, once
     /// processed. Only for those who may change the album.
     pub color_space: Option<String>,
@@ -2004,7 +2007,9 @@ pub async fn list_album_media(
                   coalesce(pc.slug, ac.slug) AS category,
                   (m.category_id IS NOT NULL OR m.category_none) AS "category_set!",
                   (SELECT o.color_space FROM media_files o
-                   WHERE o.item_id = m.id AND o.role = 'original' AND o.item_version = m.version) AS color_space
+                   WHERE o.item_id = m.id AND o.role = 'original' AND o.item_version = m.version) AS color_space,
+                  EXISTS (SELECT 1 FROM media_files r
+                          WHERE r.item_id = m.id AND r.role = 'replacement') AS "replacing!"
            FROM media_items m JOIN media_item_order o ON o.item_id = m.id AND o.album_id = $1
            JOIN albums a ON a.id = m.album_id
            LEFT JOIN categories pc ON pc.id = m.category_id
@@ -2047,6 +2052,7 @@ pub async fn list_album_media(
                     filename: album.can_manage_media.then_some(r.original_filename),
                     captured_at: r.captured_at.filter(|_| shows_capture),
                     processed: r.processed,
+                    replacing: album.can_manage_media.then_some(r.replacing),
                     color_space: r.color_space.filter(|_| album.can_manage_media),
                     hdr: r.hdr,
                     hdr_enabled: album.can_manage_media.then_some(r.hdr_enabled),

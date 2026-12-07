@@ -6922,6 +6922,13 @@
             "type": "boolean",
             "description": "Derivatives exist; until then there is no image."
           },
+          "replacing": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "A replacement file is waiting or being processed; the item shows its\ncurrent version until then. Only for those who may change the album."
+          },
           "tags": {
             "type": [
               "array",
@@ -10676,7 +10683,7 @@
           },
           {
             "type": "object",
-            "description": "The file isn't accepted. Codes: `upload_expired`, `svg_not_accepted`,\n`raw_not_accepted`, `unsupported_type`, `too_large`, `album_deleted`.",
+            "description": "The file isn't accepted. Codes: `upload_expired`, `svg_not_accepted`,\n`raw_not_accepted`, `unsupported_type`, `too_large`, `album_deleted`;\nfor replacements also `replace_kind` (a photo for a video or the\nother way round), `replace_same` (the file the item already has)\nand `item_deleted`.",
             "required": [
               "code",
               "message",

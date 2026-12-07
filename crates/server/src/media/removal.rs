@@ -110,58 +110,14 @@ pub async fn remove(
         // Done before, or the photo changed since the request.
         return Ok(());
     }
-    anyhow::ensure!(
-        !matches!(original.format.as_str(), "mkv" | "webm"),
-        "metadata can't be removed from MKV and WebM files; upload the video as MP4 or MOV to remove its metadata"
-    );
-
-    let limits = media.limits.get();
-    let workdir = tempfile::Builder::new()
-        .prefix("leafshutter-removal-")
-        .tempdir()?;
     let input = media.storage.path(&original.storage_path)?;
-    let copy = workdir.path().join(format!("work.{}", original.format));
-    std::fs::copy(&input, &copy)?;
-
-    let before = read_metadata(&limits, &input, workdir.path()).await?;
-    for args in exiftool_runs(removals, needs_apple_maker_notes(&before)) {
-        let mut args = args;
-        args.extend(
-            [
-                "-q",
-                "-q",
-                "-overwrite_original",
-                "-api",
-                "largefilesupport=1",
-            ]
-            .map(str::to_owned),
-        );
-        args.push(arg(&copy));
-        tools::run(
-            &limits,
-            Run {
-                program: "exiftool",
-                args,
-                read: vec![],
-                write: workdir.path(),
-            },
-        )
-        .await?;
-    }
-    let after = read_metadata(&limits, &copy, workdir.path()).await?;
-    let check = Check {
-        limits: &limits,
-        workdir: workdir.path(),
-    };
-    check
-        .unchanged(&original.kind, &input, &copy, &before, &after)
-        .await
-        .context("removing metadata would have changed the image, so the original was kept")?;
+    let cleaned = clean(media, &original.kind, &original.format, &input, removals).await?;
+    let (copy, after) = (&cleaned.copy, &cleaned.after);
 
     // The cleaned copy becomes the original of the next version.
     let new_path = Storage::random_path(&original.format);
-    media.storage.put(&copy, &new_path)?;
-    let size = i64::try_from(std::fs::metadata(&copy)?.len())?;
+    media.storage.put(copy, &new_path)?;
+    let size = i64::try_from(std::fs::metadata(copy)?.len())?;
     let new_version = original.version + 1;
     let switched = async {
         let mut tx = db.begin().await?;
@@ -203,7 +159,7 @@ pub async fn remove(
             updated.rows_affected() == 1,
             "the photo changed while its metadata was being removed; try again"
         );
-        crate::db::metadata::replace_after_removal(&mut tx, item_id, &after).await?;
+        crate::db::metadata::replace_after_removal(&mut tx, item_id, after).await?;
         tx.commit().await?;
         anyhow::Ok(())
     }
@@ -222,9 +178,79 @@ pub async fn remove(
     Ok(())
 }
 
+/// A cleaned copy of a file, in its own work directory.
+pub(crate) struct Cleaned {
+    /// Removed with the copy when this is dropped.
+    _workdir: tempfile::TempDir,
+    pub copy: PathBuf,
+    /// The copy's metadata, as exiftool reads it.
+    pub after: Value,
+}
+
+/// Removes what `removals` names from a copy of `input` and checks that the
+/// image stayed the same (see [`Check`]). `input` itself is not changed.
+pub(crate) async fn clean(
+    media: &MediaContext,
+    kind: &str,
+    format: &str,
+    input: &Path,
+    removals: &[Removal],
+) -> anyhow::Result<Cleaned> {
+    anyhow::ensure!(
+        !matches!(format, "mkv" | "webm"),
+        "metadata can't be removed from MKV and WebM files; upload the video as MP4 or MOV to remove its metadata"
+    );
+    let limits = media.limits.get();
+    let workdir = tempfile::Builder::new()
+        .prefix("leafshutter-removal-")
+        .tempdir()?;
+    let copy = workdir.path().join(format!("work.{format}"));
+    std::fs::copy(input, &copy)?;
+
+    let before = read_metadata(&limits, input, workdir.path()).await?;
+    for args in exiftool_runs(removals, needs_apple_maker_notes(&before)) {
+        let mut args = args;
+        args.extend(
+            [
+                "-q",
+                "-q",
+                "-overwrite_original",
+                "-api",
+                "largefilesupport=1",
+            ]
+            .map(str::to_owned),
+        );
+        args.push(arg(&copy));
+        tools::run(
+            &limits,
+            Run {
+                program: "exiftool",
+                args,
+                read: vec![],
+                write: workdir.path(),
+            },
+        )
+        .await?;
+    }
+    let after = read_metadata(&limits, &copy, workdir.path()).await?;
+    let check = Check {
+        limits: &limits,
+        workdir: workdir.path(),
+    };
+    check
+        .unchanged(kind, input, &copy, &before, &after)
+        .await
+        .context("removing metadata would have changed the image, so the original was kept")?;
+    Ok(Cleaned {
+        _workdir: workdir,
+        copy,
+        after,
+    })
+}
+
 /// Deletes originals of earlier versions, file first, so no copy with the
 /// removed fields stays behind.
-async fn delete_older_originals(
+pub(crate) async fn delete_older_originals(
     db: &sqlx::PgPool,
     storage: &Storage,
     item_id: Uuid,

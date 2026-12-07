@@ -2048,6 +2048,11 @@ export interface components {
             /** @description Derivatives exist; until then there is no image. */
             processed: boolean;
             /**
+             * @description A replacement file is waiting or being processed; the item shows its
+             *     current version until then. Only for those who may change the album.
+             */
+            replacing?: boolean | null;
+            /**
              * @description Every tag, camera and lens included. Only for those who may change
              *     the album.
              */

@@ -16,6 +16,13 @@
 //! When the uploader chose to remove metadata (`"remove"` in the payload),
 //! that happens first, so the removed fields are never read into the
 //! database (see [`super::removal`]).
+//!
+//! A replacement (`"replace"` in the payload, #35) is the item's file with
+//! the role `replacement`. It goes through the same steps, and its
+//! derivatives are made for the next version. Only when they are complete
+//! does it become the original of that version, in one transaction with
+//! the version, generation and checksum; then the previous original and its
+//! derivatives are deleted. Until then visitors see the previous version.
 
 use std::path::Path;
 use std::sync::Arc;
@@ -43,7 +50,22 @@ pub struct MediaContext {
     pub chevereto: crate::config::CheveretoSource,
 }
 
+/// A replacement waiting for processing, as the payload names it.
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
+pub struct Replacement {
+    /// The `media_files` row of the replacement.
+    pub file: Uuid,
+    /// SHA-256 of the uploaded file, in hex: the item's new checksum.
+    pub sha256: String,
+    /// The file's modification time, for the capture time.
+    pub file_modified_ms: Option<i64>,
+    /// The time zone chosen for the upload.
+    pub time_zone: Option<String>,
+}
+
 struct Item {
+    /// The file to process: the original, or the replacement.
+    file_id: Uuid,
     kind: String,
     storage_path: String,
     format: String,
@@ -60,26 +82,39 @@ pub async fn process(ctx: JobContext, media: Arc<MediaContext>) -> anyhow::Resul
         .and_then(Value::as_str)
         .context("the job has no item")?
         .parse()?;
-    super::removal::remove(
-        &ctx.db,
-        &media,
-        item_id,
-        &super::removal::Request::from_payload(&ctx.payload),
-    )
-    .await?;
-    let item = sqlx::query_as!(
-        Item,
-        "SELECT m.kind, f.storage_path, f.format, m.version, m.generation, m.poster_time_ms
-         FROM media_items m
-         JOIN media_files f ON f.item_id = m.id AND f.role = 'original' AND f.item_version = m.version
-         WHERE m.id = $1",
-        item_id
-    )
-    .fetch_optional(&ctx.db)
-    .await?;
-    let Some(item) = item else {
-        // Deleted before processing: nothing to do.
-        return Ok(());
+    let replacement: Option<Replacement> = ctx
+        .payload
+        .get("replace")
+        .map(|v| serde_json::from_value(v.clone()))
+        .transpose()?;
+    let request = super::removal::Request::from_payload(&ctx.payload);
+    let item = match &replacement {
+        // The removal is for the replacement, never the current original.
+        Some(r) => match prepare_replacement(&ctx, &media, item_id, r, &request).await? {
+            Some(item) => item,
+            // Superseded by a newer replacement, or the item is gone.
+            None => return Ok(()),
+        },
+        None => {
+            super::removal::remove(&ctx.db, &media, item_id, &request).await?;
+            let item = sqlx::query_as!(
+                Item,
+                "SELECT f.id AS file_id, m.kind, f.storage_path, f.format, m.version, m.generation,
+                        m.poster_time_ms
+                 FROM media_items m
+                 JOIN media_files f ON f.item_id = m.id AND f.role = 'original'
+                                   AND f.item_version = m.version
+                 WHERE m.id = $1",
+                item_id
+            )
+            .fetch_optional(&ctx.db)
+            .await?;
+            let Some(item) = item else {
+                // Deleted before processing: nothing to do.
+                return Ok(());
+            };
+            item
+        }
     };
     let input = media.storage.path(&item.storage_path)?;
     // A private, empty directory for the tools; removed afterwards.
@@ -107,17 +142,44 @@ pub async fn process(ctx: JobContext, media: Arc<MediaContext>) -> anyhow::Resul
 
     let raw = read_metadata(&limits, &input, workdir.path()).await?;
     let normalized = normalize(&raw);
-    save(&ctx, item_id, &raw, &normalized, dimensions).await?;
+    save(&ctx, item_id, item.file_id, &raw, &normalized, dimensions).await?;
+    if let Some(r) = &replacement {
+        // The capture time is read again from the new file, with the new
+        // upload's modification time and time zone; a time set by hand stays.
+        let modified = r.file_modified_ms.and_then(|ms| {
+            time::OffsetDateTime::from_unix_timestamp_nanos(i128::from(ms) * 1_000_000).ok()
+        });
+        sqlx::query!(
+            "UPDATE media_items SET file_modified_at = $2,
+                 upload_time_zone = coalesce($3, upload_time_zone)
+             WHERE id = $1",
+            item_id,
+            modified,
+            r.time_zone,
+        )
+        .execute(&ctx.db)
+        .await?;
+    }
     set_capture_time(&ctx, &media, item_id, &normalized).await?;
     crate::tags::refresh_automatic(&ctx.db, &[item_id]).await?;
 
-    // A processed item gets a new generation; see the module comment.
-    let generation = next_generation(&ctx, item_id, item.version, item.generation).await?;
+    // A processed item gets a new generation; see the module comment. A
+    // replacement's derivatives belong to the next version.
+    let (version, generation) = if replacement.is_some() {
+        (item.version + 1, item.generation + 1)
+    } else {
+        (
+            item.version,
+            next_generation(&ctx, item_id, item.version, item.generation).await?,
+        )
+    };
 
     if let Some(probe) = &video {
+        // A moment beyond the end of a replaced video falls back to the default.
         let at = item
             .poster_time_ms
             .and_then(|t| u64::try_from(t).ok())
+            .filter(|&t| t < probe.duration_ms)
             .unwrap_or_else(|| probe.default_poster_ms());
         let frame =
             super::video::poster(&limits, &input, &item.format, probe, at, workdir.path()).await?;
@@ -138,7 +200,7 @@ pub async fn process(ctx: JobContext, media: Arc<MediaContext>) -> anyhow::Resul
             &limits,
             &plan,
             item_id,
-            item.version,
+            version,
             generation,
             &frame,
             workdir.path(),
@@ -187,7 +249,7 @@ pub async fn process(ctx: JobContext, media: Arc<MediaContext>) -> anyhow::Resul
             &limits,
             &plan,
             item_id,
-            item.version,
+            version,
             generation,
             hdr.as_ref().map_or(input.as_path(), |h| h.sdr.as_path()),
             workdir.path(),
@@ -200,23 +262,153 @@ pub async fn process(ctx: JobContext, media: Arc<MediaContext>) -> anyhow::Resul
     }
 
     // Only now is the item complete, and visitors get the new generation.
-    sqlx::query!(
-        "UPDATE media_items SET processed_at = now(), generation = $2 WHERE id = $1",
-        item_id,
-        generation,
-    )
-    .execute(&ctx.db)
-    .await?;
-    if generation != item.generation {
+    if let Some(r) = &replacement {
+        switch_to_replacement(&ctx, item_id, r, &item, version, generation).await?;
         delete_older_derivatives(&ctx, &media.storage, item_id, generation).await?;
+        super::removal::delete_older_originals(&ctx.db, &media.storage, item_id).await?;
+        tracing::info!(item = %item_id, version, "replaced");
+    } else {
+        sqlx::query!(
+            "UPDATE media_items SET processed_at = now(), generation = $2 WHERE id = $1",
+            item_id,
+            generation,
+        )
+        .execute(&ctx.db)
+        .await?;
+        if generation != item.generation {
+            delete_older_derivatives(&ctx, &media.storage, item_id, generation).await?;
+        }
     }
     if video.is_some() {
-        // The poster shows meanwhile; a new poster moment needs no new encode.
-        super::encode::queue(&ctx.db, item_id).await?;
+        if replacement.is_some() {
+            // The previous video plays until the new renditions are complete.
+            super::encode::queue_again(&ctx.db, item_id, 0).await?;
+        } else {
+            // The poster shows meanwhile; a new poster moment needs no new encode.
+            super::encode::queue(&ctx.db, item_id).await?;
+        }
     }
     // For an import's statistics; nothing for other items.
     crate::imports::record_processing(&ctx.db, item_id, started.elapsed().as_millis()).await?;
     ctx.set_progress(1.0).await?;
+    Ok(())
+}
+
+/// Loads a replacement for processing, after removing the metadata the
+/// uploader chose from it. `None` when it was superseded or the item is
+/// gone.
+async fn prepare_replacement(
+    ctx: &JobContext,
+    media: &MediaContext,
+    item_id: Uuid,
+    replacement: &Replacement,
+    request: &super::removal::Request,
+) -> anyhow::Result<Option<Item>> {
+    let load = || {
+        sqlx::query_as!(
+            Item,
+            "SELECT f.id AS file_id, m.kind, f.storage_path, f.format, m.version, m.generation,
+                    m.poster_time_ms
+             FROM media_items m
+             JOIN media_files f ON f.item_id = m.id AND f.role = 'replacement'
+             WHERE m.id = $1 AND f.id = $2",
+            item_id,
+            replacement.file,
+        )
+        .fetch_optional(&ctx.db)
+    };
+    let Some(item) = load().await? else {
+        return Ok(None);
+    };
+    if request.remove.is_empty() {
+        return Ok(Some(item));
+    }
+    // The cleaned copy takes the replacement's place; the uploaded file goes.
+    let input = media.storage.path(&item.storage_path)?;
+    let cleaned =
+        super::removal::clean(media, &item.kind, &item.format, &input, &request.remove).await?;
+    let new_path = Storage::random_path(&item.format);
+    media.storage.put(&cleaned.copy, &new_path)?;
+    let size = i64::try_from(std::fs::metadata(&cleaned.copy)?.len())?;
+    let swapped = sqlx::query!(
+        "UPDATE media_files SET storage_path = $3, byte_size = $4
+         WHERE id = $1 AND storage_path = $2 AND role = 'replacement'",
+        item.file_id,
+        item.storage_path,
+        new_path,
+        size,
+    )
+    .execute(&ctx.db)
+    .await?;
+    if swapped.rows_affected() == 1 {
+        media.storage.delete(&item.storage_path)?;
+    } else {
+        // Superseded meanwhile.
+        media.storage.delete(&new_path)?;
+        return Ok(None);
+    }
+    Ok(load().await?)
+}
+
+/// Makes the processed replacement the original of `version`, with the
+/// new derivatives' `generation` and the new checksum, in one transaction.
+/// The previous video renditions move along, so they play until the new
+/// ones are complete. Fails, changing nothing, when the item changed since
+/// processing started (its metadata was removed, for example).
+async fn switch_to_replacement(
+    ctx: &JobContext,
+    item_id: Uuid,
+    replacement: &Replacement,
+    item: &Item,
+    version: i32,
+    generation: i32,
+) -> anyhow::Result<()> {
+    let sha256 = (0..replacement.sha256.len())
+        .step_by(2)
+        .map(|i| u8::from_str_radix(replacement.sha256.get(i..i + 2).unwrap_or("zz"), 16))
+        .collect::<Result<Vec<u8>, _>>()
+        .context("the replacement's checksum is not hex")?;
+    let mut tx = ctx.db.begin().await?;
+    let updated = sqlx::query!(
+        "UPDATE media_items SET version = $2, generation = $3, original_sha256 = $4,
+             processed_at = now(), updated_at = now()
+         WHERE id = $1 AND version = $5",
+        item_id,
+        version,
+        generation,
+        sha256,
+        item.version,
+    )
+    .execute(&mut *tx)
+    .await?;
+    anyhow::ensure!(
+        updated.rows_affected() == 1,
+        "the photo changed while its replacement was processed; upload the replacement again"
+    );
+    let switched = sqlx::query!(
+        "UPDATE media_files SET role = 'original', item_version = $3, generation = $4
+         WHERE id = $2 AND item_id = $1 AND role = 'replacement'",
+        item_id,
+        item.file_id,
+        version,
+        generation,
+    )
+    .execute(&mut *tx)
+    .await?;
+    anyhow::ensure!(
+        switched.rows_affected() == 1,
+        "a newer replacement superseded this one"
+    );
+    sqlx::query!(
+        "UPDATE media_files SET item_version = $3
+         WHERE item_id = $1 AND role IN ('playlist', 'segment') AND item_version = $2",
+        item_id,
+        item.version,
+        version,
+    )
+    .execute(&mut *tx)
+    .await?;
+    tx.commit().await?;
     Ok(())
 }
 
@@ -332,6 +524,7 @@ pub async fn read_metadata(limits: &Limits, input: &Path, workdir: &Path) -> any
 async fn save(
     ctx: &JobContext,
     item_id: Uuid,
+    file_id: Uuid,
     raw: &Value,
     normalized: &Normalized,
     dimensions: Option<(u64, u64)>,
@@ -346,9 +539,8 @@ async fn save(
     let mut tx = ctx.db.begin().await?;
     crate::db::metadata::store(&mut *tx, item_id, raw, normalized).await?;
     sqlx::query!(
-        "UPDATE media_files SET width = $2, height = $3, color_space = $4
-         WHERE item_id = $1 AND role = 'original'",
-        item_id,
+        "UPDATE media_files SET width = $2, height = $3, color_space = $4 WHERE id = $1",
+        file_id,
         width,
         height,
         normalized.color_profile,

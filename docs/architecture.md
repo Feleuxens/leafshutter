@@ -222,6 +222,20 @@ Running the processing job again on a processed item, for a new poster moment
 for example, makes its derivatives as a new generation and deletes the old
 files once the new ones are in place, so the item always has an image.
 
+Replacing a photo or video (the album's photo list, **Replace file**) is an
+upload that names the item instead of an album. The file goes through the
+same checks as a new upload, a photo only for a photo and a video only for
+a video, and waits as the item's `replacement` file; a newer replacement
+supersedes it. The processing job removes the metadata chosen for uploads
+from it, reads the capture time again (unless it was set by hand) and makes
+its derivatives for the next version. Only then, in one transaction, does it
+become the original of that version, with the new checksum and generation,
+so visitors see the previous version until the new one is complete. The
+previous original and its derivatives are deleted afterwards. A video keeps
+playing its previous renditions until the new encode is done. The item keeps
+its ID, short ID, media key, album, position, title, description, tags and
+category; its media URLs change with the version.
+
 Regeneration (`crates/server/src/regenerate.rs`) builds on that. An admin
 starts a run for a photo, an album with the albums in it, or the whole
 instance (in the settings, or `leafshutter regenerate`); it is a row in

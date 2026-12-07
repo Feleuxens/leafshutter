@@ -177,6 +177,11 @@ async fn test_encoder(
 #[sqlx::test(migrations = "../../migrations")]
 async fn the_software_encoder_passes_its_test(db: PgPool) {
     let f = fixture(&db);
+    // x265 at 1080p needs more than the fixture's 1024 MiB on Linux; the
+    // test checks the encoder under the limit an instance starts with.
+    let mut limits = f.media.limits.get();
+    limits.memory_mib = u64::from((crate::settings::TOOL_MEMORY_MIB.default)());
+    f.media.limits.set(limits);
     let mut owner = User::new(&f.state, "olga", "owner").await;
     let result = test_encoder(&f, &mut owner, "software").await;
     assert_eq!(result["status"], "passed", "{result}");

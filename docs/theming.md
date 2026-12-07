@@ -86,6 +86,7 @@ Every public class starts with `ls-`.
 | `.ls-header`, `.ls-site-name`, `.ls-nav`, `.ls-nav-link`, `.ls-nav-search` | The header: site name or logo, navigation, search |
 | `.ls-menu`, `.ls-menu-panel`, `.ls-menu-link` | The navigation menu on narrow screens |
 | `.ls-footer`, `.ls-footer-links` | The footer |
+| `.ls-footer-snippet` | The footer snippet from **Settings → Custom code**, when one is set |
 | `.ls-button` | A button or a link shaped like one |
 | `.ls-button--primary`, `--secondary`, `--ghost`, `--danger`, `--on-photo`, `--icon` | Button styles |
 | `.ls-chips`, `.ls-chips--scroll`, `.ls-chip`, `.ls-chip--tag` | Filter chips and tags |

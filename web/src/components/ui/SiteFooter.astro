@@ -6,6 +6,8 @@ import type { Site } from '../../site';
 
 interface Props {
   site: Site;
+  /** Leave out the operator's footer snippet, as BaseLayout's prop. */
+  customCode?: boolean;
 }
 
 const { site } = Astro.props;
@@ -26,6 +28,12 @@ const { site } = Astro.props;
           ),
         )}
       </nav>
+    )}
+    {/* The operator's footer snippet (#82), only on pages that load custom code. */}
+    {Astro.locals.customCode?.footer && Astro.props.customCode !== false && (
+      <div class="ls-footer-snippet">
+        <Fragment set:html={Astro.locals.customCode.footer} />
+      </div>
     )}
   </div>
 </footer>

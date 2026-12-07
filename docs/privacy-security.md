@@ -548,13 +548,41 @@ Views, downloads and share-button uses are counted on the server
 ## Web security
 
 - A strict Content Security Policy on all pages. Public pages load fonts,
-  scripts and styles only from the instance itself.
+  scripts and styles only from the instance itself, unless the admin allows
+  other servers for snippets (see below).
 - Custom CSS is allowed. Custom JavaScript is an explicit admin setting with a
   warning, because it runs with the visitor's access to the site.
 - Session cookies are `HttpOnly`, `Secure` and `SameSite=Lax`.
 - Public pages for a logged-in visitor show their name and picture, so they are
   sent with `Cache-Control: private`: a shared cache between visitor and site
   never stores them. Settings pages are `private, no-store`.
+
+### Snippets and custom JavaScript
+
+Admins add HTML snippets (end of `<head>`, start of the page, footer) and
+their own JavaScript under **Settings → Custom code** (setting
+`site.custom_code`, #82). The rules (`leafshutter_core::snippets`,
+`web/src/lib/custom-code.ts`):
+
+- **Public pages only.** The settings area, sign-in, invitations, password
+  resets, setup, the maintenance page, the admin's live preview, and the
+  pages where visitors type an album password or a removal request never
+  load snippets or scripts, and keep the strict policy.
+- **No scripts by accident.** **Run custom JavaScript** is off by default.
+  While it is off, the script isn't served, and saving a snippet with a
+  `<script>` element, an event handler attribute, a `javascript:` URL or
+  similar fails. This guards against pasting a script by mistake; it is no
+  sanitiser, because whoever edits snippets is an admin who may turn scripts
+  on.
+- **Nothing from other servers by accident.** Public pages load from other
+  servers only what the allowlist names, per kind of file (scripts,
+  stylesheets, images, fonts, requests from scripts, embedded pages, audio
+  and video): HTTPS origins such as `https://stats.example.com`, without
+  paths or keywords. Each list widens only its own directive of the
+  Content Security Policy, on public pages only. The script itself is served
+  by the instance (`/custom.js`).
+- **Said where it matters.** While the allowlist names any server,
+  **Settings → Privacy** shows a note listing them.
 
 ## Containers
 

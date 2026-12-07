@@ -92,6 +92,12 @@ export const NAV: readonly NavItem[] = [
     group: 'admin',
   },
   {
+    href: '/settings/code',
+    label: 'admin.nav.code',
+    minimum: 'admin',
+    group: 'admin',
+  },
+  {
     href: '/settings/email',
     label: 'admin.nav.email',
     minimum: 'admin',

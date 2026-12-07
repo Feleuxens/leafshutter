@@ -7,31 +7,20 @@ import { apiForVisitor } from './api/client';
 import { atLeast, currentItem, NAV, roleOf, safeNext, settingsHome } from './admin/nav';
 import { isLanguage, pickLanguage } from './i18n';
 import { MAINTENANCE_PATH, maintenanceFor, RETRY_AFTER_SECONDS } from './lib/maintenance';
+import { contentSecurityPolicy, loadsCustomCode } from './lib/custom-code';
 import { applyPreview, decodePreview } from './lib/preview';
 import { DEFAULT_SITE, siteFor, type SiteInfo } from './site';
 
 const SETUP_PATH = '/setup';
 // Everything a page loads comes from this site: scripts, styles, images,
 // fonts, and requests. No CDNs, web fonts or trackers can load, even through
-// custom CSS. Inline scripts and styles are needed for islands and themes.
-const CONTENT_SECURITY_POLICY = [
-  "default-src 'self'",
-  "script-src 'self' 'unsafe-inline'",
-  "style-src 'self' 'unsafe-inline'",
-  "img-src 'self' data: blob:",
-  "font-src 'self'",
-  "connect-src 'self'",
-  "media-src 'self' blob:",
-  "object-src 'none'",
-  "base-uri 'self'",
-  "form-action 'self'",
-  // The admin area shows the site in a frame for the live preview.
-  "frame-ancestors 'self'",
-].join('; ');
+// custom CSS. Only public pages widen this, by the origins the admin allowed
+// for their snippets and scripts (#82; lib/custom-code.ts).
+const STRICT_POLICY = contentSecurityPolicy();
 
-function secure(response: Response): Response {
+function secure(response: Response, policy = STRICT_POLICY): Response {
   try {
-    response.headers.set('content-security-policy', CONTENT_SECURITY_POLICY);
+    response.headers.set('content-security-policy', policy);
     response.headers.set('x-content-type-options', 'nosniff');
     // Pages with a secret in their address (invite and reset links) set
     // a stricter policy themselves.
@@ -111,6 +100,12 @@ export const onRequest = defineMiddleware(async (context, next) => {
     return secure(response);
   }
   const inAdmin = path === '/settings' || path.startsWith('/settings/');
+  // Snippets and custom JavaScript (#82): public pages only. Never in the
+  // admin's live preview, a frame of the admin area.
+  const customCode =
+    loadsCustomCode(path) && !inAdmin && !(preview && admin) ? siteInfo.custom_code : undefined;
+  context.locals.customCode = customCode;
+  const policy = customCode ? contentSecurityPolicy(customCode.sources) : STRICT_POLICY;
   if (inAdmin && !context.locals.user) {
     const back = encodeURIComponent(path + context.url.search);
     return context.redirect(`${LOGIN_PATH}?next=${back}`, 302);
@@ -131,7 +126,7 @@ export const onRequest = defineMiddleware(async (context, next) => {
   }
   let response: Response;
   try {
-    response = secure(await next());
+    response = secure(await next(), policy);
   } catch (error) {
     // Details go to the log, with the ID the visitor sees on the page.
     console.error(
@@ -151,6 +146,7 @@ export const onRequest = defineMiddleware(async (context, next) => {
     const page = await context.rewrite('/500');
     return secure(
       new Response(page.body, { status: context.locals.errorStatus, headers: page.headers }),
+      policy,
     );
   }
   // A logged-in visitor's page shows their name and picture: never for a

@@ -13,6 +13,8 @@ declare namespace App {
     /** Maintenance mode is on and the signed-in user sees the site anyway:
      * pages show a banner saying so. */
     maintenanceBanner?: boolean;
+    /** Snippets and custom JavaScript, set for public pages only (#82). */
+    customCode?: import('./lib/custom-code').CustomCode;
     /** Set when the page shows the error page: 500, or 503 when the API is down. */
     errorStatus?: number;
     /** Set when the page shows the bot check instead: the page's address

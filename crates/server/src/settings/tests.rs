@@ -223,3 +223,42 @@ fn feed_origins_are_bare_origins() {
     assert!((FEED_ORIGINS.check)(&vec!["https://a.example".into()]).is_ok());
     assert!((FEED_ORIGINS.check)(&vec!["https://a.example/".into()]).is_err());
 }
+
+#[test]
+fn snippets_run_scripts_only_with_custom_javascript_on() {
+    use super::{CUSTOM_CODE, CspSources, CustomCode, Definition};
+    let check = |code: &CustomCode| CUSTOM_CODE.check_json(&serde_json::to_value(code).unwrap());
+    let verification = CustomCode {
+        head: r#"<meta name="google-site-verification" content="abc">"#.into(),
+        ..CustomCode::default()
+    };
+    assert_eq!(check(&verification), Ok(()));
+    let analytics = CustomCode {
+        head: r#"<script defer src="https://stats.example.com/a.js"></script>"#.into(),
+        sources: CspSources {
+            scripts: vec!["https://stats.example.com".into()],
+            ..CspSources::default()
+        },
+        ..CustomCode::default()
+    };
+    let refused = check(&analytics).unwrap_err();
+    assert!(refused.contains("turn on custom JavaScript"), "{refused}");
+    assert_eq!(
+        check(&CustomCode {
+            script_enabled: true,
+            ..analytics.clone()
+        }),
+        Ok(())
+    );
+    // Sources: HTTPS origins only, as stored.
+    let mut wrong = analytics.clone();
+    wrong.script_enabled = true;
+    wrong.sources.images = vec!["http://images.example.com".into()];
+    assert!(check(&wrong).is_err());
+    wrong.sources.images = vec!["https://Images.example.com/".into()];
+    assert!(
+        check(&wrong)
+            .unwrap_err()
+            .contains("write https://images.example.com")
+    );
+}

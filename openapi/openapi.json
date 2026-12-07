@@ -8949,6 +8949,108 @@
           }
         }
       },
+      "CspSources": {
+        "type": "object",
+        "description": "Origins public pages may load from, per kind of resource (#82). Each\nlist adds to the Content Security Policy of public pages only; the\nadmin area never loads anything from other servers.",
+        "properties": {
+          "connections": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Requests from scripts (`fetch`, analytics beacons).",
+            "default": []
+          },
+          "fonts": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "default": []
+          },
+          "frames": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Embedded pages (`<iframe>`).",
+            "default": []
+          },
+          "images": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "default": []
+          },
+          "media": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Audio and video.",
+            "default": []
+          },
+          "scripts": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "default": []
+          },
+          "styles": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "default": []
+          }
+        }
+      },
+      "CustomCode": {
+        "type": "object",
+        "description": "HTML snippets and custom JavaScript for public pages (#82).",
+        "properties": {
+          "body_start": {
+            "type": "string",
+            "description": "HTML at the start of the page, right after `<body>`.",
+            "default": ""
+          },
+          "footer": {
+            "type": "string",
+            "description": "HTML at the end of the footer.",
+            "default": ""
+          },
+          "head": {
+            "type": "string",
+            "description": "HTML at the end of `<head>`, for example a verification tag.",
+            "default": ""
+          },
+          "script": {
+            "type": "string",
+            "description": "JavaScript loaded on public pages while `script_enabled` is on.",
+            "default": ""
+          },
+          "script_enabled": {
+            "type": "boolean",
+            "description": "Custom JavaScript runs, and snippets may contain scripts. Off by\ndefault: a script runs with each visitor's access to the site.",
+            "default": false
+          },
+          "sources": {
+            "$ref": "#/components/schemas/CspSources",
+            "description": "Other servers snippets and scripts may load from.",
+            "default": {
+              "connections": [],
+              "fonts": [],
+              "frames": [],
+              "images": [],
+              "media": [],
+              "scripts": [],
+              "styles": []
+            }
+          }
+        }
+      },
       "CustomPalette": {
         "type": "object",
         "description": "A custom palette: `#rrggbb` per colour token, for light and dark mode.",
@@ -11992,7 +12094,8 @@
           "block_ai_crawlers",
           "most_viewed",
           "maintenance",
-          "maintenance_message"
+          "maintenance_message",
+          "custom_code"
         ],
         "properties": {
           "block_ai_crawlers": {
@@ -12006,6 +12109,10 @@
           "copyright_url": {
             "type": "string",
             "description": "Where downloaded files point for licensing; empty means the site."
+          },
+          "custom_code": {
+            "$ref": "#/components/schemas/CustomCode",
+            "description": "HTML snippets, custom JavaScript and the other servers they may load\nfrom, for public pages only (#82). The script is left out while\ncustom JavaScript is off."
           },
           "footer_links": {
             "type": "array",

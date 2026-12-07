@@ -17,6 +17,7 @@ pub mod schedule;
 pub mod search;
 pub mod second_factor;
 pub mod slug;
+pub mod snippets;
 pub mod sort_key;
 pub mod svg;
 pub mod tags;

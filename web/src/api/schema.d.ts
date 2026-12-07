@@ -2776,6 +2776,78 @@ export interface components {
             slug: string;
             title: string;
         };
+        /**
+         * @description Origins public pages may load from, per kind of resource (#82). Each
+         *     list adds to the Content Security Policy of public pages only; the
+         *     admin area never loads anything from other servers.
+         */
+        CspSources: {
+            /**
+             * @description Requests from scripts (`fetch`, analytics beacons).
+             * @default []
+             */
+            connections: string[];
+            /** @default [] */
+            fonts: string[];
+            /**
+             * @description Embedded pages (`<iframe>`).
+             * @default []
+             */
+            frames: string[];
+            /** @default [] */
+            images: string[];
+            /**
+             * @description Audio and video.
+             * @default []
+             */
+            media: string[];
+            /** @default [] */
+            scripts: string[];
+            /** @default [] */
+            styles: string[];
+        };
+        /** @description HTML snippets and custom JavaScript for public pages (#82). */
+        CustomCode: {
+            /**
+             * @description HTML at the start of the page, right after `<body>`.
+             * @default
+             */
+            body_start: string;
+            /**
+             * @description HTML at the end of the footer.
+             * @default
+             */
+            footer: string;
+            /**
+             * @description HTML at the end of `<head>`, for example a verification tag.
+             * @default
+             */
+            head: string;
+            /**
+             * @description JavaScript loaded on public pages while `script_enabled` is on.
+             * @default
+             */
+            script: string;
+            /**
+             * @description Custom JavaScript runs, and snippets may contain scripts. Off by
+             *     default: a script runs with each visitor's access to the site.
+             * @default false
+             */
+            script_enabled: boolean;
+            /**
+             * @description Other servers snippets and scripts may load from.
+             * @default {
+             *       "connections": [],
+             *       "fonts": [],
+             *       "frames": [],
+             *       "images": [],
+             *       "media": [],
+             *       "scripts": [],
+             *       "styles": []
+             *     }
+             */
+            sources: components["schemas"]["CspSources"];
+        };
         /** @description A custom palette: `#rrggbb` per colour token, for light and dark mode. */
         CustomPalette: {
             dark: {
@@ -3961,6 +4033,12 @@ export interface components {
             copyright_notice: string;
             /** @description Where downloaded files point for licensing; empty means the site. */
             copyright_url: string;
+            /**
+             * @description HTML snippets, custom JavaScript and the other servers they may load
+             *     from, for public pages only (#82). The script is left out while
+             *     custom JavaScript is off.
+             */
+            custom_code: components["schemas"]["CustomCode"];
             footer_links: components["schemas"]["SiteLink"][];
             header_links: components["schemas"]["SiteLink"][];
             /** @description Favicon and touch icons by size in pixels; empty for the default icon. */

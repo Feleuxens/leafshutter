@@ -1,0 +1,27 @@
+---
+// HTML snippets and custom JavaScript for public pages (#82). Admins only.
+import { adminApi } from '../../admin/server';
+import { CustomCodeSettings } from '../../components/admin/CustomCodeSettings';
+import { t } from '../../i18n';
+import { DEFAULT_SITE } from '../../site';
+import type { CustomCode } from '../../lib/custom-code';
+import AdminLayout from '../../layouts/AdminLayout.astro';
+
+const lang = Astro.locals.lang;
+const { data: settings = [] } = await adminApi(Astro).GET('/api/v1/admin/settings');
+const stored = settings.find((s) => s.key === 'site.custom_code')?.value as
+  Partial<CustomCode> | undefined;
+const initial: CustomCode = {
+  ...DEFAULT_SITE.custom_code,
+  ...stored,
+  sources: { ...DEFAULT_SITE.custom_code.sources, ...stored?.sources },
+};
+---
+
+<AdminLayout title={t(lang, 'admin.nav.code')}>
+  <div class="ls-admin-head">
+    <h1 class="ls-admin-title">{t(lang, 'admin.nav.code')}</h1>
+  </div>
+  <p class="ls-admin-lead">{t(lang, 'code.lead')}</p>
+  <CustomCodeSettings client:load lang={lang} initial={initial} />
+</AdminLayout>

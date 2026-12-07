@@ -9,11 +9,17 @@ import {
   type RateLimits,
 } from '../../components/admin/PrivacySettings';
 import { t } from '../../i18n';
+import { externalOrigins } from '../../lib/custom-code';
 import AdminLayout from '../../layouts/AdminLayout.astro';
 
 const lang = Astro.locals.lang;
 const { data: settings = [] } = await adminApi(Astro).GET('/api/v1/admin/settings');
 const value = (key: string) => settings.find((s) => s.key === key)?.value;
+// Snippets and scripts that load from other servers (#82): said here, so
+// the "no third-party requests" promise is never broken unnoticed.
+const code = value('site.custom_code') as
+  { script_enabled?: boolean; sources?: Parameters<typeof externalOrigins>[0] } | undefined;
+const external = externalOrigins(code?.sources);
 const initial: PrivacyValues = {
   'privacy.metadata_shown': (value('privacy.metadata_shown') as Field[] | undefined) ?? [],
   'privacy.remove_metadata_on_upload':
@@ -43,5 +49,11 @@ const initial: PrivacyValues = {
   <div class="ls-admin-head">
     <h1 class="ls-admin-title">{t(lang, 'admin.nav.privacy')}</h1>
   </div>
+  {external.length > 0 && (
+    <p class="ls-update-notice ls-update-notice--security" role="note">
+      {t(lang, 'code.privacyNote', { origins: external.join(', ') })}
+      <a href="/settings/code">{t(lang, 'admin.nav.code')}</a>
+    </p>
+  )}
   <PrivacySettings client:load lang={lang} initial={initial} />
 </AdminLayout>

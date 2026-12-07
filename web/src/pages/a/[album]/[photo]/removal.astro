@@ -51,7 +51,12 @@ Astro.response.headers.set('cache-control', 'private, no-store');
 const name = photo.title || t(lang, 'removal.untitled');
 ---
 
-<BaseLayout title={`${t(lang, 'removal.title')} · ${info.name}`} canonical={here}>
+{/* Visitors type their name and contact here: no custom code (#82). */}
+<BaseLayout
+  title={`${t(lang, 'removal.title')} · ${info.name}`}
+  canonical={here}
+  customCode={false}
+>
   <SiteHeader site={info} />
   <main class="ls-page ls-removal-page" id="main">
     <h1 class="ls-page-title">{t(lang, 'removal.title')}</h1>
@@ -75,5 +80,5 @@ const name = photo.title || t(lang, 'removal.untitled');
       <p>{t(lang, 'removal.noscript')}</p>
     </noscript>
   </main>
-  <SiteFooter site={info} />
+  <SiteFooter site={info} customCode={false} />
 </BaseLayout>

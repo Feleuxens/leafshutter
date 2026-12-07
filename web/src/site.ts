@@ -82,6 +82,22 @@ export const DEFAULT_SITE: SiteInfo = {
   most_viewed: false,
   maintenance: false,
   maintenance_message: {},
+  custom_code: {
+    head: '',
+    body_start: '',
+    footer: '',
+    script_enabled: false,
+    script: '',
+    sources: {
+      scripts: [],
+      styles: [],
+      images: [],
+      fonts: [],
+      connections: [],
+      frames: [],
+      media: [],
+    },
+  },
 };
 
 /** The airy grid gap; tight is tokens.css's default. */

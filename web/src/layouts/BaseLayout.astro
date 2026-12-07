@@ -8,6 +8,7 @@ import { LEAFSHUTTER_PUBLIC_URL } from 'astro:env/server';
 
 import { atLeast, roleOf } from '../admin/nav';
 import { t } from '../i18n';
+import { scriptVersion } from '../lib/custom-code';
 import { absolute, publicOrigin, summary, type ShareMeta } from '../lib/share';
 
 interface Props {
@@ -20,9 +21,17 @@ interface Props {
   canonical?: string;
   /** Search engines may index the page. */
   indexable?: boolean;
+  /** Load the operator's snippets and custom JavaScript, where the
+   * middleware allows them (public pages). Pages where visitors type a
+   * password or personal details turn this off. */
+  customCode?: boolean;
 }
 
-const { title, bodyClass, share, canonical, indexable = false } = Astro.props;
+const { title, bodyClass, share, canonical, indexable = false, customCode = true } = Astro.props;
+// Snippets and custom JavaScript (#82), checked when they were saved. The
+// Content Security Policy for this page allows the origins they name.
+const code = customCode ? Astro.locals.customCode : undefined;
+const script = code?.script_enabled && code.script.trim() ? code.script : undefined;
 const origin = publicOrigin(LEAFSHUTTER_PUBLIC_URL, Astro.url);
 // After a rewrite (404, 500) the address asked for, not the error route.
 const canonicalPath =
@@ -94,8 +103,11 @@ const canSwitch = maintenance && user != null && atLeast(roleOf(user), 'admin');
     )}
     {/* Palette and fonts from the settings; checked values only (lib/theme.ts). */}
     {themeStyle && <style is:inline set:html={themeStyle} />}
+    {script && <script is:inline defer src={`/custom.js?v=${scriptVersion(script)}`} />}
+    {code?.head && <Fragment set:html={code.head} />}
   </head>
   <body class={bodyClass}>
+    {code?.body_start && <Fragment set:html={code.body_start} />}
     {maintenance && (
       <p class="ls-maintenance-banner" role="status">
         {t(Astro.locals.lang, 'maintenance.banner')}

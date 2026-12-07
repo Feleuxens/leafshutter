@@ -1073,9 +1073,113 @@ pub const SITE_LAYOUT: Setting<Layout> = Setting {
     },
 };
 
+/// Origins public pages may load from, per kind of resource (#82). Each
+/// list adds to the Content Security Policy of public pages only; the
+/// admin area never loads anything from other servers.
+#[derive(
+    Debug, Clone, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize, utoipa::ToSchema,
+)]
+#[serde(default)]
+pub struct CspSources {
+    pub scripts: Vec<String>,
+    pub styles: Vec<String>,
+    pub images: Vec<String>,
+    pub fonts: Vec<String>,
+    /// Requests from scripts (`fetch`, analytics beacons).
+    pub connections: Vec<String>,
+    /// Embedded pages (`<iframe>`).
+    pub frames: Vec<String>,
+    /// Audio and video.
+    pub media: Vec<String>,
+}
+
+impl CspSources {
+    pub fn lists(&self) -> [(&'static str, &Vec<String>); 7] {
+        [
+            ("scripts", &self.scripts),
+            ("styles", &self.styles),
+            ("images", &self.images),
+            ("fonts", &self.fonts),
+            ("connections", &self.connections),
+            ("frames", &self.frames),
+            ("media", &self.media),
+        ]
+    }
+}
+
+/// HTML snippets and custom JavaScript for public pages (#82).
+#[derive(
+    Debug, Clone, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize, utoipa::ToSchema,
+)]
+#[serde(default)]
+pub struct CustomCode {
+    /// HTML at the end of `<head>`, for example a verification tag.
+    pub head: String,
+    /// HTML at the start of the page, right after `<body>`.
+    pub body_start: String,
+    /// HTML at the end of the footer.
+    pub footer: String,
+    /// Custom JavaScript runs, and snippets may contain scripts. Off by
+    /// default: a script runs with each visitor's access to the site.
+    pub script_enabled: bool,
+    /// JavaScript loaded on public pages while `script_enabled` is on.
+    pub script: String,
+    /// Other servers snippets and scripts may load from.
+    pub sources: CspSources,
+}
+
+const MAX_SNIPPET_CHARS: usize = 20_000;
+const MAX_SCRIPT_CHARS: usize = 200_000;
+const MAX_SOURCES: usize = 50;
+
+fn check_custom_code(code: &CustomCode) -> Result<(), String> {
+    use leafshutter_core::snippets::{contains_script, csp_source};
+    for (name, html) in [
+        ("head", &code.head),
+        ("body_start", &code.body_start),
+        ("footer", &code.footer),
+    ] {
+        if html.chars().count() > MAX_SNIPPET_CHARS {
+            return Err(format!(
+                "{name}: use at most {MAX_SNIPPET_CHARS} characters"
+            ));
+        }
+        if !code.script_enabled && contains_script(html) {
+            return Err(format!(
+                "{name}: this snippet contains a script; turn on custom JavaScript to allow scripts, or remove it"
+            ));
+        }
+    }
+    if code.script.chars().count() > MAX_SCRIPT_CHARS {
+        return Err(format!("script: use at most {MAX_SCRIPT_CHARS} characters"));
+    }
+    for (name, list) in code.sources.lists() {
+        if list.len() > MAX_SOURCES {
+            return Err(format!("sources.{name}: use at most {MAX_SOURCES} entries"));
+        }
+        for entry in list {
+            let clean = csp_source(entry).map_err(|e| format!("sources.{name}: {e}"))?;
+            if clean != *entry {
+                return Err(format!(
+                    "sources.{name}: write {clean} instead of {entry:?}"
+                ));
+            }
+        }
+    }
+    Ok(())
+}
+
+pub const CUSTOM_CODE: Setting<CustomCode> = Setting {
+    key: "site.custom_code",
+    description: "HTML snippets for the end of <head>, the start of the page and the footer, custom JavaScript (off by default) and the other servers they may load from; public pages only",
+    default: CustomCode::default,
+    check: check_custom_code,
+};
+
 /// Every setting an admin can edit.
 pub static ALL: &[&dyn Definition] = &[
     &SITE_LAYOUT,
+    &CUSTOM_CODE,
     &MAINTENANCE,
     &MAINTENANCE_MESSAGE,
     &UPDATE_CHECK,

@@ -61,6 +61,10 @@ pub struct SiteInfo {
     /// The maintenance page's message per language; empty for the standard
     /// text.
     pub maintenance_message: BTreeMap<String, String>,
+    /// HTML snippets, custom JavaScript and the other servers they may load
+    /// from, for public pages only (#82). The script is left out while
+    /// custom JavaScript is off.
+    pub custom_code: settings::CustomCode,
 }
 
 /// The site's name, logo, icons, texts and links, for every page. Changes
@@ -99,6 +103,13 @@ pub async fn site_info(State(state): State<AppState>) -> Result<Json<SiteInfo>, 
         most_viewed: s.get(&settings::COUNTS_PUBLIC_VIEWS),
         maintenance: s.get(&settings::MAINTENANCE),
         maintenance_message: s.get(&settings::MAINTENANCE_MESSAGE),
+        custom_code: {
+            let mut code = s.get(&settings::CUSTOM_CODE);
+            if !code.script_enabled {
+                code.script.clear();
+            }
+            code
+        },
     }))
 }
 

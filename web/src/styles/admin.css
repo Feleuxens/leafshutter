@@ -1346,6 +1346,19 @@ button.ls-album-toggle:hover:not(:disabled) {
   justify-self: start;
 }
 
+/* Custom code (#82): code in a monospaced font, the script warning stands out. */
+.ls-code-input {
+  font-family: var(--font-mono);
+  font-size: var(--text-sm);
+}
+
+.ls-code-warning {
+  padding: var(--space-3) var(--space-4);
+  border-radius: 8px;
+  color: var(--text);
+  background: color-mix(in srgb, var(--danger) 14%, var(--surface));
+}
+
 /* Capture time shift (#34): direction, then hours, minutes and seconds. */
 .ls-edit-shift {
   display: grid;

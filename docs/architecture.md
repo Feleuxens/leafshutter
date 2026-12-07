@@ -374,6 +374,19 @@ taken out of an album with the batch change `unfile`, and kept when an album
 is deleted with `keep_media` (`albums::unfile_media`). Without an album, the
 site's defaults apply for time zone, metadata and downloads.
 
+## Capture time corrections
+
+Editors shift the capture time of selected photos, or of every photo of
+one camera in the album, with the batch change `shift_capture_seconds`
+(#34). `captured_at` holds the shifted time and
+`media_items.capture_shift_seconds` the sum of all shifts, so
+`undo_capture_shift` restores the time read from the file. The original
+file never changes, and processing again (a replacement, regeneration)
+keeps a shifted time like one set by hand. Cameras are grouped by make,
+model and body serial number in `leafshutter_core::metadata::camera_groups`
+(`GET /api/v1/albums/{id}/cameras`); the serial number tells bodies apart
+and never leaves `crate::db::metadata`.
+
 ## Categories
 
 A category groups photos across albums. A photo's effective category is its

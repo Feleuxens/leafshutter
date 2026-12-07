@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT m.upload_time_zone, a.time_zone AS album_time_zone, m.file_modified_at, m.capture_time_source\n         FROM media_items m LEFT JOIN albums a ON a.id = m.album_id WHERE m.id = $1",
+  "query": "SELECT m.upload_time_zone, a.time_zone AS album_time_zone, m.file_modified_at,\n                m.capture_time_source, m.capture_shift_seconds\n         FROM media_items m LEFT JOIN albums a ON a.id = m.album_id WHERE m.id = $1",
   "describe": {
     "columns": [
       {
@@ -46,6 +46,17 @@
             "name": "capture_time_source"
           }
         }
+      },
+      {
+        "ordinal": 4,
+        "name": "capture_shift_seconds",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "media_items",
+            "name": "capture_shift_seconds"
+          }
+        }
       }
     ],
     "parameters": {
@@ -57,8 +68,9 @@
       true,
       true,
       true,
-      true
+      true,
+      false
     ]
   },
-  "hash": "73934937faa28401aa959c328c651bc1e6a937d8e17eb6f3ed5110543e5d5e33"
+  "hash": "fefb5153a04da45f8b8f1be33d5fdfebb10778ccac0b18a73d32d1589ce544ef"
 }

@@ -966,6 +966,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/albums/{id}/cameras": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The cameras that took an album's photos and videos, for shifting their
+         *     capture times together (#34). Only for those who manage its photos.
+         */
+        get: operations["list_cameras"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/albums/{id}/counts": {
         parameters: {
             query?: never;
@@ -2465,6 +2485,12 @@ export interface components {
             url: string;
         };
         AlbumItem: {
+            /**
+             * Format: int32
+             * @description Seconds the capture time was shifted by hand (#34); 0 when it is
+             *     the time read from the file. Only for those who may change the album.
+             */
+            capture_shift_seconds?: number | null;
             /** Format: date-time */
             captured_at?: string | null;
             /** @description Slug of its effective category: its own, otherwise the album's. */
@@ -2622,6 +2648,16 @@ export interface components {
             kind: string;
             /** @description `processing`, `ready` or `failed`. */
             status: string;
+        };
+        /** @description Photos of one camera in an album. */
+        CameraGroup: {
+            /** @description Short IDs of the photos and videos, in capture order. */
+            items: string[];
+            /**
+             * @description Make and model; numbered when several bodies of one model took
+             *     photos. Serial numbers are never shown.
+             */
+            name: string;
         };
         /** @description A category as visitors see it: only with photos from public albums. */
         Category: {
@@ -3256,9 +3292,19 @@ export interface components {
              *     tags follow the metadata.
              */
             remove_tags?: string[];
+            /**
+             * Format: int32
+             * @description Seconds to add to their capture times (negative: earlier), for
+             *     cameras whose clock was wrong. Only the stored time changes, never
+             *     the file; shifts add up and can be undone. Items without a capture
+             *     time fail.
+             */
+            shift_capture_seconds?: number | null;
             title?: string | null;
             /** @description Move them to the trash. */
             trash?: boolean;
+            /** @description Undo every shift: back to the capture time read from the file. */
+            undo_capture_shift?: boolean;
             /**
              * @description Take them out of their album: they become photos without an album,
              *     which only their owner and admins see. Only for the owner of the
@@ -6726,6 +6772,43 @@ export interface operations {
                 };
                 content: {
                     "application/zip": number[];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    list_cameras: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CameraGroup"][];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
                 };
             };
             404: {

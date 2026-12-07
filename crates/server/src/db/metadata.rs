@@ -93,6 +93,30 @@ pub async fn camera_and_lens(
         .collect())
 }
 
+/// The cameras that took an album's photos and videos (not those in the
+/// trash), for shifting capture times per camera (#34). Serial numbers only
+/// tell bodies apart and stay here; see `leafshutter_core::metadata::camera_groups`.
+/// Items are short IDs, in capture order.
+pub async fn camera_groups(
+    db: impl PgExecutor<'_>,
+    album: Uuid,
+) -> sqlx::Result<Vec<leafshutter_core::metadata::CameraGroup<String>>> {
+    let rows = sqlx::query!(
+        r#"SELECT m.short_id, mm.raw AS "raw: Json<Value>"
+           FROM media_items m JOIN media_metadata mm ON mm.item_id = m.id
+           WHERE m.album_id = $1 AND m.trashed_at IS NULL
+           ORDER BY m.captured_at ASC NULLS LAST, m.created_at, m.id"#,
+        album
+    )
+    .fetch_all(db)
+    .await?;
+    let items: Vec<(String, leafshutter_core::metadata::Normalized)> = rows
+        .into_iter()
+        .map(|r| (r.short_id, leafshutter_core::metadata::normalize(&r.raw.0)))
+        .collect();
+    Ok(leafshutter_core::metadata::camera_groups(&items))
+}
+
 /// The stored raw and normalized metadata, for tests that check what was
 /// kept. Never used outside tests.
 #[cfg(test)]

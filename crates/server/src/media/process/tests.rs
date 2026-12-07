@@ -372,6 +372,39 @@ async fn a_capture_time_set_by_hand_stays(db: PgPool) {
 }
 
 #[sqlx::test(migrations = "../../migrations")]
+async fn a_shifted_capture_time_stays_when_processed_again(db: PgPool) {
+    let f = small_fixture(&db).await;
+    let mut anna = User::new(&f.state, "anna", "editor").await;
+    let album = anna.album("Event").await;
+    let source = tempfile::tempdir().unwrap();
+    let jpeg = test_image(source.path(), "photo.jpg", 640, 480, &[]);
+    tag(
+        &jpeg,
+        &[
+            "-DateTimeOriginal=2026:05:17 14:30:05",
+            "-OffsetTimeOriginal=+02:00",
+        ],
+    );
+    let (id, _) = item_from(&f, &mut anna, &album, &jpeg).await;
+    run_job(&f, id).await.unwrap();
+    let (read, ..) = capture(&db, id).await;
+    // Shifted an hour later, as the batch edit does (#34).
+    sqlx::query(
+        "UPDATE media_items SET captured_at = captured_at + interval '1 hour',
+                capture_shift_seconds = 3600 WHERE id = $1",
+    )
+    .bind(id)
+    .execute(&db)
+    .await
+    .unwrap();
+    // Regeneration and replacement run the same job.
+    run_job(&f, id).await.unwrap();
+    let (at, _, source, _) = capture(&db, id).await;
+    assert_eq!(at.unwrap() - read.unwrap(), time::Duration::hours(1));
+    assert_eq!(source.as_deref(), Some("exif"));
+}
+
+#[sqlx::test(migrations = "../../migrations")]
 async fn bursts_keep_their_order_by_file_name(db: PgPool) {
     let f = small_fixture(&db).await;
     let mut anna = User::new(&f.state, "anna", "editor").await;

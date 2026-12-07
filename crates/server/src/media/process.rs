@@ -577,10 +577,12 @@ struct Zones {
     album_time_zone: Option<String>,
     file_modified_at: Option<time::OffsetDateTime>,
     capture_time_source: Option<String>,
+    capture_shift_seconds: i32,
 }
 
 /// Sets when the photo was taken, from its metadata and the time zones that
-/// apply (see `leafshutter_core::capture`). A time set by hand stays.
+/// apply (see `leafshutter_core::capture`). A time set or shifted by hand
+/// stays, through replacements and regeneration alike (#34, #35).
 async fn set_capture_time(
     ctx: &JobContext,
     media: &MediaContext,
@@ -589,13 +591,14 @@ async fn set_capture_time(
 ) -> anyhow::Result<()> {
     let zones = sqlx::query_as!(
         Zones,
-        "SELECT m.upload_time_zone, a.time_zone AS album_time_zone, m.file_modified_at, m.capture_time_source
+        "SELECT m.upload_time_zone, a.time_zone AS album_time_zone, m.file_modified_at,
+                m.capture_time_source, m.capture_shift_seconds
          FROM media_items m LEFT JOIN albums a ON a.id = m.album_id WHERE m.id = $1",
         item_id
     )
     .fetch_one(&ctx.db)
     .await?;
-    if zones.capture_time_source.as_deref() == Some("manual") {
+    if zones.capture_time_source.as_deref() == Some("manual") || zones.capture_shift_seconds != 0 {
         return Ok(());
     }
     let instance = media.settings.get(&crate::settings::SITE_TIME_ZONE).await?;

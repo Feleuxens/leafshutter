@@ -1346,6 +1346,31 @@ button.ls-album-toggle:hover:not(:disabled) {
   justify-self: start;
 }
 
+/* Capture time shift (#34): direction, then hours, minutes and seconds. */
+.ls-edit-shift {
+  display: grid;
+  gap: var(--space-2);
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.ls-edit-shift > .ls-button {
+  justify-self: start;
+}
+
+.ls-shift-fields {
+  display: grid;
+  grid-template-columns: minmax(0, 1.4fr) repeat(3, minmax(0, 1fr));
+  align-items: end;
+  gap: var(--space-2);
+}
+
+.ls-shift-part input {
+  width: 100%;
+}
+
 @media (max-width: 48rem) {
   .ls-check-grid {
     grid-template-columns: minmax(0, 1fr);

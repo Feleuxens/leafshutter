@@ -1,7 +1,7 @@
 // An album's photos in the admin area, or the photos without an album: select many (click, Shift for a range,
 // Ctrl/Cmd+A for all, drag across on phones), then move them, make one the
 // cover, trash them, edit title, description and HDR display together, or
-// add and remove tags, or remove metadata from their originals. One photo
+// add and remove tags, shift their capture times, or remove metadata from their originals. One photo
 // at a time can be replaced with a new file. In manual
 // order, selected photos can be dragged to a new place. Escape clears.
 import { useCallback, useEffect, useRef, useState, type DragEvent, type TouchEvent } from 'react';
@@ -22,6 +22,7 @@ import type { components } from '../../api/schema';
 import { t, type Language, type MessageKey } from '../../i18n';
 import { noticeText, type Notice } from '../../lib/notice';
 import { VideoBadge } from '../ui/VideoBadge';
+import { CaptureShift } from './CaptureShift';
 import { RemovalChoices } from './MetadataChoices';
 import { PosterMoment } from './PosterMoment';
 import { Thumb } from './Thumb';
@@ -271,6 +272,12 @@ export function PhotoManager({
         : browserApi().GET('/api/v1/albums/{id}/media', { params: { path: { id: album } } })
     ).catch(() => ({ data: undefined }));
     return data;
+  }
+
+  /** The photos again after a time shift: their times and new order. */
+  async function reloadItems() {
+    const data = await load();
+    if (data) setItems(data);
   }
 
   /** The tags of every photo, from the server, after tags changed. */
@@ -756,6 +763,21 @@ export function PhotoManager({
                 </button>
               </form>
             </div>
+            <CaptureShift
+              lang={lang}
+              album={album}
+              selected={chosen.map((i) => ({ id: i.id, shift: i.capture_shift_seconds ?? 0 }))}
+              disabled={busy}
+              onStart={() => {
+                setBusy(true);
+                setStatus(undefined);
+              }}
+              onDone={(result, done) => {
+                setBusy(false);
+                report(result, done);
+                if (result) void reloadItems();
+              }}
+            />
             {video && (
               <PosterMoment
                 key={video.id}

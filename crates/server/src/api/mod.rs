@@ -52,6 +52,8 @@ pub(crate) mod album_tests;
 #[cfg(test)]
 pub(crate) mod auth_tests;
 #[cfg(test)]
+mod capture_shift_tests;
+#[cfg(test)]
 mod category_tests;
 #[cfg(test)]
 mod import_tests;
@@ -382,6 +384,7 @@ fn api_router() -> OpenApiRouter<AppState> {
         .routes(routes!(media::restore_item))
         .routes(routes!(media::list_trash))
         .routes(routes!(unfiled::list_unfiled))
+        .routes(routes!(albums::list_cameras))
         .routes(routes!(profile::own_profile, profile::change_profile))
         .routes(routes!(profile::upload_avatar, profile::remove_avatar))
         .routes(routes!(profile::public_profile))

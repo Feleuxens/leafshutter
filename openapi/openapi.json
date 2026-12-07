@@ -3393,6 +3393,67 @@
         ]
       }
     },
+    "/api/v1/albums/{id}/cameras": {
+      "get": {
+        "tags": [
+          "albums"
+        ],
+        "summary": "The cameras that took an album's photos and videos, for shifting their\ncapture times together (#34). Only for those who manage its photos.",
+        "operationId": "list_cameras",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/CameraGroup"
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "token": [
+              "albums:read"
+            ]
+          }
+        ]
+      }
+    },
     "/api/v1/albums/{id}/counts": {
       "get": {
         "tags": [
@@ -8179,6 +8240,14 @@
           "hdr"
         ],
         "properties": {
+          "capture_shift_seconds": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "Seconds the capture time was shifted by hand (#34); 0 when it is\nthe time read from the file. Only for those who may change the album."
+          },
           "captured_at": {
             "type": [
               "string",
@@ -8494,6 +8563,27 @@
           "status": {
             "type": "string",
             "description": "`processing`, `ready` or `failed`."
+          }
+        }
+      },
+      "CameraGroup": {
+        "type": "object",
+        "description": "Photos of one camera in an album.",
+        "required": [
+          "name",
+          "items"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Short IDs of the photos and videos, in capture order."
+          },
+          "name": {
+            "type": "string",
+            "description": "Make and model; numbered when several bodies of one model took\nphotos. Serial numbers are never shown."
           }
         }
       },
@@ -10080,6 +10170,14 @@
             },
             "description": "Tags to take off, by slug. Only tags editors added: camera and lens\ntags follow the metadata."
           },
+          "shift_capture_seconds": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "Seconds to add to their capture times (negative: earlier), for\ncameras whose clock was wrong. Only the stored time changes, never\nthe file; shifts add up and can be undone. Items without a capture\ntime fail."
+          },
           "title": {
             "type": [
               "string",
@@ -10089,6 +10187,10 @@
           "trash": {
             "type": "boolean",
             "description": "Move them to the trash."
+          },
+          "undo_capture_shift": {
+            "type": "boolean",
+            "description": "Undo every shift: back to the capture time read from the file."
           },
           "unfile": {
             "type": "boolean",

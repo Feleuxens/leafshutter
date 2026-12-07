@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT m.id, m.short_id, m.kind, m.title, m.original_filename, m.captured_at,\n                  m.processed_at IS NOT NULL AS \"processed!\", m.hdr_format IS NOT NULL AS \"hdr!\",\n                  m.hdr_enabled, m.duration_ms, m.poster_time_ms,\n                  coalesce(pc.slug, ac.slug) AS category,\n                  (m.category_id IS NOT NULL OR m.category_none) AS \"category_set!\",\n                  (SELECT o.color_space FROM media_files o\n                   WHERE o.item_id = m.id AND o.role = 'original' AND o.item_version = m.version) AS color_space,\n                  EXISTS (SELECT 1 FROM media_files r\n                          WHERE r.item_id = m.id AND r.role = 'replacement') AS \"replacing!\",\n                  m.hidden_at IS NOT NULL AS \"hidden!\"\n           FROM media_items m JOIN media_item_order o ON o.item_id = m.id AND o.album_id = $1\n           JOIN albums a ON a.id = m.album_id\n           LEFT JOIN categories pc ON pc.id = m.category_id\n           LEFT JOIN categories ac ON ac.id = a.default_category_id AND NOT m.category_none\n           WHERE m.album_id = $1 AND ($2 OR m.processed_at IS NOT NULL)\n             -- Hidden after a removal request: for the album's owner and admins.\n             AND ($6 OR m.hidden_at IS NULL)\n           ORDER BY (SELECT coalesce(sum(c.views), 0) FROM media_counts c\n                     WHERE $5::date IS NOT NULL AND c.item_id = m.id AND c.day >= $5) DESC,\n                    o.position\n           OFFSET $3 LIMIT $4",
+  "query": "SELECT m.id, m.short_id, m.kind, m.title, m.original_filename, m.captured_at,\n                  m.processed_at IS NOT NULL AS \"processed!\", m.hdr_format IS NOT NULL AS \"hdr!\",\n                  m.hdr_enabled, m.duration_ms, m.poster_time_ms,\n                  coalesce(pc.slug, ac.slug) AS category,\n                  (m.category_id IS NOT NULL OR m.category_none) AS \"category_set!\",\n                  (SELECT o.color_space FROM media_files o\n                   WHERE o.item_id = m.id AND o.role = 'original' AND o.item_version = m.version) AS color_space,\n                  EXISTS (SELECT 1 FROM media_files r\n                          WHERE r.item_id = m.id AND r.role = 'replacement') AS \"replacing!\",\n                  m.hidden_at IS NOT NULL AS \"hidden!\", m.capture_shift_seconds\n           FROM media_items m JOIN media_item_order o ON o.item_id = m.id AND o.album_id = $1\n           JOIN albums a ON a.id = m.album_id\n           LEFT JOIN categories pc ON pc.id = m.category_id\n           LEFT JOIN categories ac ON ac.id = a.default_category_id AND NOT m.category_none\n           WHERE m.album_id = $1 AND ($2 OR m.processed_at IS NOT NULL)\n             -- Hidden after a removal request: for the album's owner and admins.\n             AND ($6 OR m.hidden_at IS NULL)\n           ORDER BY (SELECT coalesce(sum(c.views), 0) FROM media_counts c\n                     WHERE $5::date IS NOT NULL AND c.item_id = m.id AND c.day >= $5) DESC,\n                    o.position\n           OFFSET $3 LIMIT $4",
   "describe": {
     "columns": [
       {
@@ -143,6 +143,17 @@
         "name": "hidden!",
         "type_info": "Bool",
         "origin": "Expression"
+      },
+      {
+        "ordinal": 16,
+        "name": "capture_shift_seconds",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "media_items",
+            "name": "capture_shift_seconds"
+          }
+        }
       }
     ],
     "parameters": {
@@ -171,8 +182,9 @@
       null,
       null,
       null,
-      null
+      null,
+      false
     ]
   },
-  "hash": "588b1bf981ec2c20c9ee12565cf6c14041897ddd0a186b39c747c6acbdb2bbfd"
+  "hash": "24aa6515c6714d2ce094d5d88a44621224c68f0613eb73ef93ce59e4c8acb361"
 }

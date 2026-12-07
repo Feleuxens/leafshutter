@@ -2261,10 +2261,55 @@ pub struct AlbumItem {
     pub tags: Option<Vec<super::tags::Tag>>,
     /// For videos, the poster frame.
     pub image: Option<crate::media::images::Image>,
+    /// Seconds the capture time was shifted by hand (#34); 0 when it is
+    /// the time read from the file. Only for those who may change the album.
+    pub capture_shift_seconds: Option<i32>,
     /// The owner's display name: for admins, on photos without an album of
     /// other users. Left out otherwise.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub owner: Option<String>,
+}
+
+/// Photos of one camera in an album.
+#[derive(Debug, Serialize, ToSchema)]
+pub struct CameraGroup {
+    /// Make and model; numbered when several bodies of one model took
+    /// photos. Serial numbers are never shown.
+    pub name: String,
+    /// Short IDs of the photos and videos, in capture order.
+    pub items: Vec<String>,
+}
+
+/// The cameras that took an album's photos and videos, for shifting their
+/// capture times together (#34). Only for those who manage its photos.
+#[utoipa::path(
+    get,
+    path = "/api/v1/albums/{id}/cameras",
+    tag = "albums",
+    params(("id" = String, Path)),
+    responses(
+        (status = OK, body = Vec<CameraGroup>),
+        (status = NOT_FOUND, body = ErrorBody),
+        (status = FORBIDDEN, body = ErrorBody),
+    ),
+    security(("session" = []), ("token" = ["albums:read"]))
+)]
+pub async fn list_cameras(
+    State(state): State<AppState>,
+    CurrentUser(user): CurrentUser,
+    Path(id): Path<String>,
+) -> Result<Json<Vec<CameraGroup>>, ApiError> {
+    let album = album_for(&state, &user, &id, AlbumAction::ManageMedia).await?;
+    let groups = crate::db::metadata::camera_groups(&state.db, album.row.id).await?;
+    Ok(Json(
+        groups
+            .into_iter()
+            .map(|g| CameraGroup {
+                name: g.name,
+                items: g.items,
+            })
+            .collect(),
+    ))
 }
 
 /// The photos and videos of an album, in the album's order. Visitors see
@@ -2324,7 +2369,7 @@ pub async fn list_album_media(
                    WHERE o.item_id = m.id AND o.role = 'original' AND o.item_version = m.version) AS color_space,
                   EXISTS (SELECT 1 FROM media_files r
                           WHERE r.item_id = m.id AND r.role = 'replacement') AS "replacing!",
-                  m.hidden_at IS NOT NULL AS "hidden!"
+                  m.hidden_at IS NOT NULL AS "hidden!", m.capture_shift_seconds
            FROM media_items m JOIN media_item_order o ON o.item_id = m.id AND o.album_id = $1
            JOIN albums a ON a.id = m.album_id
            LEFT JOIN categories pc ON pc.id = m.category_id
@@ -2386,6 +2431,9 @@ pub async fn list_album_media(
                             .map(Into::into)
                             .collect()
                     }),
+                    capture_shift_seconds: album
+                        .can_manage_media
+                        .then_some(r.capture_shift_seconds),
                     owner: None,
                 })
                 .collect(),

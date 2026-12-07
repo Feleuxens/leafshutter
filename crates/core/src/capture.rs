@@ -263,8 +263,64 @@ pub fn capture_time(
     Some(instant(modified, zones, TimeSource::FileModified))
 }
 
+/// The largest time shift, in either direction, that can be applied to a
+/// capture time by hand (#34): a year and a day, enough for a camera whose
+/// year or time zone was set wrong.
+pub const MAX_SHIFT_SECONDS: i32 = 366 * 24 * 60 * 60;
+
+/// Why a time shift can't be applied.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ShiftError {
+    /// A shift of zero changes nothing.
+    Zero,
+    /// The shift, or the total with earlier shifts, is more than
+    /// [`MAX_SHIFT_SECONDS`].
+    TooLarge,
+}
+
+impl std::fmt::Display for ShiftError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Zero => f.write_str("the shift is zero"),
+            Self::TooLarge => write!(
+                f,
+                "the capture time can be shifted by at most {} days in total",
+                MAX_SHIFT_SECONDS / 86_400
+            ),
+        }
+    }
+}
+
+/// The total shift after shifting an item that is already shifted by
+/// `current` seconds by `by` more. Shifts add up, so undoing restores the
+/// time read from the file whatever happened in between.
+pub fn shifted_total(current: i32, by: i32) -> Result<i32, ShiftError> {
+    if by == 0 {
+        return Err(ShiftError::Zero);
+    }
+    current
+        .checked_add(by)
+        .filter(|total| total.unsigned_abs() <= MAX_SHIFT_SECONDS.unsigned_abs())
+        .ok_or(ShiftError::TooLarge)
+}
+
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn shifts_add_up_within_the_limit() {
+        use super::{MAX_SHIFT_SECONDS, ShiftError, shifted_total};
+        assert_eq!(shifted_total(0, 3600), Ok(3600));
+        assert_eq!(shifted_total(3600, -5400), Ok(-1800));
+        assert_eq!(shifted_total(0, 0), Err(ShiftError::Zero));
+        assert_eq!(shifted_total(0, MAX_SHIFT_SECONDS), Ok(MAX_SHIFT_SECONDS));
+        assert_eq!(shifted_total(0, -MAX_SHIFT_SECONDS), Ok(-MAX_SHIFT_SECONDS));
+        assert_eq!(
+            shifted_total(1, MAX_SHIFT_SECONDS),
+            Err(ShiftError::TooLarge)
+        );
+        assert_eq!(shifted_total(i32::MAX, 1), Err(ShiftError::TooLarge));
+    }
+
     use super::*;
 
     const BERLIN: Zones<'static> = Zones {

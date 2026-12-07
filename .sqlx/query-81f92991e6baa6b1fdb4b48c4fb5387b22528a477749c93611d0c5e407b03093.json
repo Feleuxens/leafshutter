@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT m.id, m.short_id, m.kind, m.title, m.original_filename, m.captured_at,\n                  m.processed_at IS NOT NULL AS \"processed!\", m.hdr_format IS NOT NULL AS \"hdr!\",\n                  m.hdr_enabled, m.duration_ms, m.poster_time_ms, c.slug AS \"category?\",\n                  (m.category_id IS NOT NULL OR m.category_none) AS \"category_set!\",\n                  (SELECT o.color_space FROM media_files o\n                   WHERE o.item_id = m.id AND o.role = 'original' AND o.item_version = m.version) AS color_space,\n                  EXISTS (SELECT 1 FROM media_files r\n                          WHERE r.item_id = m.id AND r.role = 'replacement') AS \"replacing!\",\n                  m.hidden_at IS NOT NULL AS \"hidden!\",\n                  m.owner_id, u.display_name\n           FROM media_items m\n           JOIN users u ON u.id = m.owner_id\n           LEFT JOIN categories c ON c.id = m.category_id\n           WHERE m.album_id IS NULL AND m.trashed_at IS NULL AND ($1 OR m.owner_id = $2)\n           ORDER BY m.captured_at DESC NULLS LAST, m.created_at DESC, m.id\n           OFFSET $3 LIMIT $4",
+  "query": "SELECT m.id, m.short_id, m.kind, m.title, m.original_filename, m.captured_at,\n                  m.processed_at IS NOT NULL AS \"processed!\", m.hdr_format IS NOT NULL AS \"hdr!\",\n                  m.hdr_enabled, m.duration_ms, m.poster_time_ms, c.slug AS \"category?\",\n                  (m.category_id IS NOT NULL OR m.category_none) AS \"category_set!\",\n                  (SELECT o.color_space FROM media_files o\n                   WHERE o.item_id = m.id AND o.role = 'original' AND o.item_version = m.version) AS color_space,\n                  EXISTS (SELECT 1 FROM media_files r\n                          WHERE r.item_id = m.id AND r.role = 'replacement') AS \"replacing!\",\n                  m.hidden_at IS NOT NULL AS \"hidden!\", m.capture_shift_seconds,\n                  m.owner_id, u.display_name\n           FROM media_items m\n           JOIN users u ON u.id = m.owner_id\n           LEFT JOIN categories c ON c.id = m.category_id\n           WHERE m.album_id IS NULL AND m.trashed_at IS NULL AND ($1 OR m.owner_id = $2)\n           ORDER BY m.captured_at DESC NULLS LAST, m.created_at DESC, m.id\n           OFFSET $3 LIMIT $4",
   "describe": {
     "columns": [
       {
@@ -151,6 +151,17 @@
       },
       {
         "ordinal": 16,
+        "name": "capture_shift_seconds",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "media_items",
+            "name": "capture_shift_seconds"
+          }
+        }
+      },
+      {
+        "ordinal": 17,
         "name": "owner_id",
         "type_info": "Uuid",
         "origin": {
@@ -161,7 +172,7 @@
         }
       },
       {
-        "ordinal": 17,
+        "ordinal": 18,
         "name": "display_name",
         "type_info": "Text",
         "origin": {
@@ -198,8 +209,9 @@
       null,
       null,
       false,
+      false,
       false
     ]
   },
-  "hash": "f2bdd79790d623dee4484d9c6bfbacb1784e7cdcd1c3359954c5d857e2852edd"
+  "hash": "81f92991e6baa6b1fdb4b48c4fb5387b22528a477749c93611d0c5e407b03093"
 }

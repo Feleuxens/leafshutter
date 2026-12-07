@@ -365,6 +365,14 @@ pub struct MediaChanges {
     /// photos and admins; not together with `album`.
     #[serde(default)]
     pub unfile: bool,
+    /// Seconds to add to their capture times (negative: earlier), for
+    /// cameras whose clock was wrong. Only the stored time changes, never
+    /// the file; shifts add up and can be undone. Items without a capture
+    /// time fail.
+    pub shift_capture_seconds: Option<i32>,
+    /// Undo every shift: back to the capture time read from the file.
+    #[serde(default)]
+    pub undo_capture_shift: bool,
     /// Move them to the trash.
     #[serde(default)]
     pub trash: bool,
@@ -478,6 +486,15 @@ pub async fn edit_batch(
         Some("none") => Some((None, true)),
         Some(slug) => Some((Some(super::albums::category_id(&state, slug).await?), false)),
     };
+    if changes.shift_capture_seconds.is_some() && changes.undo_capture_shift {
+        return Err(ApiError::Invalid(
+            "shift_capture_seconds: either shift the capture times or undo the shift".into(),
+        ));
+    }
+    if let Some(by) = changes.shift_capture_seconds {
+        leafshutter_core::capture::shifted_total(0, by)
+            .map_err(|e| ApiError::Invalid(format!("shift_capture_seconds: {e}")))?;
+    }
     if changes.unfile && changes.album.is_some() {
         return Err(ApiError::Invalid(
             "unfile: either move the photos to an album or take them out".into(),
@@ -527,6 +544,42 @@ pub async fn edit_batch(
             )
             .execute(&mut *tx)
             .await?;
+            if let Some(by) = changes.shift_capture_seconds {
+                let current = sqlx::query!(
+                    r#"SELECT capture_shift_seconds, captured_at IS NOT NULL AS "has_time!"
+                       FROM media_items WHERE id = $1 FOR UPDATE"#,
+                    item.id
+                )
+                .fetch_one(&mut *tx)
+                .await?;
+                if !current.has_time {
+                    return Err(ApiError::Invalid("it has no capture time to shift".into()));
+                }
+                let total = leafshutter_core::capture::shifted_total(current.capture_shift_seconds, by)
+                    .map_err(|e| ApiError::Invalid(e.to_string()))?;
+                sqlx::query!(
+                    "UPDATE media_items
+                     SET captured_at = captured_at + make_interval(secs => $2::integer),
+                         capture_shift_seconds = $3, updated_at = now()
+                     WHERE id = $1",
+                    item.id,
+                    by,
+                    total,
+                )
+                .execute(&mut *tx)
+                .await?;
+            }
+            if changes.undo_capture_shift {
+                sqlx::query!(
+                    "UPDATE media_items
+                     SET captured_at = captured_at - make_interval(secs => capture_shift_seconds),
+                         capture_shift_seconds = 0, updated_at = now()
+                     WHERE id = $1 AND capture_shift_seconds <> 0",
+                    item.id,
+                )
+                .execute(&mut *tx)
+                .await?;
+            }
             if changes.trash {
                 sqlx::query!(
                     "UPDATE media_items SET trashed_at = now() WHERE id = $1",

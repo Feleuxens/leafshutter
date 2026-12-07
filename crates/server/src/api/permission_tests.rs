@@ -856,6 +856,21 @@ const PRIVATE_ROUTES: &[Case] = &[
         no_body,
         [UNAUTHORIZED, FORBIDDEN, S::OK, S::OK, S::OK],
     ),
+    // An album's cameras (#34): those who manage its photos; nobody for an
+    // album that doesn't exist.
+    (
+        "GET /api/v1/albums/{id}/cameras",
+        "/api/v1/albums/AbCdEfGhIj/cameras",
+        "GET",
+        no_body,
+        [
+            UNAUTHORIZED,
+            S::NOT_FOUND,
+            S::NOT_FOUND,
+            S::NOT_FOUND,
+            S::NOT_FOUND,
+        ],
+    ),
     // Photos without an album: editors see their own, admins everyone's.
     (
         "GET /api/v1/unfiled-media",

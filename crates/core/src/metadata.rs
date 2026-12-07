@@ -474,6 +474,55 @@ fn camera(n: &Normalized) -> Option<String> {
     }
 }
 
+/// Photos of one camera, for shifting their capture times together (#34).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CameraGroup<K> {
+    /// Make and model, as the photo view shows them. When several bodies of
+    /// one model took photos, each gets a number in the order its first
+    /// photo comes: "Canon EOS R7 (1)", "Canon EOS R7 (2)".
+    pub name: String,
+    pub items: Vec<K>,
+}
+
+/// Groups items by camera: make and model, and the body's serial number
+/// where the file has one. The serial number only tells bodies apart; it is
+/// never part of the result. Items without make and model are in no group.
+pub fn camera_groups<K: Clone>(items: &[(K, Normalized)]) -> Vec<CameraGroup<K>> {
+    // (name, serial) in the order of their first item.
+    let mut keys: Vec<(String, Option<String>)> = Vec::new();
+    let mut members: Vec<Vec<K>> = Vec::new();
+    for (id, n) in items {
+        let Some(name) = camera(n) else {
+            continue;
+        };
+        let key = (name, n.camera_serial.clone());
+        match keys.iter().position(|k| *k == key) {
+            Some(i) => members[i].push(id.clone()),
+            None => {
+                keys.push(key);
+                members.push(vec![id.clone()]);
+            }
+        }
+    }
+    let mut seen = std::collections::HashMap::<&str, usize>::new();
+    let bodies = |name: &str| keys.iter().filter(|(n, _)| n == name).count();
+    keys.iter()
+        .zip(members.iter())
+        .map(|((name, _), items)| {
+            let number = seen.entry(name.as_str()).or_insert(0);
+            *number += 1;
+            CameraGroup {
+                name: if bodies(name) > 1 {
+                    format!("{name} ({number})")
+                } else {
+                    name.clone()
+                },
+                items: items.clone(),
+            }
+        })
+        .collect()
+}
+
 /// Builds the metadata visitors may see from the stored metadata.
 ///
 /// This is the only function that reads stored metadata for display, API
@@ -498,6 +547,45 @@ pub fn visible_metadata(raw: &Value, policy: &MetadataPolicy) -> VisibleMetadata
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn groups_cameras_by_model_and_body_without_showing_serials() {
+        use super::{CameraGroup, camera_groups, normalize};
+        let photo = |make: &str, model: &str, serial: Option<&str>| {
+            let mut raw = serde_json::json!({ "EXIF:Make": make, "EXIF:Model": model });
+            if let Some(serial) = serial {
+                raw["EXIF:SerialNumber"] = serial.into();
+            }
+            normalize(&raw)
+        };
+        let items = vec![
+            (1, photo("Canon", "Canon EOS R7", Some("111"))),
+            (2, photo("Apple", "iPhone 17 Pro", None)),
+            (3, photo("Canon", "Canon EOS R7", Some("222"))),
+            (4, photo("Canon", "Canon EOS R7", Some("111"))),
+            (5, normalize(&serde_json::json!({}))),
+            (6, photo("Apple", "iPhone 17 Pro", None)),
+        ];
+        let groups = camera_groups(&items);
+        assert_eq!(
+            groups,
+            vec![
+                CameraGroup {
+                    name: "Canon EOS R7 (1)".into(),
+                    items: vec![1, 4]
+                },
+                CameraGroup {
+                    name: "Apple iPhone 17 Pro".into(),
+                    items: vec![2, 6]
+                },
+                CameraGroup {
+                    name: "Canon EOS R7 (2)".into(),
+                    items: vec![3]
+                },
+            ]
+        );
+        assert!(!format!("{groups:?}").contains("111"));
+    }
+
     use serde_json::json;
 
     use super::*;

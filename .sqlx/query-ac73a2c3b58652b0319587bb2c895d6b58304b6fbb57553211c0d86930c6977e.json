@@ -1,0 +1,35 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT capture_shift_seconds, captured_at IS NOT NULL AS \"has_time!\"\n                       FROM media_items WHERE id = $1 FOR UPDATE",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "capture_shift_seconds",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "media_items",
+            "name": "capture_shift_seconds"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "has_time!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false,
+      null
+    ]
+  },
+  "hash": "ac73a2c3b58652b0319587bb2c895d6b58304b6fbb57553211c0d86930c6977e"
+}

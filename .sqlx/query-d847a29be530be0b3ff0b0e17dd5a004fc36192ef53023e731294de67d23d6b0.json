@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE media_items\n                     SET captured_at = captured_at + make_interval(secs => $2::integer),\n                         capture_shift_seconds = $3, updated_at = now()\n                     WHERE id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Int4",
+        "Int4"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "d847a29be530be0b3ff0b0e17dd5a004fc36192ef53023e731294de67d23d6b0"
+}

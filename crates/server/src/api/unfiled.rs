@@ -51,7 +51,7 @@ pub async fn list_unfiled(
                    WHERE o.item_id = m.id AND o.role = 'original' AND o.item_version = m.version) AS color_space,
                   EXISTS (SELECT 1 FROM media_files r
                           WHERE r.item_id = m.id AND r.role = 'replacement') AS "replacing!",
-                  m.hidden_at IS NOT NULL AS "hidden!",
+                  m.hidden_at IS NOT NULL AS "hidden!", m.capture_shift_seconds,
                   m.owner_id, u.display_name
            FROM media_items m
            JOIN users u ON u.id = m.owner_id
@@ -98,6 +98,7 @@ pub async fn list_unfiled(
                             .map(Into::into)
                             .collect(),
                     ),
+                    capture_shift_seconds: Some(r.capture_shift_seconds),
                     owner: (r.owner_id != user.user_id).then_some(r.display_name),
                 })
                 .collect(),

@@ -10,6 +10,7 @@ describe('settings navigation', () => {
     expect(hrefs('editor')).toEqual([
       '/settings/profile',
       '/settings/albums',
+      '/settings/without-album',
       '/settings/shared',
       '/settings/upload',
       '/settings/trash',

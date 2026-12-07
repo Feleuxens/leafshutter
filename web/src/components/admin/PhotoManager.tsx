@@ -1,4 +1,4 @@
-// An album's photos in the admin area: select many (click, Shift for a range,
+// An album's photos in the admin area, or the photos without an album: select many (click, Shift for a range,
 // Ctrl/Cmd+A for all, drag across on phones), then move them, make one the
 // cover, trash them, edit title, description and HDR display together, or
 // add and remove tags, or remove metadata from their originals. One photo
@@ -31,7 +31,8 @@ type Item = components['schemas']['AlbumItem'];
 
 interface Props {
   lang: Language;
-  album: string;
+  /** The album's short ID; left out for the photos without an album. */
+  album?: string;
   items: Item[];
   manual: boolean;
   /** Albums the photos can move to. */
@@ -62,6 +63,8 @@ const INHERIT = '__album';
 /** The category choice for no category, whatever the album's default (the
  * API's word for it). */
 const NONE = 'none';
+/** The move target that takes photos out of their album. */
+const UNFILE = '__unfile';
 
 export function PhotoManager({
   lang,
@@ -95,7 +98,7 @@ export function PhotoManager({
           .map((item, index) => ({ item, index }))
           .sort((a, b) => viewsOf(b.item.id) - viewsOf(a.item.id) || a.index - b.index)
           .map(({ item }) => item);
-  const reorderable = manual && sort === 'default';
+  const reorderable = album !== undefined && manual && sort === 'default';
   const [selection, setSelection] = useState<Selection>(EMPTY);
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
@@ -191,7 +194,11 @@ export function PhotoManager({
     setItems((list) =>
       list
         .filter(
-          (i) => !(ok.has(i.id) && (changes.trash || (changes.album && changes.album !== album))),
+          (i) =>
+            !(
+              ok.has(i.id) &&
+              (changes.trash || changes.unfile || (changes.album && changes.album !== album))
+            ),
         )
         .map((i) =>
           ok.has(i.id)
@@ -213,7 +220,9 @@ export function PhotoManager({
     );
     setSelection({
       ids: new Set(
-        [...selection.ids].filter((id) => !ok.has(id) || !(changes.trash || changes.album)),
+        [...selection.ids].filter(
+          (id) => !ok.has(id) || !(changes.trash || changes.album || changes.unfile),
+        ),
       ),
     });
   }
@@ -254,11 +263,19 @@ export function PhotoManager({
     }
   }
 
+  /** The photos as the server has them now. */
+  async function load() {
+    const { data } = await (
+      album === undefined
+        ? browserApi().GET('/api/v1/unfiled-media')
+        : browserApi().GET('/api/v1/albums/{id}/media', { params: { path: { id: album } } })
+    ).catch(() => ({ data: undefined }));
+    return data;
+  }
+
   /** The tags of every photo, from the server, after tags changed. */
   async function reloadTags() {
-    const { data } = await browserApi()
-      .GET('/api/v1/albums/{id}/media', { params: { path: { id: album } } })
-      .catch(() => ({ data: undefined }));
+    const data = await load();
     if (!data) return;
     const tags = new Map(data.map((i) => [i.id, i.tags]));
     setItems((list) => list.map((i) => ({ ...i, tags: tags.get(i.id) ?? i.tags })));
@@ -335,6 +352,7 @@ export function PhotoManager({
   }
 
   async function setCover() {
+    if (album === undefined) return;
     const [photo] = chosen;
     const { response } = await browserApi()
       .PATCH('/api/v1/albums/{id}', {
@@ -371,6 +389,7 @@ export function PhotoManager({
   }
 
   async function reorder(targetId: string) {
+    if (album === undefined) return;
     const moving = selection.ids.has(dragged ?? '') ? selection.ids : new Set([dragged!]);
     if (moving.has(targetId)) return;
     const next = moveBefore(order, moving, targetId);
@@ -431,23 +450,32 @@ export function PhotoManager({
                     {a.label}
                   </option>
                 ))}
+              {album !== undefined && canEdit && (
+                <option value={UNFILE}>{tr('photos.unfile')}</option>
+              )}
             </select>
             <button
               type="button"
               className="ls-button ls-button--secondary"
               disabled={busy || !target}
-              onClick={() => void batch({ album: target }, 'photos.moved')}
+              onClick={() =>
+                void (target === UNFILE
+                  ? batch({ unfile: true }, 'photos.unfiled')
+                  : batch({ album: target }, 'photos.moved'))
+              }
             >
               {tr('photos.move')}
             </button>
-            <button
-              type="button"
-              className="ls-button ls-button--secondary"
-              disabled={busy || count !== 1}
-              onClick={() => void setCover()}
-            >
-              {tr('photos.cover')}
-            </button>
+            {album !== undefined && (
+              <button
+                type="button"
+                className="ls-button ls-button--secondary"
+                disabled={busy || count !== 1}
+                onClick={() => void setCover()}
+              >
+                {tr('photos.cover')}
+              </button>
+            )}
             {admin && (
               <button
                 type="button"
@@ -539,6 +567,11 @@ export function PhotoManager({
                     onClick={(e) => e.stopPropagation()}
                     onChange={(e) => click(item.id, (e.nativeEvent as MouseEvent).shiftKey)}
                   />
+                  {item.owner && (
+                    <span className="ls-badge ls-badge--on-photo ls-admin-tile-owner">
+                      {item.owner}
+                    </span>
+                  )}
                   {item.hidden && (
                     <span className="ls-badge ls-badge--on-photo ls-admin-tile-hidden">
                       {tr('photos.hiddenBadge')}
@@ -599,7 +632,6 @@ export function PhotoManager({
             >
               <h2>{tr('photos.edit', { count: String(count) })}</h2>
             </button>
-            {/* Category, tags and time correction (v1) join here as further fields. */}
             <label className="ls-field">
               <span className="ls-field-label">{tr('photos.title')}</span>
               <input
@@ -637,13 +669,15 @@ export function PhotoManager({
                 <span className="ls-field-label">{tr('photos.category')}</span>
                 <select value={category} onChange={(e) => setCategory(e.target.value)}>
                   <option value="">{tr('photos.categoryKeep')}</option>
-                  <option value={INHERIT}>
-                    {tr('photos.categoryAlbum', {
-                      name:
-                        categories.find((c) => c.id === albumCategory)?.label ??
-                        tr('photos.categoryNone'),
-                    })}
-                  </option>
+                  {album !== undefined && (
+                    <option value={INHERIT}>
+                      {tr('photos.categoryAlbum', {
+                        name:
+                          categories.find((c) => c.id === albumCategory)?.label ??
+                          tr('photos.categoryNone'),
+                      })}
+                    </option>
+                  )}
                   <option value={NONE}>{tr('photos.categoryNoneOwn')}</option>
                   {categories.map((c) => (
                     <option key={c.id} value={c.id}>

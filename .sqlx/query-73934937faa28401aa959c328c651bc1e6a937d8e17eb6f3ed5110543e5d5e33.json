@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT m.upload_time_zone, a.time_zone AS album_time_zone, m.file_modified_at, m.capture_time_source\n         FROM media_items m JOIN albums a ON a.id = m.album_id WHERE m.id = $1",
+  "query": "SELECT m.upload_time_zone, a.time_zone AS album_time_zone, m.file_modified_at, m.capture_time_source\n         FROM media_items m LEFT JOIN albums a ON a.id = m.album_id WHERE m.id = $1",
   "describe": {
     "columns": [
       {
@@ -60,5 +60,5 @@
       true
     ]
   },
-  "hash": "a35afb4c141024465598b29f4359ef203b10ab36c68595070b429695a72433de"
+  "hash": "73934937faa28401aa959c328c651bc1e6a937d8e17eb6f3ed5110543e5d5e33"
 }

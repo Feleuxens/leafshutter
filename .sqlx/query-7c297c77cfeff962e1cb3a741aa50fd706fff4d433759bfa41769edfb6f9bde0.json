@@ -1,11 +1,11 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT DISTINCT album_id FROM media_items WHERE id = ANY($1)",
+  "query": "SELECT DISTINCT album_id AS \"album_id!\" FROM media_items\n         WHERE id = ANY($1) AND album_id IS NOT NULL",
   "describe": {
     "columns": [
       {
         "ordinal": 0,
-        "name": "album_id",
+        "name": "album_id!",
         "type_info": "Uuid",
         "origin": {
           "Table": {
@@ -21,8 +21,8 @@
       ]
     },
     "nullable": [
-      false
+      true
     ]
   },
-  "hash": "831672a393a55b905b3401a4982f19fccf466981ddea808753e1ac8704bc0aed"
+  "hash": "7c297c77cfeff962e1cb3a741aa50fd706fff4d433759bfa41769edfb6f9bde0"
 }

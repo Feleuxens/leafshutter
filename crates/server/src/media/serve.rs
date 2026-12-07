@@ -34,7 +34,7 @@ const PRIVATE_CACHE: &str = "private, max-age=86400";
 
 struct MediaFile {
     downloads: String,
-    album_id: Uuid,
+    album_id: Option<Uuid>,
     file_id: Uuid,
     storage_path: String,
     byte_size: i64,
@@ -165,13 +165,16 @@ async fn respond(
 
     let found = sqlx::query_as!(
         MediaFile,
-        r#"SELECT f.id AS file_id, f.storage_path, f.byte_size, a.id AS album_id, a.owner_id,
-                  a.effective_visibility,
-                  a.effective_locked, (m.trashed_at IS NOT NULL OR a.effective_trashed) AS "trashed!",
+        r#"SELECT f.id AS file_id, f.storage_path, f.byte_size, a.id AS "album_id?",
+                  coalesce(a.owner_id, m.owner_id) AS "owner_id!",
+                  -- Without an album: private to the owner (UNFILED_VISIBILITY).
+                  coalesce(a.effective_visibility, 'private') AS "effective_visibility!",
+                  coalesce(a.effective_locked, false) AS "effective_locked!",
+                  (m.trashed_at IS NOT NULL OR coalesce(a.effective_trashed, false)) AS "trashed!",
                   m.hidden_at IS NOT NULL AS "hidden!",
                   album_downloads(a.downloads) AS "downloads!"
            FROM media_items m
-           JOIN albums a ON a.id = m.album_id
+           LEFT JOIN albums a ON a.id = m.album_id
            JOIN media_files f ON f.item_id = m.id AND f.role = 'derivative'
                               AND f.item_version = m.version AND f.generation = m.generation
                               AND f.size = $4 AND f.format = $5 AND f.is_hdr = $6
@@ -275,12 +278,15 @@ async fn respond_download(
         return Ok(not_found());
     }
     let Some(found) = sqlx::query!(
-        r#"SELECT m.id, m.short_id, m.title, a.id AS album_id, a.title AS album_title,
-                  a.owner_id, a.effective_visibility, a.effective_locked,
+        r#"SELECT m.id, m.short_id, m.title, a.id AS "album_id?",
+                  coalesce(a.title, '') AS "album_title!",
+                  coalesce(a.owner_id, m.owner_id) AS "owner_id!",
+                  coalesce(a.effective_visibility, 'private') AS "effective_visibility!",
+                  coalesce(a.effective_locked, false) AS "effective_locked!",
                   album_downloads(a.downloads) AS "downloads!",
-                  (m.trashed_at IS NOT NULL OR a.effective_trashed) AS "trashed!",
+                  (m.trashed_at IS NOT NULL OR coalesce(a.effective_trashed, false)) AS "trashed!",
                   m.hidden_at IS NOT NULL AS "hidden!"
-           FROM media_items m JOIN albums a ON a.id = m.album_id
+           FROM media_items m LEFT JOIN albums a ON a.id = m.album_id
            WHERE m.media_key = $1 AND m.version = $2 AND m.generation = $3"#,
         key,
         version,
@@ -310,10 +316,15 @@ async fn respond_download(
     if !crate::check::passed(state, headers).await? {
         return Ok(check_required());
     }
-    let row = crate::albums::by_id(&state.db, found.album_id)
-        .await?
-        .context("the album is gone")?;
-    let policy = row.metadata_policy(&state.metadata_default().await?);
+    let site_policy = state.metadata_default().await?;
+    // Without an album, the site's default policy applies.
+    let policy = match found.album_id {
+        Some(album_id) => crate::albums::by_id(&state.db, album_id)
+            .await?
+            .context("the album is gone")?
+            .metadata_policy(&site_policy),
+        None => site_policy,
+    };
     let Some(file) = dl::ready(&state.db, found.id, kind, &dl::key_for(kind, &policy)).await?
     else {
         return Ok(not_found());
@@ -367,7 +378,9 @@ async fn respond_download(
 /// Who may load an item's files: its album's stored effective settings.
 #[derive(Debug, Clone)]
 pub(crate) struct Access {
-    pub album_id: Uuid,
+    /// None for an item without an album, which only its owner and admins
+    /// may load: it has no password and no shares.
+    pub album_id: Option<Uuid>,
     pub owner_id: Uuid,
     pub visibility: Visibility,
     pub locked: bool,
@@ -439,8 +452,9 @@ pub(crate) async fn decide(
         && !access.hidden
     {
         let visit = crate::unlocks::Visit::from_headers(headers);
-        if visit.0.is_some()
-            && crate::unlocks::covers(&state.db, &visit, access.album_id).await?
+        if let Some(album_id) = access.album_id
+            && visit.0.is_some()
+            && crate::unlocks::covers(&state.db, &visit, album_id).await?
             && access.allows_with(None, false, true)
         {
             return Ok(Grant::Unlocked);
@@ -459,10 +473,13 @@ pub(crate) async fn decide(
     if access.allows(Some(&actor), false) {
         return Ok(Grant::Allowed);
     }
+    let Some(album_id) = access.album_id else {
+        return Ok(Grant::Denied);
+    };
     if access.visibility != Visibility::Private || access.trashed || access.hidden {
         return Ok(Grant::Denied);
     }
-    let shared = crate::shares::for_album(&state.db, user.user_id, access.album_id)
+    let shared = crate::shares::for_album(&state.db, user.user_id, album_id)
         .await?
         .is_some();
     Ok(if access.allows(Some(&actor), shared) {

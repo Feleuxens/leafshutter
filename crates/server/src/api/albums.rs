@@ -1101,13 +1101,26 @@ pub async fn move_album(
     }))
 }
 
+#[derive(Debug, Deserialize, IntoParams)]
+pub struct AlbumDeleteQuery {
+    /// Skip the trash and delete at once, with every stored file. This can't
+    /// be undone.
+    #[serde(default)]
+    pub permanently: bool,
+    /// Keep the photos and videos: before the album goes, they become
+    /// photos without an album, which only their owner and admins see.
+    /// Restoring the album later doesn't bring them back.
+    #[serde(default)]
+    pub keep_media: bool,
+}
+
 /// Moves an album and all its albums to the trash, or deletes it
 /// permanently with everything in it.
 #[utoipa::path(
     delete,
     path = "/api/v1/albums/{id}",
     tag = "albums",
-    params(("id" = String, Path), super::media::DeleteQuery, ("X-CSRF-Token" = String, Header)),
+    params(("id" = String, Path), AlbumDeleteQuery, ("X-CSRF-Token" = String, Header)),
     responses((status = NO_CONTENT), (status = NOT_FOUND, body = ErrorBody), (status = FORBIDDEN, body = ErrorBody)),
     security(("session" = []), ("token" = ["albums:write"]))
 )]
@@ -1115,17 +1128,33 @@ pub async fn trash_album(
     State(state): State<AppState>,
     CurrentUser(user): CurrentUser,
     Path(id): Path<String>,
-    Query(query): Query<super::media::DeleteQuery>,
+    Query(query): Query<AlbumDeleteQuery>,
 ) -> Result<StatusCode, ApiError> {
     if query.permanently {
         // Also from the trash: the album may be in it already.
         let row = trashed_or_live(&state, &user, &id).await?;
+        if query.keep_media {
+            let kept = albums::unfile_media(&mut *state.db.acquire().await?, row.id).await?;
+            tracing::info!(album = id, kept, "photos kept without an album");
+        }
         crate::trash::purge_album(&state.db, &state.storage, row.id).await?;
         tracing::info!(album = id, by = %user.user_id, "album deleted permanently");
         return Ok(StatusCode::NO_CONTENT);
     }
     let album = album_for(&state, &user, &id, AlbumAction::Delete).await?;
-    albums::trash(&state.db, album.row.id).await?;
+    if query.keep_media {
+        let mut tx = state.db.begin().await?;
+        let kept = albums::unfile_media(&mut tx, album.row.id).await?;
+        albums::trash(&mut *tx, album.row.id).await?;
+        tx.commit().await?;
+        tracing::info!(
+            album = album.row.short_id,
+            kept,
+            "photos kept without an album"
+        );
+    } else {
+        albums::trash(&state.db, album.row.id).await?;
+    }
     albums::refresh_effective(&mut *state.db.acquire().await?, album.row.id).await?;
     tracing::info!(album = album.row.short_id, by = %user.user_id, "album moved to the trash");
     Ok(StatusCode::NO_CONTENT)
@@ -2232,6 +2261,10 @@ pub struct AlbumItem {
     pub tags: Option<Vec<super::tags::Tag>>,
     /// For videos, the poster frame.
     pub image: Option<crate::media::images::Image>,
+    /// The owner's display name: for admins, on photos without an album of
+    /// other users. Left out otherwise.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub owner: Option<String>,
 }
 
 /// The photos and videos of an album, in the album's order. Visitors see
@@ -2353,6 +2386,7 @@ pub async fn list_album_media(
                             .map(Into::into)
                             .collect()
                     }),
+                    owner: None,
                 })
                 .collect(),
         ),

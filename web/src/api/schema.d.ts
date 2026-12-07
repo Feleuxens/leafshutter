@@ -2143,6 +2143,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/unfiled-media": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The signed-in user's photos and videos without an album, or everyone's
+         *     for admins, newest capture time first. Items in the trash are left out.
+         */
+        get: operations["list_unfiled"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/uploads/defaults": {
         parameters: {
             query?: never;
@@ -2483,6 +2503,11 @@ export interface components {
             image?: components["schemas"]["Image"] | null;
             /** @description `image` or `video`. */
             kind: string;
+            /**
+             * @description The owner's display name: for admins, on photos without an album of
+             *     other users. Left out otherwise.
+             */
+            owner?: string | null;
             /**
              * Format: int32
              * @description Videos: the chosen poster moment in milliseconds; null for the
@@ -3234,6 +3259,12 @@ export interface components {
             title?: string | null;
             /** @description Move them to the trash. */
             trash?: boolean;
+            /**
+             * @description Take them out of their album: they become photos without an album,
+             *     which only their owner and admins see. Only for the owner of the
+             *     photos and admins; not together with `album`.
+             */
+            unfile?: boolean;
         };
         /**
          * @description A piece of metadata an album can show or hide. `gps_position` and
@@ -4064,8 +4095,8 @@ export interface components {
         /** @description Something in the trash. */
         TrashEntry: {
             /**
-             * @description The album it comes back to: a photo's album, an album's parent (none
-             *     for a top-level album).
+             * @description The album it comes back to: a photo's album (none for a photo without
+             *     an album), an album's parent (none for a top-level album).
              */
             album?: string | null;
             /**
@@ -6508,6 +6539,12 @@ export interface operations {
                  *     be undone.
                  */
                 permanently?: boolean;
+                /**
+                 * @description Keep the photos and videos: before the album goes, they become
+                 *     photos without an album, which only their owner and admins see.
+                 *     Restoring the album later doesn't bring them back.
+                 */
+                keep_media?: boolean;
             };
             header: {
                 "X-CSRF-Token": string;
@@ -9229,6 +9266,48 @@ export interface operations {
                 };
             };
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    list_unfiled: {
+        parameters: {
+            query?: {
+                /** @description Entries to skip. */
+                offset?: number | null;
+                /** @description Entries to return, at most 200. Without it, all. */
+                limit?: number | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    /** @description All items, for page numbers */
+                    "x-total-count"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AlbumItem"][];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };

@@ -31,6 +31,12 @@ export const NAV: readonly NavItem[] = [
     group: 'personal',
   },
   {
+    href: '/settings/without-album',
+    label: 'admin.nav.unfiled',
+    minimum: 'editor',
+    group: 'personal',
+  },
+  {
     href: '/settings/shared',
     label: 'admin.nav.shared',
     minimum: 'viewer',

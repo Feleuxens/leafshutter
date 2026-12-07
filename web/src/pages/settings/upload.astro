@@ -19,7 +19,9 @@ const choices = [...albums, ...shared.filter((a) => !own.has(a.id))]
   .filter((a) => a.can_manage_media)
   .map((a) => ({ id: a.id, label: paths.get(a.id) ?? a.title, timeZone: a.time_zone ?? null }));
 const requested = Astro.url.searchParams.get('album') ?? undefined;
-const album = choices.some((c) => c.id === requested) ? requested : undefined;
+// `none`: photos without an album.
+const album =
+  requested === 'none' || choices.some((c) => c.id === requested) ? requested : undefined;
 ---
 
 <AdminLayout title={t(lang, 'upload.title')}>

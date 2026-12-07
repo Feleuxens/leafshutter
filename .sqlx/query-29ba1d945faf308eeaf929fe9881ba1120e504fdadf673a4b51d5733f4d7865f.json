@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE media_items SET album_id = $2, manual_sort_key = NULL,\n                            media_key = coalesce($3, media_key), updated_at = now()\n                     WHERE id = $1 AND album_id IS DISTINCT FROM $2",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "29ba1d945faf308eeaf929fe9881ba1120e504fdadf673a4b51d5733f4d7865f"
+}

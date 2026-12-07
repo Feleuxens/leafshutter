@@ -856,6 +856,14 @@ const PRIVATE_ROUTES: &[Case] = &[
         no_body,
         [UNAUTHORIZED, FORBIDDEN, S::OK, S::OK, S::OK],
     ),
+    // Photos without an album: editors see their own, admins everyone's.
+    (
+        "GET /api/v1/unfiled-media",
+        "/api/v1/unfiled-media",
+        "GET",
+        no_body,
+        [UNAUTHORIZED, FORBIDDEN, S::OK, S::OK, S::OK],
+    ),
     // The user's own API tokens: every role.
     (
         "GET /api/v1/auth/tokens",

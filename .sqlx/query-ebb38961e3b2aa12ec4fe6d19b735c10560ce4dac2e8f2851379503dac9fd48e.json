@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT f.id AS file_id, f.storage_path, f.byte_size, a.id AS album_id, a.owner_id,\n                  a.effective_visibility,\n                  a.effective_locked, (m.trashed_at IS NOT NULL OR a.effective_trashed) AS \"trashed!\",\n                  m.hidden_at IS NOT NULL AS \"hidden!\",\n                  album_downloads(a.downloads) AS \"downloads!\"\n           FROM media_items m\n           JOIN albums a ON a.id = m.album_id\n           JOIN media_files f ON f.item_id = m.id AND f.role = 'derivative'\n                              AND f.item_version = m.version AND f.generation = m.generation\n                              AND f.size = $4 AND f.format = $5 AND f.is_hdr = $6\n           WHERE m.media_key = $1 AND m.version = $2 AND m.generation = $3\n             -- HDR files only while HDR delivery is on for the instance and the photo.\n             AND (NOT f.is_hdr OR (m.hdr_enabled AND $7))",
+  "query": "SELECT f.id AS file_id, f.storage_path, f.byte_size, a.id AS \"album_id?\",\n                  coalesce(a.owner_id, m.owner_id) AS \"owner_id!\",\n                  -- Without an album: private to the owner (UNFILED_VISIBILITY).\n                  coalesce(a.effective_visibility, 'private') AS \"effective_visibility!\",\n                  coalesce(a.effective_locked, false) AS \"effective_locked!\",\n                  (m.trashed_at IS NOT NULL OR coalesce(a.effective_trashed, false)) AS \"trashed!\",\n                  m.hidden_at IS NOT NULL AS \"hidden!\",\n                  album_downloads(a.downloads) AS \"downloads!\"\n           FROM media_items m\n           LEFT JOIN albums a ON a.id = m.album_id\n           JOIN media_files f ON f.item_id = m.id AND f.role = 'derivative'\n                              AND f.item_version = m.version AND f.generation = m.generation\n                              AND f.size = $4 AND f.format = $5 AND f.is_hdr = $6\n           WHERE m.media_key = $1 AND m.version = $2 AND m.generation = $3\n             -- HDR files only while HDR delivery is on for the instance and the photo.\n             AND (NOT f.is_hdr OR (m.hdr_enabled AND $7))",
   "describe": {
     "columns": [
       {
@@ -38,7 +38,7 @@
       },
       {
         "ordinal": 3,
-        "name": "album_id",
+        "name": "album_id?",
         "type_info": "Uuid",
         "origin": {
           "Table": {
@@ -49,36 +49,21 @@
       },
       {
         "ordinal": 4,
-        "name": "owner_id",
+        "name": "owner_id!",
         "type_info": "Uuid",
-        "origin": {
-          "Table": {
-            "table": "albums",
-            "name": "owner_id"
-          }
-        }
+        "origin": "Expression"
       },
       {
         "ordinal": 5,
-        "name": "effective_visibility",
+        "name": "effective_visibility!",
         "type_info": "Text",
-        "origin": {
-          "Table": {
-            "table": "albums",
-            "name": "effective_visibility"
-          }
-        }
+        "origin": "Expression"
       },
       {
         "ordinal": 6,
-        "name": "effective_locked",
+        "name": "effective_locked!",
         "type_info": "Bool",
-        "origin": {
-          "Table": {
-            "table": "albums",
-            "name": "effective_locked"
-          }
-        }
+        "origin": "Expression"
       },
       {
         "ordinal": 7,
@@ -115,13 +100,13 @@
       false,
       false,
       false,
-      false,
-      false,
-      false,
+      null,
+      null,
+      null,
       null,
       null,
       null
     ]
   },
-  "hash": "7e3d921190c43eba7e4885bb00c053d52827d88f6e36f066a53612c3dc01e267"
+  "hash": "ebb38961e3b2aa12ec4fe6d19b735c10560ce4dac2e8f2851379503dac9fd48e"
 }

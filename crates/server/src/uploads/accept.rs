@@ -86,7 +86,9 @@ pub const PROCESS_MEDIA: &str = "process_media";
 
 struct Upload {
     id: Uuid,
-    album_id: Uuid,
+    user_id: Uuid,
+    /// None: into the user's photos without an album.
+    album_id: Option<Uuid>,
     filename: String,
     options: sqlx::types::Json<UploadOptions>,
     result: Option<sqlx::types::Json<UploadResult>>,
@@ -96,7 +98,7 @@ pub async fn pre_finish(state: &AppState, request: &HookRequest) -> anyhow::Resu
     let tus_id = &request.event.upload.id;
     let upload = sqlx::query_as!(
         Upload,
-        r#"SELECT id, album_id, filename, options AS "options: _", result AS "result: _"
+        r#"SELECT id, user_id, album_id, filename, options AS "options: _", result AS "result: _"
            FROM uploads WHERE tus_id = $1"#,
         tus_id
     )
@@ -186,39 +188,49 @@ async fn accept(state: &AppState, upload: &Upload, path: &Path) -> anyhow::Resul
         return accept_replacement(state, upload, path, item, media_type, sha256, size).await;
     }
 
-    let album = sqlx::query!(
-        "SELECT owner_id, slug FROM albums WHERE id = $1 AND trashed_at IS NULL",
-        upload.album_id
-    )
-    .fetch_optional(&state.db)
-    .await?;
-    let Some(album) = album else {
-        return Ok(UploadResult::rejected(Notice::new(
-            "album_deleted",
-            "the album was deleted while uploading",
-            &[],
-        )));
+    // The album's owner owns the item; without an album, the uploader.
+    let (owner, slug) = match upload.album_id {
+        Some(album_id) => {
+            let album = sqlx::query!(
+                "SELECT owner_id, slug FROM albums WHERE id = $1 AND trashed_at IS NULL",
+                album_id
+            )
+            .fetch_optional(&state.db)
+            .await?;
+            let Some(album) = album else {
+                return Ok(UploadResult::rejected(Notice::new(
+                    "album_deleted",
+                    "the album was deleted while uploading",
+                    &[],
+                )));
+            };
+            (album.owner_id, Some(album.slug))
+        }
+        None => (upload.user_id, None),
     };
-    let link = |item: &str| format!("/a/{}/{item}", album.slug);
+    let link = |item: &str| item_link(slug.as_deref(), item);
     let options = &upload.options.0;
 
     // A repeated upload from the same client finds the existing item.
     if let Some(external_id) = &options.external_id
-        && let Some(existing) = find_external(&state.db, album.owner_id, external_id).await?
+        && let Some(existing) = find_external(&state.db, owner, external_id).await?
     {
         return Ok(UploadResult::duplicate(
-            existing.0.clone(),
-            format!("/a/{}/{}", existing.1, existing.0),
+            existing.0,
+            existing.1,
             same_external_id(),
         ));
     }
     if !options.add_duplicates {
+        // In the same album, or among the owner's photos without an album.
         let same = sqlx::query_scalar!(
             "SELECT short_id FROM media_items
-             WHERE album_id = $1 AND original_sha256 = $2 AND trashed_at IS NULL
+             WHERE album_id IS NOT DISTINCT FROM $1 AND ($1 IS NOT NULL OR owner_id = $3)
+               AND original_sha256 = $2 AND trashed_at IS NULL
              ORDER BY created_at LIMIT 1",
             upload.album_id,
             &sha256[..],
+            owner,
         )
         .fetch_optional(&state.db)
         .await?;
@@ -248,7 +260,7 @@ async fn accept(state: &AppState, upload: &Upload, path: &Path) -> anyhow::Resul
         .and_then(|ms| OffsetDateTime::from_unix_timestamp_nanos(i128::from(ms) * 1_000_000).ok());
     let new = NewItem {
         album_id: upload.album_id,
-        owner: album.owner_id,
+        owner,
         media_type,
         sha256,
         size,
@@ -266,13 +278,9 @@ async fn accept(state: &AppState, upload: &Upload, path: &Path) -> anyhow::Resul
             link: link(&item),
             item,
         }),
-        Ok(Created::Existing((item, slug))) => {
+        Ok(Created::Existing((item, link))) => {
             state.storage.delete(&storage_path)?;
-            Ok(UploadResult::duplicate(
-                item.clone(),
-                format!("/a/{slug}/{item}"),
-                same_external_id(),
-            ))
+            Ok(UploadResult::duplicate(item, link, same_external_id()))
         }
         Err(e) => {
             if let Err(cleanup) = state.storage.delete(&storage_path) {
@@ -290,7 +298,7 @@ struct Replaced {
     original_sha256: Vec<u8>,
     version: i32,
     generation: i32,
-    slug: String,
+    slug: Option<String>,
 }
 
 /// A replacement for an existing photo or video (#35). The file is stored as
@@ -308,9 +316,10 @@ async fn accept_replacement(
 ) -> anyhow::Result<UploadResult> {
     let item = sqlx::query_as!(
         Replaced,
-        "SELECT m.short_id, m.kind, m.original_sha256, m.version, m.generation, a.slug
-         FROM media_items m JOIN albums a ON a.id = m.album_id
-         WHERE m.id = $1 AND m.trashed_at IS NULL AND a.trashed_at IS NULL",
+        r#"SELECT m.short_id, m.kind, m.original_sha256, m.version, m.generation,
+                  a.slug AS "slug?"
+         FROM media_items m LEFT JOIN albums a ON a.id = m.album_id
+         WHERE m.id = $1 AND m.trashed_at IS NULL AND (a.id IS NULL OR a.trashed_at IS NULL)"#,
         item_id
     )
     .fetch_optional(&state.db)
@@ -393,7 +402,7 @@ async fn accept_replacement(
             }
             tracing::info!(item = item.short_id, "replacement queued");
             Ok(UploadResult::Accepted {
-                link: format!("/a/{}/{}", item.slug, item.short_id),
+                link: item_link(item.slug.as_deref(), &item.short_id),
                 item: item.short_id,
             })
         }
@@ -414,32 +423,51 @@ fn same_external_id() -> Notice {
     )
 }
 
+/// Where the uploader links an item: its photo page, or the list of
+/// photos without an album, which have no public page.
+pub(crate) fn item_link(album_slug: Option<&str>, short_id: &str) -> String {
+    match album_slug {
+        Some(slug) => format!("/a/{slug}/{short_id}"),
+        None => UNFILED_PAGE.to_owned(),
+    }
+}
+
+/// The settings page that lists photos without an album.
+pub const UNFILED_PAGE: &str = "/settings/without-album";
+
+/// The item with this external ID: its short ID and link.
 async fn find_external(
     db: &sqlx::PgPool,
     owner: Uuid,
     external_id: &str,
 ) -> sqlx::Result<Option<(String, String)>> {
     let row = sqlx::query!(
-        "SELECT m.short_id, a.slug FROM media_items m JOIN albums a ON a.id = m.album_id
-         WHERE m.owner_id = $1 AND m.external_id = $2",
+        r#"SELECT m.short_id, a.slug AS "slug?" FROM media_items m
+           LEFT JOIN albums a ON a.id = m.album_id
+           WHERE m.owner_id = $1 AND m.external_id = $2"#,
         owner,
         external_id
     )
     .fetch_optional(db)
     .await?;
-    Ok(row.map(|r| (r.short_id, r.slug)))
+    Ok(row.map(|r| {
+        let link = item_link(r.slug.as_deref(), &r.short_id);
+        (r.short_id, link)
+    }))
 }
 
 pub(crate) enum Created {
     /// The new item's short ID and ID.
     New(String, Uuid),
-    /// Another upload with the same external ID won the race.
+    /// Another upload with the same external ID won the race: its short ID
+    /// and link.
     Existing((String, String)),
 }
 
 /// A new photo or video whose original is already in storage.
 pub(crate) struct NewItem<'a> {
-    pub album_id: Uuid,
+    /// None for an item without an album.
+    pub album_id: Option<Uuid>,
     pub owner: Uuid,
     pub media_type: MediaType,
     pub sha256: [u8; 32],

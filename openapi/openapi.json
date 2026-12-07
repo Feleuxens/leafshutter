@@ -3053,6 +3053,15 @@
             }
           },
           {
+            "name": "keep_media",
+            "in": "query",
+            "description": "Keep the photos and videos: before the album goes, they become\nphotos without an album, which only their owner and admins see.\nRestoring the album later doesn't bring them back.",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
             "name": "X-CSRF-Token",
             "in": "header",
             "required": true,
@@ -7298,6 +7307,96 @@
         ]
       }
     },
+    "/api/v1/unfiled-media": {
+      "get": {
+        "tags": [
+          "media"
+        ],
+        "summary": "The signed-in user's photos and videos without an album, or everyone's\nfor admins, newest capture time first. Items in the trash are left out.",
+        "operationId": "list_unfiled",
+        "parameters": [
+          {
+            "name": "offset",
+            "in": "query",
+            "description": "Entries to skip.",
+            "required": false,
+            "schema": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "format": "int32",
+              "minimum": 0
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "description": "Entries to return, at most 200. Without it, all.",
+            "required": false,
+            "schema": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "format": "int32",
+              "minimum": 0
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "headers": {
+              "x-total-count": {
+                "schema": {
+                  "type": "integer",
+                  "format": "int64"
+                },
+                "description": "All items, for page numbers"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/AlbumItem"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "token": [
+              "albums:read"
+            ]
+          }
+        ]
+      }
+    },
     "/api/v1/uploads/defaults": {
       "get": {
         "tags": [
@@ -8159,6 +8258,13 @@
           "kind": {
             "type": "string",
             "description": "`image` or `video`."
+          },
+          "owner": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The owner's display name: for admins, on photos without an album of\nother users. Left out otherwise."
           },
           "poster_time_ms": {
             "type": [
@@ -9983,6 +10089,10 @@
           "trash": {
             "type": "boolean",
             "description": "Move them to the trash."
+          },
+          "unfile": {
+            "type": "boolean",
+            "description": "Take them out of their album: they become photos without an album,\nwhich only their owner and admins see. Only for the owner of the\nphotos and admins; not together with `album`."
           }
         }
       },
@@ -12317,7 +12427,7 @@
               "string",
               "null"
             ],
-            "description": "The album it comes back to: a photo's album, an album's parent (none\nfor a top-level album)."
+            "description": "The album it comes back to: a photo's album (none for a photo without\nan album), an album's parent (none for a top-level album)."
           },
           "id": {
             "type": "string",

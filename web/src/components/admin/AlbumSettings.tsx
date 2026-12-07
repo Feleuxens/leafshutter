@@ -119,6 +119,8 @@ export function AlbumSettings({
   const [secret, setSecret] = useState(initialSecret);
   const [status, setStatus] = useState<Status>();
   const [busy, setBusy] = useState(false);
+  // Deleting the album keeps its photos, without an album, when checked.
+  const [keepMedia, setKeepMedia] = useState(false);
   const [copied, copy] = useCopy();
 
   const set = <K extends keyof SettingsValues>(key: K, value: SettingsValues[K]) =>
@@ -229,25 +231,28 @@ export function AlbumSettings({
   }
 
   async function trash(permanently = false) {
-    const message = permanently
-      ? tr('settings.deleteConfirm', {
-          title: saved.title,
-          photos: String(contents.photos),
-          albums: String(contents.albums),
-        })
-      : contents.photos === 0 && contents.albums === 0
-        ? tr('settings.trashConfirmEmpty', { title: saved.title })
-        : tr('settings.trashConfirm', {
-            title: saved.title,
-            photos: String(contents.photos),
-            albums: String(contents.albums),
-          });
+    const counts = {
+      title: saved.title,
+      photos: String(contents.photos),
+      albums: String(contents.albums),
+    };
+    const keep = keepMedia && contents.photos > 0;
+    const message = keep
+      ? tr(permanently ? 'settings.deleteConfirmKeep' : 'settings.trashConfirmKeep', counts)
+      : permanently
+        ? tr('settings.deleteConfirm', counts)
+        : contents.photos === 0 && contents.albums === 0
+          ? tr('settings.trashConfirmEmpty', { title: saved.title })
+          : tr('settings.trashConfirm', counts);
     if (!window.confirm(message)) return;
     const { response } = await browserApi()
       .DELETE('/api/v1/albums/{id}', {
         params: {
           path: { id: album },
-          query: permanently ? { permanently: true } : {},
+          query: {
+            ...(permanently ? { permanently: true } : {}),
+            ...(keep ? { keep_media: true } : {}),
+          },
           header: await csrfHeader(),
         },
       })
@@ -610,6 +615,19 @@ export function AlbumSettings({
       </section>
 
       <StatusLine status={status} />
+      {contents.photos > 0 && (
+        <label className="ls-check">
+          <input
+            type="checkbox"
+            checked={keepMedia}
+            onChange={(e) => setKeepMedia(e.target.checked)}
+          />
+          <span>
+            {tr('settings.keepMedia', { photos: String(contents.photos) })}
+            <small className="ls-field-hint">{tr('settings.keepMediaHint')}</small>
+          </span>
+        </label>
+      )}
       <div className="ls-settings-actions">
         <button type="button" className="ls-button ls-button--danger" onClick={() => void trash()}>
           {tr('settings.trash')}

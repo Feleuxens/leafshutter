@@ -467,7 +467,7 @@ where
         .take(5000)
         .collect();
     let new = NewItem {
-        album_id: album,
+        album_id: Some(album),
         owner,
         media_type,
         sha256,

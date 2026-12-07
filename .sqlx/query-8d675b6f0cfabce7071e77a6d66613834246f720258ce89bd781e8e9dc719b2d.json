@@ -1,0 +1,28 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "WITH RECURSIVE down AS (\n               SELECT id, trashed_at FROM albums WHERE id = $1\n               UNION ALL\n               SELECT c.id, c.trashed_at FROM albums c JOIN down d ON c.parent_id = d.id\n           )\n           SELECT m.id FROM media_items m JOIN down d ON d.id = m.album_id\n           WHERE m.trashed_at IS NULL\n             -- Albums trashed on their own, earlier, keep their photos.\n             AND (d.id = $1 OR d.trashed_at IS NULL\n                  OR d.trashed_at = (SELECT trashed_at FROM albums WHERE id = $1))",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "media_items",
+            "name": "id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "8d675b6f0cfabce7071e77a6d66613834246f720258ce89bd781e8e9dc719b2d"
+}

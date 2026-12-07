@@ -161,7 +161,7 @@ export function TrashList({ lang, entries: initial }: Props) {
                     </span>
                     {e.name}
                   </td>
-                  <td>{e.album ?? tr('trash.topLevel')}</td>
+                  <td>{e.album ?? tr(e.kind === 'album' ? 'trash.topLevel' : 'trash.noAlbum')}</td>
                   <td>{date.format(new Date(e.trashed_at))}</td>
                   <td title={date.format(new Date(e.purge_at))}>
                     {days.format(Math.max(inDays, 0), 'day')}

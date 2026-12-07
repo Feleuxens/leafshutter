@@ -276,6 +276,26 @@ where
     }
 }
 
+/// Photos and videos without an album belong to their owner alone. Only
+/// the owner (while an editor or above) and admins see and change them;
+/// nobody else learns they exist, so every other answer is 404. Their files
+/// load under the rules of a private album that is shared with nobody
+/// ([`UNFILED_VISIBILITY`]).
+pub fn check_unfiled<U: PartialEq>(actor: Option<&Actor<U>>, owner: &U) -> Decision {
+    let Some(actor) = actor else {
+        return Decision::NotFound;
+    };
+    if actor.role.is_admin() || (actor.role >= Role::Editor && actor.id == *owner) {
+        Decision::Allow
+    } else {
+        Decision::NotFound
+    }
+}
+
+/// The visibility of an item without an album: private, with no album path,
+/// no password and no shares.
+pub const UNFILED_VISIBILITY: Visibility = Visibility::Private;
+
 /// Who handles a removal request for a photo (#90): admins always; the
 /// owner of the photo's album too, when the site lets album owners handle
 /// requests for their own albums. `album_owner` is `None` once the album is
@@ -313,6 +333,64 @@ mod tests {
         assert!(
             !may_assign(Admin, Admin) && !may_assign(Owner, Owner) && !may_assign(Editor, Viewer)
         );
+    }
+
+    #[test]
+    fn items_without_an_album_belong_to_their_owner_and_admins() {
+        use super::*;
+        let owner = 1;
+        let as_role = |id, role| Actor { id, role };
+        assert_eq!(check_unfiled(None, &owner), Decision::NotFound);
+        assert_eq!(
+            check_unfiled(Some(&as_role(1, Role::Editor)), &owner),
+            Decision::Allow
+        );
+        assert_eq!(
+            check_unfiled(Some(&as_role(2, Role::Admin)), &owner),
+            Decision::Allow
+        );
+        assert_eq!(
+            check_unfiled(Some(&as_role(2, Role::Owner)), &owner),
+            Decision::Allow
+        );
+        assert_eq!(
+            check_unfiled(Some(&as_role(2, Role::Editor)), &owner),
+            Decision::NotFound
+        );
+        // A former editor, now a viewer, no longer manages them.
+        assert_eq!(
+            check_unfiled(Some(&as_role(1, Role::Viewer)), &owner),
+            Decision::NotFound
+        );
+        // Their files: owner and admins only, never anyone else, shared or not.
+        let load = |viewer: &Viewer<i32>, shared| {
+            crate::visibility::can_load_media(
+                UNFILED_VISIBILITY,
+                false,
+                false,
+                false,
+                false,
+                &owner,
+                viewer,
+                shared,
+            )
+        };
+        assert!(load(
+            &Viewer::User {
+                id: 1,
+                admin: false
+            },
+            false
+        ));
+        assert!(load(&Viewer::User { id: 2, admin: true }, false));
+        assert!(!load(
+            &Viewer::User {
+                id: 2,
+                admin: false
+            },
+            false
+        ));
+        assert!(!load(&Viewer::Anonymous, false));
     }
 
     use super::*;

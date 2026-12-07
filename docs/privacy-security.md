@@ -38,6 +38,18 @@ Each album is **public**, **unlisted** or **private**:
 - Photos inherit visibility from their album. A photo reached through an
   unlisted album carries the album's secret in its URL
   (`/a/{slug}~{secret}/{shortId}`).
+- **Photos without an album** are private to their owner: only the owner
+  (while an editor or above) and admins see them, under **Settings →
+  Without album**. Nobody else learns they exist (404), shares and
+  passwords don't apply, and they have no photo page and appear in no list,
+  search, feed or sitemap. Their files load under the rules of a private
+  album shared with nobody (`leafshutter_core::permissions::check_unfiled`,
+  `UNFILED_VISIBILITY`). A photo gets there by uploading to **No album**,
+  by **Move to → Without album** in its album (owner and admins only, so an
+  album editor never loses a photo they don't own), or by deleting its album
+  with **Keep the photos**. Each of these renews its media key, so links
+  shared before stop working; moving it into an album later follows the
+  usual rule for moved photos.
 - Lists that cross albums contain photos and albums from **public** albums only.
   This covers the overview, category pages, user profiles, "most viewed",
   feeds, sitemaps, and counts shown next to any of them.

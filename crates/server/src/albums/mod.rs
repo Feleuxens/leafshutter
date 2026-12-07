@@ -309,6 +309,44 @@ pub async fn trash(db: impl PgExecutor<'_>, id: Uuid) -> sqlx::Result<()> {
     Ok(())
 }
 
+/// Takes the photos and videos out of an album and the albums inside it
+/// that are not in the trash on their own, before the album is deleted:
+/// they become items without an album, private to their owner. Each gets a
+/// new media key, so nobody who could reach the album keeps a way to its
+/// files. Items in the trash stay with the album. Returns how many moved.
+pub async fn unfile_media(db: &mut sqlx::PgConnection, id: Uuid) -> sqlx::Result<usize> {
+    let items: Vec<Uuid> = sqlx::query_scalar!(
+        r#"WITH RECURSIVE down AS (
+               SELECT id, trashed_at FROM albums WHERE id = $1
+               UNION ALL
+               SELECT c.id, c.trashed_at FROM albums c JOIN down d ON c.parent_id = d.id
+           )
+           SELECT m.id FROM media_items m JOIN down d ON d.id = m.album_id
+           WHERE m.trashed_at IS NULL
+             -- Albums trashed on their own, earlier, keep their photos.
+             AND (d.id = $1 OR d.trashed_at IS NULL
+                  OR d.trashed_at = (SELECT trashed_at FROM albums WHERE id = $1))"#,
+        id
+    )
+    .fetch_all(&mut *db)
+    .await?;
+    for item in &items {
+        let key = leafshutter_core::ids::Secret::generate(&mut rand::rng())
+            .expose()
+            .to_owned();
+        sqlx::query!(
+            "UPDATE media_items SET album_id = NULL, manual_sort_key = NULL, media_key = $2,
+                    updated_at = now()
+             WHERE id = $1",
+            item,
+            key
+        )
+        .execute(&mut *db)
+        .await?;
+    }
+    Ok(items.len())
+}
+
 /// Restores an album and the descendants that went to the trash with it.
 /// Descendants trashed earlier on their own stay in the trash.
 pub async fn restore(db: impl PgExecutor<'_>, id: Uuid) -> sqlx::Result<()> {

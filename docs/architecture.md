@@ -360,6 +360,20 @@ follows the nearest choice on the album path before the site's default
 defaults under **Settings → Site → Album defaults** and **Settings →
 Privacy**; album settings show each default as **Site default (…)**.
 
+## Photos without an album
+
+`media_items.album_id` is null for photos and videos in no album. They
+belong to `media_items.owner_id` alone: `api::media::item_for` checks
+`leafshutter_core::permissions::check_unfiled` instead of the album, and
+media requests treat them as a private album that is shared with nobody
+(`UNFILED_VISIBILITY`). Queries that list or show photos to visitors join
+`albums`, so these items never reach them; queries that must handle them
+(media delivery, processing, the trash) use a left join. They are listed by
+`GET /api/v1/unfiled-media`, uploaded with the upload metadata `album: none`,
+taken out of an album with the batch change `unfile`, and kept when an album
+is deleted with `keep_media` (`albums::unfile_media`). Without an album, the
+site's defaults apply for time zone, metadata and downloads.
+
 ## Categories
 
 A category groups photos across albums. A photo's effective category is its

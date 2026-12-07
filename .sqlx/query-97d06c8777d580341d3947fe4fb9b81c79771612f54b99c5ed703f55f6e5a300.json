@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT m.id, a.short_id AS album_short_id, m.kind\n         FROM media_items m JOIN albums a ON a.id = m.album_id\n         WHERE m.short_id = $1 AND m.trashed_at IS NULL",
+  "query": "SELECT m.id, a.short_id AS \"album_short_id?\", m.owner_id, m.kind\n         FROM media_items m LEFT JOIN albums a ON a.id = m.album_id\n         WHERE m.short_id = $1 AND m.trashed_at IS NULL",
   "describe": {
     "columns": [
       {
@@ -16,7 +16,7 @@
       },
       {
         "ordinal": 1,
-        "name": "album_short_id",
+        "name": "album_short_id?",
         "type_info": "Text",
         "origin": {
           "Table": {
@@ -27,6 +27,17 @@
       },
       {
         "ordinal": 2,
+        "name": "owner_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "media_items",
+            "name": "owner_id"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
         "name": "kind",
         "type_info": "Text",
         "origin": {
@@ -44,9 +55,10 @@
     },
     "nullable": [
       false,
+      true,
       false,
       false
     ]
   },
-  "hash": "4642f3367195ef8bb42bb59ff96adb3b99468c51de0d67f2ae413df9e383e397"
+  "hash": "97d06c8777d580341d3947fe4fb9b81c79771612f54b99c5ed703f55f6e5a300"
 }

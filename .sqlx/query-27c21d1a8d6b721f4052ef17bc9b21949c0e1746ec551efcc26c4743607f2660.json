@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT f.id AS file_id, a.id AS album_id, f.name, f.storage_path, f.byte_size, a.owner_id,\n                  a.effective_visibility, a.effective_locked,\n                  (m.trashed_at IS NOT NULL OR a.effective_trashed) AS \"trashed!\",\n                  m.hidden_at IS NOT NULL AS \"hidden!\", m.hdr_enabled\n           FROM media_items m\n           JOIN albums a ON a.id = m.album_id\n           JOIN media_files f ON f.item_id = m.id AND f.role IN ('playlist', 'segment')\n                              AND f.item_version = m.version AND f.generation = $3\n           WHERE m.media_key = $1 AND m.version = $2 AND m.kind = 'video'",
+  "query": "SELECT f.id AS file_id, a.id AS \"album_id?\", f.name, f.storage_path, f.byte_size,\n                  coalesce(a.owner_id, m.owner_id) AS \"owner_id!\",\n                  -- Without an album: private to the owner (UNFILED_VISIBILITY).\n                  coalesce(a.effective_visibility, 'private') AS \"effective_visibility!\",\n                  coalesce(a.effective_locked, false) AS \"effective_locked!\",\n                  (m.trashed_at IS NOT NULL OR coalesce(a.effective_trashed, false)) AS \"trashed!\",\n                  m.hidden_at IS NOT NULL AS \"hidden!\", m.hdr_enabled\n           FROM media_items m\n           LEFT JOIN albums a ON a.id = m.album_id\n           JOIN media_files f ON f.item_id = m.id AND f.role IN ('playlist', 'segment')\n                              AND f.item_version = m.version AND f.generation = $3\n           WHERE m.media_key = $1 AND m.version = $2 AND m.kind = 'video'",
   "describe": {
     "columns": [
       {
@@ -16,7 +16,7 @@
       },
       {
         "ordinal": 1,
-        "name": "album_id",
+        "name": "album_id?",
         "type_info": "Uuid",
         "origin": {
           "Table": {
@@ -60,36 +60,21 @@
       },
       {
         "ordinal": 5,
-        "name": "owner_id",
+        "name": "owner_id!",
         "type_info": "Uuid",
-        "origin": {
-          "Table": {
-            "table": "albums",
-            "name": "owner_id"
-          }
-        }
+        "origin": "Expression"
       },
       {
         "ordinal": 6,
-        "name": "effective_visibility",
+        "name": "effective_visibility!",
         "type_info": "Text",
-        "origin": {
-          "Table": {
-            "table": "albums",
-            "name": "effective_visibility"
-          }
-        }
+        "origin": "Expression"
       },
       {
         "ordinal": 7,
-        "name": "effective_locked",
+        "name": "effective_locked!",
         "type_info": "Bool",
-        "origin": {
-          "Table": {
-            "table": "albums",
-            "name": "effective_locked"
-          }
-        }
+        "origin": "Expression"
       },
       {
         "ordinal": 8,
@@ -128,13 +113,13 @@
       true,
       false,
       false,
-      false,
-      false,
-      false,
+      null,
+      null,
+      null,
       null,
       null,
       false
     ]
   },
-  "hash": "0237d641de6ced4d40a85c17b1b405d965d6aa829a7e345b366f357108b56304"
+  "hash": "27c21d1a8d6b721f4052ef17bc9b21949c0e1746ec551efcc26c4743607f2660"
 }

@@ -590,7 +590,7 @@ async fn set_capture_time(
     let zones = sqlx::query_as!(
         Zones,
         "SELECT m.upload_time_zone, a.time_zone AS album_time_zone, m.file_modified_at, m.capture_time_source
-         FROM media_items m JOIN albums a ON a.id = m.album_id WHERE m.id = $1",
+         FROM media_items m LEFT JOIN albums a ON a.id = m.album_id WHERE m.id = $1",
         item_id
     )
     .fetch_one(&ctx.db)

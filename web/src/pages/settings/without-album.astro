@@ -1,0 +1,62 @@
+---
+// Photos and videos without an album: only their owner sees them here, and
+// admins everyone's. They have no public page until moved into an album.
+import { adminApi, albumPaths } from '../../admin/server';
+import { atLeast, roleOf } from '../../admin/nav';
+import { PhotoManager } from '../../components/admin/PhotoManager';
+import { categoryName } from '../../lib/categories';
+import { t } from '../../i18n';
+import AdminLayout from '../../layouts/AdminLayout.astro';
+
+const lang = Astro.locals.lang;
+const api = adminApi(Astro);
+const [
+  { data: items = [] },
+  { data: managed = [] },
+  { data: categories = [] },
+  { data: tags = [] },
+  { data: uploadDefaults },
+] = await Promise.all([
+  api.GET('/api/v1/unfiled-media'),
+  api.GET('/api/v1/admin/albums'),
+  api.GET('/api/v1/admin/categories'),
+  api.GET('/api/v1/admin/tags', { params: { query: { manual: true } } }),
+  api.GET('/api/v1/uploads/defaults'),
+]);
+const paths = albumPaths(managed);
+const targets = managed
+  .filter((a) => a.can_manage_media)
+  .map((a) => ({ id: a.id, label: paths.get(a.id) ?? a.title }))
+  .sort((a, b) => a.label.localeCompare(b.label, lang));
+---
+
+<AdminLayout title={t(lang, 'admin.nav.unfiled')}>
+  <div class="ls-admin-head">
+    <h1 class="ls-admin-title">{t(lang, 'admin.nav.unfiled')}</h1>
+    <div class="ls-admin-actions">
+      <a class="ls-button ls-button--primary" href="/settings/upload?album=none">
+        + {t(lang, 'admin.album.upload')}
+      </a>
+    </div>
+  </div>
+  <p class="ls-admin-lead">{t(lang, 'unfiled.lead')}</p>
+  <section class="ls-admin-section" aria-label={t(lang, 'admin.album.photos')}>
+    {items.length === 0 ? (
+      <p class="ls-admin-lead">{t(lang, 'unfiled.empty')}</p>
+    ) : (
+      <PhotoManager
+        client:load
+        lang={lang}
+        items={items}
+        manual={false}
+        targets={targets}
+        categories={categories.map((c) => ({ id: c.slug, label: categoryName(c.names, lang) }))}
+        albumCategory={null}
+        tagNames={tags.map((tag) => tag.name)}
+        admin={atLeast(roleOf(Astro.locals.user!), 'admin')}
+        removeDefault={uploadDefaults?.remove_metadata ?? []}
+        canEdit
+      />
+    )}
+  </section>
+</AdminLayout>

@@ -554,6 +554,18 @@ button.ls-album-toggle:hover:not(:disabled) {
   inset-block-end: var(--space-2);
 }
 
+/* Photos without an album, listed to admins: whose they are. They have no
+   view counts, so the corner is free. */
+.ls-admin-tile-owner {
+  position: absolute;
+  inset-inline-end: var(--space-2);
+  inset-block-start: var(--space-2);
+  max-width: calc(100% - var(--space-4));
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .ls-admin-tile-views {
   position: absolute;
   inset-inline-end: var(--space-2);

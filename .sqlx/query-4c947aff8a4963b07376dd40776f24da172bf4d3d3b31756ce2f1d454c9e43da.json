@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT m.kind, m.album_id, (m.hdr_format IS NOT NULL AND m.hdr_enabled) AS \"hdr!\"\n           FROM media_items m JOIN albums a ON a.id = m.album_id\n           WHERE m.id = $1 AND m.processed_at IS NOT NULL AND m.trashed_at IS NULL\n             AND m.hidden_at IS NULL AND NOT a.effective_trashed",
+  "query": "SELECT m.kind, m.album_id AS \"album_id!\", (m.hdr_format IS NOT NULL AND m.hdr_enabled) AS \"hdr!\"\n           FROM media_items m JOIN albums a ON a.id = m.album_id\n           WHERE m.id = $1 AND m.processed_at IS NOT NULL AND m.trashed_at IS NULL\n             AND m.hidden_at IS NULL AND NOT a.effective_trashed",
   "describe": {
     "columns": [
       {
@@ -16,7 +16,7 @@
       },
       {
         "ordinal": 1,
-        "name": "album_id",
+        "name": "album_id!",
         "type_info": "Uuid",
         "origin": {
           "Table": {
@@ -39,9 +39,9 @@
     },
     "nullable": [
       false,
-      false,
+      true,
       null
     ]
   },
-  "hash": "4b1f4566eb4913492722281249210d236b6d9c6d37e905e11f4ebe9e483cfe33"
+  "hash": "4c947aff8a4963b07376dd40776f24da172bf4d3d3b31756ce2f1d454c9e43da"
 }

@@ -5,7 +5,7 @@ use axum::Json;
 use axum::extract::{Path, Query, State};
 use axum::http::StatusCode;
 use leafshutter_core::ids::ShortId;
-use leafshutter_core::permissions::{AlbumAction, InstanceAction};
+use leafshutter_core::permissions::{AlbumAction, Decision, InstanceAction, check_unfiled};
 use serde::{Deserialize, Serialize};
 use time::OffsetDateTime;
 use utoipa::{IntoParams, ToSchema};
@@ -25,15 +25,18 @@ pub struct DeleteQuery {
     pub permanently: bool,
 }
 
-struct ItemRow {
-    id: Uuid,
-    album_short_id: String,
-    trashed: bool,
+pub(crate) struct ItemRow {
+    pub id: Uuid,
+    /// None for an item without an album.
+    pub album_short_id: Option<String>,
+    pub owner_id: Uuid,
+    pub trashed: bool,
 }
 
 /// Loads a photo for a change through its album: 404 unless the user may see
-/// the album, 403 unless they may manage its photos.
-async fn item_for(
+/// the album, 403 unless they may manage its photos. An item without an
+/// album: 404 unless the user is its owner or an admin.
+pub(crate) async fn item_for(
     state: &AppState,
     user: &SessionUser,
     short_id: &str,
@@ -41,15 +44,30 @@ async fn item_for(
     ShortId::parse(short_id).map_err(|_| ApiError::NotFound)?;
     let item = sqlx::query_as!(
         ItemRow,
-        r#"SELECT m.id, a.short_id AS album_short_id, m.trashed_at IS NOT NULL AS "trashed!"
-           FROM media_items m JOIN albums a ON a.id = m.album_id WHERE m.short_id = $1"#,
+        r#"SELECT m.id, a.short_id AS "album_short_id?", m.owner_id,
+                  m.trashed_at IS NOT NULL AS "trashed!"
+           FROM media_items m LEFT JOIN albums a ON a.id = m.album_id WHERE m.short_id = $1"#,
         short_id
     )
     .fetch_optional(&state.db)
     .await?
     .ok_or(ApiError::NotFound)?;
-    album_for(state, user, &item.album_short_id, AlbumAction::ManageMedia).await?;
+    match &item.album_short_id {
+        Some(album) => {
+            album_for(state, user, album, AlbumAction::ManageMedia).await?;
+        }
+        None => unfiled_for(user, item.owner_id)?,
+    }
     Ok(item)
+}
+
+/// Whether the user manages the items without an album of `owner`: the
+/// owner and admins only; anyone else gets 404.
+pub(crate) fn unfiled_for(user: &SessionUser, owner: Uuid) -> Result<(), ApiError> {
+    match check_unfiled(Some(&user.actor()?), &owner) {
+        Decision::Allow => Ok(()),
+        denied => Err(denied.into()),
+    }
 }
 
 /// Moves a photo or video to the trash, or deletes it permanently.
@@ -121,8 +139,8 @@ pub struct TrashEntry {
     pub id: String,
     /// The album's title, or the photo's file name.
     pub name: String,
-    /// The album it comes back to: a photo's album, an album's parent (none
-    /// for a top-level album).
+    /// The album it comes back to: a photo's album (none for a photo without
+    /// an album), an album's parent (none for a top-level album).
     pub album: Option<String>,
     #[serde(with = "time::serde::rfc3339")]
     pub trashed_at: OffsetDateTime,
@@ -155,8 +173,9 @@ pub async fn list_trash(
              AND (p.id IS NULL OR p.trashed_at IS NULL OR p.trashed_at <> a.trashed_at)
            UNION ALL
            SELECT m.kind, m.short_id, m.original_filename, a.title, m.trashed_at
-           FROM media_items m JOIN albums a ON a.id = m.album_id
-           WHERE m.trashed_at IS NOT NULL AND a.trashed_at IS NULL AND ($2 OR m.owner_id = $1)
+           FROM media_items m LEFT JOIN albums a ON a.id = m.album_id
+           WHERE m.trashed_at IS NOT NULL AND (a.id IS NULL OR a.trashed_at IS NULL)
+             AND ($2 OR m.owner_id = $1)
            ORDER BY 5 DESC"#,
         user.user_id,
         all,
@@ -238,7 +257,10 @@ async fn apply(
                 State(state.clone()),
                 CurrentUser(user.clone()),
                 Path(item.id),
-                Query(DeleteQuery { permanently: true }),
+                Query(super::albums::AlbumDeleteQuery {
+                    permanently: true,
+                    keep_media: false,
+                }),
             )
             .await
             .map(|_| ()),
@@ -338,6 +360,11 @@ pub struct MediaChanges {
     pub description: Option<String>,
     /// Short ID of the album to move them to.
     pub album: Option<String>,
+    /// Take them out of their album: they become photos without an album,
+    /// which only their owner and admins see. Only for the owner of the
+    /// photos and admins; not together with `album`.
+    #[serde(default)]
+    pub unfile: bool,
     /// Move them to the trash.
     #[serde(default)]
     pub trash: bool,
@@ -451,6 +478,11 @@ pub async fn edit_batch(
         Some("none") => Some((None, true)),
         Some(slug) => Some((Some(super::albums::category_id(&state, slug).await?), false)),
     };
+    if changes.unfile && changes.album.is_some() {
+        return Err(ApiError::Invalid(
+            "unfile: either move the photos to an album or take them out".into(),
+        ));
+    }
     // The target album: the user must be allowed to add photos to it.
     let target = match &changes.album {
         Some(album) => Some(album_for(&state, &user, album, AlbumAction::ManageMedia).await?),
@@ -463,8 +495,16 @@ pub async fn edit_batch(
             if item.trashed {
                 return Err(ApiError::NotFound);
             }
-            if changes.hidden.is_some() {
-                album_for(&state, &user, &item.album_short_id, AlbumAction::Edit).await?;
+            if changes.hidden.is_some()
+                && let Some(album) = &item.album_short_id
+            {
+                album_for(&state, &user, album, AlbumAction::Edit).await?;
+            }
+            // Out of the album, into the owner's photos without an album:
+            // only the owner and admins, who still see them there. An album
+            // editor who isn't the owner would lose them.
+            if changes.unfile && item.album_short_id.is_some() {
+                unfiled_for(&user, item.owner_id).map_err(|_| ApiError::Forbidden)?;
             }
             let mut tx = state.db.begin().await?;
             if let Some(hidden) = changes.hidden {
@@ -550,7 +590,7 @@ pub async fn edit_batch(
                 sqlx::query!(
                     "UPDATE media_items SET album_id = $2, manual_sort_key = NULL,
                             media_key = coalesce($3, media_key), updated_at = now()
-                     WHERE id = $1 AND album_id <> $2",
+                     WHERE id = $1 AND album_id IS DISTINCT FROM $2",
                     item.id,
                     target.row.id,
                     key,
@@ -558,8 +598,24 @@ pub async fn edit_batch(
                 .execute(&mut *tx)
                 .await?;
             }
+            if changes.unfile && item.album_short_id.is_some() {
+                // Private from now on: a new media key, so nobody who could
+                // reach the album keeps a way to the files.
+                let key = leafshutter_core::ids::Secret::generate(&mut rand::rng())
+                    .expose()
+                    .to_owned();
+                sqlx::query!(
+                    "UPDATE media_items SET album_id = NULL, manual_sort_key = NULL,
+                            media_key = $2, updated_at = now()
+                     WHERE id = $1",
+                    item.id,
+                    key,
+                )
+                .execute(&mut *tx)
+                .await?;
+            }
             tx.commit().await?;
-            if target.is_some() || changes.hdr == Some(true) {
+            if target.is_some() || changes.unfile || changes.hdr == Some(true) {
                 // Another album may offer other downloads; HDR switched on
                 // makes the web size a download that takes work.
                 crate::media::downloads::ahead::changed(

@@ -110,7 +110,7 @@ fn content_type(name: &str) -> Option<&'static str> {
 
 struct Row {
     file_id: Uuid,
-    album_id: Uuid,
+    album_id: Option<Uuid>,
     name: Option<String>,
     storage_path: String,
     byte_size: i64,
@@ -128,12 +128,15 @@ async fn load(state: &AppState, key: &SetKey) -> anyhow::Result<Option<Arc<Set>>
     }
     let rows = sqlx::query_as!(
         Row,
-        r#"SELECT f.id AS file_id, a.id AS album_id, f.name, f.storage_path, f.byte_size, a.owner_id,
-                  a.effective_visibility, a.effective_locked,
-                  (m.trashed_at IS NOT NULL OR a.effective_trashed) AS "trashed!",
+        r#"SELECT f.id AS file_id, a.id AS "album_id?", f.name, f.storage_path, f.byte_size,
+                  coalesce(a.owner_id, m.owner_id) AS "owner_id!",
+                  -- Without an album: private to the owner (UNFILED_VISIBILITY).
+                  coalesce(a.effective_visibility, 'private') AS "effective_visibility!",
+                  coalesce(a.effective_locked, false) AS "effective_locked!",
+                  (m.trashed_at IS NOT NULL OR coalesce(a.effective_trashed, false)) AS "trashed!",
                   m.hidden_at IS NOT NULL AS "hidden!", m.hdr_enabled
            FROM media_items m
-           JOIN albums a ON a.id = m.album_id
+           LEFT JOIN albums a ON a.id = m.album_id
            JOIN media_files f ON f.item_id = m.id AND f.role IN ('playlist', 'segment')
                               AND f.item_version = m.version AND f.generation = $3
            WHERE m.media_key = $1 AND m.version = $2 AND m.kind = 'video'"#,

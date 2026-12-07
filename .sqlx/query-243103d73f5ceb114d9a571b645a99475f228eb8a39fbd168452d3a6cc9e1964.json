@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT m.short_id, m.kind, m.original_sha256, m.version, m.generation, a.slug\n         FROM media_items m JOIN albums a ON a.id = m.album_id\n         WHERE m.id = $1 AND m.trashed_at IS NULL AND a.trashed_at IS NULL",
+  "query": "SELECT m.short_id, m.kind, m.original_sha256, m.version, m.generation,\n                  a.slug AS \"slug?\"\n         FROM media_items m LEFT JOIN albums a ON a.id = m.album_id\n         WHERE m.id = $1 AND m.trashed_at IS NULL AND (a.id IS NULL OR a.trashed_at IS NULL)",
   "describe": {
     "columns": [
       {
@@ -60,7 +60,7 @@
       },
       {
         "ordinal": 5,
-        "name": "slug",
+        "name": "slug?",
         "type_info": "Text",
         "origin": {
           "Table": {
@@ -81,8 +81,8 @@
       false,
       false,
       false,
-      false
+      true
     ]
   },
-  "hash": "b1fc098e7641755fc47f4e378e54556e8bfa532b5b0db59a0faea4555201bdb3"
+  "hash": "243103d73f5ceb114d9a571b645a99475f228eb8a39fbd168452d3a6cc9e1964"
 }

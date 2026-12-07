@@ -61,6 +61,8 @@ const POLL_MS = 2000;
  * switches networks. */
 const STALL_MS = 30_000;
 const NEW_ALBUM = '__new__';
+/** The upload target for photos without an album (the API's word). */
+const UNFILED = 'none';
 // Private first: a new album stays hidden unless the photographer chooses otherwise.
 const LEVELS: Level[] = ['private', 'unlisted', 'public'];
 
@@ -86,7 +88,7 @@ export function Uploader({
     [lang],
   );
   const [albums, setAlbums] = useState(initialAlbums);
-  const [album, setAlbum] = useState(initialAlbum ?? initialAlbums[0]?.id ?? NEW_ALBUM);
+  const [album, setAlbum] = useState(initialAlbum ?? initialAlbums[0]?.id ?? UNFILED);
   const [newTitle, setNewTitle] = useState('');
   const [newLevel, setNewLevel] = useState<Level>('private');
   const [albumError, setAlbumError] = useState<string>();
@@ -394,9 +396,11 @@ export function Uploader({
     let stopped = false;
     const poll = async () => {
       for (const id of processingAlbums.split(',')) {
-        const { data } = await browserApi()
-          .GET('/api/v1/albums/{id}/media', { params: { path: { id } } })
-          .catch(() => ({ data: undefined }));
+        const { data } = await (
+          id === UNFILED
+            ? browserApi().GET('/api/v1/unfiled-media')
+            : browserApi().GET('/api/v1/albums/{id}/media', { params: { path: { id } } })
+        ).catch(() => ({ data: undefined }));
         if (!data || stopped) continue;
         const byId = new Map(data.map((item) => [item.id, item]));
         setEntries((list) =>
@@ -505,8 +509,12 @@ export function Uploader({
                 {a.label}
               </option>
             ))}
+            <option value={UNFILED}>{tr('upload.album.none')}</option>
             <option value={NEW_ALBUM}>{tr('upload.album.new')}</option>
           </select>
+          {album === UNFILED && (
+            <span className="ls-field-hint">{tr('upload.album.noneHint')}</span>
+          )}
         </label>
         <label className="ls-field">
           <span className="ls-field-label">{tr('upload.timeZone')}</span>

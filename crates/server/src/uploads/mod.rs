@@ -98,10 +98,15 @@ pub struct UploadOptions {
     pub replace: Option<uuid::Uuid>,
 }
 
+/// The `album` upload metadata for photos without an album.
+pub const UNFILED: &str = "none";
+
 /// A photo or video an upload replaces, as the pre-create hook checks it.
 struct ToReplace {
     id: uuid::Uuid,
-    album_short_id: String,
+    /// None for an item without an album.
+    album_short_id: Option<String>,
+    owner_id: uuid::Uuid,
     kind: String,
 }
 
@@ -109,9 +114,9 @@ struct ToReplace {
 async fn item_to_replace(db: &PgPool, short_id: &str) -> Result<ToReplace, ApiError> {
     sqlx::query_as!(
         ToReplace,
-        "SELECT m.id, a.short_id AS album_short_id, m.kind
-         FROM media_items m JOIN albums a ON a.id = m.album_id
-         WHERE m.short_id = $1 AND m.trashed_at IS NULL",
+        r#"SELECT m.id, a.short_id AS "album_short_id?", m.owner_id, m.kind
+         FROM media_items m LEFT JOIN albums a ON a.id = m.album_id
+         WHERE m.short_id = $1 AND m.trashed_at IS NULL"#,
         short_id
     )
     .fetch_optional(db)
@@ -271,17 +276,32 @@ async fn check_new_upload(
         Some(short_id) => Some(item_to_replace(&state.db, short_id).await?),
         None => None,
     };
+    // `album: none` uploads into the user's photos without an album.
     let album_id = match (&replace, meta("album")) {
-        (Some(item), _) => item.album_short_id.as_str(),
-        (None, Some(album)) => album,
+        (Some(item), _) => match &item.album_short_id {
+            Some(album) => Some(album.as_str()),
+            None => {
+                crate::api::media::unfiled_for(&user, item.owner_id)?;
+                None
+            }
+        },
+        (None, Some(UNFILED)) => {
+            user.permit(leafshutter_core::permissions::InstanceAction::CreateAlbum)?;
+            None
+        }
+        (None, Some(album)) => Some(album),
         (None, None) => {
             return Err(ApiError::Invalid(
-                "album: name the album to upload into".into(),
+                "album: name the album to upload into, or none".into(),
             ));
         }
     };
-    let album =
-        crate::api::albums::album_for(state, &user, album_id, AlbumAction::ManageMedia).await?;
+    let album = match album_id {
+        Some(album_id) => Some(
+            crate::api::albums::album_for(state, &user, album_id, AlbumAction::ManageMedia).await?,
+        ),
+        None => None,
+    };
 
     let filename = meta("filename")
         .unwrap_or("upload")
@@ -354,14 +374,20 @@ async fn check_new_upload(
         crate::db::new_id(),
         tus_id,
         user.user_id,
-        album.row.id,
+        album.as_ref().map(|a| a.row.id),
         filename,
         size,
         sqlx::types::Json(&options) as _,
     )
     .execute(&state.db)
     .await?;
-    tracing::info!(upload = tus_id, album = album.row.short_id, by = %user.user_id, size, "upload started");
+    tracing::info!(
+        upload = tus_id,
+        album = album.as_ref().map_or("none", |a| a.row.short_id.as_str()),
+        by = %user.user_id,
+        size,
+        "upload started"
+    );
     Ok(HookResponse {
         change_file_info: Some(ChangeFileInfo { id: tus_id }),
         ..HookResponse::default()

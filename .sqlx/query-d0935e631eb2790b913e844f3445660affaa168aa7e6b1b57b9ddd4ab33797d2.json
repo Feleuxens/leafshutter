@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE media_items SET album_id = NULL, manual_sort_key = NULL,\n                            media_key = $2, updated_at = now()\n                     WHERE id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "d0935e631eb2790b913e844f3445660affaa168aa7e6b1b57b9ddd4ab33797d2"
+}

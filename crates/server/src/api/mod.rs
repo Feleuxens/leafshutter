@@ -24,7 +24,7 @@ pub mod error;
 mod feeds;
 mod health;
 mod imports;
-mod media;
+pub(crate) mod media;
 pub(crate) mod metadata;
 mod overview;
 mod photos;
@@ -39,6 +39,7 @@ mod shares;
 mod site;
 pub(crate) mod tags;
 mod tokens;
+mod unfiled;
 mod uploads;
 mod users;
 
@@ -380,6 +381,7 @@ fn api_router() -> OpenApiRouter<AppState> {
         .routes(routes!(media::set_poster))
         .routes(routes!(media::restore_item))
         .routes(routes!(media::list_trash))
+        .routes(routes!(unfiled::list_unfiled))
         .routes(routes!(profile::own_profile, profile::change_profile))
         .routes(routes!(profile::upload_avatar, profile::remove_avatar))
         .routes(routes!(profile::public_profile))

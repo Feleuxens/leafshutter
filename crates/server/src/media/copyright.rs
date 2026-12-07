@@ -73,7 +73,7 @@ pub async fn for_item(
                   m.copyright_usage_terms AS photo_terms,
                   a.copyright_creator AS album_creator, a.copyright_notice AS album_notice,
                   a.copyright_usage_terms AS album_terms
-           FROM media_items m JOIN albums a ON a.id = m.album_id WHERE m.id = $1"#,
+           FROM media_items m LEFT JOIN albums a ON a.id = m.album_id WHERE m.id = $1"#,
         item
     )
     .fetch_one(db)

@@ -40,7 +40,8 @@ pub async fn purge_items(db: &PgPool, storage: &Storage, items: &[Uuid]) -> anyh
     }
     // Archives that contain them go too.
     let albums: Vec<Uuid> = sqlx::query_scalar!(
-        "SELECT DISTINCT album_id FROM media_items WHERE id = ANY($1)",
+        r#"SELECT DISTINCT album_id AS "album_id!" FROM media_items
+         WHERE id = ANY($1) AND album_id IS NOT NULL"#,
         items
     )
     .fetch_all(db)

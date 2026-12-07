@@ -174,7 +174,7 @@ async fn queue_item(
     albums: &mut HashMap<Uuid, Option<Album>>,
 ) -> anyhow::Result<usize> {
     let Some(row) = sqlx::query!(
-        r#"SELECT m.kind, m.album_id, (m.hdr_format IS NOT NULL AND m.hdr_enabled) AS "hdr!"
+        r#"SELECT m.kind, m.album_id AS "album_id!", (m.hdr_format IS NOT NULL AND m.hdr_enabled) AS "hdr!"
            FROM media_items m JOIN albums a ON a.id = m.album_id
            WHERE m.id = $1 AND m.processed_at IS NOT NULL AND m.trashed_at IS NULL
              AND m.hidden_at IS NULL AND NOT a.effective_trashed"#,
@@ -183,7 +183,9 @@ async fn queue_item(
     .fetch_optional(db)
     .await?
     else {
-        return Ok(0); // Gone, hidden or not processed: nothing to offer.
+        // Gone, hidden, not processed or without an album (only its owner
+        // sees it): nothing to prepare ahead.
+        return Ok(0);
     };
     let Some(album) = album(db, settings, row.album_id, albums).await? else {
         return Ok(0);

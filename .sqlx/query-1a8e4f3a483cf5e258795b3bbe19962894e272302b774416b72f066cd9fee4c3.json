@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT short_id FROM media_items\n             WHERE album_id = $1 AND original_sha256 = $2 AND trashed_at IS NULL\n             ORDER BY created_at LIMIT 1",
+  "query": "SELECT short_id FROM media_items\n             WHERE album_id IS NOT DISTINCT FROM $1 AND ($1 IS NOT NULL OR owner_id = $3)\n               AND original_sha256 = $2 AND trashed_at IS NULL\n             ORDER BY created_at LIMIT 1",
   "describe": {
     "columns": [
       {
@@ -18,12 +18,13 @@
     "parameters": {
       "Left": [
         "Uuid",
-        "Bytea"
+        "Bytea",
+        "Uuid"
       ]
     },
     "nullable": [
       false
     ]
   },
-  "hash": "11465d74764239be230db707ac7a65bedf567eb52580d25fd4ab8ccbbcef0df7"
+  "hash": "1a8e4f3a483cf5e258795b3bbe19962894e272302b774416b72f066cd9fee4c3"
 }

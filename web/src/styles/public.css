@@ -935,6 +935,19 @@
   }
 }
 
+/* The password form, on the password page of an album. */
+.ls-password-form {
+  display: grid;
+  justify-items: start;
+  gap: var(--space-3);
+  max-width: 24rem;
+  margin-block: var(--space-5);
+}
+
+.ls-password-form .ls-field {
+  justify-self: stretch;
+}
+
 /* The download button and its menu in the photo view. */
 .ls-download {
   position: relative;

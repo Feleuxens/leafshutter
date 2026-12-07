@@ -1,0 +1,12 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "DELETE FROM album_unlocks WHERE expires_at <= now()",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": []
+  },
+  "hash": "d975baa89dd34a3d4cb8f5288cc74c7f030328d7d0abc4463d26a09aae710ec6"
+}

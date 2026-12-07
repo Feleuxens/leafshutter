@@ -33,7 +33,8 @@ Each album is **public**, **unlisted** or **private**:
   (`/a/{child-slug}~{secret}`) and is listed when the ancestor is opened.
   An album whose own level is unlisted is never listed, not even inside an
   unlisted parent, and opens only with its own secret.
-- An album can additionally require a password.
+- An album can additionally require a password (see [Album
+  passwords](#album-passwords)).
 - Photos inherit visibility from their album. A photo reached through an
   unlisted album carries the album's secret in its URL
   (`/a/{slug}~{secret}/{shortId}`).
@@ -64,6 +65,38 @@ Each album is **public**, **unlisted** or **private**:
 - **Profiles** exist only for users with at least one public album. For everyone
   else, `/u/{username}` returns the same 404 as an unknown username, so the
   instance reveals no list of its accounts.
+
+## Album passwords
+
+- The album's owner or an admin sets a password in the album's settings
+  (card **Password**), 4 to 200 characters. Only its Argon2id hash is
+  stored. A password anywhere on the album path applies: an album inside
+  a protected album needs its password too, and its own as well if it has
+  one.
+- Visitors see a password page instead of the album or photo. Its link
+  preview carries the album's title and the site's name, nothing else: no
+  description, no cover.
+- A right password is remembered for the visitor's browser session: the
+  cookie `__Host-ls_visit` (HttpOnly, Secure, SameSite=Lax, no expiry, so
+  it ends when the browser is closed) holds a random 256-bit token, and the
+  table `album_unlocks` only its SHA-256 and the album. Each unlock also
+  ends after 24 hours. The cookie exists only after someone typed a right
+  password, identifies nothing else and is never counted
+  (`crates/server/src/unlocks.rs`).
+- Owners, admins and users the album is shared with never need the
+  password.
+- Media files of a protected album load only for those who may open it,
+  and are sent with `Cache-Control: private`. Unlocks are checked on every
+  request, video segments included, and never kept in a cache.
+- Changing or removing the password deletes every unlock of the album, so
+  access ends with the next request. Setting a password where none applied
+  renews the media keys of the photos behind it.
+- Wrong passwords are limited per client address and album (**Settings →
+  Privacy → Request limits**, 10 per 15 minutes by default). Over the
+  limit, even the right password waits.
+- Albums behind a password never appear in lists that cross albums except
+  the start page's top-level albums, never in feeds, sitemaps or search
+  engines, and in search only for their owner and admins.
 
 ## API tokens
 
@@ -329,8 +362,10 @@ and bot checks, each configurable under **Settings → Privacy → Request
 limits**. Over a limit, the answer is `429` with `Retry-After`, and the server
 logs it. The client address comes from forwarded headers only when the
 request comes from a configured trusted proxy; without trusted proxies, the
-server logs once when it sees forwarded headers. Password pages and the
-removal form will be limited when they exist.
+server logs once when it sees forwarded headers. Wrong album passwords
+are limited per address and album (see [Album
+passwords](#album-passwords)). The removal form will be limited when it
+exists.
 
 ## Counters
 
@@ -404,7 +439,8 @@ Views, downloads and share-button uses are counted on the server
 - Video playlists and segments follow the same access rules as images, under
   the video's media key. Access decisions for them are kept in memory for at
   most five seconds, so a stricter album or a renewed key closes running
-  players within that time. Decisions that rest on a share are never kept.
+  players within that time. Decisions that rest on a share or an unlocked
+  album password are never kept.
 - Derivatives are re-encoded, never copied from the upload.
 
 ## Web security

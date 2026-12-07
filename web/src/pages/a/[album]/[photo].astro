@@ -3,7 +3,7 @@
 // for shared links, link previews and visitors without JavaScript.
 import { PhotoView } from '../../../components/public/PhotoView';
 import BaseLayout from '../../../layouts/BaseLayout.astro';
-import { checkRequired } from '../../../lib/check';
+import { checkRequired, passwordRequired } from '../../../lib/check';
 import { report } from '../../../lib/count';
 import { parseAlbumParam } from '../../../lib/route';
 import { visitorApi } from '../../../lib/visitor';
@@ -31,6 +31,17 @@ const [albumReply, photoReply] = await Promise.all([
   }),
 ]);
 // The photo's preview first: it is what a shared link shows.
+// The password comes before the bot check, as the API asks for it first.
+const password = passwordRequired(photoReply.error, albumReply.error);
+if (password) {
+  Astro.locals.password = {
+    path: self,
+    album: resolved.album,
+    secret: param.secret,
+    title: password.title,
+  };
+  return Astro.rewrite('/password');
+}
 const check = checkRequired(photoReply.error, albumReply.error);
 if (check) {
   Astro.locals.check = { path: self, preview: check.preview };

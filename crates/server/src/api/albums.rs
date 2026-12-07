@@ -23,6 +23,7 @@ use super::metadata::{MetadataFieldName, visible_capture};
 use crate::albums::order::{OrderError, Position};
 use crate::albums::{self, AlbumRow, PathRow, Stats};
 use crate::auth::{ClientIp, CurrentUser, MaybeUser, SessionUser};
+use crate::unlocks::Visit;
 use leafshutter_core::metadata::{MetadataField, MetadataPolicy};
 
 const DATE_FORMAT: &[time::format_description::FormatItem<'static>] =
@@ -227,6 +228,12 @@ pub struct Album {
     /// The button's address as entered. Only for those who may change the
     /// album.
     pub button_url: Option<String>,
+    /// The album has a password of its own. Only for those who may change
+    /// the album.
+    pub has_password: Option<bool>,
+    /// A password on the album or an album it is in applies. Only for those
+    /// who may change the album.
+    pub locked: Option<bool>,
     /// The title for search results and link previews; null: the title.
     pub seo_title: Option<String>,
     /// The description for search results and link previews; null: the
@@ -348,6 +355,8 @@ pub(super) fn album_response(
         }),
         button_label: can_edit.then(|| row.button_label.clone()),
         button_url: can_edit.then(|| row.button_url.clone()),
+        has_password: can_edit.then_some(row.has_password),
+        locked: can_edit.then_some(row.effective_locked),
         seo_title: Some(row.seo_title.clone()).filter(|t| !t.is_empty()),
         seo_description: Some(row.seo_description.clone()).filter(|t| !t.is_empty()),
         created_at: row.created_at,
@@ -414,12 +423,29 @@ async fn load(
     Ok((row, path, effective))
 }
 
-/// Loads an album for reading: 404 unless the visitor may open it.
+/// Loads an album for reading: 404 unless the visitor may open it, and
+/// `password_required` while a password on its path isn't unlocked in the
+/// visitor's session.
 pub(super) async fn open_album(
     state: &AppState,
     user: Option<&SessionUser>,
+    visit: &Visit,
     short_id: &str,
     secret: Option<&str>,
+) -> Result<Opened, ApiError> {
+    open_album_with(state, user, visit, short_id, secret, true).await
+}
+
+/// Like [`open_album`], but `check_passwords: false` lets an album behind a
+/// password through, for finding the album behind a URL: its page then asks
+/// for the password.
+async fn open_album_with(
+    state: &AppState,
+    user: Option<&SessionUser>,
+    visit: &Visit,
+    short_id: &str,
+    secret: Option<&str>,
+    check_passwords: bool,
 ) -> Result<Opened, ApiError> {
     let (row, path, effective) = load(state, short_id).await?;
     let actor = user.map(SessionUser::actor).transpose()?;
@@ -431,14 +457,35 @@ pub(super) async fn open_album(
         owner: row.owner_id,
         shared_with_viewer: share.is_some(),
     };
-    let request = OpenRequest {
-        presented_secret: presented.as_ref(),
-        required_secret: required.as_ref(),
-        unlocked_passwords: &[],
+    let viewer = viewer(actor.as_ref());
+    let decide = |unlocked: &[Uuid]| {
+        let request = OpenRequest {
+            presented_secret: presented.as_ref(),
+            required_secret: required.as_ref(),
+            unlocked_passwords: unlocked,
+        };
+        can_open(&access, &viewer, &request)
     };
-    match can_open(&access, &viewer(actor.as_ref()), &request) {
+    let mut decision = decide(&[]);
+    if matches!(decision, OpenDecision::NeedsPassword(_)) && visit.0.is_some() {
+        // Only now are the visitor's unlocks worth a query.
+        let unlocked = crate::unlocks::unlocked(&state.db, visit, &effective.passwords).await?;
+        decision = decide(&unlocked);
+    }
+    match decision {
         OpenDecision::Granted => {}
-        OpenDecision::NeedsPassword(_) => return Err(ApiError::PasswordRequired),
+        OpenDecision::NeedsPassword(_) if !check_passwords => {}
+        OpenDecision::NeedsPassword(_) => {
+            // The password page's link preview names the album, nothing more.
+            let preview = (effective.visibility != Visibility::Private).then(|| {
+                Box::new(super::error::CheckPreview {
+                    title: row.preview_title().to_owned(),
+                    description: String::new(),
+                    image: None,
+                })
+            });
+            return Err(ApiError::PasswordRequired(preview));
+        }
         OpenDecision::NotFound => return Err(ApiError::NotFound),
     }
     let facts = facts(&row, &effective, share);
@@ -766,13 +813,14 @@ impl PageQuery {
 pub async fn get_album(
     State(state): State<AppState>,
     MaybeUser(user): MaybeUser,
+    visit: Visit,
     Path(id): Path<String>,
     Query(query): Query<AlbumQuery>,
     ClientIp(ip): ClientIp,
     headers: axum::http::HeaderMap,
 ) -> Result<Json<AlbumDetail>, ApiError> {
     let secret = query.secret.as_deref();
-    let opened = open_album(&state, user.as_ref(), &id, secret).await?;
+    let opened = open_album(&state, user.as_ref(), &visit, &id, secret).await?;
     require_check(&state, &headers, user.as_ref(), ip, &opened).await?;
     let actor = user.as_ref().map(SessionUser::actor).transpose()?;
     let viewer = viewer(actor.as_ref());
@@ -1726,6 +1774,193 @@ pub async fn set_visibility(
     }))
 }
 
+/// An album password typed by a visitor.
+#[derive(Debug, Deserialize, ToSchema)]
+pub struct UnlockAlbum {
+    pub password: String,
+    /// The secret from the album's URL, for unlisted albums.
+    pub secret: Option<String>,
+}
+
+/// Unlocks a password-protected album for the visitor's browser session.
+/// A right password sets the cookie `__Host-ls_visit`, which ends when the
+/// browser is closed; access ends after 24 hours at the latest, and when
+/// the password changes. It covers the album's child albums and photos,
+/// unless they have a password of their own: then the album answers
+/// `password_required` again, for that one. Wrong passwords are limited per
+/// client address and album (`wrong_password`, then `too_many_requests`).
+#[utoipa::path(
+    post,
+    path = "/api/v1/albums/{id}/unlock",
+    tag = "albums",
+    request_body = UnlockAlbum,
+    params(("id" = String, Path), ("X-CSRF-Token" = String, Header)),
+    responses(
+        (status = NO_CONTENT, description = "Unlocked, or the visitor needed no password"),
+        (status = FORBIDDEN, body = ErrorBody, description = "The password is wrong"),
+        (status = NOT_FOUND, body = ErrorBody),
+        (status = TOO_MANY_REQUESTS, body = ErrorBody),
+    ),
+    security((), ("session" = []))
+)]
+pub async fn unlock_album(
+    State(state): State<AppState>,
+    MaybeUser(user): MaybeUser,
+    visit: Visit,
+    Path(id): Path<String>,
+    ClientIp(ip): ClientIp,
+    headers: axum::http::HeaderMap,
+    Json(body): Json<UnlockAlbum>,
+) -> Result<axum::response::Response, ApiError> {
+    use axum::response::IntoResponse;
+    let album = match open_album(&state, user.as_ref(), &visit, &id, body.secret.as_deref()).await {
+        Ok(_) => return Ok(StatusCode::NO_CONTENT.into_response()),
+        Err(ApiError::PasswordRequired(_)) => {
+            open_album_with(
+                &state,
+                user.as_ref(),
+                &visit,
+                &id,
+                body.secret.as_deref(),
+                false,
+            )
+            .await?
+        }
+        Err(other) => return Err(other),
+    };
+    // The first password on the path the visitor hasn't unlocked yet.
+    let unlocked = crate::unlocks::unlocked(&state.db, &visit, &album.effective.passwords).await?;
+    let Some(&locked) = album
+        .effective
+        .passwords
+        .iter()
+        .find(|id| !unlocked.contains(id))
+    else {
+        return Ok(StatusCode::NO_CONTENT.into_response());
+    };
+    state.limits.album_password(&state, ip, locked).await?;
+    let stored: Option<String> =
+        sqlx::query_scalar!("SELECT password_hash FROM albums WHERE id = $1", locked)
+            .fetch_one(&state.db)
+            .await?;
+    let typed = body.password.chars().take(1024).collect::<String>();
+    if !state.auth.passwords.verify(&typed, stored.as_deref()).await {
+        state.limits.album_password_wrong(ip, locked);
+        return Err(ApiError::WrongPassword);
+    }
+    let (token, new) = crate::unlocks::token_or_new(&headers);
+    crate::unlocks::grant(&state.db, &token, locked).await?;
+    tracing::info!(album = album.row.short_id, "album unlocked");
+    let mut response = StatusCode::NO_CONTENT.into_response();
+    if new {
+        let cookie = crate::unlocks::cookie(token).to_string();
+        response.headers_mut().insert(
+            axum::http::header::SET_COOKIE,
+            axum::http::HeaderValue::from_str(&cookie).map_err(anyhow::Error::from)?,
+        );
+    }
+    Ok(response)
+}
+
+/// An album's own password; `null` removes it.
+#[derive(Debug, Deserialize, ToSchema)]
+pub struct SetPassword {
+    /// 4 to 200 characters, or `null` for none.
+    pub password: Option<String>,
+}
+
+/// Shortest and longest album password, in characters. Short on purpose:
+/// clients type it from a card or a message, and wrong guesses are limited.
+const ALBUM_PASSWORD_MIN: usize = 4;
+const ALBUM_PASSWORD_MAX: usize = 200;
+
+/// Sets, changes or removes an album's password. Visitors then need it for
+/// the album, its child albums and their photos; signed-in users with
+/// access to the album don't. Any change ends every visitor's access, and a
+/// new password gives the photos behind it new media keys, so their old
+/// media URLs stop working.
+#[utoipa::path(
+    put,
+    path = "/api/v1/albums/{id}/password",
+    tag = "albums",
+    request_body = SetPassword,
+    params(("id" = String, Path), ("X-CSRF-Token" = String, Header)),
+    responses(
+        (status = OK, body = Album),
+        (status = NOT_FOUND, body = ErrorBody),
+        (status = FORBIDDEN, body = ErrorBody),
+        (status = UNPROCESSABLE_ENTITY, body = ErrorBody),
+    ),
+    security(("session" = []), ("token" = ["albums:write"]))
+)]
+pub async fn set_password(
+    State(state): State<AppState>,
+    CurrentUser(user): CurrentUser,
+    Path(id): Path<String>,
+    Json(body): Json<SetPassword>,
+) -> Result<Json<Album>, ApiError> {
+    let album = album_for(&state, &user, &id, AlbumAction::Edit).await?;
+    let hash = match &body.password {
+        Some(password) => {
+            let length = password.chars().count();
+            if !(ALBUM_PASSWORD_MIN..=ALBUM_PASSWORD_MAX).contains(&length) {
+                return Err(ApiError::Invalid(format!(
+                    "password: use {ALBUM_PASSWORD_MIN} to {ALBUM_PASSWORD_MAX} characters"
+                )));
+            }
+            Some(state.auth.passwords.hash(password).await?)
+        }
+        None => None,
+    };
+
+    let mut tx = state.db.begin().await?;
+    sqlx::query!(
+        "SELECT id FROM albums WHERE id = $1 FOR UPDATE",
+        album.row.id
+    )
+    .fetch_one(&mut *tx)
+    .await?;
+    let tree = albums::tree_around(&mut *tx, album.row.id).await?;
+    let before = albums::effective_with(&tree, &[]);
+    let mut changed = tree.clone();
+    for row in changed.iter_mut().filter(|r| r.id == album.row.id) {
+        row.has_password = hash.is_some();
+    }
+    let after = albums::effective_with(&changed, &[]);
+    // Albums that were open to anyone with the link and now need a password.
+    let stricter: Vec<Uuid> = albums::subtree_ids(&tree, album.row.id)
+        .into_iter()
+        .filter(|id| {
+            before[id].passwords.is_empty()
+                && !after[id].passwords.is_empty()
+                && after[id].visibility != Visibility::Private
+        })
+        .collect();
+    sqlx::query!(
+        "UPDATE albums SET password_hash = $2, updated_at = now() WHERE id = $1",
+        album.row.id,
+        hash,
+    )
+    .execute(&mut *tx)
+    .await?;
+    albums::refresh_effective(&mut tx, album.row.id).await?;
+    let ended = crate::unlocks::end(&mut *tx, album.row.id).await?;
+    let renewed = albums::renew_media_keys(&mut tx, &stricter).await?;
+    tx.commit().await?;
+    tracing::info!(
+        album = album.row.short_id,
+        by = %user.user_id,
+        password = hash.is_some(),
+        ended,
+        renewed,
+        "album password changed"
+    );
+    let row = albums::by_short_id(&state.db, &id)
+        .await?
+        .ok_or(ApiError::NotFound)?;
+    Ok(Json(respond(&state, &row, true).await?))
+}
+
 #[derive(Debug, Serialize, ToSchema)]
 pub struct NewLink {
     /// The new secret for sharing links. The old link stops working at once.
@@ -1838,7 +2073,15 @@ pub async fn resolve_old_link(
     let album = albums::by_id(&state.db, id)
         .await?
         .ok_or(ApiError::NotFound)?;
-    let opened = open_album(&state, user.as_ref(), &album.short_id, None).await?;
+    let opened = open_album_with(
+        &state,
+        user.as_ref(),
+        &Visit::default(),
+        &album.short_id,
+        None,
+        false,
+    )
+    .await?;
     crate::redirects::mark_path_used(&state.db, &path).await?;
     Ok(Json(Resolved {
         album: opened.row.short_id,
@@ -1879,8 +2122,17 @@ pub async fn resolve(
             )
         }
     };
-    // The same rules as opening the album directly.
-    let opened = open_album(&state, user.as_ref(), &album.short_id, secret).await?;
+    // The same rules as opening the album directly, except that a password
+    // is asked for on the album's page.
+    let opened = open_album_with(
+        &state,
+        user.as_ref(),
+        &Visit::default(),
+        &album.short_id,
+        secret,
+        false,
+    )
+    .await?;
     if redirect {
         crate::redirects::mark_used(&state.db, &query.slug).await?;
     }
@@ -1900,7 +2152,15 @@ pub async fn resolve(
             .ok_or(ApiError::NotFound)?;
             if item.album_short_id != target.short_id {
                 // The photo moved: follow it, if the visitor may see it there.
-                let moved = open_album(&state, user.as_ref(), &item.album_short_id, secret).await?;
+                let moved = open_album_with(
+                    &state,
+                    user.as_ref(),
+                    &Visit::default(),
+                    &item.album_short_id,
+                    secret,
+                    false,
+                )
+                .await?;
                 target = moved.row;
                 redirect = true;
             }
@@ -1975,6 +2235,7 @@ pub struct AlbumItem {
 pub async fn list_album_media(
     State(state): State<AppState>,
     MaybeUser(user): MaybeUser,
+    visit: Visit,
     Path(id): Path<String>,
     Query(query): Query<AlbumQuery>,
     Query(page): Query<PageQuery>,
@@ -1983,7 +2244,7 @@ pub async fn list_album_media(
     headers: axum::http::HeaderMap,
 ) -> Result<([(&'static str, String); 1], Json<Vec<AlbumItem>>), ApiError> {
     let page = page.page();
-    let album = open_album(&state, user.as_ref(), &id, query.secret.as_deref()).await?;
+    let album = open_album(&state, user.as_ref(), &visit, &id, query.secret.as_deref()).await?;
     require_check(&state, &headers, user.as_ref(), ip, &album).await?;
     // Most viewed first, for those who may change the album; visitors get
     // the album's order, which the photo view's neighbours follow too.

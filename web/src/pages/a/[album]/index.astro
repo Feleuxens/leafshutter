@@ -13,7 +13,7 @@ import SiteHeader from '../../../components/ui/SiteHeader.astro';
 import { t } from '../../../i18n';
 import BaseLayout from '../../../layouts/BaseLayout.astro';
 import { albumMeta } from '../../../lib/format';
-import { checkRequired } from '../../../lib/check';
+import { checkRequired, passwordRequired } from '../../../lib/check';
 import { countTexts, report } from '../../../lib/count';
 import { parseAlbumParam } from '../../../lib/route';
 import { pageFrom } from '../../../lib/pages';
@@ -50,6 +50,17 @@ const [albumReply, itemsReply] = await Promise.all([
     },
   }),
 ]);
+// The password comes before the bot check, as the API asks for it first.
+const password = passwordRequired(albumReply.error, itemsReply.error);
+if (password) {
+  Astro.locals.password = {
+    path: here,
+    album: resolved.album,
+    secret: param.secret,
+    title: password.title,
+  };
+  return Astro.rewrite('/password');
+}
 const check = checkRequired(albumReply.error, itemsReply.error);
 if (check) {
   Astro.locals.check = { path: here, preview: check.preview };

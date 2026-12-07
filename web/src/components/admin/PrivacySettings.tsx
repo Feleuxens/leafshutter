@@ -18,6 +18,7 @@ export interface RateLimits {
   sign_in_per_15_minutes: number;
   downloads_per_hour: number;
   check_per_minute: number;
+  album_password_per_15_minutes: number;
 }
 
 export interface PrivacyValues {
@@ -41,6 +42,7 @@ const LIMITS: (keyof RateLimits)[] = [
   'sign_in_per_15_minutes',
   'downloads_per_hour',
   'check_per_minute',
+  'album_password_per_15_minutes',
 ];
 
 type Key = keyof PrivacyValues;

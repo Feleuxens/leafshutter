@@ -21,7 +21,8 @@ pub struct ErrorBody {
     #[serde(skip_serializing_if = "BTreeMap::is_empty")]
     pub params: BTreeMap<String, String>,
     /// With `check_required`: what a link preview of the page shows, so the
-    /// check page can carry the same preview.
+    /// check page can carry the same preview. With `password_required`: the
+    /// album's title only.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub preview: Option<CheckPreview>,
 }
@@ -74,8 +75,12 @@ pub enum ApiError {
     Forbidden,
     #[error("not found")]
     NotFound,
+    /// With the album's title for the password page's link preview, except
+    /// for private albums, which have no link previews.
     #[error("this album needs a password")]
-    PasswordRequired,
+    PasswordRequired(Option<Box<CheckPreview>>),
+    #[error("the password is wrong")]
+    WrongPassword,
     /// The bot check comes first (#93).
     #[error("solve the browser check first")]
     CheckRequired(Option<Box<CheckPreview>>),
@@ -116,7 +121,8 @@ impl ApiError {
             Self::Forbidden => (StatusCode::FORBIDDEN, "forbidden"),
             Self::TooLarge(_) => (StatusCode::PAYLOAD_TOO_LARGE, "too_large"),
             Self::NotFound => (StatusCode::NOT_FOUND, "not_found"),
-            Self::PasswordRequired => (StatusCode::UNAUTHORIZED, "password_required"),
+            Self::PasswordRequired(_) => (StatusCode::UNAUTHORIZED, "password_required"),
+            Self::WrongPassword => (StatusCode::FORBIDDEN, "wrong_password"),
             Self::CheckRequired(_) => (StatusCode::FORBIDDEN, "check_required"),
             Self::TooManyRequests { .. } => (StatusCode::TOO_MANY_REQUESTS, "too_many_requests"),
             Self::Invalid(_) => (StatusCode::UNPROCESSABLE_ENTITY, "invalid"),
@@ -181,7 +187,9 @@ impl IntoResponse for ApiError {
                 _ => BTreeMap::new(),
             },
             preview: match &self {
-                Self::CheckRequired(preview) => preview.as_deref().cloned(),
+                Self::CheckRequired(preview) | Self::PasswordRequired(preview) => {
+                    preview.as_deref().cloned()
+                }
                 _ => None,
             },
         };

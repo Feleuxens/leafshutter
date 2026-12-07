@@ -156,16 +156,18 @@ async fn allowed(
         return Ok(true);
     }
     let Some(credential) = crate::auth::credential_hash(headers) else {
-        return Ok(false);
+        // No session or token: only an unlocked password can allow it,
+        // which is never kept.
+        return Ok(super::serve::decide(state, &set.access, headers).await? != Grant::Denied);
     };
     let decision_key = (key.clone(), credential);
     if let Some(decision) = fresh(&state.hls.decisions, &decision_key) {
         return Ok(decision);
     }
     let grant = super::serve::decide(state, &set.access, headers).await?;
-    // Shares are checked on every request, so a removed share closes
-    // running players at once.
-    if grant != Grant::Shared {
+    // Shares and unlocks are checked on every request, so a removed share
+    // or a changed password closes running players at once.
+    if !matches!(grant, Grant::Shared | Grant::Unlocked) {
         remember(&state.hls.decisions, decision_key, grant == Grant::Allowed);
     }
     Ok(grant != Grant::Denied)

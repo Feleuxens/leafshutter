@@ -1,0 +1,24 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "WITH RECURSIVE up AS (\n               SELECT id, parent_id, password_hash FROM albums WHERE id = $2\n               UNION ALL\n               SELECT p.id, p.parent_id, p.password_hash FROM albums p JOIN up ON p.id = up.parent_id\n           )\n           SELECT NOT EXISTS (\n               SELECT 1 FROM up WHERE up.password_hash IS NOT NULL AND NOT EXISTS (\n                   SELECT 1 FROM album_unlocks u\n                   WHERE u.visit_hash = $1 AND u.album_id = up.id AND u.expires_at > now()\n               )\n           ) AS \"covers!\"",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "covers!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Bytea",
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "e9f93fa5eba0e69583af35295483eee8712dee3004d1005bbcf362f78d2aaf41"
+}

@@ -147,7 +147,8 @@ pub async fn get_photo(
     headers: axum::http::HeaderMap,
 ) -> Result<Json<Photo>, ApiError> {
     ShortId::parse(&item).map_err(|_| ApiError::NotFound)?;
-    let album = open_album(&state, user.as_ref(), &id, query.secret.as_deref()).await?;
+    let visit = crate::unlocks::Visit::from_headers(&headers);
+    let album = open_album(&state, user.as_ref(), &visit, &id, query.secret.as_deref()).await?;
     if !crate::check::passed_as(&state, &headers, user.is_some()).await? {
         return Err(check_required(&state, &album, &item).await?);
     }
@@ -326,7 +327,8 @@ pub async fn request_download(
     use crate::media::downloads::{self as dl, Kind};
     ShortId::parse(&item).map_err(|_| ApiError::NotFound)?;
     let kind = Kind::parse(&kind).ok_or(ApiError::NotFound)?;
-    let album = open_album(&state, user.as_ref(), &id, query.secret.as_deref()).await?;
+    let visit = crate::unlocks::Visit::from_headers(&headers);
+    let album = open_album(&state, user.as_ref(), &visit, &id, query.secret.as_deref()).await?;
     if !crate::check::passed_as(&state, &headers, user.is_some()).await? {
         return Err(ApiError::CheckRequired(None));
     }

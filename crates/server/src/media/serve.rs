@@ -373,9 +373,16 @@ impl Access {
     /// Whether `actor` may load the files; `shared`: the album is shared
     /// with them.
     pub fn allows(&self, actor: Option<&Actor<Uuid>>, shared: bool) -> bool {
+        self.allows_with(actor, shared, false)
+    }
+
+    /// [`Self::allows`] for a visitor who may have unlocked every password
+    /// on the album path (`unlocked`).
+    pub fn allows_with(&self, actor: Option<&Actor<Uuid>>, shared: bool, unlocked: bool) -> bool {
         can_load_media(
             self.visibility,
             self.locked,
+            unlocked,
             self.trashed,
             &self.owner_id,
             &viewer(actor),
@@ -398,6 +405,10 @@ pub(crate) enum Grant {
     /// share must take effect with the next request, so this answer is
     /// never kept.
     Shared,
+    /// Allowed because the visitor unlocked the album's password. A changed
+    /// password must end access with the next request, so this answer is
+    /// never kept either.
+    Unlocked,
 }
 
 /// Whether the request may load files with `access`. Whatever anyone may
@@ -412,6 +423,16 @@ pub(crate) async fn decide(
 ) -> anyhow::Result<Grant> {
     if access.allows(None, false) {
         return Ok(Grant::Allowed);
+    }
+    // Behind a password: the visitor's unlocks, signed in or not.
+    if access.locked && access.visibility != Visibility::Private && !access.trashed {
+        let visit = crate::unlocks::Visit::from_headers(headers);
+        if visit.0.is_some()
+            && crate::unlocks::covers(&state.db, &visit, access.album_id).await?
+            && access.allows_with(None, false, true)
+        {
+            return Ok(Grant::Unlocked);
+        }
     }
     let Some(user) = crate::auth::user_from_headers(state, headers)
         .await

@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO album_unlocks (visit_hash, album_id, expires_at)\n         VALUES ($1, $2, now() + make_interval(hours => $3))\n         ON CONFLICT (visit_hash, album_id)\n         DO UPDATE SET unlocked_at = now(), expires_at = excluded.expires_at",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Bytea",
+        "Uuid",
+        "Int4"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "a4ff025d4e26453a1c9d039b541b56a5345e5325fe76b25da1e5724c16120fe7"
+}

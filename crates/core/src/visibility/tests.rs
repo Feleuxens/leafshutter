@@ -539,36 +539,43 @@ proptest! {
 
 #[test]
 fn media_files_follow_the_album_and_the_trash() {
-    // (level, locked, trashed, viewer, shared, expected)
+    // (level, locked, unlocked, trashed, viewer, shared, expected)
     let cases = [
-        (Public, false, false, ANON, false, true),
-        (Unlisted, false, false, ANON, false, true),
-        (Private, false, false, ANON, false, false),
-        (Private, false, false, ANON, true, false),
-        (Private, false, false, OTHER_VIEWER, false, false),
-        (Private, false, false, OTHER_VIEWER, true, true),
-        (Private, false, false, OWNER_VIEWER, false, true),
-        (Private, false, false, ADMIN, false, true),
-        // A password keeps files to owner and admins for now.
-        (Public, true, false, ANON, false, false),
-        (Public, true, false, OTHER_VIEWER, true, false),
-        (Public, true, false, OWNER_VIEWER, false, true),
+        (Public, false, false, false, ANON, false, true),
+        (Unlisted, false, false, false, ANON, false, true),
+        (Private, false, false, false, ANON, false, false),
+        (Private, false, false, false, ANON, true, false),
+        (Private, false, false, false, OTHER_VIEWER, false, false),
+        (Private, false, false, false, OTHER_VIEWER, true, true),
+        (Private, false, false, false, OWNER_VIEWER, false, true),
+        (Private, false, false, false, ADMIN, false, true),
+        // A password keeps files to owner and admins, and to visitors who
+        // unlocked it in their session.
+        (Public, true, false, false, ANON, false, false),
+        (Public, true, false, false, OTHER_VIEWER, true, false),
+        (Public, true, false, false, OWNER_VIEWER, false, true),
+        (Public, true, true, false, ANON, false, true),
+        (Unlisted, true, true, false, ANON, false, true),
+        (Unlisted, true, false, false, OTHER_VIEWER, false, false),
+        // Unlocking never opens a private album or the trash.
+        (Private, true, true, false, ANON, false, false),
+        (Public, true, true, true, ANON, false, false),
         // Shared users open private albums without the password, and load
         // their files too.
-        (Private, true, false, OTHER_VIEWER, true, true),
-        (Private, true, false, OTHER_VIEWER, false, false),
-        (Private, true, false, ANON, true, false),
-        (Private, false, true, OTHER_VIEWER, true, false),
+        (Private, true, false, false, OTHER_VIEWER, true, true),
+        (Private, true, false, false, OTHER_VIEWER, false, false),
+        (Private, true, false, false, ANON, true, false),
+        (Private, false, false, true, OTHER_VIEWER, true, false),
         // The trash serves nobody, not even the owner.
-        (Public, false, true, ANON, false, false),
-        (Public, false, true, OWNER_VIEWER, false, false),
-        (Private, false, true, ADMIN, false, false),
+        (Public, false, false, true, ANON, false, false),
+        (Public, false, false, true, OWNER_VIEWER, false, false),
+        (Private, false, false, true, ADMIN, false, false),
     ];
-    for (level, locked, trashed, viewer, shared, expected) in cases {
+    for (level, locked, unlocked, trashed, viewer, shared, expected) in cases {
         assert_eq!(
-            can_load_media(level, locked, trashed, &OWNER, &viewer, shared),
+            can_load_media(level, locked, unlocked, trashed, &OWNER, &viewer, shared),
             expected,
-            "{level:?} locked={locked} trashed={trashed} {viewer:?} shared={shared}"
+            "{level:?} locked={locked} unlocked={unlocked} trashed={trashed} {viewer:?} shared={shared}"
         );
     }
 }

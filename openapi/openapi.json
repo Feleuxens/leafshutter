@@ -3806,6 +3806,91 @@
         ]
       }
     },
+    "/api/v1/albums/{id}/password": {
+      "put": {
+        "tags": [
+          "albums"
+        ],
+        "summary": "Sets, changes or removes an album's password. Visitors then need it for\nthe album, its child albums and their photos; signed-in users with\naccess to the album don't. Any change ends every visitor's access, and a\nnew password gives the photos behind it new media keys, so their old\nmedia URLs stop working.",
+        "operationId": "set_password",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "X-CSRF-Token",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetPassword"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Album"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "token": [
+              "albums:write"
+            ]
+          }
+        ]
+      }
+    },
     "/api/v1/albums/{id}/restore": {
       "post": {
         "tags": [
@@ -4095,6 +4180,82 @@
             "token": [
               "albums:write"
             ]
+          }
+        ]
+      }
+    },
+    "/api/v1/albums/{id}/unlock": {
+      "post": {
+        "tags": [
+          "albums"
+        ],
+        "summary": "Unlocks a password-protected album for the visitor's browser session.\nA right password sets the cookie `__Host-ls_visit`, which ends when the\nbrowser is closed; access ends after 24 hours at the latest, and when\nthe password changes. It covers the album's child albums and photos,\nunless they have a password of their own: then the album answers\n`password_required` again, for that one. Wrong passwords are limited per\nclient address and album (`wrong_password`, then `too_many_requests`).",
+        "operationId": "unlock_album",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "X-CSRF-Token",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UnlockAlbum"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Unlocked, or the visitor needed no password"
+          },
+          "403": {
+            "description": "The password is wrong",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {},
+          {
+            "session": []
           }
         ]
       }
@@ -6373,6 +6534,13 @@
             ],
             "format": "date-time"
           },
+          "has_password": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "The album has a password of its own. Only for those who may change\nthe album."
+          },
           "id": {
             "type": "string",
             "description": "Short ID used in API paths."
@@ -6383,6 +6551,13 @@
               "null"
             ],
             "format": "date-time"
+          },
+          "locked": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "A password on the album or an album it is in applies. Only for those\nwho may change the album."
           },
           "metadata": {
             "oneOf": [
@@ -7613,7 +7788,7 @@
             "oneOf": [
               {
                 "$ref": "#/components/schemas/CheckPreview",
-                "description": "With `check_required`: what a link preview of the page shows, so the\ncheck page can carry the same preview."
+                "description": "With `check_required`: what a link preview of the page shows, so the\ncheck page can carry the same preview. With `password_required`: the\nalbum's title only."
               },
               {
                 "type": "null"
@@ -9836,6 +10011,19 @@
           }
         }
       },
+      "SetPassword": {
+        "type": "object",
+        "description": "An album's own password; `null` removes it.",
+        "properties": {
+          "password": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "4 to 200 characters, or `null` for none."
+          }
+        }
+      },
       "SetShare": {
         "type": "object",
         "description": "The role to share an album with.",
@@ -10594,6 +10782,25 @@
           },
           "title": {
             "type": "string"
+          }
+        }
+      },
+      "UnlockAlbum": {
+        "type": "object",
+        "description": "An album password typed by a visitor.",
+        "required": [
+          "password"
+        ],
+        "properties": {
+          "password": {
+            "type": "string"
+          },
+          "secret": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The secret from the album's URL, for unlisted albums."
           }
         }
       },

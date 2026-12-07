@@ -5,6 +5,7 @@ import { LEAFSHUTTER_PUBLIC_URL } from 'astro:env/server';
 import { adminApi, albumPaths } from '../../../../admin/server';
 import { categoryName } from '../../../../lib/categories';
 import { AlbumSettings } from '../../../../components/admin/AlbumSettings';
+import { AlbumPasswordCard } from '../../../../components/admin/AlbumPasswordCard';
 import { ShareManager } from '../../../../components/admin/ShareManager';
 import { RegenerationPanel } from '../../../../components/admin/RegenerationPanel';
 import { atLeast, roleOf } from '../../../../admin/nav';
@@ -133,6 +134,14 @@ const categoryOptions = categories.map((c) => ({ id: c.slug, label: categoryName
       contents={contents}
       inheritedMetadata={album.metadata?.inherited ?? []}
       defaults={album.defaults}
+    />
+    <AlbumPasswordCard
+      client:only="react"
+      lang={lang}
+      album={album.id}
+      hasPassword={album.has_password === true}
+      locked={album.locked === true}
+      isPrivate={album.effective_visibility === 'private'}
     />
     <ShareManager client:only="react" lang={lang} album={album.id} initial={shares} />
     {admin && <RegenerationPanel client:load lang={lang} initial={runs} album={album.id} />}

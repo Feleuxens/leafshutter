@@ -282,7 +282,8 @@ pub async fn report_event(
     headers: HeaderMap,
     Json(body): Json<EventBody>,
 ) -> Result<StatusCode, ApiError> {
-    let album = open_album(&state, user.as_ref(), &id, query.secret.as_deref()).await?;
+    let visit = crate::unlocks::Visit::from_headers(&headers);
+    let album = open_album(&state, user.as_ref(), &visit, &id, query.secret.as_deref()).await?;
     let target = match &body.item {
         None => Target::Album(album.row.id),
         Some(item) => {

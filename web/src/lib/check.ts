@@ -19,3 +19,20 @@ export function checkRequired(...errors: unknown[]): { preview: Preview | null }
   }
   return undefined;
 }
+
+/** The first `password_required` answer among `errors`: `{ title }` (the
+ * album's, for the link preview; null for private albums), or `undefined`
+ * when none of them asks for a password. */
+export function passwordRequired(...errors: unknown[]): { title: string | null } | undefined {
+  for (const error of errors) {
+    if (
+      error &&
+      typeof error === 'object' &&
+      (error as { error?: unknown }).error === 'password_required'
+    ) {
+      const preview = (error as { preview?: Preview | null }).preview;
+      return { title: preview?.title ?? null };
+    }
+  }
+  return undefined;
+}

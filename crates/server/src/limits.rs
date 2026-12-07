@@ -23,6 +23,9 @@ use crate::auth::rate_limit::Window;
 /// How often the limits are read from the settings again.
 const RELOAD: Duration = Duration::from_secs(30);
 
+/// The period of [`RateLimits::album_password_per_15_minutes`].
+const ALBUM_PASSWORD_PERIOD: Duration = Duration::from_secs(15 * 60);
+
 /// The limits an admin can change, each per client address.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
@@ -38,6 +41,8 @@ pub struct RateLimits {
     pub downloads_per_hour: u32,
     /// Bot-check challenges and answers per minute.
     pub check_per_minute: u32,
+    /// Wrong album passwords per 15 minutes, per album.
+    pub album_password_per_15_minutes: u32,
 }
 
 impl Default for RateLimits {
@@ -48,6 +53,7 @@ impl Default for RateLimits {
             api_per_minute: 600,
             downloads_per_hour: 120,
             check_per_minute: 20,
+            album_password_per_15_minutes: 10,
         }
     }
 }
@@ -60,6 +66,10 @@ impl RateLimits {
             ("api_per_minute", self.api_per_minute),
             ("downloads_per_hour", self.downloads_per_hour),
             ("check_per_minute", self.check_per_minute),
+            (
+                "album_password_per_15_minutes",
+                self.album_password_per_15_minutes,
+            ),
         ];
         for (name, value) in all {
             if !(1..=100_000).contains(&value) {
@@ -117,6 +127,8 @@ pub struct RequestLimits {
     api: Window<IpAddr>,
     downloads: Window<IpAddr>,
     check: Window<IpAddr>,
+    /// Wrong album passwords, per address and album.
+    album_passwords: Window<(IpAddr, uuid::Uuid)>,
     loaded: Mutex<Option<(Instant, RateLimits)>>,
     warned_forwarded: AtomicBool,
 }
@@ -129,6 +141,7 @@ impl Default for RequestLimits {
             api: window(Bucket::Api),
             downloads: window(Bucket::Downloads),
             check: window(Bucket::Check),
+            album_passwords: Window::new(usize::MAX, ALBUM_PASSWORD_PERIOD),
             loaded: Mutex::new(None),
             warned_forwarded: AtomicBool::new(false),
         }
@@ -174,6 +187,34 @@ impl RequestLimits {
         }
         window.record(ip, now);
         Ok(())
+    }
+
+    /// Answers 429 while the address typed too many wrong passwords for
+    /// `album`. Only wrong passwords count ([`Self::album_password_wrong`]).
+    pub async fn album_password(
+        &self,
+        state: &AppState,
+        ip: IpAddr,
+        album: uuid::Uuid,
+    ) -> Result<(), ApiError> {
+        let limit = self
+            .current(&state.settings)
+            .await
+            .album_password_per_15_minutes;
+        let limit = usize::try_from(limit).unwrap_or(usize::MAX);
+        if let Err(retry_after) =
+            self.album_passwords
+                .check_with(&(ip, album), Instant::now(), limit)
+        {
+            tracing::warn!(%ip, %album, limit = "album-password", "rate limit reached");
+            return Err(ApiError::TooManyRequests { retry_after });
+        }
+        Ok(())
+    }
+
+    /// Counts a wrong password for `album` from the address.
+    pub fn album_password_wrong(&self, ip: IpAddr, album: uuid::Uuid) {
+        self.album_passwords.record((ip, album), Instant::now());
     }
 
     /// Logs once when requests carry forwarded headers but no trusted proxy

@@ -554,7 +554,7 @@ pub const COUNTS_PUBLIC_SHARES: Setting<bool> = Setting {
 /// Request limits per client address (#94).
 pub const RATE_LIMITS: Setting<crate::limits::RateLimits> = Setting {
     key: "rate_limits",
-    description: "Requests per client address: sign_in_per_15_minutes, search_per_minute, api_per_minute, downloads_per_hour, check_per_minute",
+    description: "Requests per client address: sign_in_per_15_minutes, search_per_minute, api_per_minute, downloads_per_hour, check_per_minute, album_password_per_15_minutes",
     default: crate::limits::RateLimits::default,
     check: crate::limits::RateLimits::check,
 };

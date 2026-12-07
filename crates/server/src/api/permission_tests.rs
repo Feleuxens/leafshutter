@@ -31,6 +31,8 @@ const PUBLIC_ROUTES: &[(&str, &str)] = &[
     ("GET", "/api/v1/albums/{id}/archive/download"),
     // The album's rules decide; counting rules are tested in counts/tests.rs.
     ("POST", "/api/v1/albums/{id}/events"),
+    // The album's rules and its password decide; tested in password_tests.rs.
+    ("POST", "/api/v1/albums/{id}/unlock"),
     ("GET", "/api/v1/resolve"),
     // Same rules as the album it leads to; tested in old_link_tests.rs.
     ("GET", "/api/v1/old-links"),
@@ -133,6 +135,9 @@ fn move_media() -> Option<Value> {
 }
 fn move_top() -> Option<Value> {
     Some(json!({ "parent": null }))
+}
+fn no_password() -> Option<Value> {
+    Some(json!({ "password": null }))
 }
 fn public_level() -> Option<Value> {
     Some(json!({ "visibility": "public" }))
@@ -499,6 +504,19 @@ const PRIVATE_ROUTES: &[Case] = &[
         "/api/v1/albums/AbCdEfGhIj/visibility",
         "PUT",
         public_level,
+        [
+            UNAUTHORIZED,
+            S::NOT_FOUND,
+            S::NOT_FOUND,
+            S::NOT_FOUND,
+            S::NOT_FOUND,
+        ],
+    ),
+    (
+        "PUT /api/v1/albums/{id}/password",
+        "/api/v1/albums/AbCdEfGhIj/password",
+        "PUT",
+        no_password,
         [
             UNAUTHORIZED,
             S::NOT_FOUND,

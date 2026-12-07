@@ -18,5 +18,14 @@ declare namespace App {
       path: string;
       preview: import('./api/schema').components['schemas']['CheckPreview'] | null;
     };
+    /** Set when the page asks for an album's password instead: the page's
+     * address, the album (short ID and the secret from its URL) and the
+     * title its link preview shows. */
+    password?: {
+      path: string;
+      album: string;
+      secret?: string;
+      title: string | null;
+    };
   }
 }

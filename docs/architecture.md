@@ -124,7 +124,8 @@ segments by relative URLs, so one key and version cover them all. The access
 rules are those of images. Because a player asks for a segment every few
 seconds, the server keeps each set's file list and album settings, and the
 access decision per session, in memory for five seconds: a stricter album or
-a renewed key applies to running players within that time.
+a renewed key applies to running players within that time. Decisions that
+rest on a share or an unlocked album password are never kept.
 
 The photo view shows a video's poster with a play button. Nothing of the
 video loads before the visitor presses it, and neither does hls.js: browsers
@@ -154,6 +155,11 @@ soon. Non-public files are sent with `Cache-Control: private`.
   script](api-tokens.md).
 - Roles: owner, admin, editor (manages own albums), viewer (sees private albums
   shared with them).
+- Visitors who type an album's password get the cookie `__Host-ls_visit`,
+  whose hash `album_unlocks` stores with the album for at most 24 hours
+  (`crate::unlocks`). `open_album` passes the visitor's unlocks to
+  `leafshutter_core::visibility::can_open`, and media requests ask
+  `unlocks::covers` for the album path. Neither answer is cached.
 - Private albums are shared with users in `album_shares`, as viewer or
   editor. The nearest share on the album path applies
   (`leafshutter_core::permissions::effective_share`); `crate::shares` loads

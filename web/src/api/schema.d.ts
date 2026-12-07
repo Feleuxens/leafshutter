@@ -1044,6 +1044,29 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/albums/{id}/password": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Sets, changes or removes an album's password. Visitors then need it for
+         *     the album, its child albums and their photos; signed-in users with
+         *     access to the album don't. Any change ends every visitor's access, and a
+         *     new password gives the photos behind it new media keys, so their old
+         *     media URLs stop working.
+         */
+        put: operations["set_password"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/albums/{id}/restore": {
         parameters: {
             query?: never;
@@ -1103,6 +1126,31 @@ export interface paths {
          *     request, media files and running videos included.
          */
         delete: operations["remove_share"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/albums/{id}/unlock": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Unlocks a password-protected album for the visitor's browser session.
+         *     A right password sets the cookie `__Host-ls_visit`, which ends when the
+         *     browser is closed; access ends after 24 hours at the latest, and when
+         *     the password changes. It covers the album's child albums and photos,
+         *     unless they have a password of their own: then the album answers
+         *     `password_required` again, for that one. Wrong passwords are limited per
+         *     client address and album (`wrong_password`, then `too_many_requests`).
+         */
+        post: operations["unlock_album"];
+        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -1833,10 +1881,20 @@ export interface components {
             event_date?: string | null;
             /** Format: date-time */
             first_capture?: string | null;
+            /**
+             * @description The album has a password of its own. Only for those who may change
+             *     the album.
+             */
+            has_password?: boolean | null;
             /** @description Short ID used in API paths. */
             id: string;
             /** Format: date-time */
             last_capture?: string | null;
+            /**
+             * @description A password on the album or an album it is in applies. Only for those
+             *     who may change the album.
+             */
+            locked?: boolean | null;
             metadata?: components["schemas"]["AlbumMetadata"] | null;
             /** @description Username of the album's owner. */
             owner: string;
@@ -3179,6 +3237,11 @@ export interface components {
             site_language: string;
             user?: components["schemas"]["UserInfo"] | null;
         };
+        /** @description An album's own password; `null` removes it. */
+        SetPassword: {
+            /** @description 4 to 200 characters, or `null` for none. */
+            password?: string | null;
+        };
         /** @description The role to share an album with. */
         SetShare: {
             role: components["schemas"]["ShareRoleName"];
@@ -3445,6 +3508,12 @@ export interface components {
             /** @description The page path with the secret, `/a/{slug}~{secret}`. */
             path: string;
             title: string;
+        };
+        /** @description An album password typed by a visitor. */
+        UnlockAlbum: {
+            password: string;
+            /** @description The secret from the album's URL, for unlisted albums. */
+            secret?: string | null;
         };
         /** @description What the uploader starts with. */
         UploadDefaults: {
@@ -6190,6 +6259,57 @@ export interface operations {
             };
         };
     };
+    set_password: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-CSRF-Token": string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SetPassword"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Album"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
     restore_album: {
         parameters: {
             query?: never;
@@ -6358,6 +6478,57 @@ export interface operations {
             };
             /** @description No such album or share */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    unlock_album: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-CSRF-Token": string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UnlockAlbum"];
+            };
+        };
+        responses: {
+            /** @description Unlocked, or the visitor needed no password */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The password is wrong */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            429: {
                 headers: {
                     [name: string]: unknown;
                 };

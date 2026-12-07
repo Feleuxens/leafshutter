@@ -57,6 +57,8 @@ mod metadata_tests;
 #[cfg(test)]
 mod old_link_tests;
 #[cfg(test)]
+mod password_tests;
+#[cfg(test)]
 mod permission_tests;
 #[cfg(test)]
 mod redirect_tests;
@@ -290,6 +292,8 @@ fn api_router() -> OpenApiRouter<AppState> {
         .routes(routes!(albums::move_album))
         .routes(routes!(albums::restore_album))
         .routes(routes!(albums::set_visibility))
+        .routes(routes!(albums::set_password))
+        .routes(routes!(albums::unlock_album))
         .routes(routes!(albums::renew_link))
         .routes(routes!(archives::archive_status, archives::request_archive))
         .routes(routes!(archives::download_archive))

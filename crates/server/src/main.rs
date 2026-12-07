@@ -36,6 +36,7 @@ mod telemetry;
 #[cfg(test)]
 mod testing;
 mod trash;
+mod unlocks;
 mod uploads;
 mod worker;
 mod worker_limits;

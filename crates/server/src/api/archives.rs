@@ -53,7 +53,8 @@ async fn opened(
     id: &str,
     secret: Option<&str>,
 ) -> Result<Opened, ApiError> {
-    let opened = open_album(state, user, id, secret).await?;
+    let visit = crate::unlocks::Visit::from_headers(headers);
+    let opened = open_album(state, user, &visit, id, secret).await?;
     require_check(state, headers, user, ip, &opened).await?;
     if opened.row.downloads == "off" {
         return Err(ApiError::NotFound);

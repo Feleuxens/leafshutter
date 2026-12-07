@@ -27,7 +27,11 @@ const initial: PrivacyValues = {
   'counts.public_views': (value('counts.public_views') as boolean | undefined) ?? false,
   'counts.public_downloads': (value('counts.public_downloads') as boolean | undefined) ?? false,
   'counts.public_shares': (value('counts.public_shares') as boolean | undefined) ?? false,
-  rate_limits: value('rate_limits') as RateLimits,
+  // A value saved before a limit existed lacks it: the default fills in.
+  rate_limits: {
+    ...(settings.find((s) => s.key === 'rate_limits')?.default as RateLimits | undefined),
+    ...(value('rate_limits') as Partial<RateLimits> | undefined),
+  } as RateLimits,
 };
 ---
 

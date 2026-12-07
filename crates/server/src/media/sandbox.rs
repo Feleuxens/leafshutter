@@ -7,6 +7,12 @@
 //!
 //! On systems without Landlock (macOS, old kernels) only the resource limits
 //! apply, and of those macOS enforces CPU time and file size, not memory.
+//!
+//! Hardware video encoding (#50) runs its encoder with `--device` for the
+//! graphics devices and `--memory-mib 0`: GPU drivers reserve far more
+//! address space than any memory limit allows. That process never sees an
+//! uploaded file, only frames a limited process decoded (see
+//! [`super::hardware`]).
 
 use std::os::unix::process::CommandExt;
 use std::path::PathBuf;
@@ -21,9 +27,13 @@ pub struct SandboxArgs {
     /// The one directory the tool may write to.
     #[arg(long = "write")]
     pub write: Option<PathBuf>,
-    /// Address-space limit in MiB.
+    /// Address-space limit in MiB; 0 for none (hardware encoders only).
     #[arg(long)]
     pub memory_mib: u64,
+    /// A device the tool may read and write, such as `/dev/dri`. With one,
+    /// the tool may also read `/sys`, where drivers look up their devices.
+    #[arg(long = "device")]
+    pub device: Vec<PathBuf>,
     /// CPU time limit in seconds.
     #[arg(long)]
     pub cpu_seconds: u64,
@@ -63,7 +73,8 @@ pub fn run(args: &SandboxArgs) -> anyhow::Result<()> {
     setrlimit(Resource::CPU, args.cpu_seconds, args.cpu_seconds)?;
     setrlimit(Resource::FSIZE, args.file_mib * MIB, args.file_mib * MIB)?;
     // macOS rejects or ignores address-space limits; Linux enforces them.
-    if let Err(e) = setrlimit(Resource::AS, args.memory_mib * MIB, args.memory_mib * MIB)
+    if args.memory_mib > 0
+        && let Err(e) = setrlimit(Resource::AS, args.memory_mib * MIB, args.memory_mib * MIB)
         && cfg!(target_os = "linux")
     {
         return Err(e.into());
@@ -92,6 +103,11 @@ fn restrict_files(args: &SandboxArgs) -> anyhow::Result<()> {
         .add_rules(path_beneath_rules(SYSTEM_READ, AccessFs::from_read(abi)))?
         .add_rules(path_beneath_rules(SYSTEM_WRITE, AccessFs::from_all(abi)))?
         .add_rules(path_beneath_rules(&args.read, AccessFs::from_read(abi)))?;
+    if !args.device.is_empty() {
+        ruleset = ruleset
+            .add_rules(path_beneath_rules(&args.device, AccessFs::from_all(abi)))?
+            .add_rules(path_beneath_rules(["/sys"], AccessFs::from_read(abi)))?;
+    }
     if let Some(dir) = &args.write {
         ruleset = ruleset.add_rules(path_beneath_rules([dir], AccessFs::from_all(abi)))?;
     }

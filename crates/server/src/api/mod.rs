@@ -101,6 +101,8 @@ pub struct AppState {
     pub crawlers: Arc<crate::crawlers::Crawlers>,
     /// Views, downloads and shares not yet written.
     pub counters: Arc<crate::counters::Counters>,
+    /// Whether maintenance mode is on, as last read.
+    pub maintenance: Arc<crate::maintenance::Cache>,
     /// How long a download request waits for its file before answering
     /// "not ready yet"; zero in tests, which run no worker.
     pub download_wait: std::time::Duration,
@@ -128,6 +130,7 @@ impl AppState {
             checks: Arc::default(),
             crawlers: Arc::default(),
             counters: Arc::default(),
+            maintenance: Arc::default(),
             download_wait: photos::DOWNLOAD_WAIT,
         }
     }
@@ -303,6 +306,9 @@ fn api_router() -> OpenApiRouter<AppState> {
         .routes(routes!(counts::statistics))
         .routes(routes!(email::email_status))
         .routes(routes!(server::server_info))
+        .routes(routes!(server::update_status))
+        .routes(routes!(server::start_encoder_test))
+        .routes(routes!(server::encoder_test))
         .routes(routes!(email::send_test))
         .routes(routes!(email::reset_by_email, email::forgot_password))
         .routes(routes!(removals::create_request))
@@ -450,6 +456,10 @@ pub fn router(state: AppState) -> axum::Router {
         .layer(axum::middleware::from_fn_with_state(
             state.clone(),
             crate::auth::require_csrf,
+        ))
+        .layer(axum::middleware::from_fn_with_state(
+            state.clone(),
+            crate::maintenance::gate,
         ))
         .layer(axum::middleware::from_fn_with_state(
             state.clone(),

@@ -116,6 +116,8 @@ has `aria-current="page"`, the selected filter chip `aria-current="true"` or
 | `.ls-album-grid`, `.ls-album-tile`, `.ls-album-tile-title` | Square album tiles |
 | `.ls-album-head`, `.ls-album-description`, `.ls-album-actions` | The album page's title area |
 | `.ls-album-cta` | The album's call-to-action button, among the actions |
+| `.ls-maintenance`, `.ls-maintenance-message` | The maintenance page visitors see while maintenance mode is on, and its message |
+| `.ls-maintenance-banner` | The banner at the top of every page for admins and editors while maintenance mode is on |
 | `.ls-password`, `.ls-password-form` | The page that asks for an album's password, and its form |
 | `.ls-photo-removal` | The link to the removal request form, in the photo view's details |
 | `.ls-removal-page`, `.ls-removal-figure`, `.ls-removal-form` | The removal request page: the photo asked about and the form |

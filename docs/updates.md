@@ -6,6 +6,19 @@ backup to go back to if the update goes wrong.
 The commands assume the Compose setup from [Install](install.md), in
 `/opt/leafshutter`.
 
+## Hear about new releases
+
+Leafshutter can check once a day whether a newer release exists. Open
+**Settings → Server**, card **Updates**, tick **Check for new Leafshutter
+versions once a day** and choose **Save**. The worker then asks
+`api.github.com` for the release list. The request carries nothing about your
+site; GitHub sees your server's IP address. The check is off until you turn
+it on.
+
+When a newer release is out, every settings page shows admins a notice with
+its version and a link to its release notes. A release that fixes security
+issues gets a red notice: update soon.
+
 ## Read the release notes
 
 Each release is listed on

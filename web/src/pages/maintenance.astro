@@ -1,0 +1,24 @@
+---
+// What visitors see while maintenance mode is on (#106): the middleware
+// shows this page with status 503 and Retry-After. The admin's message in
+// the visitor's language, or the standard text. Opened directly while the
+// site is up, it doesn't exist.
+import SiteFooter from '../components/ui/SiteFooter.astro';
+import SiteHeader from '../components/ui/SiteHeader.astro';
+import { t } from '../i18n';
+import BaseLayout from '../layouts/BaseLayout.astro';
+
+const lang = Astro.locals.lang;
+const info = Astro.locals.site;
+if (!info.maintenance) return Astro.rewrite('/404');
+const message = info.maintenanceMessage || t(lang, 'maintenance.text');
+---
+
+<BaseLayout title={`${t(lang, 'maintenance.title')} · ${info.name}`}>
+  <SiteHeader site={info} />
+  <main class="ls-page ls-empty ls-maintenance" id="main">
+    <h1 class="ls-page-title">{t(lang, 'maintenance.title')}</h1>
+    <p class="ls-maintenance-message">{message}</p>
+  </main>
+  <SiteFooter site={info} />
+</BaseLayout>

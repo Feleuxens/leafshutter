@@ -166,6 +166,23 @@ pub struct Regenerate {
     pub photo: Option<String>,
 }
 
+/// `leafshutter maintenance on|off`.
+#[derive(Args)]
+pub struct Maintenance {
+    #[command(flatten)]
+    pub database: Database,
+
+    /// `on` shows visitors the maintenance page, `off` the site again.
+    #[arg(value_enum)]
+    pub mode: Switch,
+}
+
+#[derive(Clone, Copy, Debug, clap::ValueEnum)]
+pub enum Switch {
+    On,
+    Off,
+}
+
 #[derive(Args)]
 pub struct CreateOwner {
     #[command(flatten)]
@@ -343,6 +360,23 @@ pub struct ToolLimits {
     /// it fixes the value; otherwise a setting (default 200 megapixels).
     #[arg(long = "max-pixels", env = "LEAFSHUTTER_MAX_PIXELS")]
     pub max_pixels: Option<u64>,
+    /// The video encoder: `software`, `vaapi`, `qsv` or `nvenc`. When set,
+    /// it fixes the value; otherwise a setting under Settings → Server
+    /// (default software).
+    #[arg(long = "video-encoder", env = "LEAFSHUTTER_VIDEO_ENCODER", value_parser = parse_encoder)]
+    pub video_encoder: Option<crate::media::hardware::Encoder>,
+    /// The render node VAAPI and Quick Sync use.
+    #[arg(
+        long = "vaapi-device",
+        env = "LEAFSHUTTER_VAAPI_DEVICE",
+        default_value = crate::media::hardware::DEFAULT_VAAPI_DEVICE
+    )]
+    pub vaapi_device: std::path::PathBuf,
+}
+
+fn parse_encoder(text: &str) -> Result<crate::media::hardware::Encoder, String> {
+    crate::media::hardware::Encoder::parse(text)
+        .ok_or_else(|| format!("{text:?} is not an encoder; use software, vaapi, qsv or nvenc"))
 }
 
 /// Parallel jobs per kind, parsed from `kind=n,kind=n`.

@@ -56,6 +56,11 @@ pub struct SiteInfo {
     /// Visitors see view counts, so the start page may list albums by how
     /// often they were viewed.
     pub most_viewed: bool,
+    /// Maintenance mode is on: visitors see the maintenance page (#106).
+    pub maintenance: bool,
+    /// The maintenance page's message per language; empty for the standard
+    /// text.
+    pub maintenance_message: BTreeMap<String, String>,
 }
 
 /// The site's name, logo, icons, texts and links, for every page. Changes
@@ -92,6 +97,8 @@ pub async fn site_info(State(state): State<AppState>) -> Result<Json<SiteInfo>, 
             && (s.get(&settings::SEARCH_ENGINE_GOOGLE) || s.get(&settings::SEARCH_ENGINE_BING)),
         block_ai_crawlers: s.get(&settings::BLOCK_AI_CRAWLERS),
         most_viewed: s.get(&settings::COUNTS_PUBLIC_VIEWS),
+        maintenance: s.get(&settings::MAINTENANCE),
+        maintenance_message: s.get(&settings::MAINTENANCE_MESSAGE),
     }))
 }
 

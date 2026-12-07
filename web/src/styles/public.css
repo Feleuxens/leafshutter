@@ -338,6 +338,31 @@
   inset-inline: auto var(--space-2);
 }
 
+/* Maintenance mode (#106): the page visitors see, and the banner for those
+   who see the site anyway. */
+.ls-maintenance-message {
+  max-width: 40rem;
+  white-space: pre-line;
+}
+
+.ls-empty p.ls-maintenance-message {
+  color: var(--text);
+}
+
+.ls-maintenance-banner {
+  margin: 0;
+  padding: var(--space-2) var(--page-padding);
+  font-size: var(--text-sm);
+  text-align: center;
+  color: var(--text);
+  background: color-mix(in srgb, var(--accent-select) 18%, var(--surface));
+}
+
+.ls-maintenance-banner a {
+  color: inherit;
+  font-weight: 600;
+}
+
 .ls-empty-line {
   margin: 0;
   color: var(--text-muted);

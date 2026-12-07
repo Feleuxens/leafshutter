@@ -288,6 +288,18 @@ impl Registry {
             },
         );
         registry.register(
+            crate::media::hardware::TEST_ENCODER,
+            KindConfig {
+                concurrency: 1,
+                // The outcome goes into the test's row; the admin tries again.
+                max_attempts: 1,
+            },
+            {
+                let media = Arc::clone(&media);
+                move |ctx| crate::media::hardware::test_job(ctx, Arc::clone(&media))
+            },
+        );
+        registry.register(
             crate::branding::PROCESS_BRANDING,
             KindConfig {
                 concurrency: concurrency(crate::branding::PROCESS_BRANDING),

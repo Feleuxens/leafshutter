@@ -1,0 +1,28 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT encoder FROM encoder_tests WHERE id = $1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "encoder",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "encoder_tests",
+            "name": "encoder"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "f628a7f6b64cd5b2d594c4d7f29e7622d9f7603315ba6572ff4d0cd772ab27df"
+}

@@ -27,6 +27,8 @@ change, so browsers and caches load the new ones.
 
 Videos also get new renditions. Encoding takes a while per video, so
 regenerating many videos can take hours. The old renditions play meanwhile.
+HDR videos uploaded before Leafshutter made HDR renditions get them this
+way; until then, they play in SDR everywhere.
 
 ## Regenerate from the command line
 

@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO update_check (attempted_at, error) VALUES (now(), $1)\n                 ON CONFLICT (id) DO UPDATE SET attempted_at = excluded.attempted_at,\n                     error = excluded.error",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "e8bc5e16ccc09210d318a298dcf11515d897a16a124ef51f89afb20e9febc4b1"
+}

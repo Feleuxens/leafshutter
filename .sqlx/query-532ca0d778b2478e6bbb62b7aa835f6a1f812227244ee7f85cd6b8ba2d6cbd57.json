@@ -1,0 +1,38 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT attempted_at, error FROM update_check",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "attempted_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "update_check",
+            "name": "attempted_at"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "error",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "update_check",
+            "name": "error"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": [
+      false,
+      true
+    ]
+  },
+  "hash": "532ca0d778b2478e6bbb62b7aa835f6a1f812227244ee7f85cd6b8ba2d6cbd57"
+}

@@ -350,6 +350,20 @@ metadata, and stay.
   `sitemap.xml` lists the overview (when allowed) and the albums that may be
   indexed, nothing else.
 
+## Requests the server sends
+
+The server and worker contact other sites only for these, and only while
+the setting that needs them is on:
+
+- **Search engines' crawler addresses** (see above): once a day, while an
+  album allows search engines.
+- **New releases** (#105, **Settings → Server → Updates**, off by
+  default): once a day, an anonymous `GET` of
+  `https://api.github.com/repos/Feleuxens/leafshutter/releases` with the
+  user agent `Leafshutter`. It carries no version, address, ID or other
+  data about the instance; GitHub sees the server's IP address.
+- **Email**, through the operator's own mail server, when one is set up.
+
 ## Feeds and embeds
 
 - The JSON feed (`/api/v1/feeds/albums`), the Atom feed (`/feed.atom`) and
@@ -511,6 +525,13 @@ Views, downloads and share-button uses are counted on the server
   players within that time. Decisions that rest on a share or an unlocked
   album password are never kept.
 - Derivatives are re-encoded, never copied from the upload.
+- Hardware video encoding (#50) runs as two processes. One `ffmpeg` reads the
+  upload under the usual time and memory limits and writes decoded frames and
+  audio to a pipe. The other reads only that pipe, never the upload, and is
+  the only process that may open the graphics devices (`/dev/dri`,
+  `/dev/nvidia*`) and read `/sys`. It keeps the time limits and file
+  restrictions but has no memory limit, because GPU drivers reserve far more
+  address space than any limit allows.
 
 ## Web security
 
@@ -529,6 +550,9 @@ Views, downloads and share-button uses are counted on the server
   root only to give the media and uploads folders to Leafshutter's user
   (`LEAFSHUTTER_UID`, `LEAFSHUTTER_GID`, 10001 by default), then runs
   Leafshutter as that user. tusd and the web app run as their own users.
+  When graphics render devices are passed into the container, Leafshutter's
+  user also gets their group (never root's), so the worker can use them for
+  hardware video encoding.
 - Commands run with `docker compose exec` skip the entrypoint and run as root
   inside the container. Use `docker compose run` to run a command as
   Leafshutter's user.

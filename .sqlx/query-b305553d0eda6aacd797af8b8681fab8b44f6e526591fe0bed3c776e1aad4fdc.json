@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO update_check (releases, checked_at, attempted_at, error)\n                 VALUES ($1, now(), now(), NULL)\n                 ON CONFLICT (id) DO UPDATE SET releases = excluded.releases,\n                     checked_at = excluded.checked_at, attempted_at = excluded.attempted_at,\n                     error = NULL",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Jsonb"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "b305553d0eda6aacd797af8b8681fab8b44f6e526591fe0bed3c776e1aad4fdc"
+}

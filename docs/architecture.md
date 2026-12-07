@@ -18,6 +18,7 @@ browser ──────▶ │  /api/*, /media/*  ──▶ server   (leafshu
                      server, worker ──▶ PostgreSQL
                      server, worker ──▶ storage (originals, derivatives)
                      worker ──▶ vips, ffmpeg, exiftool, ultrahdr_app, heif-dec (subprocesses)
+                                ffmpeg (decoding) ──pipe──▶ ffmpeg (GPU encoding)
 ```
 
 Leafshutter does not ship a reverse proxy. It expects one in front of it that
@@ -45,7 +46,15 @@ upload fails. The development server's proxy does the same.
 
 `server` and `worker` are the same Rust binary and the same container image,
 started with different subcommands. Further subcommands: `migrate`,
-`import-chevereto`, and maintenance commands.
+`import-chevereto`, `maintenance`, and other maintenance commands.
+
+Maintenance mode (`crate::maintenance`, #106) is a setting both halves
+read. The server answers API and media requests without a session or token
+with 503 and `Retry-After`, except signing in, invitations, password resets,
+`/api/v1/site` and health checks; it keeps the setting for five seconds, so
+`leafshutter maintenance on|off` applies within that time. The web app's
+middleware asks `lib/maintenance.ts` whether a page shows the site, the site
+with a banner (admins and editors), or the maintenance page with 503.
 
 ## Repository layout
 
@@ -215,7 +224,32 @@ up across renditions. Each rendition is a separate ffmpeg run with a time
 budget that grows with the video's length. The master playlist lists each
 rendition with the peak and average bitrate it actually reached. The quality
 target is constant; the setting `media.video_bitrates_kbps` caps each
-rendition's bitrate. Encodes run one at a time, by default, so photo
+rendition's bitrate.
+
+HDR videos (HLG or PQ, not Dolby Vision profile 5) also get HEVC Main 10
+renditions of the 1080 and 2160 sizes in their own transfer (#51), in
+folders `1080-hdr` and `2160-hdr`, with the same keyframes as the SDR ones;
+the 2160 one only with 4096 MiB per tool run, which x265 needs at that size.
+`master.m3u8` lists the SDR renditions, `master-hdr.m3u8` the HDR ones first
+and then the SDR ones, each with its `VIDEO-RANGE`. The photo API hands out
+`master-hdr.m3u8` while HDR delivery is on for the site and the video
+(`media_items.hdr_enabled`), and the HLS route serves HDR files only then.
+With a hardware encoder (`crate::media::hardware`, #50; setting
+`worker.video_encoder` or `LEAFSHUTTER_VIDEO_ENCODER`), each rendition is
+two sandboxed ffmpeg runs joined by a pipe (`tools::run_piped`): the first
+reads the upload under the usual limits, scales it (and tone-maps it where
+the encoder can't) and writes raw frames and AAC as NUT; the second reads
+only the pipe, may open the graphics devices, has no address-space limit,
+tone-maps on the GPU for VAAPI and Quick Sync, and writes the rendition
+with the same keyframes and colour tags as software. When a hardware encode
+fails, that rendition and the job's remaining ones are encoded in software
+and the worker logs a warning. **Test encoder** queues a
+`test_video_encoder` job that sends a generated clip through the same path
+and records the outcome in `encoder_tests`.
+
+In the browser, hls.js allows HDR renditions only where
+`(dynamic-range: high)` matches and the browser plays HEVC; Safari chooses
+by itself. Downloads use SDR renditions only. Encodes run one at a time, by default, so photo
 processing never waits behind them. Every playlist and segment is a
 `media_files` row named by its path relative to the master playlist
 (`720/seg-00003.m4s`); a new encode replaces the old set only when it is
@@ -274,6 +308,11 @@ a photo from a request sets `media_items.hidden_at`; the queries that show
 photos to visitors (and the `album_stats` view) leave hidden items out,
 and media requests check it through `can_load_media`. The worker's
 housekeeping deletes closed requests after their retention period.
+
+The check for new releases (`crate::updates`, #105) runs in the worker's
+housekeeping too, once a day while the admin has it on: it stores GitHub's
+stable releases in `update_check`, and `GET /api/v1/admin/updates` compares
+them with the running version through `leafshutter_core::releases`.
 
 Job kinds include: process image or video, encode video, regenerate derivatives, purge
 media, send email, build album archive, export user data, import from

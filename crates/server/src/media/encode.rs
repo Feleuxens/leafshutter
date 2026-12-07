@@ -12,6 +12,17 @@
 //! [`super::video`]). Renditions keep no metadata from the source: no
 //! location, no device names.
 //!
+//! HDR sources (HLG, PQ, and Dolby Vision with an HLG or PQ base layer) also
+//! get HDR renditions of the 1080 and 2160 sizes, where the source is that
+//! large (#51): HEVC Main 10 in the source's own transfer and BT.2020, in
+//! folders named `1080-hdr` and `2160-hdr`. Dolby Vision profile 5 has no
+//! such base layer and stays SDR only. There are two master playlists:
+//! `master.m3u8` with the SDR renditions, and `master-hdr.m3u8` with the HDR
+//! renditions first and the SDR ones after them, marked by `VIDEO-RANGE`,
+//! so players on HDR displays choose HDR and every other player SDR. The API
+//! hands out the second only while HDR delivery is on for the site and the
+//! video, and the HDR files are only served then.
+//!
 //! Every rendition is a separate ffmpeg run, so one run's memory stays small
 //! and its failure is reported on its own. Rendition sets have their own
 //! generation numbers; a new set replaces the old one only when complete.
@@ -35,16 +46,27 @@ pub const ENCODE_VIDEO: &str = "encode_video";
 
 /// Segment length in seconds, and the keyframe interval within it.
 const SEGMENT_SECONDS: u32 = 4;
-const KEYFRAME_SECONDS: u32 = 2;
+pub(crate) const KEYFRAME_SECONDS: u32 = 2;
 /// The highest frame rate encoded; slow-motion sources play at this rate.
 const MAX_FRAME_RATE: f64 = 60.0;
 const AUDIO_KBPS: u32 = 160;
 /// Constant quality target; the bitrate settings cap it.
 const CRF: u32 = 21;
+/// The same for HEVC, whose scale differs: 22 looks about like x264's 21
+/// at a lower bitrate.
+const HEVC_CRF: u32 = 22;
+/// The sizes that get an HDR rendition too, where the source is that large.
+pub const HDR_RENDITIONS: [&str; 2] = ["1080", "2160"];
+/// Address space an HDR rendition larger than 1080p needs (measured on
+/// Linux with x265 at 3840 × 2160: it fails under 3072 MiB and works with
+/// 4096 MiB). Below it, such videos get their 1080 HDR rendition only.
+pub const LARGE_HDR_MIB: u64 = 4096;
 /// Wall-clock time each rendition may take per second of video, on top of
 /// the tool timeout. 4K software encoding runs at about real time on a
 /// fast CPU and several times slower on a small one.
 const SECONDS_PER_VIDEO_SECOND: u64 = 30;
+/// The same for HEVC renditions: x265 is several times slower than x264.
+const HEVC_SECONDS_PER_VIDEO_SECOND: u64 = 120;
 /// Threads for one encode. Every thread holds frames, and the per-tool
 /// memory limit counts all of them.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -80,12 +102,58 @@ pub fn threads(width: u32, height: u32, memory_mib: u64, cores: usize) -> Thread
     }
 }
 
-/// One rendition: its name (also its folder) and its size.
+/// The dynamic range of a rendition: SDR, or HDR in the source's transfer.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Range {
+    Sdr,
+    Hlg,
+    Pq,
+}
+
+impl Range {
+    /// The master playlist's `VIDEO-RANGE` value.
+    pub fn playlist_value(self) -> &'static str {
+        match self {
+            Self::Sdr => "SDR",
+            Self::Hlg => "HLG",
+            Self::Pq => "PQ",
+        }
+    }
+
+    /// ffmpeg's name of the transfer.
+    pub fn transfer(self) -> &'static str {
+        match self {
+            Self::Sdr => "bt709",
+            Self::Hlg => "arib-std-b67",
+            Self::Pq => "smpte2084",
+        }
+    }
+
+    pub fn is_hdr(self) -> bool {
+        self != Self::Sdr
+    }
+}
+
+/// One rendition: its size name, its size and its range.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Rendition {
+    /// The size it fits: `720`, `1080` or `2160`; also the name of its
+    /// bitrate setting.
     pub name: &'static str,
     pub width: u32,
     pub height: u32,
+    pub range: Range,
+}
+
+impl Rendition {
+    /// Its folder, relative to the master playlists: `1080`, or `1080-hdr`.
+    pub fn folder(&self) -> String {
+        if self.range.is_hdr() {
+            format!("{}-hdr", self.name)
+        } else {
+            self.name.to_owned()
+        }
+    }
 }
 
 const BOXES: [(&str, u32, u32); 3] = [
@@ -122,10 +190,57 @@ pub fn plan(width: u32, height: u32) -> Vec<Rendition> {
                 name,
                 width: w,
                 height: h,
+                range: Range::Sdr,
             });
         }
     }
     out
+}
+
+/// The HDR renditions of a video with the SDR renditions `sdr`: the 1080
+/// and 2160 sizes in the source's transfer. None for SDR sources, and none
+/// for Dolby Vision profile 5, which has no HLG or HDR10 base layer. Sizes
+/// above 1080p only with [`LARGE_HDR_MIB`] per tool run (`memory_mib`).
+pub fn hdr_plan(probe: &Probe, sdr: &[Rendition], memory_mib: u64) -> Vec<Rendition> {
+    let range = match probe.transfer {
+        Transfer::Sdr => return Vec::new(),
+        Transfer::Hlg => Range::Hlg,
+        Transfer::Pq => Range::Pq,
+    };
+    if probe.dolby_vision_profile == Some(5) {
+        return Vec::new();
+    }
+    sdr.iter()
+        .filter(|r| HDR_RENDITIONS.contains(&r.name))
+        .filter(|r| {
+            memory_mib >= LARGE_HDR_MIB || u64::from(r.width) * u64::from(r.height) <= 1920 * 1088
+        })
+        .map(|r| Rendition { range, ..r.clone() })
+        .collect()
+}
+
+/// The HEVC level for a size, frame rate and peak bitrate: the lowest of
+/// the Main tier whose limits fit (ITU-T H.265 Table A.8), as 41 for 4.1.
+pub fn hevc_level(width: u32, height: u32, fps: f64, kbps: u32) -> u8 {
+    // (level, largest picture, luma samples per second, bitrate in kbit/s)
+    const LEVELS: [(u8, u64, f64, u32); 10] = [
+        (30, 552_960, 16_588_800.0, 6_000),
+        (31, 983_040, 33_177_600.0, 10_000),
+        (40, 2_228_224, 66_846_720.0, 12_000),
+        (41, 2_228_224, 133_693_440.0, 20_000),
+        (50, 8_912_896, 267_386_880.0, 25_000),
+        (51, 8_912_896, 534_773_760.0, 40_000),
+        (52, 8_912_896, 1_069_547_520.0, 60_000),
+        (60, 35_651_584, 1_069_547_520.0, 60_000),
+        (61, 35_651_584, 2_139_095_040.0, 120_000),
+        (62, 35_651_584, 4_278_190_080.0, 240_000),
+    ];
+    let picture = u64::from(width) * u64::from(height);
+    let rate = picture as f64 * fps;
+    LEVELS
+        .iter()
+        .find(|(_, ps, sr, br)| picture <= *ps && rate <= *sr && kbps <= *br)
+        .map_or(62, |(level, ..)| *level)
 }
 
 /// The H.264 level for a size and frame rate: the lowest whose macroblock
@@ -151,17 +266,26 @@ pub fn level(width: u32, height: u32, fps: f64) -> u8 {
 }
 
 /// The frame rate to encode at.
-fn frame_rate(probe: &Probe) -> f64 {
+pub(crate) fn frame_rate(probe: &Probe) -> f64 {
     probe.frame_rate.unwrap_or(30.0).min(MAX_FRAME_RATE)
 }
 
-/// Scaling and colours for one rendition: BT.709, limited range, 8-bit.
+/// Scaling and colours for one rendition. SDR: BT.709, limited range,
+/// 8-bit. HDR: BT.2020 in the source's transfer, limited range, 10-bit;
+/// scaled, never tone-mapped.
 pub fn filter(probe: &Probe, r: &Rendition) -> String {
     let fps = match probe.frame_rate {
         Some(rate) if rate > MAX_FRAME_RATE + 0.5 => format!("fps={MAX_FRAME_RATE},"),
         _ => String::new(),
     };
     let size = format!("w={}:h={}", r.width, r.height);
+    if r.range.is_hdr() {
+        let transfer = r.range.transfer();
+        return format!(
+            "{fps}scale={size}:out_color_matrix=bt2020:out_range=tv,format=yuv420p10le,\
+             setparams=color_primaries=bt2020:color_trc={transfer}:colorspace=bt2020nc:range=tv"
+        );
+    }
     let colour = match probe.transfer {
         Transfer::Hlg | Transfer::Pq => {
             ":out_primaries=bt709:out_transfer=bt709:intent=perceptual".to_owned()
@@ -184,7 +308,7 @@ pub fn filter(probe: &Probe, r: &Rendition) -> String {
     )
 }
 
-/// ffmpeg's arguments for one rendition into `dir`.
+/// ffmpeg's arguments for one rendition into `dir`, in software.
 fn arguments(
     input: &Path,
     format: &str,
@@ -194,14 +318,32 @@ fn arguments(
     threads: Threads,
     dir: &Path,
 ) -> anyhow::Result<Vec<String>> {
-    let level = level(r.width, r.height, frame_rate(probe));
+    let mut args = quiet_with_progress();
+    args.extend(source_args(input, format, probe, threads)?);
+    args.extend(["-vf".to_owned(), filter(probe, r)]);
+    args.extend(video_codec(probe, r, kbps, threads));
+    args.extend(audio_args());
+    args.extend(hls_args(dir));
+    Ok(args)
+}
+
+/// No messages but errors; progress on standard output.
+pub(crate) fn quiet_with_progress() -> Vec<String> {
+    ["-nostdin", "-v", "error", "-nostats", "-progress", "pipe:1"]
+        .map(str::to_owned)
+        .to_vec()
+}
+
+/// Reading the source: its container format named, so it can't be read as
+/// anything else, its video track and first audio track, and nothing of its
+/// metadata (no location, no device).
+pub(crate) fn source_args(
+    input: &Path,
+    format: &str,
+    probe: &Probe,
+    threads: Threads,
+) -> anyhow::Result<Vec<String>> {
     let mut args: Vec<String> = [
-        "-nostdin",
-        "-v",
-        "error",
-        "-nostats",
-        "-progress",
-        "pipe:1",
         "-filter_threads",
         &threads.filter.to_string(),
         "-threads",
@@ -218,40 +360,17 @@ fn arguments(
         format!("0:{}", probe.stream),
         "-map".to_owned(),
         "0:a:0?".to_owned(),
-        // Nothing from the source's metadata: no location, no device.
         "-map_metadata".to_owned(),
         "-1".to_owned(),
         "-map_chapters".to_owned(),
         "-1".to_owned(),
-        "-vf".to_owned(),
-        filter(probe, r),
-        "-c:v".to_owned(),
-        "libx264".to_owned(),
-        "-preset".to_owned(),
-        "fast".to_owned(),
-        "-profile:v".to_owned(),
-        "high".to_owned(),
-        "-level:v".to_owned(),
-        format!("{}.{}", level / 10, level % 10),
-        "-threads:v".to_owned(),
-        threads.encoder.to_string(),
-        "-crf".to_owned(),
-        CRF.to_string(),
-        "-maxrate".to_owned(),
-        format!("{kbps}k"),
-        "-bufsize".to_owned(),
-        format!("{}k", kbps * 2),
-        // Keyframes by the clock, the same in every rendition.
-        "-force_key_frames".to_owned(),
-        format!("expr:gte(t,n_forced*{KEYFRAME_SECONDS})"),
-        "-x264-params".to_owned(),
-        "scenecut=0:open-gop=0".to_owned(),
-        "-color_primaries".to_owned(),
-        "bt709".to_owned(),
-        "-color_trc".to_owned(),
-        "bt709".to_owned(),
-        "-colorspace".to_owned(),
-        "bt709".to_owned(),
+    ]);
+    Ok(args)
+}
+
+/// AAC stereo at 48 kHz.
+pub(crate) fn audio_args() -> Vec<String> {
+    vec![
         "-c:a".to_owned(),
         "aac".to_owned(),
         "-b:a".to_owned(),
@@ -260,6 +379,12 @@ fn arguments(
         "2".to_owned(),
         "-ar".to_owned(),
         "48000".to_owned(),
+    ]
+}
+
+/// fMP4 segments of four seconds and the rendition's playlist, into `dir`.
+pub(crate) fn hls_args(dir: &Path) -> Vec<String> {
+    vec![
         "-f".to_owned(),
         "hls".to_owned(),
         "-hls_time".to_owned(),
@@ -276,8 +401,97 @@ fn arguments(
         "independent_segments".to_owned(),
         "-y".to_owned(),
         arg(&dir.join("index.m3u8")),
-    ]);
-    Ok(args)
+    ]
+}
+
+/// The colour tags of a rendition's video.
+pub(crate) fn colour_tags(range: Range) -> Vec<String> {
+    let (primaries, matrix) = if range.is_hdr() {
+        ("bt2020", "bt2020nc")
+    } else {
+        ("bt709", "bt709")
+    };
+    vec![
+        "-color_primaries".to_owned(),
+        primaries.to_owned(),
+        "-color_trc".to_owned(),
+        range.transfer().to_owned(),
+        "-colorspace".to_owned(),
+        matrix.to_owned(),
+    ]
+}
+
+/// The video encoder's arguments for one rendition: H.264 High for SDR,
+/// HEVC Main 10 for HDR. Both put keyframes every two seconds by the clock,
+/// the same in every rendition, and never anywhere else.
+pub(crate) fn video_codec(
+    probe: &Probe,
+    r: &Rendition,
+    kbps: u32,
+    threads: Threads,
+) -> Vec<String> {
+    let fps = frame_rate(probe);
+    let keyframes = format!("expr:gte(t,n_forced*{KEYFRAME_SECONDS})");
+    let rate = [
+        "-maxrate".to_owned(),
+        format!("{kbps}k"),
+        "-bufsize".to_owned(),
+        format!("{}k", kbps * 2),
+    ];
+    let mut args: Vec<String> = if r.range.is_hdr() {
+        let level = hevc_level(r.width, r.height, fps, kbps);
+        // One frame thread for sources above 1080p: every frame thread holds
+        // its own 10-bit frames, and the memory limit counts them all.
+        let frame_threads = if threads.filter == 1 { 1 } else { 2 };
+        vec![
+            "-c:v".to_owned(),
+            "libx265".to_owned(),
+            "-preset".to_owned(),
+            "fast".to_owned(),
+            "-profile:v".to_owned(),
+            "main10".to_owned(),
+            // Apple's players need the parameter sets in the sample entry.
+            "-tag:v".to_owned(),
+            "hvc1".to_owned(),
+            "-crf".to_owned(),
+            HEVC_CRF.to_string(),
+            "-force_key_frames".to_owned(),
+            keyframes,
+            "-forced-idr".to_owned(),
+            "1".to_owned(),
+            "-x265-params".to_owned(),
+            format!(
+                "log-level=error:scenecut=0:open-gop=0:level-idc={}.{}:pools={}:\
+                 frame-threads={frame_threads}:rc-lookahead=20",
+                level / 10,
+                level % 10,
+                threads.encoder,
+            ),
+        ]
+    } else {
+        let level = level(r.width, r.height, fps);
+        vec![
+            "-c:v".to_owned(),
+            "libx264".to_owned(),
+            "-preset".to_owned(),
+            "fast".to_owned(),
+            "-profile:v".to_owned(),
+            "high".to_owned(),
+            "-level:v".to_owned(),
+            format!("{}.{}", level / 10, level % 10),
+            "-threads:v".to_owned(),
+            threads.encoder.to_string(),
+            "-crf".to_owned(),
+            CRF.to_string(),
+            "-force_key_frames".to_owned(),
+            keyframes,
+            "-x264-params".to_owned(),
+            "scenecut=0:open-gop=0".to_owned(),
+        ]
+    };
+    args.extend(rate);
+    args.extend(colour_tags(r.range));
+    args
 }
 
 /// The peak and average bitrate of a rendition in bit/s, from its playlist
@@ -312,35 +526,70 @@ pub fn bandwidth(playlist: &str, size_of: impl Fn(&str) -> Option<u64>) -> Optio
     ))
 }
 
-/// One finished rendition, for the master playlist.
+/// One finished rendition, for the master playlists.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Variant {
-    pub name: &'static str,
+    /// Its folder (`1080`, `1080-hdr`).
+    pub folder: String,
     pub width: u32,
     pub height: u32,
     pub frame_rate: f64,
+    pub range: Range,
+    /// H.264 level for SDR, HEVC level for HDR, as 41 for 4.1.
     pub level: u8,
     pub audio: bool,
     pub peak: u64,
     pub average: u64,
 }
 
-/// The master playlist, smallest rendition first.
+impl Variant {
+    /// The `CODECS` attribute: H.264 High, or HEVC Main 10 in the Main tier
+    /// (`hvc1.2.4.L153.B0` for level 5.1).
+    fn codecs(&self) -> String {
+        let video = if self.range.is_hdr() {
+            format!("hvc1.2.4.L{}.B0", u32::from(self.level) * 3)
+        } else {
+            format!("avc1.6400{:02x}", self.level)
+        };
+        if self.audio {
+            format!("{video},mp4a.40.2")
+        } else {
+            video
+        }
+    }
+}
+
+/// A master playlist listing `variants` in the order given.
 pub fn master_playlist(variants: &[Variant]) -> String {
     let mut out = String::from("#EXTM3U\n#EXT-X-VERSION:7\n#EXT-X-INDEPENDENT-SEGMENTS\n");
     for v in variants {
-        let codecs = if v.audio {
-            format!("avc1.6400{:02x},mp4a.40.2", v.level)
-        } else {
-            format!("avc1.6400{:02x}", v.level)
-        };
         out.push_str(&format!(
             "#EXT-X-STREAM-INF:BANDWIDTH={},AVERAGE-BANDWIDTH={},RESOLUTION={}x{},\
-             FRAME-RATE={:.3},CODECS=\"{codecs}\",VIDEO-RANGE=SDR\n{}/index.m3u8\n",
-            v.peak, v.average, v.width, v.height, v.frame_rate, v.name,
+             FRAME-RATE={:.3},CODECS=\"{}\",VIDEO-RANGE={}\n{}/index.m3u8\n",
+            v.peak,
+            v.average,
+            v.width,
+            v.height,
+            v.frame_rate,
+            v.codecs(),
+            v.range.playlist_value(),
+            v.folder,
         ));
     }
     out
+}
+
+/// The master playlists of a finished set: `master.m3u8` with the SDR
+/// variants, smallest first, and, when there are HDR variants,
+/// `master-hdr.m3u8` with those first and the SDR ones after them.
+pub fn master_playlists(variants: &[Variant]) -> (String, Option<String>) {
+    let (hdr, sdr): (Vec<Variant>, Vec<Variant>) =
+        variants.iter().cloned().partition(|v| v.range.is_hdr());
+    let with_hdr = (!hdr.is_empty()).then(|| {
+        let all: Vec<Variant> = hdr.into_iter().chain(sdr.iter().cloned()).collect();
+        master_playlist(&all)
+    });
+    (master_playlist(&sdr), with_hdr)
 }
 
 /// A file ffmpeg wrote, stored under a random path.
@@ -348,6 +597,8 @@ struct Stored {
     name: String,
     role: &'static str,
     format: &'static str,
+    /// Part of the HDR renditions: served only while HDR delivery is on.
+    hdr: bool,
     width: i32,
     height: i32,
     bytes: i64,
@@ -414,7 +665,17 @@ pub async fn encode(ctx: JobContext, media: Arc<MediaContext>) -> anyhow::Result
     let base = media.limits.get();
     let probe = video::probe(&base, &input, &item.format, workdir.path()).await?;
     let (width, height) = probe.display_size();
-    let renditions = plan(width, height);
+    let sdr = plan(width, height);
+    let hdr = hdr_plan(&probe, &sdr, base.memory_mib);
+    if hdr.len() < hdr_plan(&probe, &sdr, LARGE_HDR_MIB).len() {
+        tracing::info!(
+            item = %item_id,
+            "HDR video larger than 1080p under {} MiB per tool run: its HDR renditions \
+             stop at 1080p; {LARGE_HDR_MIB} MiB or more also makes the larger one",
+            base.memory_mib
+        );
+    }
+    let renditions: Vec<Rendition> = sdr.iter().cloned().chain(hdr).collect();
     let rates = media.settings.get(&VIDEO_BITRATES).await?;
     let defaults = (VIDEO_BITRATES.default)();
     let cores = std::thread::available_parallelism().map_or(2, usize::from);
@@ -427,46 +688,96 @@ pub async fn encode(ctx: JobContext, media: Arc<MediaContext>) -> anyhow::Result
             base.memory_mib
         );
     }
-    let budget = base.timeout
-        + Duration::from_secs((probe.duration_ms / 1000 + 1) * SECONDS_PER_VIDEO_SECOND);
-    let limits = Limits {
-        timeout: budget,
-        cpu_seconds: Some(
-            budget.as_secs() * (threads.decoder + threads.filter + threads.encoder) as u64,
-        ),
-        ..base
+    let limits_for = |per_second: u64| {
+        let budget =
+            base.timeout + Duration::from_secs((probe.duration_ms / 1000 + 1) * per_second);
+        Limits {
+            timeout: budget,
+            cpu_seconds: Some(
+                budget.as_secs() * (threads.decoder + threads.filter + threads.encoder) as u64,
+            ),
+            ..base.clone()
+        }
+    };
+    let (sdr_limits, hdr_limits) = (
+        limits_for(SECONDS_PER_VIDEO_SECOND),
+        limits_for(HEVC_SECONDS_PER_VIDEO_SECOND),
+    );
+    // x265 takes a few times as long per pixel: the progress weighs that.
+    let work = |r: &Rendition| {
+        f64::from(r.width) * f64::from(r.height) * if r.range.is_hdr() { 4.0 } else { 1.0 }
     };
 
     let mut stored: Vec<Stored> = Vec::new();
     let result = async {
-        let total: f64 = renditions
-            .iter()
-            .map(|r| f64::from(r.width) * f64::from(r.height))
-            .sum();
+        let total: f64 = renditions.iter().map(work).sum();
         let mut done = 0.0;
+        let mut hardware = base.video.encoder.is_hardware();
         let mut variants = Vec::new();
         for r in &renditions {
-            let share = f64::from(r.width) * f64::from(r.height) / total;
+            let share = work(r) / total;
+            let limits = if r.range.is_hdr() {
+                &hdr_limits
+            } else {
+                &sdr_limits
+            };
             let kbps = rates
                 .get(r.name)
                 .or_else(|| defaults.get(r.name))
                 .copied()
                 .unwrap_or(5000);
-            let dir = workdir.path().join(r.name);
+            let folder = r.folder();
+            let dir = workdir.path().join(&folder);
             std::fs::create_dir(&dir)?;
-            let args = arguments(&input, &item.format, &probe, r, kbps, threads, &dir)?;
-            run_with_progress(
-                &ctx,
-                &limits,
-                &input,
-                workdir.path(),
-                args,
-                &probe,
-                done,
-                share,
-            )
-            .await
-            .with_context(|| format!("cannot encode the {} rendition", r.name))?;
+            // On the hardware encoder while it works; after a failure, this
+            // rendition and the rest in software.
+            let mut encoded = false;
+            if hardware {
+                let result = run_on_hardware(
+                    &ctx,
+                    limits,
+                    &input,
+                    &item.format,
+                    &probe,
+                    r,
+                    kbps,
+                    threads,
+                    workdir.path(),
+                    &dir,
+                    done,
+                    share,
+                )
+                .await;
+                match result {
+                    Ok(()) => encoded = true,
+                    Err(error) => {
+                        tracing::warn!(
+                            item = %item_id,
+                            encoder = limits.video.encoder.as_str(),
+                            rendition = folder,
+                            "hardware encoding failed; encoding in software instead: {error:#}"
+                        );
+                        hardware = false;
+                        std::fs::remove_dir_all(&dir)?;
+                        std::fs::create_dir(&dir)?;
+                    }
+                }
+            }
+            if !encoded {
+                let args = arguments(&input, &item.format, &probe, r, kbps, threads, &dir)?;
+                run_with_progress(
+                    &ctx,
+                    limits,
+                    &input,
+                    workdir.path(),
+                    args,
+                    &probe,
+                    done,
+                    share,
+                )
+                .await
+                .with_context(|| format!("cannot encode the {folder} rendition"))?;
+            }
             done += share;
 
             let files = rendition_files(&dir)?;
@@ -480,7 +791,7 @@ pub async fn encode(ctx: JobContext, media: Arc<MediaContext>) -> anyhow::Result
                 stored.push(put(
                     &media.storage,
                     &path,
-                    format!("{}/{name}", r.name),
+                    format!("{folder}/{name}"),
                     role,
                     format,
                     r,
@@ -488,28 +799,43 @@ pub async fn encode(ctx: JobContext, media: Arc<MediaContext>) -> anyhow::Result
             }
             // The next rendition needs the space.
             std::fs::remove_dir_all(&dir)?;
+            let fps = frame_rate(&probe);
             variants.push(Variant {
-                name: r.name,
+                folder,
                 width: r.width,
                 height: r.height,
-                frame_rate: frame_rate(&probe),
-                level: level(r.width, r.height, frame_rate(&probe)),
+                frame_rate: fps,
+                range: r.range,
+                level: if r.range.is_hdr() {
+                    hevc_level(r.width, r.height, fps, kbps)
+                } else {
+                    level(r.width, r.height, fps)
+                },
                 audio: probe.audio_codec.is_some(),
                 peak,
                 average,
             });
         }
-        let master = workdir.path().join("master.m3u8");
-        std::fs::write(&master, master_playlist(&variants))?;
-        let largest = renditions.last().expect("at least one rendition");
-        stored.push(put(
-            &media.storage,
-            &master,
-            "master.m3u8".to_owned(),
-            "playlist",
-            "m3u8",
-            largest,
-        )?);
+        let (sdr_master, hdr_master) = master_playlists(&variants);
+        let largest = sdr.last().expect("at least one rendition");
+        for (name, text) in [
+            ("master.m3u8", Some(sdr_master)),
+            ("master-hdr.m3u8", hdr_master),
+        ] {
+            let Some(text) = text else { continue };
+            let path = workdir.path().join(name);
+            std::fs::write(&path, text)?;
+            let mut file = put(
+                &media.storage,
+                &path,
+                name.to_owned(),
+                "playlist",
+                "m3u8",
+                largest,
+            )?;
+            file.hdr = name == "master-hdr.m3u8";
+            stored.push(file);
+        }
         save(&ctx, &media.storage, item_id, item.version, &stored).await
     }
     .await;
@@ -542,6 +868,7 @@ fn put(
         name,
         role,
         format,
+        hdr: r.range.is_hdr(),
         width: i32::try_from(r.width)?,
         height: i32::try_from(r.height)?,
         bytes,
@@ -561,7 +888,7 @@ async fn run_with_progress(
     done: f64,
     share: f64,
 ) -> anyhow::Result<()> {
-    let (sender, mut lines) = tokio::sync::mpsc::unbounded_channel();
+    let (sender, lines) = tokio::sync::mpsc::unbounded_channel();
     let encode = tools::run_streaming(
         limits,
         Run {
@@ -572,29 +899,85 @@ async fn run_with_progress(
         },
         sender,
     );
-    let duration_us = (probe.duration_ms.max(1) * 1000) as f64;
-    let report = async {
-        let mut last = std::time::Instant::now();
-        while let Some(line) = lines.recv().await {
-            let Some(us) = line
-                .strip_prefix("out_time_us=")
-                .and_then(|v| v.parse::<f64>().ok())
-            else {
-                continue;
-            };
-            if last.elapsed() >= Duration::from_secs(2) {
-                last = std::time::Instant::now();
-                let fraction = (us / duration_us).clamp(0.0, 1.0);
-                // Progress is for display; a failed update doesn't stop the encode.
-                let _ = ctx
-                    .set_progress((done + share * fraction) as f32 * 0.99)
-                    .await;
-            }
-        }
-    };
-    let (result, ()) = tokio::join!(encode, report);
+    let (result, ()) = tokio::join!(encode, report_progress(ctx, lines, probe, done, share));
     result?;
     Ok(())
+}
+
+/// One rendition through the hardware encoder (#50): a limited ffmpeg
+/// decodes the source and pipes frames to the encoding ffmpeg, which alone
+/// may use the GPU and never reads the source itself.
+#[allow(clippy::too_many_arguments)]
+async fn run_on_hardware(
+    ctx: &JobContext,
+    limits: &Limits,
+    input: &Path,
+    format: &str,
+    probe: &Probe,
+    r: &Rendition,
+    kbps: u32,
+    threads: Threads,
+    workdir: &Path,
+    dir: &Path,
+    done: f64,
+    share: f64,
+) -> anyhow::Result<()> {
+    let hw = &limits.video;
+    let mut decode: Vec<String> = ["-nostdin", "-v", "error"].map(str::to_owned).to_vec();
+    decode.extend(source_args(input, format, probe, threads)?);
+    decode.extend(super::hardware::decoder_output(hw, probe, r));
+    let encode = super::hardware::encoder_args(hw, probe, r, kbps, dir);
+    let devices = hw.devices();
+    let (sender, lines) = tokio::sync::mpsc::unbounded_channel();
+    let work = tools::run_piped(
+        limits,
+        Run {
+            program: "ffmpeg",
+            args: decode,
+            read: vec![input.to_owned()],
+            write: workdir,
+        },
+        Run {
+            program: "ffmpeg",
+            args: encode,
+            read: Vec::new(),
+            write: workdir,
+        },
+        &devices,
+        sender,
+    );
+    let (result, ()) = tokio::join!(work, report_progress(ctx, lines, probe, done, share));
+    result?;
+    Ok(())
+}
+
+/// Turns ffmpeg's `-progress` lines into the job's progress: this
+/// rendition's `share` after `done`.
+async fn report_progress(
+    ctx: &JobContext,
+    mut lines: tokio::sync::mpsc::UnboundedReceiver<String>,
+    probe: &Probe,
+    done: f64,
+    share: f64,
+) {
+    let duration_us = (probe.duration_ms.max(1) * 1000) as f64;
+    let mut last = std::time::Instant::now();
+    while let Some(line) = lines.recv().await {
+        let Some(us) = line
+            .strip_prefix("out_time_us=")
+            .and_then(|v| v.parse::<f64>().ok())
+        else {
+            continue;
+        };
+        if last.elapsed() >= Duration::from_secs(2) {
+            last = std::time::Instant::now();
+            let fraction = (us / duration_us).clamp(0.0, 1.0);
+            // Progress is for display; a failed update doesn't stop the encode.
+            let _ = ctx
+                .set_progress((done + share * fraction) as f32 * 0.99)
+                .await;
+        }
+    }
 }
 
 /// Records the new set, then deletes earlier sets, records and files.
@@ -630,13 +1013,15 @@ async fn save(
     let heights: Vec<i32> = files.iter().map(|f| f.height).collect();
     let bytes: Vec<i64> = files.iter().map(|f| f.bytes).collect();
     let paths: Vec<String> = files.iter().map(|f| f.path.clone()).collect();
+    let hdr: Vec<bool> = files.iter().map(|f| f.hdr).collect();
     sqlx::query!(
         "INSERT INTO media_files (id, item_id, role, item_version, generation, name, width, height,
-                                  format, byte_size, storage_target_id, storage_path)
-         SELECT f.id, $1, f.role, $2, $3, f.name, f.width, f.height, f.format, f.bytes, $4, f.path
+                                  format, byte_size, storage_target_id, storage_path, is_hdr)
+         SELECT f.id, $1, f.role, $2, $3, f.name, f.width, f.height, f.format, f.bytes, $4, f.path,
+                f.hdr
          FROM unnest($5::uuid[], $6::text[], $7::text[], $8::text[], $9::int[], $10::int[],
-                     $11::bigint[], $12::text[])
-              AS f(id, name, role, format, width, height, bytes, path)",
+                     $11::bigint[], $12::text[], $13::bool[])
+              AS f(id, name, role, format, width, height, bytes, path, hdr)",
         item_id,
         version,
         generation,
@@ -649,6 +1034,7 @@ async fn save(
         &heights,
         &bytes,
         &paths,
+        &hdr,
     )
     .execute(&mut *tx)
     .await?;

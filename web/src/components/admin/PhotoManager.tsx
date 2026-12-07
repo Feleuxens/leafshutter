@@ -124,7 +124,8 @@ export function PhotoManager({
   const chosen = items.filter((i) => selection.ids.has(i.id));
   const count = chosen.length;
   // HDR delivery is for photos; HDR videos play in SDR until HDR renditions exist.
-  const hdrCount = chosen.filter((i) => i.hdr && i.kind === 'image').length;
+  // HDR photos and HDR videos: both can be shown in SDR only.
+  const hdrCount = chosen.filter((i) => i.hdr).length;
   // The poster moment is chosen for one processed video at a time.
   const video =
     count === 1 && chosen[0].kind === 'video' && chosen[0].duration_ms != null
@@ -565,8 +566,7 @@ export function PhotoManager({
                       {tr('admin.album.processing')}
                     </span>
                   ) : (
-                    item.hdr &&
-                    item.kind === 'image' && (
+                    item.hdr && (
                       <span
                         className={
                           item.hdr_enabled === false

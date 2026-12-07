@@ -86,18 +86,40 @@ stereo audio, in renditions that fit 1280 × 720, 1920 × 1080 and
 player picks the rendition that suits the connection, and visitors can choose
 one themselves.
 
+HDR videos also get HDR renditions: HEVC Main 10 in the video's own HLG or PQ,
+at the 1080 and 2160 sizes, where the original is that large. Players on an
+HDR display that play HEVC (Safari, and Chrome and Edge where the device
+decodes HEVC) choose them; every other player gets the H.264 SDR renditions,
+which every browser plays. The quality menu then shows `1080p HDR` instead
+of `1080p`. HDR videos smaller than 1080p stay SDR only.
+
+The 2160 HDR rendition needs at least 4096 MiB of memory per tool run
+(**Settings → Server**, **Memory limit, MiB**, or
+`LEAFSHUTTER_TOOL_MEMORY_MIB`). Below that, 4K HDR videos get HDR up to 1080p,
+and the worker log says so. Encoding HEVC takes several times as long as
+H.264.
+
 | You upload | Recognized as | What visitors get | Notes |
 |---|---|---|---|
 | MP4, M4V or MOV with H.264, HEVC, AV1, ProRes or another codec FFmpeg decodes | SDR video | Poster, and H.264 renditions up to the original's size | The video is turned upright. Frame rates above 60 are reduced to 60. Any audio FFmpeg reads becomes AAC stereo. |
 | MKV or WebM with VP8, VP9, AV1, H.264 or HEVC | SDR video | Poster, and H.264 renditions up to the original's size | As above. |
-| HLG video (iPhone HDR), with or without Dolby Vision 8.4 | HDR video | Tone-mapped SDR poster, and SDR renditions | Tone-mapped with libplacebo's curve in FFmpeg, so highlights keep detail and colours don't turn grey. |
-| PQ video (HDR10), with or without Dolby Vision 8.1 | HDR video | Tone-mapped SDR poster, and SDR renditions | As above, using the mastering display's brightness when the file states it. |
-| Dolby Vision profile 5 | HDR video | Poster and SDR renditions | The colours may be wrong: the tone mapping doesn't apply Dolby Vision's own colour data. |
+| HLG video (iPhone HDR), with or without Dolby Vision 8.4 | HDR video | Tone-mapped SDR poster, SDR renditions, and HLG HDR renditions | Tone-mapped with libplacebo's curve in FFmpeg, so highlights keep detail and colours don't turn grey. The HDR renditions keep HLG; Dolby Vision data is not carried over. |
+| PQ video (HDR10), with or without Dolby Vision 8.1 | HDR video | Tone-mapped SDR poster, SDR renditions, and PQ HDR renditions | As above, using the mastering display's brightness when the file states it. |
+| Dolby Vision profile 5 | HDR video | Poster and SDR renditions | No HDR renditions: profile 5 has no HLG or HDR10 base layer. The colours may be wrong: the tone mapping doesn't apply Dolby Vision's own colour data. |
 | Videos longer than 15 minutes or larger than 4096 pixels on the long edge | Not accepted | — | Processing fails with a message that names the limit. An admin can raise both limits. |
 
 Videos keep none of their metadata in the streaming renditions: no location,
 no device names, no creation time. Like a photo's, the original's metadata is
 kept privately, and visitors see only what the album shows.
 
-HDR renditions for HDR displays and hardware-accelerated encoding are
-planned, not yet available.
+To show HDR videos in SDR only, turn off **Show HDR photos and videos in HDR
+on HDR displays** under **Settings → Site**, or set **HDR display** to
+**Always in SDR** for single videos in their album. The HDR renditions are
+kept, so turning it on again needs no encoding.
+
+Videos uploaded before HDR renditions existed have SDR renditions only.
+[Regenerate](regenerate.md) them to add the HDR renditions.
+
+Encoding can use the graphics hardware: Intel Quick Sync, VAAPI (Intel and
+AMD) or NVIDIA NVENC. See
+[Hardware video encoding](install.md#hardware-video-encoding).

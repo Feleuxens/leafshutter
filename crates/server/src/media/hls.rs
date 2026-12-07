@@ -34,6 +34,9 @@ const MAX_ENTRIES: usize = 10_000;
 pub struct Set {
     access: Access,
     files: HashMap<String, (Uuid, String, i64)>,
+    /// HDR delivery is on for the site and the video: its HDR files are
+    /// served.
+    hdr: bool,
 }
 
 type SetKey = (String, i32, i32);
@@ -80,9 +83,21 @@ fn remember<K: Eq + std::hash::Hash, V>(map: &Mutex<HashMap<K, (Instant, V)>>, k
     map.insert(key, (Instant::now(), value));
 }
 
-/// The URL of a video's master playlist.
-pub fn url(media_key: &str, version: i32, set: i32) -> String {
-    format!("/media/{media_key}/{version}-{set}/hls/master.m3u8")
+/// The URL of a video's master playlist: with the HDR renditions
+/// (`master-hdr.m3u8`), or SDR only.
+pub fn url(media_key: &str, version: i32, set: i32, hdr: bool) -> String {
+    let master = if hdr {
+        "master-hdr.m3u8"
+    } else {
+        "master.m3u8"
+    };
+    format!("/media/{media_key}/{version}-{set}/hls/{master}")
+}
+
+/// Whether a file belongs to the HDR renditions (#51): the HDR master
+/// playlist, or anything in a `…-hdr` folder.
+pub fn is_hdr_file(name: &str) -> bool {
+    name == "master-hdr.m3u8" || name.split('/').next().is_some_and(|d| d.ends_with("-hdr"))
 }
 
 fn content_type(name: &str) -> Option<&'static str> {
@@ -104,6 +119,7 @@ struct Row {
     effective_locked: bool,
     trashed: bool,
     hidden: bool,
+    hdr_enabled: bool,
 }
 
 async fn load(state: &AppState, key: &SetKey) -> anyhow::Result<Option<Arc<Set>>> {
@@ -115,7 +131,7 @@ async fn load(state: &AppState, key: &SetKey) -> anyhow::Result<Option<Arc<Set>>
         r#"SELECT f.id AS file_id, a.id AS album_id, f.name, f.storage_path, f.byte_size, a.owner_id,
                   a.effective_visibility, a.effective_locked,
                   (m.trashed_at IS NOT NULL OR a.effective_trashed) AS "trashed!",
-                  m.hidden_at IS NOT NULL AS "hidden!"
+                  m.hidden_at IS NOT NULL AS "hidden!", m.hdr_enabled
            FROM media_items m
            JOIN albums a ON a.id = m.album_id
            JOIN media_files f ON f.item_id = m.id AND f.role IN ('playlist', 'segment')
@@ -138,11 +154,12 @@ async fn load(state: &AppState, key: &SetKey) -> anyhow::Result<Option<Arc<Set>>
         trashed: first.trashed,
         hidden: first.hidden,
     };
+    let hdr = first.hdr_enabled && state.hdr_delivery().await?;
     let files = rows
         .into_iter()
         .filter_map(|r| Some((r.name?, (r.file_id, r.storage_path, r.byte_size))))
         .collect();
-    let set = Arc::new(Set { access, files });
+    let set = Arc::new(Set { access, files, hdr });
     remember(&state.hls.sets, key.clone(), Arc::clone(&set));
     Ok(Some(set))
 }
@@ -212,8 +229,13 @@ async fn respond(
     let Some(set) = load(state, &set_key).await? else {
         return Ok(not_found());
     };
-    // Unknown names and denied requests look the same.
-    let Some((id, storage_path, byte_size)) = set.files.get(name) else {
+    // Unknown names and denied requests look the same. HDR files exist
+    // only while HDR delivery is on, as HDR photos' do.
+    let Some((id, storage_path, byte_size)) = set
+        .files
+        .get(name)
+        .filter(|_| set.hdr || !is_hdr_file(name))
+    else {
         return Ok(not_found());
     };
     if !allowed(state, &set_key, &set, headers).await? {

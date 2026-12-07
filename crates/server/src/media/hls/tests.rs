@@ -17,9 +17,26 @@ const MEDIA: &str =
     "#EXTM3U\n#EXT-X-MAP:URI=\"init.mp4\"\n#EXTINF:4.0,\nseg-00000.m4s\n#EXT-X-ENDLIST\n";
 const SEGMENT: &[u8] = b"0123456789segment-bytes";
 
+const SDR_FILES: [(&str, &[u8], &str, &str); 4] = [
+    ("master.m3u8", MASTER.as_bytes(), "playlist", "m3u8"),
+    ("720/index.m3u8", MEDIA.as_bytes(), "playlist", "m3u8"),
+    ("720/init.mp4", b"init", "segment", "mp4"),
+    ("720/seg-00000.m4s", SEGMENT, "segment", "m4s"),
+];
+
 /// A processed video in `album` with a stored rendition set; returns its
 /// short ID and master playlist URL.
 async fn video(f: &Fixture, album: &str, set: i32) -> (String, String) {
+    video_with(f, album, set, &SDR_FILES).await
+}
+
+/// The same, with the files given.
+async fn video_with(
+    f: &Fixture,
+    album: &str,
+    set: i32,
+    files: &[(&str, &[u8], &str, &str)],
+) -> (String, String) {
     let short = add_item(&f.state.db, album, "video", None).await;
     let (id, key): (Uuid, String) =
         sqlx::query_as("SELECT id, media_key FROM media_items WHERE short_id = $1")
@@ -32,12 +49,7 @@ async fn video(f: &Fixture, album: &str, set: i32) -> (String, String) {
         .execute(&f.state.db)
         .await
         .unwrap();
-    for (name, bytes, role, format) in [
-        ("master.m3u8", MASTER.as_bytes(), "playlist", "m3u8"),
-        ("720/index.m3u8", MEDIA.as_bytes(), "playlist", "m3u8"),
-        ("720/init.mp4", b"init".as_slice(), "segment", "mp4"),
-        ("720/seg-00000.m4s", SEGMENT, "segment", "m4s"),
-    ] {
+    for &(name, bytes, role, format) in files {
         let path = Storage::random_path(format);
         let source = tempfile::NamedTempFile::new().unwrap();
         std::fs::write(source.path(), bytes).unwrap();
@@ -60,7 +72,7 @@ async fn video(f: &Fixture, album: &str, set: i32) -> (String, String) {
         .await
         .unwrap();
     }
-    (short, url(&key, 1, set))
+    (short, url(&key, 1, set, false))
 }
 
 /// The URL of another file of the set, resolved like a player does.
@@ -305,4 +317,85 @@ async fn a_removed_share_closes_running_videos_at_once(db: PgPool) {
         fetch(&f, Some(&vera), &segment, &[]).await.status,
         StatusCode::NOT_FOUND
     );
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn hdr_renditions_are_served_only_while_hdr_delivery_is_on(db: PgPool) {
+    let f = fixture(&db);
+    let mut anna = User::new(&f.state, "anna", "editor").await;
+    let album = anna.album("Race").await;
+    set_visibility(&db, &album, "public").await;
+    let mut files = SDR_FILES.to_vec();
+    files.extend([
+        ("master-hdr.m3u8", MASTER.as_bytes(), "playlist", "m3u8"),
+        ("1080-hdr/index.m3u8", MEDIA.as_bytes(), "playlist", "m3u8"),
+        ("1080-hdr/seg-00000.m4s", SEGMENT, "segment", "m4s"),
+    ]);
+    let (short, master) = video_with(&f, &album, 1, &files).await;
+    let api = format!("/api/v1/albums/{album}/media/{short}");
+    let hdr_files = [
+        "master-hdr.m3u8",
+        "1080-hdr/index.m3u8",
+        "1080-hdr/seg-00000.m4s",
+    ];
+
+    let stream = anna.get(&api).await.body["video"].clone();
+    assert_eq!(stream["hdr"], true, "{stream}");
+    assert!(
+        stream["playlist"]
+            .as_str()
+            .unwrap()
+            .ends_with("/1-1/hls/master-hdr.m3u8"),
+        "{stream}"
+    );
+    for name in hdr_files {
+        let url = sibling(&master, name);
+        assert_eq!(
+            fetch(&f, None, &url, &[]).await.status,
+            StatusCode::OK,
+            "{name}"
+        );
+    }
+
+    // Off for this video, then for the whole site: SDR only.
+    for (item, site) in [(false, true), (true, false)] {
+        sqlx::query("UPDATE media_items SET hdr_enabled = $2 WHERE short_id = $1")
+            .bind(&short)
+            .bind(item)
+            .execute(&db)
+            .await
+            .unwrap();
+        crate::settings::store(&db, &crate::settings::HDR_DELIVERY, &site, None)
+            .await
+            .unwrap();
+        f.state.hls.clear();
+        let stream = anna.get(&api).await.body["video"].clone();
+        assert_eq!(stream["hdr"], false, "{stream}");
+        assert!(
+            stream["playlist"]
+                .as_str()
+                .unwrap()
+                .ends_with("/1-1/hls/master.m3u8"),
+            "{stream}"
+        );
+        for name in hdr_files {
+            let url = sibling(&master, name);
+            assert_eq!(
+                fetch(&f, Some(&anna), &url, &[]).await.status,
+                StatusCode::NOT_FOUND,
+                "{name} while item {item}, site {site}"
+            );
+        }
+        let sdr = sibling(&master, "720/seg-00000.m4s");
+        assert_eq!(fetch(&f, None, &sdr, &[]).await.status, StatusCode::OK);
+    }
+}
+
+#[test]
+fn hdr_files_are_recognised_by_name() {
+    use super::is_hdr_file;
+    assert!(is_hdr_file("master-hdr.m3u8"));
+    assert!(is_hdr_file("2160-hdr/seg-00003.m4s"));
+    assert!(!is_hdr_file("master.m3u8"));
+    assert!(!is_hdr_file("1080/index.m3u8"));
 }

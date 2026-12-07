@@ -1,0 +1,26 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO media_files (id, item_id, role, item_version, generation, name, width, height,\n                                  format, byte_size, storage_target_id, storage_path, is_hdr)\n         SELECT f.id, $1, f.role, $2, $3, f.name, f.width, f.height, f.format, f.bytes, $4, f.path,\n                f.hdr\n         FROM unnest($5::uuid[], $6::text[], $7::text[], $8::text[], $9::int[], $10::int[],\n                     $11::bigint[], $12::text[], $13::bool[])\n              AS f(id, name, role, format, width, height, bytes, path, hdr)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Int4",
+        "Int4",
+        "Uuid",
+        "UuidArray",
+        "TextArray",
+        "TextArray",
+        "TextArray",
+        "Int4Array",
+        "Int4Array",
+        "Int8Array",
+        "TextArray",
+        "BoolArray"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "cb8e5bcba03ed2b2a1530af6b38d73572b61c41f7e2a98167206386d73c5eb68"
+}

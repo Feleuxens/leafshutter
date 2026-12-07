@@ -91,6 +91,9 @@ pub enum ApiError {
     /// The bot check comes first (#93).
     #[error("solve the browser check first")]
     CheckRequired(Option<Box<CheckPreview>>),
+    /// Maintenance mode is on and the request comes from a visitor (#106).
+    #[error("the site is down for maintenance; try again later")]
+    Maintenance,
     #[error("too many attempts; try again later")]
     TooManyRequests { retry_after: Duration },
     #[error("{0}")]
@@ -134,6 +137,7 @@ impl ApiError {
             Self::ReauthenticationRequired => (StatusCode::FORBIDDEN, "reauthentication_required"),
             Self::CheckRequired(_) => (StatusCode::FORBIDDEN, "check_required"),
             Self::TooManyRequests { .. } => (StatusCode::TOO_MANY_REQUESTS, "too_many_requests"),
+            Self::Maintenance => (StatusCode::SERVICE_UNAVAILABLE, "maintenance"),
             Self::Invalid(_) => (StatusCode::UNPROCESSABLE_ENTITY, "invalid"),
             Self::Refused(notice) => (StatusCode::UNPROCESSABLE_ENTITY, &notice.code),
             Self::Conflict(_) => (StatusCode::CONFLICT, "conflict"),
@@ -203,7 +207,12 @@ impl IntoResponse for ApiError {
             },
         };
         let mut response = (status, Json(body)).into_response();
-        if let Self::TooManyRequests { retry_after } = self {
+        let retry_after = match self {
+            Self::TooManyRequests { retry_after } => Some(retry_after),
+            Self::Maintenance => Some(Duration::from_secs(crate::maintenance::RETRY_AFTER_SECONDS)),
+            _ => None,
+        };
+        if let Some(retry_after) = retry_after {
             let seconds = retry_after.as_secs().max(1).to_string();
             if let Ok(value) = HeaderValue::from_str(&seconds) {
                 response.headers_mut().insert(header::RETRY_AFTER, value);

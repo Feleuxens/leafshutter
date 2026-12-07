@@ -28,9 +28,11 @@ behind your reverse proxy and sign in as the owner.
 **Videos**
 
 - Upload MP4, MOV, MKV and WebM videos. They stream in every browser and
-  adapt to the visitor's connection, from 720p up to 4K.
-- HDR videos from iPhones and cameras are tone-mapped for every screen, so
-  they keep their brightness and colours.
+  adapt to the visitor's connection, from 720p up to 4K. Encoding can use
+  Intel Quick Sync, VAAPI or NVIDIA NVENC to run faster.
+- HDR videos from iPhones and cameras play in HDR on HDR displays, and
+  tone-mapped in SDR everywhere else, so they keep their brightness and
+  colours.
 
 **Albums and sharing**
 
@@ -91,6 +93,7 @@ explains why.
 | Back up my photos and restore them            | [Back up and restore](docs/backups.md)            |
 | Move to a new release, or go back             | [Update Leafshutter](docs/updates.md)             |
 | Apply new sizes or copyright to old photos    | [Regenerate photos](docs/regenerate.md)           |
+| Show visitors a notice while I work on it     | [Maintenance mode](docs/maintenance-mode.md)      |
 | Choose an image tag or publish a release      | [Releases](docs/releases.md)                      |
 | Change the look with custom CSS               | [Theming reference](docs/theming.md)              |
 | Show my newest albums on my own website       | [Show your albums on your website](docs/feeds.md) |

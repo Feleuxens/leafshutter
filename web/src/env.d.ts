@@ -10,6 +10,9 @@ declare namespace App {
     site: import('./site').Site;
     /** Identifies this page view in the logs of the web app and the API. */
     requestId: string;
+    /** Maintenance mode is on and the signed-in user sees the site anyway:
+     * pages show a banner saying so. */
+    maintenanceBanner?: boolean;
     /** Set when the page shows the error page: 500, or 503 when the API is down. */
     errorStatus?: number;
     /** Set when the page shows the bot check instead: the page's address

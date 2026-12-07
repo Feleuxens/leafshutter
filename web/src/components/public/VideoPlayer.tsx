@@ -3,6 +3,8 @@
 // browser that plays HLS itself) gets the stream natively; the others get it
 // through hls.js, loaded on demand. The quality menu offers Auto and every
 // rendition; natively, a fixed quality plays that rendition's playlist.
+// Videos with HDR renditions (#51) play in HDR where the display shows HDR
+// and the browser plays HEVC; everywhere else the H.264 SDR renditions.
 // When playing fails because the bot check's cookie is missing or ran out,
 // the player solves the check in the background and starts again where it
 // was, once.
@@ -11,7 +13,7 @@ import { useEffect, useRef, useState } from 'react';
 import type { components } from '../../api/schema';
 import { t, type Language } from '../../i18n/public';
 import { formatDuration } from '../../lib/format';
-import { label, variants, type Variant } from '../../lib/hls';
+import { HDR_CODECS, hdrDisplay, label, menuVariants, variants, type Variant } from '../../lib/hls';
 import { headStatus, recoverable } from '../../lib/recover';
 import { solveCheckOnce } from '../../lib/solve';
 import type { Image } from '../../lib/images';
@@ -62,6 +64,12 @@ export function VideoPlayer({ lang, stream, image, alt, durationMs }: Props) {
     if (!started || !stream || !element) return;
     let cancelled = false;
     const master = new URL(stream.playlist, window.location.href).href;
+    // HDR needs a display that shows it and a browser that plays HEVC.
+    const plays = (type: string) =>
+      element.canPlayType(HLS_TYPE)
+        ? element.canPlayType(type) !== ''
+        : typeof MediaSource !== 'undefined' && MediaSource.isTypeSupported(type);
+    const hdr = stream.hdr && hdrDisplay() && plays(HDR_CODECS);
 
     // A failure: if the bot check is the reason, solve it and attach again
     // at the same moment; otherwise, or the second time, show the message.
@@ -84,7 +92,7 @@ export function VideoPlayer({ lang, stream, image, alt, durationMs }: Props) {
     fetch(master, { credentials: 'same-origin' })
       .then((r) => (r.ok ? r.text() : ''))
       .then((text) => {
-        if (!cancelled) setList(variants(text, master));
+        if (!cancelled) setList(menuVariants(variants(text, master), hdr));
       })
       .catch(() => undefined);
 
@@ -99,8 +107,12 @@ export function VideoPlayer({ lang, stream, image, alt, durationMs }: Props) {
           setFailed(true);
           return;
         }
-        // Auto never picks a rendition larger than the player shows.
-        const hls = new Hls({ capLevelToPlayerSize: true });
+        // Auto never picks a rendition larger than the player shows, and
+        // HDR renditions only where the display shows HDR.
+        const hls = new Hls({
+          capLevelToPlayerSize: true,
+          videoPreference: hdr ? { preferHDR: true } : { allowedVideoRanges: ['SDR'] },
+        });
         hls.on(Hls.Events.ERROR, (_event, data) => {
           if (data.fatal) fail();
         });

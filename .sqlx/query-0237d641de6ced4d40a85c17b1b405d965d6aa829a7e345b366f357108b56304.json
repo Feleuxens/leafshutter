@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT f.id AS file_id, a.id AS album_id, f.name, f.storage_path, f.byte_size, a.owner_id,\n                  a.effective_visibility, a.effective_locked,\n                  (m.trashed_at IS NOT NULL OR a.effective_trashed) AS \"trashed!\",\n                  m.hidden_at IS NOT NULL AS \"hidden!\"\n           FROM media_items m\n           JOIN albums a ON a.id = m.album_id\n           JOIN media_files f ON f.item_id = m.id AND f.role IN ('playlist', 'segment')\n                              AND f.item_version = m.version AND f.generation = $3\n           WHERE m.media_key = $1 AND m.version = $2 AND m.kind = 'video'",
+  "query": "SELECT f.id AS file_id, a.id AS album_id, f.name, f.storage_path, f.byte_size, a.owner_id,\n                  a.effective_visibility, a.effective_locked,\n                  (m.trashed_at IS NOT NULL OR a.effective_trashed) AS \"trashed!\",\n                  m.hidden_at IS NOT NULL AS \"hidden!\", m.hdr_enabled\n           FROM media_items m\n           JOIN albums a ON a.id = m.album_id\n           JOIN media_files f ON f.item_id = m.id AND f.role IN ('playlist', 'segment')\n                              AND f.item_version = m.version AND f.generation = $3\n           WHERE m.media_key = $1 AND m.version = $2 AND m.kind = 'video'",
   "describe": {
     "columns": [
       {
@@ -102,6 +102,17 @@
         "name": "hidden!",
         "type_info": "Bool",
         "origin": "Expression"
+      },
+      {
+        "ordinal": 10,
+        "name": "hdr_enabled",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "media_items",
+            "name": "hdr_enabled"
+          }
+        }
       }
     ],
     "parameters": {
@@ -121,8 +132,9 @@
       false,
       false,
       null,
-      null
+      null,
+      false
     ]
   },
-  "hash": "ecf5d1dd83e0fee1d92beead59a9887e605d8e920202c7ca1f88dd1030a9b3a1"
+  "hash": "0237d641de6ced4d40a85c17b1b405d965d6aa829a7e345b366f357108b56304"
 }

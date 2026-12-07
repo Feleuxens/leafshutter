@@ -24,6 +24,7 @@ pub(crate) fn limits() -> Limits {
         max_pixels: 50_000_000,
         cpu_seconds: None,
         sandbox,
+        video: crate::media::hardware::Hardware::default(),
     }
 }
 
@@ -138,6 +139,127 @@ async fn a_file_with_a_wrong_extension_fails_cleanly() {
         .await
         .unwrap_err();
     assert!(matches!(error, ToolError::Failed { .. }), "{error}");
+}
+
+/// The hardware encoder's pipe (#50), with software codecs: the first
+/// tool's output reaches the second, whose progress lines come back.
+#[tokio::test]
+async fn piped_tools_pass_frames_and_report_progress() {
+    let work = tempfile::tempdir().unwrap();
+    let out = work.path().join("out.mp4");
+    let first = Run {
+        program: "ffmpeg",
+        args: [
+            "-nostdin",
+            "-v",
+            "error",
+            "-f",
+            "lavfi",
+            "-i",
+            "testsrc2=s=320x240:r=25:d=1",
+            "-c:v",
+            "rawvideo",
+            "-pix_fmt",
+            "nv12",
+            "-f",
+            "nut",
+            "pipe:1",
+        ]
+        .map(str::to_owned)
+        .to_vec(),
+        read: vec![],
+        write: work.path(),
+    };
+    let second = Run {
+        program: "ffmpeg",
+        args: [
+            "-nostdin",
+            "-v",
+            "error",
+            "-nostats",
+            "-progress",
+            "pipe:1",
+            "-f",
+            "nut",
+            "-i",
+            "pipe:0",
+            "-c:v",
+            "libx264",
+            "-y",
+        ]
+        .map(str::to_owned)
+        .into_iter()
+        .chain([out.display().to_string()])
+        .collect(),
+        read: vec![],
+        write: work.path(),
+    };
+    let (sender, mut lines) = tokio::sync::mpsc::unbounded_channel();
+    run_piped(&limits(), first, second, &[], sender)
+        .await
+        .unwrap();
+    let mut progress = Vec::new();
+    while let Ok(line) = lines.try_recv() {
+        progress.push(line);
+    }
+    assert!(progress.iter().any(|l| l == "progress=end"), "{progress:?}");
+    assert!(std::fs::metadata(&out).unwrap().len() > 0);
+}
+
+/// A failing second tool is the error, not the first one's broken pipe.
+#[tokio::test]
+async fn the_failing_end_of_a_pipe_is_reported() {
+    let work = tempfile::tempdir().unwrap();
+    let first = Run {
+        program: "ffmpeg",
+        args: [
+            "-nostdin",
+            "-v",
+            "error",
+            "-f",
+            "lavfi",
+            "-i",
+            "testsrc2=s=320x240:r=25:d=30",
+            "-c:v",
+            "rawvideo",
+            "-f",
+            "nut",
+            "pipe:1",
+        ]
+        .map(str::to_owned)
+        .to_vec(),
+        read: vec![],
+        write: work.path(),
+    };
+    let second = Run {
+        program: "ffmpeg",
+        args: [
+            "-nostdin",
+            "-v",
+            "error",
+            "-f",
+            "nut",
+            "-i",
+            "pipe:0",
+            "-c:v",
+            "no_such_codec",
+            "-f",
+            "null",
+            "-",
+        ]
+        .map(str::to_owned)
+        .to_vec(),
+        read: vec![],
+        write: work.path(),
+    };
+    let (sender, _lines) = tokio::sync::mpsc::unbounded_channel();
+    let error = run_piped(&limits(), first, second, &[], sender)
+        .await
+        .unwrap_err();
+    assert!(
+        matches!(&error, ToolError::Failed { tool, .. } if tool.contains("hardware encoding")),
+        "{error}"
+    );
 }
 
 #[tokio::test]

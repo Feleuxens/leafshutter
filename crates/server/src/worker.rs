@@ -105,7 +105,8 @@ pub async fn run(args: &config::Worker) -> anyhow::Result<()> {
 /// archives that expired or are outdated, album unlocks that ended and
 /// removal requests closed longer than their retention period, and updates
 /// the
-/// search engines' crawler addresses once a day while any album allows them.
+/// search engines' crawler addresses once a day while any album allows them,
+/// and checks for new releases once a day when the admin turned that on.
 async fn maintenance(
     db: sqlx::PgPool,
     upload_dir: std::path::PathBuf,
@@ -163,6 +164,9 @@ async fn maintenance(
         }
         if let Err(error) = crate::crawlers::refresh_if_due(&db, &media.settings).await {
             tracing::warn!("cannot update the crawler addresses: {error:#}");
+        }
+        if let Err(error) = crate::updates::check_if_due(&db, &media.settings).await {
+            tracing::warn!("cannot check for new releases: {error:#}");
         }
     }
 }

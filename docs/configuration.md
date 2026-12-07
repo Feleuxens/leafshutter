@@ -142,9 +142,12 @@ These apply to the worker. Each can also be changed under
 | Variable | Default | Example | What it does |
 |---|---|---|---|
 | `LEAFSHUTTER_WORKER_CONCURRENCY` | `process_media=2`, every other kind `1` | `process_media=4,send_email=1` | Jobs of each kind the worker runs at the same time. Kinds: `process_media`, `encode_video`, `regenerate_media`, `prepare_download`, `build_archive`, `remove_metadata`, `refresh_tags`, `import_check`, `import_run`, `process_avatar`, `process_branding`, `send_email`. Kinds you list are fixed; the others stay editable. |
-| `LEAFSHUTTER_TOOL_TIMEOUT` | `120` | `300` | Seconds one run of `vips`, `exiftool` or another media tool may take before it is stopped. Video encodes get this plus 30 seconds per second of video. |
-| `LEAFSHUTTER_TOOL_MEMORY_MIB` | `2048` | `4096` | Memory one tool run may use, in MiB. Enforced on Linux. Below `3072`, videos larger than 1080p are encoded with fewer threads, which is slower. |
+| `LEAFSHUTTER_TOOL_TIMEOUT` | `120` | `300` | Seconds one run of `vips`, `exiftool` or another media tool may take before it is stopped. Video encodes get this plus 30 seconds per second of video, 120 seconds for HDR renditions. |
+| `LEAFSHUTTER_TOOL_MEMORY_MIB` | `2048` | `4096` | Memory one tool run may use, in MiB. Enforced on Linux. Below `3072`, videos larger than 1080p are encoded with fewer threads, which is slower. Below `4096`, HDR videos get HDR renditions up to 1080p only. |
 | `LEAFSHUTTER_MAX_PIXELS` | `200000000` | `100000000` | Largest image accepted, in pixels, checked before any tool decodes it. |
+| `LEAFSHUTTER_VIDEO_ENCODER` | `software` | `qsv` | The video encoder: `software`, `vaapi` (Intel and AMD), `qsv` (Intel Quick Sync) or `nvenc` (NVIDIA). The worker's container needs the graphics device; see [Hardware video encoding](install.md#hardware-video-encoding). |
+| `LEAFSHUTTER_VAAPI_DEVICE` | `/dev/dri/renderD128` | `/dev/dri/renderD129` | The render device VAAPI and Intel Quick Sync use, for servers with more than one graphics card. Environment only. |
+| `LIBVA_DRIVER_NAME` | Chosen by libva | `iHD` | The VAAPI driver, when libva picks the wrong one: `iHD` for current Intel graphics, `i965` for older Intel, `radeonsi` for AMD. Environment only. |
 | `LEAFSHUTTER_WORKER_SHUTDOWN_GRACE` | `30` | `120` | Seconds running jobs may take to finish when the worker stops. After that they are cancelled and go back to the queue. |
 
 If photos or videos fail with a message that a tool took too long or reached

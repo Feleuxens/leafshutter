@@ -135,13 +135,87 @@ requires a second step for admins, the sign-in asks for it right away.
 
 ## Hardware video encoding
 
-The worker section of `compose.yaml` contains commented-out lines for Intel
-(`/dev/dri`) and NVIDIA graphics. Enable them once video encoding uses
-hardware, to encode videos faster with less CPU.
+At the end of this section, the worker encodes videos with your server's
+graphics hardware: several times faster than software, with less CPU.
+Without it, everything works too, just slower.
+
+| Your graphics | Encoder to choose |
+|---|---|
+| Intel with Quick Sync (6th generation Core and later) | **Intel Quick Sync**, or **VAAPI** |
+| AMD Radeon | **VAAPI** |
+| NVIDIA GeForce, Quadro or Tesla | **NVIDIA NVENC** |
+
+1. Check that the host sees the graphics device.
+
+   Intel and AMD:
+
+   ```sh
+   ls -l /dev/dri
+   ```
+
+   You should see `renderD128`. For NVIDIA, install the driver and the
+   [NVIDIA Container Toolkit](https://docs.nvidia.com/datacenter/cloud-native/container-toolkit/latest/install-guide.html),
+   then run `nvidia-smi`. It should list your graphics card.
+
+2. Open `compose.yaml` and find the `worker` section. Remove the `#` in front
+   of the lines for your graphics.
+
+   Intel and AMD:
+
+   ```yaml
+     worker:
+       # … the existing lines …
+       devices: [/dev/dri:/dev/dri]
+   ```
+
+   NVIDIA:
+
+   ```yaml
+     worker:
+       # … the existing lines …
+       deploy:
+         resources:
+           reservations:
+             devices:
+               - {driver: nvidia, count: 1, capabilities: [gpu, video]}
+   ```
+
+3. Recreate the worker:
+
+   ```sh
+   docker compose up -d --wait worker
+   ```
+
+4. Open **Settings → Server**, card **Video encoding**. Choose your
+   **Encoder** and choose **Test encoder**. A worker encodes a two-second
+   clip with it. You should see `… works: H.264 and HEVC Main 10 (for HDR)
+   were encoded.`
+
+   If you see `… doesn't work` instead, the message says why. A message
+   about a device that can't be opened means step 2 is missing or the host
+   has no such device. On Intel, try **VAAPI** if **Intel Quick Sync**
+   fails, or the other way round.
+
+5. Choose **Save**. New videos, and videos you
+   [regenerate](regenerate.md), are encoded with the hardware.
+
+If hardware encoding fails during a job, for example after a driver update,
+that video is encoded in software and the worker log says why:
+
+```sh
+docker compose logs worker | grep "hardware encoding failed"
+```
+
+Hardware encoders give slightly lower quality per bit than software, so
+Leafshutter lets them use a 25 % higher bitrate. To fix the encoder for the
+server instead of in the settings, set `LEAFSHUTTER_VIDEO_ENCODER` (see the
+[configuration reference](configuration.md#limits)).
 
 ## Keep it running
 
 - [Back up and restore](backups.md): what to save and how to get it back.
 - [Update Leafshutter](updates.md): move to a new release, and go back if it
   fails.
+- [Maintenance mode](maintenance-mode.md): show visitors a short notice while
+  you work on the site.
 - [Configuration reference](configuration.md): every environment variable.

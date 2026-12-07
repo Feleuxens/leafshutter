@@ -298,12 +298,48 @@ pub const QUALITY_JPEG: Setting<u32> = Setting {
     check: |&v| whole_number_between(1, 100, v),
 };
 
-/// Whether HDR photos are delivered with their gain maps. Off: every
-/// visitor gets the SDR versions. The HDR files are kept either way, so
-/// switching it back on needs no processing.
+/// Maintenance mode (#106): visitors get a maintenance page with status 503
+/// instead of the site, while signed-in users go on working. `leafshutter
+/// maintenance on|off` switches it from the command line too.
+pub const MAINTENANCE: Setting<bool> = Setting {
+    key: "site.maintenance",
+    description: "Show visitors a maintenance page instead of the site (true or false)",
+    default: || false,
+    check: |_| Ok(()),
+};
+
+/// The maintenance page's message per language; empty for the standard text.
+pub const MAINTENANCE_MESSAGE: Setting<std::collections::BTreeMap<String, String>> = Setting {
+    key: "site.maintenance_message",
+    description: "The maintenance page's message per language, for example {\"en\": \"Back tonight\"}",
+    default: std::collections::BTreeMap::new,
+    check: |messages| {
+        for (language, text) in messages {
+            if !LANGUAGES.contains(&language.as_str()) {
+                return Err(format!("{language} is not a language the site has"));
+            }
+            text_up_to(1000, text)?;
+        }
+        Ok(())
+    },
+};
+
+/// The daily check for new releases (#105). Off until an admin turns it on:
+/// it is the one request the instance sends on its own to a third party.
+pub const UPDATE_CHECK: Setting<bool> = Setting {
+    key: "updates.check",
+    description: "Ask api.github.com once a day whether a newer Leafshutter release exists (true or false)",
+    default: || false,
+    check: |_| Ok(()),
+};
+
+/// Whether HDR photos are delivered with their gain maps, and HDR videos
+/// with their HDR renditions. Off: every visitor gets the SDR versions. The
+/// HDR files are kept either way, so switching it back on needs no
+/// processing.
 pub const HDR_DELIVERY: Setting<bool> = Setting {
     key: "media.hdr_delivery",
-    description: "Show HDR photos in HDR on displays that support it (true or false)",
+    description: "Show HDR photos and videos in HDR on displays that support it (true or false)",
     default: || true,
     check: |_| Ok(()),
 };
@@ -347,6 +383,19 @@ pub const TOOL_MEMORY_MIB: Setting<u32> = Setting {
     description: "Memory one tool run may use, in MiB (enforced on Linux)",
     default: || 2048,
     check: |&v| whole_number_between(256, 65536, v),
+};
+
+/// The video encoder (#50): `software`, or a hardware encoder the worker's
+/// container has a device for. `LEAFSHUTTER_VIDEO_ENCODER` fixes it when set.
+pub const VIDEO_ENCODER: Setting<String> = Setting {
+    key: "worker.video_encoder",
+    description: "Video encoder: software, vaapi (Intel and AMD), qsv (Intel Quick Sync) or nvenc (NVIDIA)",
+    default: || "software".to_owned(),
+    check: |value| {
+        crate::media::hardware::Encoder::parse(value)
+            .map(|_| ())
+            .ok_or_else(|| "use software, vaapi, qsv or nvenc".to_owned())
+    },
 };
 
 /// The largest image accepted, in megapixels. `LEAFSHUTTER_MAX_PIXELS` (in
@@ -1027,6 +1076,9 @@ pub const SITE_LAYOUT: Setting<Layout> = Setting {
 /// Every setting an admin can edit.
 pub static ALL: &[&dyn Definition] = &[
     &SITE_LAYOUT,
+    &MAINTENANCE,
+    &MAINTENANCE_MESSAGE,
+    &UPDATE_CHECK,
     &METADATA_SHOWN,
     &REMOVE_METADATA_ON_UPLOAD,
     &AUTOMATIC_TAGS,
@@ -1075,6 +1127,7 @@ pub static ALL: &[&dyn Definition] = &[
     &TOOL_TIMEOUT_SECONDS,
     &TOOL_MEMORY_MIB,
     &MAX_MEGAPIXELS,
+    &VIDEO_ENCODER,
     &SITE_TIME_ZONE,
     &TRASH_RETENTION_DAYS,
     &DOWNLOADS_DEFAULT,
@@ -1247,12 +1300,7 @@ impl Settings {
         value: &T,
         by: Option<Uuid>,
     ) -> Result<(), SettingsError> {
-        (setting.check)(value).map_err(|message| SettingsError::Invalid {
-            key: setting.key,
-            message,
-        })?;
-        let json = serde_json::to_value(value).expect("setting values serialize");
-        self.store_plain(setting.key, &json, by).await
+        store(&self.db, setting, value, by).await
     }
 
     async fn store_plain(
@@ -1261,18 +1309,7 @@ impl Settings {
         value: &Value,
         by: Option<Uuid>,
     ) -> Result<(), SettingsError> {
-        sqlx::query!(
-            "INSERT INTO settings (key, value, updated_by) VALUES ($1, $2, $3)
-             ON CONFLICT (key) DO UPDATE
-             SET value = excluded.value, ciphertext = NULL, nonce = NULL, key_id = NULL,
-                 updated_at = now(), updated_by = excluded.updated_by",
-            key,
-            Json(value) as _,
-            by,
-        )
-        .execute(&self.db)
-        .await?;
-        Ok(())
+        store_json(&self.db, key, value, by).await
     }
 
     /// Encrypts data that must not lie readable in the database, such as a
@@ -1427,6 +1464,42 @@ impl Settings {
             self.store_plain(definition.key(), value, by).await
         }
     }
+}
+
+/// Saves a plain setting without [`Settings`], so without the secret key:
+/// for commands such as `leafshutter maintenance`.
+pub async fn store<T: Serialize>(
+    db: &PgPool,
+    setting: &Setting<T>,
+    value: &T,
+    by: Option<Uuid>,
+) -> Result<(), SettingsError> {
+    (setting.check)(value).map_err(|message| SettingsError::Invalid {
+        key: setting.key,
+        message,
+    })?;
+    let json = serde_json::to_value(value).expect("setting values serialize");
+    store_json(db, setting.key, &json, by).await
+}
+
+async fn store_json(
+    db: &PgPool,
+    key: &str,
+    value: &Value,
+    by: Option<Uuid>,
+) -> Result<(), SettingsError> {
+    sqlx::query!(
+        "INSERT INTO settings (key, value, updated_by) VALUES ($1, $2, $3)
+             ON CONFLICT (key) DO UPDATE
+             SET value = excluded.value, ciphertext = NULL, nonce = NULL, key_id = NULL,
+                 updated_at = now(), updated_by = excluded.updated_by",
+        key,
+        Json(value) as _,
+        by,
+    )
+    .execute(db)
+    .await?;
+    Ok(())
 }
 
 #[cfg(test)]

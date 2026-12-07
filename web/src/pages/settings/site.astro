@@ -1,5 +1,5 @@
 ---
-// Site settings: identity, logo and favicon, intro, links, legal links, HDR,
+// Site settings: maintenance mode, identity, logo and favicon, intro, links, legal links, HDR,
 // album defaults, and showing albums on other websites.
 // Admins only.
 import { LEAFSHUTTER_PUBLIC_URL } from 'astro:env/server';
@@ -7,6 +7,10 @@ import { LEAFSHUTTER_PUBLIC_URL } from 'astro:env/server';
 import { adminApi } from '../../admin/server';
 import { AlbumDefaults, type AlbumDefaultValues } from '../../components/admin/AlbumDefaults';
 import { FeedSettings } from '../../components/admin/FeedSettings';
+import {
+  MaintenanceSettings,
+  type MaintenanceValues,
+} from '../../components/admin/MaintenanceSettings';
 import { SiteSettings, type SiteValues } from '../../components/admin/SiteSettings';
 import { t } from '../../i18n';
 import AdminLayout from '../../layouts/AdminLayout.astro';
@@ -41,6 +45,10 @@ const initial: SiteValues = {
   'site.privacy_url': (value('site.privacy_url') as string) ?? '',
   'media.hdr_delivery': (value('media.hdr_delivery') as boolean) ?? true,
 };
+const maintenance: MaintenanceValues = {
+  'site.maintenance': (value('site.maintenance') as boolean) ?? false,
+  'site.maintenance_message': (value('site.maintenance_message') as Record<string, string>) ?? {},
+};
 const albumDefaults: AlbumDefaultValues = {
   'albums.sort_order':
     (value('albums.sort_order') as AlbumDefaultValues['albums.sort_order']) ?? 'capture_asc',
@@ -55,6 +63,7 @@ const albumDefaults: AlbumDefaultValues = {
     <h1 class="ls-admin-title">{t(lang, 'admin.nav.site')}</h1>
   </div>
   <div class="ls-settings">
+    <MaintenanceSettings client:load lang={lang} initial={maintenance} />
     <SiteSettings
       client:only="react"
       lang={lang}

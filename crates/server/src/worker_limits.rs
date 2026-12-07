@@ -13,9 +13,11 @@ use sqlx::PgPool;
 
 use crate::config;
 use crate::jobs::Registry;
+use crate::media::hardware::{Encoder, Hardware};
 use crate::media::tools::{Limits, LiveLimits};
 use crate::settings::{
-    MAX_MEGAPIXELS, Settings, TOOL_MEMORY_MIB, TOOL_TIMEOUT_SECONDS, WORKER_CONCURRENCY,
+    MAX_MEGAPIXELS, Settings, TOOL_MEMORY_MIB, TOOL_TIMEOUT_SECONDS, VIDEO_ENCODER,
+    WORKER_CONCURRENCY,
 };
 
 /// How often the worker reads its settings and reports in.
@@ -38,15 +40,41 @@ pub struct WorkerLimits {
     pub tool_timeout_seconds: LimitValue,
     pub tool_memory_mib: LimitValue,
     pub max_megapixels: LimitValue,
+    /// The video encoder (#50). Workers before it reported none.
+    #[serde(default)]
+    pub video_encoder: EncoderValue,
+}
+
+/// The video encoder as the worker uses it.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
+pub struct EncoderValue {
+    pub value: Encoder,
+    /// `LEAFSHUTTER_VIDEO_ENCODER`, when it fixes the value.
+    pub env: Option<String>,
 }
 
 /// What the environment fixes.
-#[derive(Debug, Clone, Default)]
+#[derive(Debug, Clone)]
 pub struct Fixed {
     pub concurrency: HashMap<String, usize>,
     pub timeout_seconds: Option<u64>,
     pub memory_mib: Option<u64>,
     pub max_pixels: Option<u64>,
+    pub video_encoder: Option<Encoder>,
+    pub vaapi_device: std::path::PathBuf,
+}
+
+impl Default for Fixed {
+    fn default() -> Self {
+        Self {
+            concurrency: HashMap::new(),
+            timeout_seconds: None,
+            memory_mib: None,
+            max_pixels: None,
+            video_encoder: None,
+            vaapi_device: crate::media::hardware::DEFAULT_VAAPI_DEVICE.into(),
+        }
+    }
 }
 
 impl Fixed {
@@ -56,6 +84,8 @@ impl Fixed {
             timeout_seconds: args.tools.timeout_seconds,
             memory_mib: args.tools.memory_mib,
             max_pixels: args.tools.max_pixels,
+            video_encoder: args.tools.video_encoder,
+            vaapi_device: args.tools.vaapi_device.clone(),
         }
     }
 }
@@ -107,6 +137,16 @@ pub async fn effective(
             u64::from(settings.get(&MAX_MEGAPIXELS).await?),
             u64::from((MAX_MEGAPIXELS.default)()),
         ),
+        video_encoder: match fixed.video_encoder {
+            Some(encoder) => EncoderValue {
+                value: encoder,
+                env: Some("LEAFSHUTTER_VIDEO_ENCODER".to_owned()),
+            },
+            None => EncoderValue {
+                value: Encoder::parse(&settings.get(&VIDEO_ENCODER).await?).unwrap_or_default(),
+                env: None,
+            },
+        },
     })
 }
 
@@ -122,6 +162,10 @@ pub fn apply(report: &WorkerLimits, fixed: &Fixed, registry: &Registry, limits: 
         max_pixels: fixed
             .max_pixels
             .unwrap_or(report.max_megapixels.value.saturating_mul(1_000_000)),
+        video: Hardware {
+            encoder: report.video_encoder.value,
+            vaapi_device: fixed.vaapi_device.clone(),
+        },
         ..limits.get()
     });
 }

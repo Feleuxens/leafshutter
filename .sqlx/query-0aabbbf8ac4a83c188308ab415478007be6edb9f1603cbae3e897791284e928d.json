@@ -1,0 +1,50 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT releases AS \"releases: Json<Vec<Release>>\", checked_at, error FROM update_check",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "releases: Json<Vec<Release>>",
+        "type_info": "Jsonb",
+        "origin": {
+          "Table": {
+            "table": "update_check",
+            "name": "releases"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "checked_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "update_check",
+            "name": "checked_at"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "error",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "update_check",
+            "name": "error"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": [
+      false,
+      true,
+      true
+    ]
+  },
+  "hash": "0aabbbf8ac4a83c188308ab415478007be6edb9f1603cbae3e897791284e928d"
+}

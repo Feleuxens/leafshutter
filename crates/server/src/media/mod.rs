@@ -5,6 +5,7 @@ pub mod copyright;
 pub mod derivatives;
 pub mod downloads;
 pub mod encode;
+pub mod hardware;
 pub mod hdr;
 pub mod hls;
 pub mod images;

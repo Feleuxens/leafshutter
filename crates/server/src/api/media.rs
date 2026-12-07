@@ -341,8 +341,8 @@ pub struct MediaChanges {
     /// Move them to the trash.
     #[serde(default)]
     pub trash: bool,
-    /// Show HDR photos in HDR (on HDR displays) or always in SDR. Has no
-    /// effect on SDR photos.
+    /// Show HDR photos and videos in HDR (on HDR displays) or always in SDR.
+    /// Has no effect on SDR ones.
     pub hdr: Option<bool>,
     /// A category's slug to set on them, `none` for no category (whatever
     /// their album's default), or an empty string for their album's default.

@@ -20,6 +20,26 @@
   display: none;
 }
 
+.ls-update-notice {
+  margin: 0 0 var(--space-4);
+  padding: var(--space-3) var(--space-4);
+  border-radius: 8px;
+  font-size: var(--text-sm);
+  background: var(--surface-2);
+}
+
+/* A security fix: tinted like destructive actions, so it isn't missed. */
+.ls-update-notice--security {
+  color: var(--text);
+  font-weight: 600;
+  background: color-mix(in srgb, var(--danger) 18%, var(--surface));
+}
+
+.ls-update-notice a {
+  margin-inline-start: var(--space-2);
+  color: inherit;
+}
+
 .ls-admin-sidebar {
   grid-area: sidebar;
   position: sticky;

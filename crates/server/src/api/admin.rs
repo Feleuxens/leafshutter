@@ -184,9 +184,13 @@ pub async fn set_setting(
     Ok(StatusCode::NO_CONTENT)
 }
 
-/// Background work a changed setting needs: downloads made ahead of time.
+/// Background work a changed setting needs: downloads made ahead of time,
+/// and maintenance mode applying at once.
 async fn after_setting_change(state: &AppState, key: &str) -> Result<(), ApiError> {
     use crate::media::downloads::ahead;
+    if key == crate::settings::MAINTENANCE.key {
+        state.maintenance.forget();
+    }
     if ahead::moves_the_night(key) {
         ahead::schedule_night(&state.db, &state.settings).await?;
     }

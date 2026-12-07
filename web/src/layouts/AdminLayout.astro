@@ -5,7 +5,8 @@
 // menu. Only sections the user's role may use are listed. The middleware
 // makes sure a user is signed in.
 import '../styles/admin.css';
-import { currentItem, navFor, roleOf } from '../admin/nav';
+import { adminApi } from '../admin/server';
+import { atLeast, currentItem, navFor, roleOf } from '../admin/nav';
 import { SignOutButton } from '../components/admin/SignOutButton';
 import NavLinks from '../components/admin/NavLinks.astro';
 import Icon from '../components/ui/Icon.astro';
@@ -26,6 +27,10 @@ const administration = items.filter((item) => item.group === 'admin');
 const current = currentItem(Astro.url.pathname);
 const upload = items.find((item) => item.href === '/settings/upload');
 const brand = t(lang, 'admin.brand');
+// A newer release, from the daily check (#105), when an admin turned it on.
+const update = atLeast(role, 'admin')
+  ? (await adminApi(Astro).GET('/api/v1/admin/updates')).data?.available
+  : undefined;
 ---
 
 <BaseLayout title={`${title} · ${t(lang, 'admin.label')}`} bodyClass="ls-admin-body">
@@ -94,6 +99,20 @@ const brand = t(lang, 'admin.brand');
     </aside>
 
     <main class="ls-admin-main" id="main">
+      {update && (
+        <p
+          class:list={['ls-update-notice', { 'ls-update-notice--security': update.security }]}
+          role={update.security ? 'alert' : 'status'}
+        >
+          {t(lang, update.security ? 'updates.noticeSecurity' : 'updates.notice', {
+            version: update.version,
+          })}{' '}
+          <a href={update.url} target="_blank" rel="noopener noreferrer">
+            {t(lang, 'updates.releaseNotes')}
+          </a>{' '}
+          <a href="/settings/server">{t(lang, 'updates.settings')}</a>
+        </p>
+      )}
       <slot />
     </main>
   </div>

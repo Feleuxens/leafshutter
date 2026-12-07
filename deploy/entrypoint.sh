@@ -33,4 +33,19 @@ for dir in "${LEAFSHUTTER_MEDIA_DIR:-/data/media}" "${LEAFSHUTTER_UPLOAD_DIR:-/d
     fi
 done
 
+# Graphics render devices passed into the container (hardware video
+# encoding): keep their groups, so the worker may open them. Never root's.
+groups=""
+for dev in /dev/dri/renderD*; do
+    [ -e "$dev" ] || continue
+    group="$(stat -c %g "$dev")"
+    [ "$group" = 0 ] && continue
+    case ",$groups," in
+        *",$group,"*) ;;
+        *) groups="${groups:+$groups,}$group" ;;
+    esac
+done
+if [ -n "$groups" ]; then
+    exec setpriv --reuid="$uid" --regid="$gid" --groups="$groups" leafshutter "$@"
+fi
 exec setpriv --reuid="$uid" --regid="$gid" --clear-groups leafshutter "$@"

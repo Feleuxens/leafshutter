@@ -123,18 +123,26 @@ fn bandwidth_comes_from_segment_sizes() {
     );
 }
 
-#[test]
-fn the_master_playlist_lists_each_rendition() {
-    let variant = |name, width, height, level, peak| Variant {
-        name,
+fn variant(folder: &str, width: u32, height: u32, level: u8, peak: u64) -> Variant {
+    Variant {
+        folder: folder.to_owned(),
         width,
         height,
         frame_rate: 29.97,
+        range: if folder.ends_with("-hdr") {
+            Range::Hlg
+        } else {
+            Range::Sdr
+        },
         level,
         audio: true,
         peak,
         average: peak / 2,
-    };
+    }
+}
+
+#[test]
+fn the_master_playlist_lists_each_rendition() {
     let master = master_playlist(&[
         variant("720", 1280, 720, 31, 3_000_000),
         variant("1080", 1920, 1080, 40, 6_000_000),
@@ -154,19 +162,7 @@ fn the_master_playlist_lists_each_rendition() {
 
 #[test]
 fn hdr_sources_are_tone_mapped_and_fast_ones_slowed() {
-    let probe = Probe {
-        stream: 0,
-        duration_ms: 1000,
-        width: 3840,
-        height: 2160,
-        frame_rate: Some(240.0),
-        rotation: 0,
-        video_codec: "hevc".into(),
-        audio_codec: None,
-        transfer: Transfer::Hlg,
-        matrix_known: true,
-        dolby_vision_profile: Some(8),
-    };
+    let probe = hlg_probe();
     let r = &plan(3840, 2160)[0];
     let f = filter(&probe, r);
     assert!(f.starts_with("fps=60,"), "{f}");
@@ -185,6 +181,125 @@ fn hdr_sources_are_tone_mapped_and_fast_ones_slowed() {
     };
     assert!(!filter(&sdr, r).contains("intent"));
     assert!(!filter(&sdr, r).starts_with("fps"));
+}
+
+fn hlg_probe() -> Probe {
+    Probe {
+        stream: 0,
+        duration_ms: 1000,
+        width: 3840,
+        height: 2160,
+        frame_rate: Some(240.0),
+        rotation: 0,
+        video_codec: "hevc".into(),
+        audio_codec: None,
+        transfer: Transfer::Hlg,
+        matrix_known: true,
+        dolby_vision_profile: Some(8),
+    }
+}
+
+#[test]
+fn hdr_sources_get_hdr_renditions_of_the_large_sizes() {
+    let probe = hlg_probe();
+    let hdr = hdr_plan(&probe, &plan(3840, 2160), 4096);
+    let folders: Vec<String> = hdr.iter().map(Rendition::folder).collect();
+    assert_eq!(folders, ["1080-hdr", "2160-hdr"]);
+    // 4K HEVC doesn't fit the default memory limit per tool run.
+    let small = hdr_plan(&probe, &plan(3840, 2160), 2048);
+    assert_eq!(
+        small.iter().map(Rendition::folder).collect::<Vec<_>>(),
+        ["1080-hdr"]
+    );
+    assert!(hdr.iter().all(|r| r.range == Range::Hlg));
+    assert_eq!((hdr[1].width, hdr[1].height), (3840, 2160));
+
+    let pq = Probe {
+        transfer: Transfer::Pq,
+        dolby_vision_profile: None,
+        ..hlg_probe()
+    };
+    assert!(
+        hdr_plan(&pq, &plan(1920, 1080), 2048)
+            .iter()
+            .all(|r| r.range == Range::Pq)
+    );
+    // Too small for 1080 and 2160, SDR, or Dolby Vision without a base layer.
+    assert!(hdr_plan(&probe, &plan(1280, 720), 4096).is_empty());
+    let sdr = Probe {
+        transfer: Transfer::Sdr,
+        ..hlg_probe()
+    };
+    assert!(hdr_plan(&sdr, &plan(3840, 2160), 4096).is_empty());
+    let profile_5 = Probe {
+        transfer: Transfer::Pq,
+        dolby_vision_profile: Some(5),
+        ..hlg_probe()
+    };
+    assert!(hdr_plan(&profile_5, &plan(3840, 2160), 4096).is_empty());
+}
+
+#[test]
+fn hdr_renditions_keep_their_transfer_in_ten_bits() {
+    let probe = hlg_probe();
+    let r = &hdr_plan(&probe, &plan(3840, 2160), 2048)[0];
+    let f = filter(&probe, r);
+    assert!(!f.contains("intent"), "never tone-mapped: {f}");
+    assert!(f.contains("w=1920:h=1080"), "{f}");
+    assert!(f.contains("format=yuv420p10le"), "{f}");
+    assert!(
+        f.contains("color_primaries=bt2020:color_trc=arib-std-b67:colorspace=bt2020nc"),
+        "{f}"
+    );
+    let args = video_codec(&probe, r, 7000, threads(3840, 2160, 2048, 8)).join(" ");
+    assert!(args.contains("-c:v libx265"), "{args}");
+    assert!(args.contains("-profile:v main10"), "{args}");
+    assert!(args.contains("-tag:v hvc1"), "{args}");
+    assert!(
+        args.contains("level-idc=4.1"),
+        "1080p60 at 7 Mbit/s: {args}"
+    );
+    assert!(
+        args.contains("frame-threads=1"),
+        "a 4K source under 2 GiB: {args}"
+    );
+    assert!(args.contains("-color_trc arib-std-b67"), "{args}");
+}
+
+#[test]
+fn hevc_levels_follow_size_rate_and_bitrate() {
+    assert_eq!(hevc_level(1920, 1080, 30.0, 7000), 40);
+    assert_eq!(hevc_level(1920, 1080, 60.0, 7000), 41);
+    assert_eq!(hevc_level(1920, 1080, 30.0, 15_000), 41);
+    assert_eq!(hevc_level(3840, 2160, 30.0, 16_000), 50);
+    assert_eq!(hevc_level(3840, 2160, 60.0, 16_000), 51);
+    assert_eq!(hevc_level(3840, 2160, 30.0, 50_000), 52);
+}
+
+#[test]
+fn the_hdr_master_lists_hdr_first_and_marks_each_range() {
+    let variants = [
+        variant("720", 1280, 720, 31, 3_000_000),
+        variant("1080", 1920, 1080, 40, 6_000_000),
+        variant("1080-hdr", 1920, 1080, 41, 5_000_000),
+    ];
+    let (sdr, hdr) = master_playlists(&variants);
+    assert!(!sdr.contains("hdr") && !sdr.contains("hvc1"), "{sdr}");
+    assert_eq!(sdr.matches("#EXT-X-STREAM-INF").count(), 2);
+    let hdr = hdr.unwrap();
+    assert_eq!(hdr.matches("#EXT-X-STREAM-INF").count(), 3);
+    assert!(
+        hdr.contains("CODECS=\"hvc1.2.4.L123.B0,mp4a.40.2\",VIDEO-RANGE=HLG\n1080-hdr/index.m3u8"),
+        "{hdr}"
+    );
+    assert!(
+        hdr.find("1080-hdr/").unwrap() < hdr.find("720/").unwrap(),
+        "{hdr}"
+    );
+    assert!(hdr.contains("VIDEO-RANGE=SDR\n720/index.m3u8"), "{hdr}");
+
+    let (_, none) = master_playlists(&variants[..2]);
+    assert_eq!(none, None, "no HDR renditions, no HDR master");
 }
 
 /// A video item as the upload step stores it, processed already.
@@ -447,6 +562,73 @@ async fn an_hlg_video_is_encoded_as_sdr(db: PgPool) {
         !master.contains("mp4a"),
         "no audio track, no audio codec: {master}"
     );
+    assert!(
+        stored.iter().all(|(n, _, _)| n != "master-hdr.m3u8"),
+        "720p gets no HDR rendition"
+    );
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn a_1080p_hlg_video_gets_an_hevc_hdr_rendition(db: PgPool) {
+    if !testing::ffmpeg_tone_maps() {
+        return;
+    }
+    let f = fixture(&db);
+    let mut anna = User::new(&f.state, "anna", "editor").await;
+    let album = anna.album("Event").await;
+    let source = tempfile::tempdir().unwrap();
+    let clip = testing::test_hlg_video(source.path(), "hdr.mov", 1920, 1080, 5.0);
+    let id = video_item(&f, &album, &clip).await;
+    run_encode(&f, id).await.unwrap();
+    let stored = files(&db, id).await;
+
+    // SDR as before; the HDR rendition beside it, in HLG and 10 bits.
+    let sdr = probe_file(&first_segment(&f, &stored, "1080", source.path()));
+    assert_eq!(sdr["streams"][0]["codec_name"], "h264");
+    assert_eq!(sdr["streams"][0]["color_transfer"], "bt709");
+    let hdr = probe_file(&first_segment(&f, &stored, "1080-hdr", source.path()));
+    let v = &hdr["streams"][0];
+    assert_eq!(v["codec_name"], "hevc");
+    assert_eq!(v["codec_tag_string"], "hvc1");
+    assert_eq!(v["profile"], "Main 10");
+    assert_eq!(v["pix_fmt"], "yuv420p10le");
+    assert_eq!(v["color_transfer"], "arib-std-b67");
+    assert_eq!(v["color_primaries"], "bt2020");
+    assert_eq!(v["color_space"], "bt2020nc");
+
+    let master = text(&f, &stored, "master.m3u8");
+    assert!(
+        !master.contains("-hdr") && !master.contains("hvc1"),
+        "{master}"
+    );
+    let with_hdr = text(&f, &stored, "master-hdr.m3u8");
+    assert!(with_hdr.contains("1080-hdr/index.m3u8"), "{with_hdr}");
+    assert!(with_hdr.contains("VIDEO-RANGE=HLG"), "{with_hdr}");
+    assert!(with_hdr.contains("hvc1.2.4.L"), "{with_hdr}");
+    // The same segment boundaries as the SDR renditions, so players can
+    // switch between them.
+    let durations = |name: &str| -> Vec<String> {
+        text(&f, &stored, name)
+            .lines()
+            .filter(|l| l.starts_with("#EXTINF"))
+            .map(str::to_owned)
+            .collect()
+    };
+    assert_eq!(
+        durations("1080/index.m3u8"),
+        durations("1080-hdr/index.m3u8")
+    );
+
+    let hdr_rows: Vec<(String, bool)> = sqlx::query_as(
+        "SELECT name, is_hdr FROM media_files WHERE item_id = $1 AND name IS NOT NULL",
+    )
+    .bind(id)
+    .fetch_all(&db)
+    .await
+    .unwrap();
+    for (name, is_hdr) in hdr_rows {
+        assert_eq!(is_hdr, crate::media::hls::is_hdr_file(&name), "{name}");
+    }
 }
 
 /// A 4K HDR source through every rendition under the default memory limit
@@ -473,4 +655,29 @@ async fn four_k_hdr_fits_the_default_memory_limit(db: PgPool) {
     eprintln!("4K HDR, 3 s, three renditions: {:?}", started.elapsed());
     let master = text(&f, &files(&db, id).await, "master.m3u8");
     assert!(master.contains("RESOLUTION=3840x2160"), "{master}");
+}
+
+/// A hardware encoder that doesn't work (here: no such device) costs
+/// nothing but time: every rendition is encoded in software (#50).
+#[sqlx::test(migrations = "../../migrations")]
+async fn a_failing_hardware_encoder_falls_back_to_software(db: PgPool) {
+    let f = fixture(&db);
+    let mut limits = f.media.limits.get();
+    limits.video = crate::media::hardware::Hardware {
+        encoder: crate::media::hardware::Encoder::Vaapi,
+        vaapi_device: "/nonexistent/renderD128".into(),
+    };
+    f.media.limits.set(limits);
+    let mut anna = User::new(&f.state, "anna", "editor").await;
+    let album = anna.album("Event").await;
+    let source = tempfile::tempdir().unwrap();
+    let clip = testing::test_video(source.path(), "clip.mp4", 1280, 720, 2.0);
+    let id = video_item(&f, &album, &clip).await;
+
+    run_encode(&f, id).await.unwrap();
+
+    let stored = files(&db, id).await;
+    let info = probe_file(&first_segment(&f, &stored, "720", source.path()));
+    assert_eq!(info["streams"][0]["codec_name"], "h264");
+    assert!(text(&f, &stored, "master.m3u8").contains("720/index.m3u8"));
 }

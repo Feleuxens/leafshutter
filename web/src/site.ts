@@ -39,6 +39,11 @@ export interface Site {
   blockAiCrawlers: boolean;
   /** The start page may list albums by how often they were viewed. */
   mostViewed: boolean;
+  /** Maintenance mode is on: visitors see the maintenance page (#106). */
+  maintenance: boolean;
+  /** The maintenance page's message in the visitor's language; empty for
+   * the standard text. */
+  maintenanceMessage: string;
 }
 
 /** What a fresh instance shows, and what pages use if the API is down. */
@@ -75,6 +80,8 @@ export const DEFAULT_SITE: SiteInfo = {
   indexable: false,
   block_ai_crawlers: true,
   most_viewed: false,
+  maintenance: false,
+  maintenance_message: {},
 };
 
 /** The airy grid gap; tight is tokens.css's default. */
@@ -159,6 +166,8 @@ export function siteFor(info: SiteInfo, lang: Language): Site {
     indexable: info.indexable,
     blockAiCrawlers: info.block_ai_crawlers,
     mostViewed: info.most_viewed,
+    maintenance: info.maintenance,
+    maintenanceMessage: label(info.maintenance_message, lang, fallback),
   };
 }
 

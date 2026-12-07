@@ -211,6 +211,43 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/encoder-tests": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Tests a video encoder: a worker encodes a two-second generated clip with
+         *     it, as H.264 and as HEVC Main 10. Ask for the outcome with the ID.
+         */
+        post: operations["start_encoder_test"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/encoder-tests/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The outcome of an encoder test. */
+        get: operations["encoder_test"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/fonts": {
         parameters: {
             query?: never;
@@ -748,6 +785,26 @@ export interface paths {
          *     before photos, so a photo can come back into a restored album.
          */
         post: operations["restore_batch"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/updates": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Whether a newer release exists, from the worker's last daily check.
+         *     While the check is off, nothing is reported.
+         */
+        get: operations["update_status"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -2522,6 +2579,17 @@ export interface components {
             progress: number;
             state: components["schemas"]["ArchiveState"];
         };
+        AvailableRelease: {
+            /**
+             * @description It, or a release between it and the running version, fixes security
+             *     issues.
+             */
+            security: boolean;
+            /** @description Its release notes. */
+            url: string;
+            /** @description Its version, without a leading `v`. */
+            version: string;
+        };
         BrandingAsset: {
             /** @description Why processing failed. */
             error?: string | null;
@@ -2685,6 +2753,26 @@ export interface components {
             public_url?: string | null;
             /** @description Both: invites and password resets can be sent by email. */
             ready: boolean;
+        };
+        /**
+         * @description Which encoder makes the renditions.
+         * @enum {string}
+         */
+        Encoder: "software" | "vaapi" | "qsv" | "nvenc";
+        /** @description A test of a video encoder (#50). */
+        EncoderTest: {
+            encoder: components["schemas"]["Encoder"];
+            id: string;
+            /** @description The error, when it failed. */
+            message?: string | null;
+            /** @description `queued` until a worker ran it, then `passed` or `failed`. */
+            status: string;
+        };
+        /** @description The video encoder as the worker uses it. */
+        EncoderValue: {
+            /** @description `LEAFSHUTTER_VIDEO_ENCODER`, when it fixes the value. */
+            env?: string | null;
+            value: components["schemas"]["Encoder"];
         };
         EndedSessions: {
             /** Format: int64 */
@@ -3123,8 +3211,8 @@ export interface components {
             category?: string | null;
             description?: string | null;
             /**
-             * @description Show HDR photos in HDR (on HDR displays) or always in SDR. Has no
-             *     effect on SDR photos.
+             * @description Show HDR photos and videos in HDR (on HDR displays) or always in SDR.
+             *     Has no effect on SDR ones.
              */
             hdr?: boolean | null;
             /**
@@ -3215,6 +3303,9 @@ export interface components {
             };
             /** @description Without it, one is made from the name. */
             slug?: string | null;
+        };
+        NewEncoderTest: {
+            encoder: components["schemas"]["Encoder"];
         };
         NewInvite: {
             /** @description Also send the link to this address. Needs email to be set up. */
@@ -3814,6 +3905,15 @@ export interface components {
             layout: components["schemas"]["Layout"];
             legal_notice_url: string;
             logo?: components["schemas"]["SiteLogo"] | null;
+            /** @description Maintenance mode is on: visitors see the maintenance page (#106). */
+            maintenance: boolean;
+            /**
+             * @description The maintenance page's message per language; empty for the standard
+             *     text.
+             */
+            maintenance_message: {
+                [key: string]: string;
+            };
             /**
              * @description Visitors see view counts, so the start page may list albums by how
              *     often they were viewed.
@@ -4008,6 +4108,23 @@ export interface components {
             /** @description The secret from the album's URL, for unlisted albums. */
             secret?: string | null;
         };
+        /** @description What the check for new releases found (#105). */
+        UpdateStatus: {
+            available?: components["schemas"]["AvailableRelease"] | null;
+            /**
+             * Format: date-time
+             * @description The last successful check; none before the first or while off.
+             */
+            checked_at?: string | null;
+            /** @description The running version. */
+            current: string;
+            /** @description The check is on (`updates.check`). */
+            enabled: boolean;
+            /** @description Why the last check failed, when it did. */
+            error?: string | null;
+            /** @description What the check contacts, for the setting's explanation. */
+            source: string;
+        };
         /** @description What the uploader starts with. */
         UploadDefaults: {
             /**
@@ -4103,6 +4220,12 @@ export interface components {
         };
         /** @description A video's HLS stream. */
         VideoStream: {
+            /**
+             * @description The playlist offers HDR renditions too, which players choose on HDR
+             *     displays (#51). Only while HDR delivery is on for the site and the
+             *     video.
+             */
+            hdr: boolean;
             /** Format: int32 */
             height: number;
             /** @description The master playlist; its renditions and segments are relative to it. */
@@ -4158,6 +4281,8 @@ export interface components {
             max_megapixels: components["schemas"]["LimitValue"];
             tool_memory_mib: components["schemas"]["LimitValue"];
             tool_timeout_seconds: components["schemas"]["LimitValue"];
+            /** @description The video encoder (#50). Workers before it reported none. */
+            video_encoder?: components["schemas"]["EncoderValue"];
         };
     };
     responses: never;
@@ -4666,6 +4791,76 @@ export interface operations {
             };
             /** @description No mail server is set up */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    start_encoder_test: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-CSRF-Token": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NewEncoderTest"];
+            };
+        };
+        responses: {
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EncoderTest"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    encoder_test: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EncoderTest"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -6036,6 +6231,33 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["TrashBatchResult"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    update_status: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UpdateStatus"];
                 };
             };
             403: {

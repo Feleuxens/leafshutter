@@ -689,6 +689,103 @@
         }
       }
     },
+    "/api/v1/admin/encoder-tests": {
+      "post": {
+        "tags": [
+          "admin"
+        ],
+        "summary": "Tests a video encoder: a worker encodes a two-second generated clip with\nit, as H.264 and as HEVC Main 10. Ask for the outcome with the ID.",
+        "operationId": "start_encoder_test",
+        "parameters": [
+          {
+            "name": "X-CSRF-Token",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NewEncoderTest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EncoderTest"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/encoder-tests/{id}": {
+      "get": {
+        "tags": [
+          "admin"
+        ],
+        "summary": "The outcome of an encoder test.",
+        "operationId": "encoder_test",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EncoderTest"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/admin/fonts": {
       "post": {
         "tags": [
@@ -2485,6 +2582,35 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/TrashBatchResult"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/updates": {
+      "get": {
+        "tags": [
+          "admin"
+        ],
+        "summary": "Whether a newer release exists, from the worker's last daily check.\nWhile the check is off, nothing is reported.",
+        "operationId": "update_status",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UpdateStatus"
                 }
               }
             }
@@ -8219,6 +8345,28 @@
           }
         }
       },
+      "AvailableRelease": {
+        "type": "object",
+        "required": [
+          "version",
+          "url",
+          "security"
+        ],
+        "properties": {
+          "security": {
+            "type": "boolean",
+            "description": "It, or a release between it and the running version, fixes security\nissues."
+          },
+          "url": {
+            "type": "string",
+            "description": "Its release notes."
+          },
+          "version": {
+            "type": "string",
+            "description": "Its version, without a leading `v`."
+          }
+        }
+      },
       "BrandingAsset": {
         "type": "object",
         "required": [
@@ -8708,6 +8856,63 @@
           "ready": {
             "type": "boolean",
             "description": "Both: invites and password resets can be sent by email."
+          }
+        }
+      },
+      "Encoder": {
+        "type": "string",
+        "description": "Which encoder makes the renditions.",
+        "enum": [
+          "software",
+          "vaapi",
+          "qsv",
+          "nvenc"
+        ]
+      },
+      "EncoderTest": {
+        "type": "object",
+        "description": "A test of a video encoder (#50).",
+        "required": [
+          "id",
+          "encoder",
+          "status"
+        ],
+        "properties": {
+          "encoder": {
+            "$ref": "#/components/schemas/Encoder"
+          },
+          "id": {
+            "type": "string"
+          },
+          "message": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The error, when it failed."
+          },
+          "status": {
+            "type": "string",
+            "description": "`queued` until a worker ran it, then `passed` or `failed`."
+          }
+        }
+      },
+      "EncoderValue": {
+        "type": "object",
+        "description": "The video encoder as the worker uses it.",
+        "required": [
+          "value"
+        ],
+        "properties": {
+          "env": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "`LEAFSHUTTER_VIDEO_ENCODER`, when it fixes the value."
+          },
+          "value": {
+            "$ref": "#/components/schemas/Encoder"
           }
         }
       },
@@ -9746,7 +9951,7 @@
               "boolean",
               "null"
             ],
-            "description": "Show HDR photos in HDR (on HDR displays) or always in SDR. Has no\neffect on SDR photos."
+            "description": "Show HDR photos and videos in HDR (on HDR displays) or always in SDR.\nHas no effect on SDR ones."
           },
           "hidden": {
             "type": [
@@ -9977,6 +10182,17 @@
               "null"
             ],
             "description": "Without it, one is made from the name."
+          }
+        }
+      },
+      "NewEncoderTest": {
+        "type": "object",
+        "required": [
+          "encoder"
+        ],
+        "properties": {
+          "encoder": {
+            "$ref": "#/components/schemas/Encoder"
           }
         }
       },
@@ -11562,7 +11778,9 @@
           "layout",
           "indexable",
           "block_ai_crawlers",
-          "most_viewed"
+          "most_viewed",
+          "maintenance",
+          "maintenance_message"
         ],
         "properties": {
           "block_ai_crawlers": {
@@ -11636,6 +11854,20 @@
                 "type": "null"
               }
             ]
+          },
+          "maintenance": {
+            "type": "boolean",
+            "description": "Maintenance mode is on: visitors see the maintenance page (#106)."
+          },
+          "maintenance_message": {
+            "type": "object",
+            "description": "The maintenance page's message per language; empty for the standard\ntext.",
+            "additionalProperties": {
+              "type": "string"
+            },
+            "propertyNames": {
+              "type": "string"
+            }
           },
           "most_viewed": {
             "type": "boolean",
@@ -12179,6 +12411,55 @@
           }
         }
       },
+      "UpdateStatus": {
+        "type": "object",
+        "description": "What the check for new releases found (#105).",
+        "required": [
+          "enabled",
+          "current",
+          "source"
+        ],
+        "properties": {
+          "available": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/AvailableRelease",
+                "description": "A newer stable release, when there is one."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "checked_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "The last successful check; none before the first or while off."
+          },
+          "current": {
+            "type": "string",
+            "description": "The running version."
+          },
+          "enabled": {
+            "type": "boolean",
+            "description": "The check is on (`updates.check`)."
+          },
+          "error": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Why the last check failed, when it did."
+          },
+          "source": {
+            "type": "string",
+            "description": "What the check contacts, for the setting's explanation."
+          }
+        }
+      },
       "UploadDefaults": {
         "type": "object",
         "description": "What the uploader starts with.",
@@ -12447,10 +12728,15 @@
         "description": "A video's HLS stream.",
         "required": [
           "playlist",
+          "hdr",
           "width",
           "height"
         ],
         "properties": {
+          "hdr": {
+            "type": "boolean",
+            "description": "The playlist offers HDR renditions too, which players choose on HDR\ndisplays (#51). Only while HDR delivery is on for the site and the\nvideo."
+          },
           "height": {
             "type": "integer",
             "format": "int32"
@@ -12581,6 +12867,10 @@
           },
           "tool_timeout_seconds": {
             "$ref": "#/components/schemas/LimitValue"
+          },
+          "video_encoder": {
+            "$ref": "#/components/schemas/EncoderValue",
+            "description": "The video encoder (#50). Workers before it reported none."
           }
         }
       }

@@ -126,6 +126,14 @@ in both modes.
 - Share uses the device's share sheet where available, otherwise "copy link".
 - Very large images load full resolution on request (size threshold setting).
 
+### Maintenance page
+
+- While maintenance mode is on, visitors see the site's header and footer
+  with a title and the admin's message, or a standard text.
+- Admins and editors see the site as usual, with a slim banner across the
+  top of every page in a light tint of the selection colour. For admins it
+  links to the switch in **Settings → Site**.
+
 ## Header and log-in
 
 - A profile circle at the top right of every public page. Logged out: a
@@ -150,9 +158,15 @@ in both modes.
   **Administration** the admin sections (Status, Users, Site, Appearance,
   Email, Server), then the link to the site and the account. Categories, Tags and
   Statistics join when they exist.
+- When the update check is on and a newer release exists, admins see a
+  notice above every settings page with the version and a link to its
+  release notes: a quiet fill for a normal release, tinted red for a
+  security fix.
 - **Server** shows the version, address, storage and running workers, and the
   worker limits: a value an environment variable fixes is shown as text and
   names the variable; the others are editable fields.
+- **Server** also has the cards **Video encoding** (the encoder, with **Test
+  encoder**, which shows the worker's answer below it) and **Updates**.
 - **Album:** the title with two buttons, **Album settings** and **Upload
   photos**. Below the metadata line, quieter links: **View on site** and **New
   sub-album**. Photos are square tiles.

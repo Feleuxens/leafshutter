@@ -40,9 +40,13 @@ For a server you update deliberately, use a version (`1.2.3`) or a line
    has finished successfully. Its summary lists the two published images.
 3. On GitHub, open **Releases → Draft a new release**. Create the tag `v` plus
    the version, for example `v1.2.3`, on that commit.
-4. For a version like `1.3.0-rc.1`, tick **Set as a pre-release**. Otherwise
+4. Give the release a title. If it fixes a security issue, put the word
+   `Security` in the title, for example `v1.2.3 Security fix`. Instances
+   that check for updates then show their admins a red notice instead of the
+   usual one, also when they skip this release for a later one.
+5. For a version like `1.3.0-rc.1`, tick **Set as a pre-release**. Otherwise
    leave **Set as the latest release** ticked if `latest` should move to it.
-5. Choose **Publish release**.
+6. Choose **Publish release**.
 
 The release starts the **CI** workflow again, but only its **Promote release
 images** job runs. When it finished successfully, its summary lists every tag

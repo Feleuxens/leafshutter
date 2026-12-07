@@ -550,14 +550,15 @@ struct Rendition {
     generation: i32,
 }
 
-/// The largest rendition up to 1080 lines (or the smallest, if all are
-/// larger) of the newest complete set.
+/// The largest SDR rendition up to 1080 lines (or the smallest, if all are
+/// larger) of the newest complete set. Downloads never carry HDR video.
 async fn web_rendition(db: &sqlx::PgPool, item: Uuid) -> sqlx::Result<Option<Rendition>> {
     let rows = sqlx::query!(
         r#"SELECT f.name AS "name!", f.width AS "width!", f.height AS "height!", f.generation
            FROM media_files f JOIN media_items m ON m.id = f.item_id
            WHERE f.item_id = $1 AND f.role = 'playlist' AND f.item_version = m.version
-             AND f.name LIKE '%/index.m3u8' AND f.width IS NOT NULL AND f.height IS NOT NULL
+             AND f.name LIKE '%/index.m3u8' AND NOT f.is_hdr
+             AND f.width IS NOT NULL AND f.height IS NOT NULL
              AND f.generation = (SELECT max(g.generation) FROM media_files g
                                  WHERE g.item_id = $1 AND g.name = 'master.m3u8'
                                    AND g.item_version = m.version)"#,

@@ -112,14 +112,18 @@ RUN curl -fsSL -o /tmp/vips.tar.xz \
 # --- FFmpeg build ------------------------------------------------------------
 
 # Only what Leafshutter uses: FFmpeg's own decoders, dav1d for AV1, x264 for
-# renditions. FFmpeg's libraries are linked in; nothing is autodetected.
+# SDR renditions, x265 (Debian's build has 10-bit) for HDR renditions, and
+# the hardware encoders: VAAPI (Intel, AMD), NVENC (NVIDIA, headers only; the
+# driver comes from the host) and Intel Quick Sync through oneVPL.
+# FFmpeg's libraries are linked in; nothing is autodetected.
 FROM debian:trixie-slim AS ffmpeg-build
 ARG FFMPEG_VERSION
 ARG FFMPEG_SHA256
 RUN apt-get update \
     && apt-get install -y --no-install-recommends \
         ca-certificates curl xz-utils build-essential nasm pkg-config \
-        zlib1g-dev libx264-dev libdav1d-dev \
+        zlib1g-dev libx264-dev libx265-dev libdav1d-dev \
+        libva-dev libdrm-dev libffmpeg-nvenc-dev libvpl-dev \
     && rm -rf /var/lib/apt/lists/*
 RUN curl -fsSL -o /tmp/ffmpeg.tar.xz \
         "https://ffmpeg.org/releases/ffmpeg-${FFMPEG_VERSION}.tar.xz" \
@@ -127,7 +131,8 @@ RUN curl -fsSL -o /tmp/ffmpeg.tar.xz \
     && tar xJf /tmp/ffmpeg.tar.xz -C /tmp \
     && cd "/tmp/ffmpeg-${FFMPEG_VERSION}" \
     && ./configure --prefix=/opt/ffmpeg \
-        --enable-gpl --enable-libx264 --enable-libdav1d --enable-zlib \
+        --enable-gpl --enable-libx264 --enable-libx265 --enable-libdav1d --enable-zlib \
+        --enable-vaapi --enable-libdrm --enable-ffnvcodec --enable-nvenc --enable-libvpl \
         --disable-autodetect --disable-network --disable-ffplay \
         --disable-doc --disable-debug \
     && make -j"$(nproc)" \
@@ -154,8 +159,12 @@ FROM debian:trixie-slim AS server
 # the stage above) with the runtime libraries it was built against, HEIC and
 # AVIF codecs, libultrahdr's `ultrahdr_app`, libheif's `heif-dec` (reads the
 # gain maps of HEIC photos), exiftool and ffmpeg. OpenSSL is for passkeys
-# (webauthn-rs), in the server process.
-RUN apt-get update \
+# (webauthn-rs), in the server process. For hardware video encoding: libva
+# with Mesa's drivers (AMD, older Intel), Intel's media driver from Debian's
+# non-free component (full encoding on current Intel graphics) and the oneVPL
+# GPU runtime for Quick Sync.
+RUN sed -i 's/^Components: main$/Components: main non-free/' /etc/apt/sources.list.d/debian.sources \
+    && apt-get update \
     && apt-get install -y --no-install-recommends \
         ca-certificates libssl3t64 \
         libglib2.0-0t64 libexpat1 libjpeg62-turbo libpng16-16t64 libspng0 \
@@ -165,7 +174,9 @@ RUN apt-get update \
         libheif-plugin-libde265 \
         libheif-examples \
         perl \
-        zlib1g libx264-164 libdav1d7 \
+        zlib1g libx264-164 libx265-215 libdav1d7 \
+        libva2 libva-drm2 libdrm2 mesa-va-drivers \
+        libvpl2 libmfx-gen1.2 intel-media-va-driver-non-free \
     && rm -rf /var/lib/apt/lists/*
 COPY --from=vips-build /opt/vips /usr/local
 COPY --from=ffmpeg-build /opt/ffmpeg/bin/ffmpeg /opt/ffmpeg/bin/ffprobe /usr/local/bin/
@@ -181,6 +192,10 @@ RUN ldconfig \
     && command -v ultrahdr_app heif-dec \
     && if ldd /usr/local/bin/ffmpeg /usr/local/bin/ffprobe | grep "not found"; then exit 1; fi \
     && ffmpeg -hide_banner -h filter=scale | grep -q intent \
+    && ffmpeg -hide_banner -h encoder=libx265 | grep -q yuv420p10le \
+    && ffmpeg -hide_banner -encoders | grep -q hevc_vaapi \
+    && ffmpeg -hide_banner -encoders | grep -q hevc_nvenc \
+    && ffmpeg -hide_banner -encoders | grep -q hevc_qsv \
     && exiftool -listd | grep -qw AROT
 # User and group 10001, the default of LEAFSHUTTER_UID and LEAFSHUTTER_GID.
 RUN groupadd --system --gid 10001 leafshutter \

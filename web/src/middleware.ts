@@ -6,11 +6,11 @@ import { LEAFSHUTTER_API_URL } from 'astro:env/server';
 import { apiForVisitor } from './api/client';
 import { atLeast, currentItem, NAV, roleOf, safeNext, settingsHome } from './admin/nav';
 import { isLanguage, pickLanguage } from './i18n';
+import { MAINTENANCE_PATH, maintenanceFor, RETRY_AFTER_SECONDS } from './lib/maintenance';
 import { applyPreview, decodePreview } from './lib/preview';
 import { DEFAULT_SITE, siteFor, type SiteInfo } from './site';
 
 const SETUP_PATH = '/setup';
-
 // Everything a page loads comes from this site: scripts, styles, images,
 // fonts, and requests. No CDNs, web fonts or trackers can load, even through
 // custom CSS. Inline scripts and styles are needed for islands and themes.
@@ -98,6 +98,18 @@ export const onRequest = defineMiddleware(async (context, next) => {
   }
 
   const path = context.url.pathname;
+  // Maintenance mode (#106): admins and editors see the site with a banner,
+  // everyone else the maintenance page with 503, which search engines treat
+  // as temporary.
+  const maintenance = maintenanceFor(context.locals.site.maintenance && !setupRequired, role, path);
+  if (maintenance === 'banner') context.locals.maintenanceBanner = true;
+  if (maintenance === 'page') {
+    const page = await context.rewrite(MAINTENANCE_PATH);
+    const response = new Response(page.body, { status: 503, headers: page.headers });
+    response.headers.set('retry-after', String(RETRY_AFTER_SECONDS));
+    response.headers.set('cache-control', 'no-store');
+    return secure(response);
+  }
   const inAdmin = path === '/settings' || path.startsWith('/settings/');
   if (inAdmin && !context.locals.user) {
     const back = encodeURIComponent(path + context.url.search);

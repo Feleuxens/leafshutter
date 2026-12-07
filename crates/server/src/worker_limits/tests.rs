@@ -45,8 +45,18 @@ async fn the_environment_fixes_what_it_sets_and_settings_decide_the_rest(db: PgP
         timeout_seconds: Some(60),
         memory_mib: None,
         max_pixels: Some(50_000_000),
+        video_encoder: Some(crate::media::hardware::Encoder::Vaapi),
+        ..Fixed::default()
     };
     let report = effective(&settings, &fixed, DEFAULTS).await.unwrap();
+    assert_eq!(
+        report.video_encoder.value,
+        crate::media::hardware::Encoder::Vaapi
+    );
+    assert_eq!(
+        report.video_encoder.env.as_deref(),
+        Some("LEAFSHUTTER_VIDEO_ENCODER")
+    );
     assert_eq!(report.concurrency["process_media"].value, 8);
     assert_eq!(
         report.concurrency["process_media"].env.as_deref(),

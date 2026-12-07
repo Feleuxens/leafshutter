@@ -20,6 +20,7 @@ mod imports;
 mod jobs;
 mod limits;
 mod mail;
+mod maintenance;
 mod media;
 mod migrate;
 mod owner;
@@ -39,6 +40,7 @@ mod telemetry;
 mod testing;
 mod trash;
 mod unlocks;
+mod updates;
 mod uploads;
 mod worker;
 mod worker_limits;
@@ -71,6 +73,9 @@ enum Command {
     /// changing sizes, quality or copyright. Queues background jobs at low
     /// priority for the worker; new uploads go first.
     Regenerate(config::Regenerate),
+    /// Switch maintenance mode on or off. Visitors then see a maintenance
+    /// page (status 503); signed-in admins and editors see the site as usual.
+    Maintenance(config::Maintenance),
     /// Read a Chevereto instance and report what an import would bring over.
     /// Changes nothing in Chevereto, and with --dry-run nothing anywhere.
     ImportChevereto(config::ImportChevereto),
@@ -131,6 +136,7 @@ fn main() -> ExitCode {
             Command::CreateOwner(args) => owner::run_command(&args).await,
             Command::ResetPassword(args) => owner::reset_password_command(&args).await,
             Command::Regenerate(args) => regenerate::command(&args).await,
+            Command::Maintenance(args) => maintenance::command(&args).await,
             Command::ImportChevereto(args) => chevereto::run(&args).await,
             Command::Openapi => print_openapi(),
             Command::Sandbox(_) | Command::SvgClean { .. } | Command::Healthcheck(_) => {

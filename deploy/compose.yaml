@@ -64,9 +64,15 @@ services:
     command: worker
     depends_on:
       migrate: {condition: service_completed_successfully}
-    # Hardware video encoding, once video encoding uses it. Intel and VAAPI:
+    # Hardware video encoding (docs/install.md, "Hardware video encoding"):
+    # uncomment the lines for your graphics, run `docker compose up -d`, then
+    # choose and test the encoder under Settings → Server, Video encoding.
+    #
+    # Intel (VAAPI or Intel Quick Sync) and AMD (VAAPI): the render devices.
+    # The worker keeps their group, so it may open them.
     # devices: [/dev/dri:/dev/dri]
-    # NVIDIA (needs the NVIDIA Container Toolkit on the host):
+    #
+    # NVIDIA (NVIDIA NVENC): needs the NVIDIA Container Toolkit on the host.
     # deploy:
     #   resources:
     #     reservations:

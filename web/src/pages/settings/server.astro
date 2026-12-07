@@ -1,18 +1,22 @@
 ---
-// Server: version, address, storage, the running workers and their limits.
+// Server: version, address, storage, the running workers and their limits,
+// and the check for new releases.
 // Admins only.
 import { adminApi } from '../../admin/server';
 import { ArchiveSettings } from '../../components/admin/ArchiveSettings';
 import { DownloadPreparation } from '../../components/admin/DownloadPreparation';
 import { ServerSettings } from '../../components/admin/ServerSettings';
+import { UpdateCheck } from '../../components/admin/UpdateCheck';
+import { VideoEncoder } from '../../components/admin/VideoEncoder';
 import { t } from '../../i18n';
 import AdminLayout from '../../layouts/AdminLayout.astro';
 
 const lang = Astro.locals.lang;
 const api = adminApi(Astro);
-const [{ data: info }, { data: settings = [] }] = await Promise.all([
+const [{ data: info }, { data: settings = [] }, { data: updates }] = await Promise.all([
   api.GET('/api/v1/admin/server'),
   api.GET('/api/v1/admin/settings'),
+  api.GET('/api/v1/admin/updates'),
 ]);
 const value = (key: string) => settings.find((s) => s.key === key)?.value as number | undefined;
 const text = (key: string) => settings.find((s) => s.key === key)?.value as string | undefined;
@@ -34,6 +38,15 @@ const archives = {
   </div>
   <div class="ls-settings">
     {info && <ServerSettings client:load lang={lang} initial={info} />}
+    {info && (
+      <VideoEncoder
+        client:load
+        lang={lang}
+        initial={info.limits.video_encoder ?? { value: 'software', env: null }}
+        workerRunning={info.workers.some((w) => w.running)}
+      />
+    )}
+    {updates && <UpdateCheck client:load lang={lang} initial={updates} />}
     <DownloadPreparation client:load lang={lang} initial={preparation} timeZone={timeZone} />
     <ArchiveSettings client:load lang={lang} initial={archives} />
   </div>

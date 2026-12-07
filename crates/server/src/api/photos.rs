@@ -76,6 +76,10 @@ pub struct PhotoCategory {
 pub struct VideoStream {
     /// The master playlist; its renditions and segments are relative to it.
     pub playlist: String,
+    /// The playlist offers HDR renditions too, which players choose on HDR
+    /// displays (#51). Only while HDR delivery is on for the site and the
+    /// video.
+    pub hdr: bool,
     /// Size of the largest rendition, as shown (upright).
     pub width: i32,
     pub height: i32,
@@ -178,7 +182,7 @@ pub async fn get_photo(
 
     let row = sqlx::query!(
         r#"SELECT kind, title, description, alt_text, captured_at, capture_offset_minutes, duration_ms,
-                  media_key, version
+                  media_key, version, hdr_enabled
            FROM media_items WHERE id = $1"#,
         item_id
     )
@@ -230,22 +234,33 @@ pub async fn get_photo(
         slug: c.slug,
         names: serde_json::from_value(c.names).unwrap_or_default(),
     });
-    // The newest complete rendition set of the current version.
+    // The newest complete rendition set of the current version, with its
+    // HDR renditions while HDR delivery is on.
+    let hdr_delivery = row.hdr_enabled && state.hdr_delivery().await?;
     let video = sqlx::query!(
-        r#"SELECT generation, width AS "width!", height AS "height!" FROM media_files
-           WHERE item_id = $1 AND item_version = $2 AND name = 'master.m3u8'
-             AND width IS NOT NULL AND height IS NOT NULL
-           ORDER BY generation DESC LIMIT 1"#,
+        r#"SELECT f.generation, f.width AS "width!", f.height AS "height!",
+                  EXISTS (SELECT 1 FROM media_files h
+                          WHERE h.item_id = f.item_id AND h.item_version = f.item_version
+                            AND h.generation = f.generation AND h.name = 'master-hdr.m3u8')
+                  AS "hdr!"
+           FROM media_files f
+           WHERE f.item_id = $1 AND f.item_version = $2 AND f.name = 'master.m3u8'
+             AND f.width IS NOT NULL AND f.height IS NOT NULL
+           ORDER BY f.generation DESC LIMIT 1"#,
         item_id,
         row.version,
     )
     .fetch_optional(&state.db)
     .await?
     .filter(|_| row.kind == "video")
-    .map(|set| VideoStream {
-        playlist: crate::media::hls::url(&row.media_key, row.version, set.generation),
-        width: set.width,
-        height: set.height,
+    .map(|set| {
+        let hdr = set.hdr && hdr_delivery;
+        VideoStream {
+            playlist: crate::media::hls::url(&row.media_key, row.version, set.generation, hdr),
+            hdr,
+            width: set.width,
+            height: set.height,
+        }
     });
     let alt = if row.alt_text.trim().is_empty() {
         row.title.clone()

@@ -176,6 +176,10 @@ fn setting_value() -> Option<Value> {
     Some(json!({ "value": 30 }))
 }
 
+fn software_encoder() -> Option<Value> {
+    Some(json!({ "encoder": "software" }))
+}
+
 const PRIVATE_ROUTES: &[Case] = &[
     // The user's own account: every role.
     (
@@ -253,6 +257,33 @@ const PRIVATE_ROUTES: &[Case] = &[
         "GET",
         no_body,
         [UNAUTHORIZED, FORBIDDEN, FORBIDDEN, S::OK, S::OK],
+    ),
+    (
+        "GET /api/v1/admin/updates",
+        "/api/v1/admin/updates",
+        "GET",
+        no_body,
+        [UNAUTHORIZED, FORBIDDEN, FORBIDDEN, S::OK, S::OK],
+    ),
+    (
+        "POST /api/v1/admin/encoder-tests",
+        "/api/v1/admin/encoder-tests",
+        "POST",
+        software_encoder,
+        [UNAUTHORIZED, FORBIDDEN, FORBIDDEN, S::ACCEPTED, S::ACCEPTED],
+    ),
+    (
+        "GET /api/v1/admin/encoder-tests/{id}",
+        "/api/v1/admin/encoder-tests/0195a1b2-0000-7000-8000-000000000000",
+        "GET",
+        no_body,
+        [
+            UNAUTHORIZED,
+            FORBIDDEN,
+            FORBIDDEN,
+            S::NOT_FOUND,
+            S::NOT_FOUND,
+        ],
     ),
     (
         "GET /api/v1/admin/email",

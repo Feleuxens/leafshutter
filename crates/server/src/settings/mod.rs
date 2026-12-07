@@ -200,6 +200,23 @@ pub const TRASH_RETENTION_DAYS: Setting<u32> = Setting {
     check: |&v| whole_number_between(1, 365, v),
 };
 
+/// Days a closed removal request is kept before it is deleted (#90).
+pub const REMOVAL_RETENTION_DAYS: Setting<u32> = Setting {
+    key: "removal_requests.retention_days",
+    description: "Days a closed removal request is kept before it is deleted; open requests stay",
+    default: || 90,
+    check: |&v| whole_number_between(1, 3650, v),
+};
+
+/// Whether album owners see and handle removal requests for photos in their
+/// own albums, besides admins, and get the email about them.
+pub const REMOVAL_ALBUM_OWNERS: Setting<bool> = Setting {
+    key: "removal_requests.album_owners",
+    description: "Album owners also see and handle removal requests for photos in their own albums, and get the email (true or false)",
+    default: || false,
+    check: |_| Ok(()),
+};
+
 /// Sizes of the derivatives, as pixels on the long edge.
 pub const DERIVATIVE_SIZES: Setting<Vec<u32>> = Setting {
     key: "media.derivative_sizes",
@@ -554,7 +571,7 @@ pub const COUNTS_PUBLIC_SHARES: Setting<bool> = Setting {
 /// Request limits per client address (#94).
 pub const RATE_LIMITS: Setting<crate::limits::RateLimits> = Setting {
     key: "rate_limits",
-    description: "Requests per client address: sign_in_per_15_minutes, search_per_minute, api_per_minute, downloads_per_hour, check_per_minute, album_password_per_15_minutes",
+    description: "Requests per client address: sign_in_per_15_minutes, search_per_minute, api_per_minute, downloads_per_hour, check_per_minute, album_password_per_15_minutes, removal_requests_per_hour",
     default: crate::limits::RateLimits::default,
     check: crate::limits::RateLimits::check,
 };
@@ -981,6 +998,8 @@ pub static ALL: &[&dyn Definition] = &[
     &SEARCH_ENGINE_BING,
     &BLOCK_AI_CRAWLERS,
     &COUNTS_PUBLIC_VIEWS,
+    &REMOVAL_RETENTION_DAYS,
+    &REMOVAL_ALBUM_OWNERS,
     &COUNTS_PUBLIC_DOWNLOADS,
     &COUNTS_PUBLIC_SHARES,
     &FEED_ORIGINS,

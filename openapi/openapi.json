@@ -1776,6 +1776,136 @@
         }
       }
     },
+    "/api/v1/admin/removal-requests": {
+      "get": {
+        "tags": [
+          "removal requests"
+        ],
+        "summary": "Open (or closed) removal requests, newest first, at most 200.",
+        "operationId": "list_requests",
+        "parameters": [
+          {
+            "name": "closed",
+            "in": "query",
+            "description": "Closed requests instead of open ones.",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/RemovalRequest"
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/api/v1/admin/removal-requests/{id}": {
+      "post": {
+        "tags": [
+          "removal requests"
+        ],
+        "summary": "Acts on an open removal request.",
+        "operationId": "act_on_request",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "X-CSRF-Token",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RemovalAction"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RemovalRequest"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The request is closed, or its photo is gone",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      }
+    },
     "/api/v1/admin/server": {
       "get": {
         "tags": [
@@ -5843,6 +5973,83 @@
         }
       }
     },
+    "/api/v1/removal-requests": {
+      "post": {
+        "tags": [
+          "removal requests"
+        ],
+        "summary": "Sends a removal request for a photo or video the visitor can see. Needs\nthe bot check, and the requests sent are limited per client address. Admins (and the\nalbum's owner, when album owners handle requests) get an email when\nemail is set up.",
+        "operationId": "create_request",
+        "parameters": [
+          {
+            "name": "X-CSRF-Token",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NewRemovalRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "The request was sent"
+          },
+          "403": {
+            "description": "The bot check comes first",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {},
+          {
+            "session": []
+          }
+        ]
+      }
+    },
     "/api/v1/resolve": {
       "get": {
         "tags": [
@@ -7065,6 +7272,13 @@
               "null"
             ],
             "description": "HDR displays get the HDR version; off: always SDR. Only for those\nwho may change the album."
+          },
+          "hidden": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "Hidden after a removal request: only the album's owner and admins see\nit. Only for those who may change the album."
           },
           "id": {
             "type": "string",
@@ -8755,6 +8969,13 @@
             ],
             "description": "Show HDR photos in HDR (on HDR displays) or always in SDR. Has no\neffect on SDR photos."
           },
+          "hidden": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "Hide them from everyone but their album's owner and admins (with\nnew media keys), or show them again. Only for those who may change\nthe album."
+          },
           "remove_metadata": {
             "type": "array",
             "items": {
@@ -9052,6 +9273,46 @@
           "path": {
             "type": "string",
             "description": "The old link, as a path (`/album/43n`) or the old site's full URL."
+          }
+        }
+      },
+      "NewRemovalRequest": {
+        "type": "object",
+        "description": "A visitor's request to take a photo down.",
+        "required": [
+          "album",
+          "item",
+          "name",
+          "contact",
+          "reason"
+        ],
+        "properties": {
+          "album": {
+            "type": "string",
+            "description": "The album's short ID."
+          },
+          "contact": {
+            "type": "string",
+            "description": "How to reply: an email address or a phone number, at most 300\ncharacters."
+          },
+          "item": {
+            "type": "string",
+            "description": "The photo's or video's short ID."
+          },
+          "name": {
+            "type": "string",
+            "description": "Who asks, at most 200 characters."
+          },
+          "reason": {
+            "type": "string",
+            "description": "Why, at most 2000 characters."
+          },
+          "secret": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The secret from the album's URL, for unlisted albums."
           }
         }
       },
@@ -9786,6 +10047,46 @@
           "photo"
         ]
       },
+      "RemovalAction": {
+        "type": "object",
+        "required": [
+          "action"
+        ],
+        "properties": {
+          "action": {
+            "$ref": "#/components/schemas/RemovalActionKind"
+          }
+        }
+      },
+      "RemovalActionKind": {
+        "type": "string",
+        "description": "What to do about a request.",
+        "enum": [
+          "delete",
+          "hide",
+          "dismiss"
+        ]
+      },
+      "RemovalAlbum": {
+        "type": "object",
+        "required": [
+          "id",
+          "slug",
+          "title"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "Short ID."
+          },
+          "slug": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          }
+        }
+      },
       "RemovalGroup": {
         "type": "string",
         "description": "A group of fields that can be removed from originals for good.",
@@ -9794,6 +10095,126 @@
           "serial_numbers",
           "software",
           "everything"
+        ]
+      },
+      "RemovalPhoto": {
+        "type": "object",
+        "required": [
+          "id",
+          "title",
+          "kind",
+          "hidden",
+          "in_trash"
+        ],
+        "properties": {
+          "hidden": {
+            "type": "boolean",
+            "description": "Hidden from everyone but the album's owner and admins."
+          },
+          "id": {
+            "type": "string",
+            "description": "Short ID."
+          },
+          "image": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Image"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "in_trash": {
+            "type": "boolean"
+          },
+          "kind": {
+            "type": "string",
+            "description": "`image` or `video`."
+          },
+          "title": {
+            "type": "string"
+          }
+        }
+      },
+      "RemovalRequest": {
+        "type": "object",
+        "description": "A removal request, for those who handle it.",
+        "required": [
+          "id",
+          "status",
+          "created_at",
+          "name",
+          "contact",
+          "reason"
+        ],
+        "properties": {
+          "album": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/RemovalAlbum",
+                "description": "Null once the album is gone."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "closed_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "closed_by": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Display name of who closed it."
+          },
+          "contact": {
+            "type": "string"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          },
+          "photo": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/RemovalPhoto",
+                "description": "Null once the photo is deleted."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "reason": {
+            "type": "string"
+          },
+          "status": {
+            "$ref": "#/components/schemas/RemovalStatus"
+          }
+        }
+      },
+      "RemovalStatus": {
+        "type": "string",
+        "description": "Where a request stands.",
+        "enum": [
+          "open",
+          "deleted",
+          "hidden",
+          "dismissed"
         ]
       },
       "ResetByEmail": {
@@ -11020,7 +11441,8 @@
           "id",
           "username",
           "display_name",
-          "role"
+          "role",
+          "handles_removals"
         ],
         "properties": {
           "avatar": {
@@ -11032,6 +11454,10 @@
           },
           "display_name": {
             "type": "string"
+          },
+          "handles_removals": {
+            "type": "boolean",
+            "description": "The user handles removal requests: admins, and album owners while the\nsite lets them handle requests for their own albums."
           },
           "id": {
             "type": "string",

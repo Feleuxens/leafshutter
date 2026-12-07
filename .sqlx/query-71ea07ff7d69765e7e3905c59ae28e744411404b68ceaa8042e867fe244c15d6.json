@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT m.id, m.short_id\n           FROM media_items m JOIN media_item_order o ON o.item_id = m.id AND o.album_id = $1\n           WHERE m.album_id = $1 AND ($2 OR m.processed_at IS NOT NULL)\n           ORDER BY o.position",
+  "query": "SELECT m.id, m.short_id\n           FROM media_items m JOIN media_item_order o ON o.item_id = m.id AND o.album_id = $1\n           WHERE m.album_id = $1 AND ($2 OR m.processed_at IS NOT NULL)\n             -- Hidden after a removal request: for the album's owner and admins.\n             AND ($3 OR m.hidden_at IS NULL)\n           ORDER BY o.position",
   "describe": {
     "columns": [
       {
@@ -29,6 +29,7 @@
     "parameters": {
       "Left": [
         "Uuid",
+        "Bool",
         "Bool"
       ]
     },
@@ -37,5 +38,5 @@
       false
     ]
   },
-  "hash": "39f0118367a8a356d67fa686c0fe5cdbbc43608e5ab9d0ed4742f166adcd016c"
+  "hash": "71ea07ff7d69765e7e3905c59ae28e744411404b68ceaa8042e867fe244c15d6"
 }

@@ -158,9 +158,12 @@ pub async fn get_photo(
         r#"SELECT m.id, m.short_id
            FROM media_items m JOIN media_item_order o ON o.item_id = m.id AND o.album_id = $1
            WHERE m.album_id = $1 AND ($2 OR m.processed_at IS NOT NULL)
+             -- Hidden after a removal request: for the album's owner and admins.
+             AND ($3 OR m.hidden_at IS NULL)
            ORDER BY o.position"#,
         album.row.id,
         album.can_manage_media,
+        album.can_edit,
     )
     .fetch_all(&state.db)
     .await?
@@ -334,7 +337,8 @@ pub async fn request_download(
     }
     let row = sqlx::query!(
         "SELECT id, media_key, version, generation FROM media_items
-         WHERE short_id = $1 AND album_id = $2 AND trashed_at IS NULL AND processed_at IS NOT NULL",
+         WHERE short_id = $1 AND album_id = $2 AND trashed_at IS NULL AND processed_at IS NOT NULL
+           AND hidden_at IS NULL",
         item,
         album.row.id
     )
@@ -383,7 +387,8 @@ async fn check_required(
     }
     let row = sqlx::query!(
         "SELECT id, title, description FROM media_items
-         WHERE short_id = $1 AND album_id = $2 AND trashed_at IS NULL AND processed_at IS NOT NULL",
+         WHERE short_id = $1 AND album_id = $2 AND trashed_at IS NULL AND processed_at IS NOT NULL
+           AND hidden_at IS NULL",
         item,
         album.row.id
     )

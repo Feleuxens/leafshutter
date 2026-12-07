@@ -172,7 +172,7 @@ pub async fn listings(db: &PgPool) -> sqlx::Result<BTreeMap<Uuid, Listing>> {
                FROM media_items m JOIN albums a ON a.id = m.album_id
                WHERE a.effective_visibility = 'public' AND NOT a.effective_locked
                  AND NOT a.effective_trashed AND m.trashed_at IS NULL
-                 AND m.processed_at IS NOT NULL
+                 AND m.processed_at IS NOT NULL AND m.hidden_at IS NULL
                  AND coalesce(m.category_id, CASE WHEN m.category_none THEN NULL ELSE a.default_category_id END) IS NOT NULL
            )
            SELECT c.id AS category, count(l.id) AS "photos!",
@@ -235,7 +235,7 @@ pub async fn items(
         r#"SELECT count(*) AS "count!" FROM media_items m JOIN albums a ON a.id = m.album_id
            WHERE coalesce(m.category_id, CASE WHEN m.category_none THEN NULL ELSE a.default_category_id END) = $1
              AND a.effective_visibility = 'public' AND NOT a.effective_locked
-             AND NOT a.effective_trashed AND m.trashed_at IS NULL AND m.processed_at IS NOT NULL"#,
+             AND NOT a.effective_trashed AND m.trashed_at IS NULL AND m.processed_at IS NOT NULL AND m.hidden_at IS NULL"#,
         category
     )
     .fetch_one(db)
@@ -246,7 +246,7 @@ pub async fn items(
            FROM media_items m JOIN albums a ON a.id = m.album_id
            WHERE coalesce(m.category_id, CASE WHEN m.category_none THEN NULL ELSE a.default_category_id END) = $1
              AND a.effective_visibility = 'public' AND NOT a.effective_locked
-             AND NOT a.effective_trashed AND m.trashed_at IS NULL AND m.processed_at IS NOT NULL
+             AND NOT a.effective_trashed AND m.trashed_at IS NULL AND m.processed_at IS NOT NULL AND m.hidden_at IS NULL
            ORDER BY m.captured_at DESC NULLS LAST, m.created_at DESC, m.id
            OFFSET $2 LIMIT $3"#,
         category,

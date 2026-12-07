@@ -184,7 +184,7 @@ pub async fn photos(
            SELECT m.id, m.short_id, m.kind, m.title, m.duration_ms, a.slug AS album_slug,
                   count(*) OVER () AS "total!"
            FROM best b JOIN media_items m ON m.id = b.id JOIN albums a ON a.id = m.album_id
-           WHERE m.trashed_at IS NULL AND m.processed_at IS NOT NULL
+           WHERE m.trashed_at IS NULL AND m.processed_at IS NOT NULL AND m.hidden_at IS NULL
            ORDER BY b.rank DESC, m.captured_at DESC NULLS LAST, m.created_at DESC, m.id
            OFFSET $7 LIMIT $8"#,
         &words,

@@ -30,7 +30,6 @@ const [albumReply, photoReply] = await Promise.all([
     params: { path: { id: resolved.album, item: photoId }, query: { secret: param.secret } },
   }),
 ]);
-// The photo's preview first: it is what a shared link shows.
 // The password comes before the bot check, as the API asks for it first.
 const password = passwordRequired(photoReply.error, albumReply.error);
 if (password) {
@@ -42,6 +41,7 @@ if (password) {
   };
   return Astro.rewrite('/password');
 }
+// The photo's preview first: it is what a shared link shows.
 const check = checkRequired(photoReply.error, albumReply.error);
 if (check) {
   Astro.locals.check = { path: self, preview: check.preview };

@@ -586,7 +586,7 @@ pub async fn top_level_with_category(
                FROM albums a JOIN media_items m ON m.album_id = a.id
                WHERE coalesce(m.category_id, CASE WHEN m.category_none THEN NULL ELSE a.default_category_id END) = $1
                  AND a.effective_visibility = 'public' AND NOT a.effective_locked
-                 AND NOT a.effective_trashed AND m.trashed_at IS NULL AND m.processed_at IS NOT NULL
+                 AND NOT a.effective_trashed AND m.trashed_at IS NULL AND m.processed_at IS NOT NULL AND m.hidden_at IS NULL
                UNION
                SELECT p.id, p.parent_id FROM albums p JOIN up ON p.id = up.parent_id
            )

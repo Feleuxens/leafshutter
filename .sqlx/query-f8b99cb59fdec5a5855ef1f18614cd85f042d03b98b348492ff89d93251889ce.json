@@ -1,0 +1,224 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT r.id, r.status, r.created_at, r.closed_at, cu.display_name AS \"closed_by?\",\n                      r.name, r.contact, r.reason,\n                      a.owner_id AS \"album_owner?\", a.short_id AS \"album_short_id?\",\n                      a.slug AS \"album_slug?\", a.title AS \"album_title?\",\n                      m.id AS \"item_id?\", m.short_id AS \"item_short_id?\", m.title AS \"item_title?\",\n                      m.kind AS \"item_kind?\", (m.hidden_at IS NOT NULL) AS \"item_hidden?\",\n                      (m.trashed_at IS NOT NULL) AS \"item_trashed?\"\n               FROM removal_requests r\n               LEFT JOIN albums a ON a.id = r.album_id\n               LEFT JOIN media_items m ON m.id = r.item_id\n               LEFT JOIN users cu ON cu.id = r.closed_by WHERE (r.status = 'open') = NOT $1 AND ($2 OR a.owner_id = $3)\n         ORDER BY coalesce(r.closed_at, r.created_at) DESC, r.id\n         LIMIT 200",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "removal_requests",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "status",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "removal_requests",
+            "name": "status"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "created_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "removal_requests",
+            "name": "created_at"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "closed_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "removal_requests",
+            "name": "closed_at"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "closed_by?",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "users",
+            "name": "display_name"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "name",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "removal_requests",
+            "name": "name"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "contact",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "removal_requests",
+            "name": "contact"
+          }
+        }
+      },
+      {
+        "ordinal": 7,
+        "name": "reason",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "removal_requests",
+            "name": "reason"
+          }
+        }
+      },
+      {
+        "ordinal": 8,
+        "name": "album_owner?",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "albums",
+            "name": "owner_id"
+          }
+        }
+      },
+      {
+        "ordinal": 9,
+        "name": "album_short_id?",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "albums",
+            "name": "short_id"
+          }
+        }
+      },
+      {
+        "ordinal": 10,
+        "name": "album_slug?",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "albums",
+            "name": "slug"
+          }
+        }
+      },
+      {
+        "ordinal": 11,
+        "name": "album_title?",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "albums",
+            "name": "title"
+          }
+        }
+      },
+      {
+        "ordinal": 12,
+        "name": "item_id?",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "media_items",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 13,
+        "name": "item_short_id?",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "media_items",
+            "name": "short_id"
+          }
+        }
+      },
+      {
+        "ordinal": 14,
+        "name": "item_title?",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "media_items",
+            "name": "title"
+          }
+        }
+      },
+      {
+        "ordinal": 15,
+        "name": "item_kind?",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "media_items",
+            "name": "kind"
+          }
+        }
+      },
+      {
+        "ordinal": 16,
+        "name": "item_hidden?",
+        "type_info": "Bool",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 17,
+        "name": "item_trashed?",
+        "type_info": "Bool",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Bool",
+        "Bool",
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      true,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      null,
+      null
+    ]
+  },
+  "hash": "f8b99cb59fdec5a5855ef1f18614cd85f042d03b98b348492ff89d93251889ce"
+}

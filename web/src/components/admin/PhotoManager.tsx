@@ -48,6 +48,9 @@ interface Props {
   counts?: Record<string, ItemCounts>;
   /** Metadata removed from replacement files, as from new uploads. */
   removeDefault?: Removal[];
+  /** The user may change the album: its owner or an admin, who may show
+   * hidden photos again. */
+  canEdit?: boolean;
 }
 
 type ItemCounts = components['schemas']['Window'];
@@ -72,6 +75,7 @@ export function PhotoManager({
   tagNames: initialTagNames,
   admin = false,
   removeDefault = [],
+  canEdit = false,
 }: Props) {
   const tr = (k: MessageKey, values?: Record<string, string>) => t(lang, k, values);
   const [albumItems, setItems] = useState(initial);
@@ -194,6 +198,7 @@ export function PhotoManager({
                 ...i,
                 title: changes.title ?? i.title,
                 hdr_enabled: changes.hdr ?? i.hdr_enabled,
+                hidden: changes.hidden ?? i.hidden,
                 ...(changes.category === undefined
                   ? {}
                   : changes.category === ''
@@ -299,6 +304,10 @@ export function PhotoManager({
     const gone = new Set(data.done);
     setItems((list) => list.filter((i) => !gone.has(i.id)));
     setSelection({ ids: new Set([...selection.ids].filter((id) => !gone.has(id))) });
+  }
+
+  async function showAgain() {
+    await batch({ hidden: false }, 'photos.shownAgain');
   }
 
   async function replace(file: File, item: Item) {
@@ -529,6 +538,11 @@ export function PhotoManager({
                     onClick={(e) => e.stopPropagation()}
                     onChange={(e) => click(item.id, (e.nativeEvent as MouseEvent).shiftKey)}
                   />
+                  {item.hidden && (
+                    <span className="ls-badge ls-badge--on-photo ls-admin-tile-hidden">
+                      {tr('photos.hiddenBadge')}
+                    </span>
+                  )}
                   {viewsOf(item.id) > 0 && (
                     <span className="ls-badge ls-badge--on-photo ls-admin-tile-views">
                       {tr('counts.viewsShort', { count: number.format(viewsOf(item.id)) })}
@@ -732,6 +746,20 @@ export function PhotoManager({
             >
               {tr('photos.apply', { count: String(count) })}
             </button>
+            {canEdit && chosen.some((i) => i.hidden) && (
+              <div className="ls-edit-replace">
+                <span className="ls-field-label">{tr('photos.hidden')}</span>
+                <p className="ls-field-hint">{tr('photos.hiddenHint')}</p>
+                <button
+                  type="button"
+                  className="ls-button ls-button--secondary"
+                  disabled={busy}
+                  onClick={() => void showAgain()}
+                >
+                  {tr('photos.showAgain')}
+                </button>
+              </div>
+            )}
             {count === 1 && (
               <div className="ls-edit-replace">
                 <span className="ls-field-label">{tr('photos.replace')}</span>

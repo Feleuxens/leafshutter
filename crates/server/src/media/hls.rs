@@ -103,6 +103,7 @@ struct Row {
     effective_visibility: String,
     effective_locked: bool,
     trashed: bool,
+    hidden: bool,
 }
 
 async fn load(state: &AppState, key: &SetKey) -> anyhow::Result<Option<Arc<Set>>> {
@@ -113,7 +114,8 @@ async fn load(state: &AppState, key: &SetKey) -> anyhow::Result<Option<Arc<Set>>
         Row,
         r#"SELECT f.id AS file_id, a.id AS album_id, f.name, f.storage_path, f.byte_size, a.owner_id,
                   a.effective_visibility, a.effective_locked,
-                  (m.trashed_at IS NOT NULL OR a.effective_trashed) AS "trashed!"
+                  (m.trashed_at IS NOT NULL OR a.effective_trashed) AS "trashed!",
+                  m.hidden_at IS NOT NULL AS "hidden!"
            FROM media_items m
            JOIN albums a ON a.id = m.album_id
            JOIN media_files f ON f.item_id = m.id AND f.role IN ('playlist', 'segment')
@@ -134,6 +136,7 @@ async fn load(state: &AppState, key: &SetKey) -> anyhow::Result<Option<Arc<Set>>
         visibility: parse_visibility(&first.effective_visibility),
         locked: first.effective_locked,
         trashed: first.trashed,
+        hidden: first.hidden,
     };
     let files = rows
         .into_iter()

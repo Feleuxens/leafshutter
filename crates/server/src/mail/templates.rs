@@ -125,6 +125,44 @@ pub fn invite(
     }
 }
 
+/// A new removal request (#90). It names the album and photo, not the
+/// person who asked or their message: those stay in the admin area.
+pub fn removal_request(
+    language: &str,
+    to: &str,
+    site: &str,
+    album: &str,
+    photo: &str,
+    link: &str,
+) -> Email {
+    if german(language) {
+        email(
+            to,
+            format!("Entfernungsanfrage bei {site}"),
+            &[
+                "Hallo,".into(),
+                format!("jemand bittet darum, ein Foto aus dem Album „{album}“ zu entfernen: {photo}."),
+                "Du kannst die Anfrage hier ansehen und das Foto löschen, verbergen oder die Anfrage ablehnen:".into(),
+                "{link}".into(),
+            ],
+            Some(link),
+        )
+    } else {
+        email(
+            to,
+            format!("Removal request at {site}"),
+            &[
+                "Hello,".into(),
+                format!("someone asks for a photo in the album “{album}” to be removed: {photo}."),
+                "Read the request and delete the photo, hide it or dismiss the request here:"
+                    .into(),
+                "{link}".into(),
+            ],
+            Some(link),
+        )
+    }
+}
+
 /// The test email from the settings.
 pub fn test(language: &str, to: &str, site: &str) -> Email {
     if german(language) {

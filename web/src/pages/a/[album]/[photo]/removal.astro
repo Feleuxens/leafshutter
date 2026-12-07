@@ -1,0 +1,79 @@
+---
+// The removal request form for one photo (#90), linked from every photo.
+// Visitors see the photo they ask about; the request goes to the site's
+// admins. Never indexed, no link preview.
+import { RemovalForm } from '../../../../components/public/RemovalForm';
+import SiteFooter from '../../../../components/ui/SiteFooter.astro';
+import SiteHeader from '../../../../components/ui/SiteHeader.astro';
+import { Picture } from '../../../../components/ui/Picture';
+import { t } from '../../../../i18n';
+import BaseLayout from '../../../../layouts/BaseLayout.astro';
+import { checkRequired, passwordRequired } from '../../../../lib/check';
+import { parseAlbumParam } from '../../../../lib/route';
+import { visitorApi } from '../../../../lib/visitor';
+import { photoUrl } from '../../../../site';
+
+const lang = Astro.locals.lang;
+const info = Astro.locals.site;
+const param = parseAlbumParam(Astro.params.album);
+const photoId = Astro.params.photo ?? '';
+if (!param || !/^[0-9A-Za-z]{10}$/.test(photoId)) return Astro.rewrite('/404');
+const api = visitorApi(Astro);
+const { data: resolved } = await api.GET('/api/v1/resolve', {
+  params: { query: { slug: param.slug, photo: photoId, secret: param.secret } },
+});
+if (!resolved) return Astro.rewrite('/404');
+const photoPath = photoUrl(resolved.slug, resolved.photo ?? photoId, param.secret);
+const here = `${photoPath}/removal`;
+if (resolved.redirect) return Astro.redirect(here, 301);
+
+const photoReply = await api.GET('/api/v1/albums/{id}/media/{item}', {
+  params: { path: { id: resolved.album, item: photoId }, query: { secret: param.secret } },
+});
+const password = passwordRequired(photoReply.error);
+if (password) {
+  Astro.locals.password = {
+    path: here,
+    album: resolved.album,
+    secret: param.secret,
+    title: password.title,
+  };
+  return Astro.rewrite('/password');
+}
+if (checkRequired(photoReply.error)) {
+  Astro.locals.check = { path: here, preview: null };
+  return Astro.rewrite('/check');
+}
+const photo = photoReply.data;
+if (!photo) return Astro.rewrite('/404');
+Astro.response.headers.set('x-robots-tag', 'noindex');
+Astro.response.headers.set('cache-control', 'private, no-store');
+const name = photo.title || t(lang, 'removal.untitled');
+---
+
+<BaseLayout title={`${t(lang, 'removal.title')} · ${info.name}`} canonical={here}>
+  <SiteHeader site={info} />
+  <main class="ls-page ls-removal-page" id="main">
+    <h1 class="ls-page-title">{t(lang, 'removal.title')}</h1>
+    <p>{t(lang, 'removal.text')}</p>
+    <figure class="ls-removal-figure">
+      <a href={photoPath}>
+        <Picture image={photo.image} sizes="12rem" alt={photo.alt} />
+      </a>
+      <figcaption class="ls-meta">{name}</figcaption>
+    </figure>
+    <RemovalForm
+      client:load
+      lang={lang}
+      album={resolved.album}
+      item={photo.id}
+      secret={param.secret}
+      privacyUrl={info.privacyUrl}
+      back={photoPath}
+    />
+    <noscript>
+      <p>{t(lang, 'removal.noscript')}</p>
+    </noscript>
+  </main>
+  <SiteFooter site={info} />
+</BaseLayout>

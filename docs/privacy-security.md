@@ -364,8 +364,8 @@ logs it. The client address comes from forwarded headers only when the
 request comes from a configured trusted proxy; without trusted proxies, the
 server logs once when it sees forwarded headers. Wrong album passwords
 are limited per address and album (see [Album
-passwords](#album-passwords)). The removal form will be limited when it
-exists.
+passwords](#album-passwords)), and so are sent removal requests (see
+[Deletion and personal data](#deletion-and-personal-data)).
 
 ## Counters
 
@@ -411,12 +411,33 @@ Views, downloads and share-button uses are counted on the server
 
 - **Trash:** deleted photos and albums stay in the trash for 30 days, then they
   are purged.
-- **Removal requests** skip the trash. Purging removes the original, every
-  derivative, video segment and archive, and invalidates cached copies.
-- **Removal form:** every photo links to a form with the photo already filled in.
-  The form is protected by Altcha and links to the operator's privacy policy,
-  if one is set. Closed requests are deleted after a configurable retention
-  period (default 90 days).
+- **Removal form:** every photo links to a form with the photo already
+  filled in (**Ask for removal**, `/a/{slug}/{shortId}/removal`). It asks
+  for a name, a way to reply and a reason, needs the bot check, and links
+  to the operator's privacy policy, if one is set. Visitors can ask only
+  about photos they can see. Sent requests are limited per client address
+  (**Settings → Privacy → Request limits**, 5 per hour by default).
+- **Who handles requests:** admins and the owner, under **Settings →
+  Removal requests**. With **Album owners handle requests for their own
+  albums** (**Settings → Privacy**, card **Removal requests**), editors also
+  see and handle the requests for photos in albums they own. When email is
+  set up, each of them gets an email per new request; it names the album
+  and photo, never the person who asked or their message
+  (`crates/server/src/removals.rs`).
+- **Answers:** delete the photo for good, hide it, or dismiss the request.
+  Deleting skips the trash: purging removes the original, every
+  derivative, video segment and archive, and invalidates cached copies. The
+  request keeps only the note that the photo was deleted. Deleting or
+  hiding closes every open request for the same photo.
+- **Hidden photos** (`media_items.hidden_at`) are seen only by their
+  album's owner and admins, who show them again in the album's photo list.
+  They leave the album's page, list, counts and cover, the photo page,
+  archives, downloads, categories, tags, search and feeds, and their media
+  files answer 404 to everyone else (`leafshutter_core::visibility::can_load_media`).
+  Hiding renews the photo's media key, so links shared before stop working.
+- **Retention:** closed requests, with the name, contact and message they
+  hold, are deleted after the retention period (**Settings → Privacy**,
+  card **Removal requests**, 90 days by default). Open requests stay.
 - **Data export:** every user can download their albums, originals and metadata
   as an archive.
 

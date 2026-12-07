@@ -206,6 +206,7 @@ const publicUrl =
         tagNames={tags.map((tag) => tag.name)}
         admin={atLeast(roleOf(Astro.locals.user!), 'admin')}
         removeDefault={uploadDefaults?.remove_metadata ?? []}
+        canEdit={album.can_edit}
       />
     )}
   </section>

@@ -659,7 +659,8 @@
   }
 
   .ls-photo-view:not([data-details]) .ls-photo-more,
-  .ls-photo-view:not([data-details]) .ls-photo-copyright {
+  .ls-photo-view:not([data-details]) .ls-photo-copyright,
+  .ls-photo-view:not([data-details]) .ls-photo-removal {
     display: none;
   }
 }
@@ -1044,4 +1045,42 @@
   margin: 0;
   color: #fff;
   transform: translateX(-50%);
+}
+
+/* The removal request page (#90): the photo asked about, then the form. */
+.ls-removal-page {
+  max-width: 36rem;
+}
+
+.ls-removal-figure {
+  display: grid;
+  gap: var(--space-2);
+  justify-items: start;
+  margin: var(--space-5) 0;
+}
+
+.ls-removal-figure .ls-picture {
+  display: block;
+  width: 12rem;
+  max-width: 100%;
+  border-radius: 4px;
+}
+
+.ls-removal-form,
+.ls-removal-sent {
+  display: grid;
+  justify-items: start;
+  gap: var(--space-3);
+  margin-block: var(--space-5);
+}
+
+.ls-removal-form .ls-field {
+  justify-self: stretch;
+}
+
+.ls-photo-removal {
+  display: inline-block;
+  margin-top: var(--space-3);
+  font-size: var(--text-sm);
+  color: var(--text-muted);
 }

@@ -33,6 +33,8 @@ const PUBLIC_ROUTES: &[(&str, &str)] = &[
     ("POST", "/api/v1/albums/{id}/events"),
     // The album's rules and its password decide; tested in password_tests.rs.
     ("POST", "/api/v1/albums/{id}/unlock"),
+    // The album's rules and the bot check decide; tested in removal_tests.rs.
+    ("POST", "/api/v1/removal-requests"),
     ("GET", "/api/v1/resolve"),
     // Same rules as the album it leads to; tested in old_link_tests.rs.
     ("GET", "/api/v1/old-links"),
@@ -135,6 +137,9 @@ fn move_media() -> Option<Value> {
 }
 fn move_top() -> Option<Value> {
     Some(json!({ "parent": null }))
+}
+fn dismiss() -> Option<Value> {
+    Some(json!({ "action": "dismiss" }))
 }
 fn no_password() -> Option<Value> {
     Some(json!({ "password": null }))
@@ -1004,6 +1009,26 @@ const PRIVATE_ROUTES: &[Case] = &[
         "POST",
         viewer_invite,
         [UNAUTHORIZED, FORBIDDEN, FORBIDDEN, S::CREATED, S::CREATED],
+    ),
+    (
+        "GET /api/v1/admin/removal-requests",
+        "/api/v1/admin/removal-requests",
+        "GET",
+        no_body,
+        [UNAUTHORIZED, FORBIDDEN, FORBIDDEN, S::OK, S::OK],
+    ),
+    (
+        "POST /api/v1/admin/removal-requests/{id}",
+        "/api/v1/admin/removal-requests/00000000-0000-7000-8000-000000000001",
+        "POST",
+        dismiss,
+        [
+            UNAUTHORIZED,
+            FORBIDDEN,
+            FORBIDDEN,
+            S::NOT_FOUND,
+            S::NOT_FOUND,
+        ],
     ),
     (
         "DELETE /api/v1/admin/invites/{id}",

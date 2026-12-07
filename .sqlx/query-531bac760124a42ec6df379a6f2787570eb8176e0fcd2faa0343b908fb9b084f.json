@@ -1,0 +1,23 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT count(*) AS \"count!\" FROM media_items m JOIN albums a ON a.id = m.album_id\n           WHERE coalesce(m.category_id, CASE WHEN m.category_none THEN NULL ELSE a.default_category_id END) = $1\n             AND a.effective_visibility = 'public' AND NOT a.effective_locked\n             AND NOT a.effective_trashed AND m.trashed_at IS NULL AND m.processed_at IS NOT NULL AND m.hidden_at IS NULL",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "count!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "531bac760124a42ec6df379a6f2787570eb8176e0fcd2faa0343b908fb9b084f"
+}

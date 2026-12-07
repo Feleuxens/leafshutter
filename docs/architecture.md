@@ -258,6 +258,13 @@ variable when one is set, otherwise from the settings. It reports what it uses
 in the `workers` table, which the **Settings → Server** section shows, so a
 changed limit applies without a restart.
 
+Removal requests (`crate::removals`, #90) are rows in `removal_requests`
+with the photo, its album, the visitor's name, contact and reason. Hiding
+a photo from a request sets `media_items.hidden_at`; the queries that show
+photos to visitors (and the `album_stats` view) leave hidden items out,
+and media requests check it through `can_load_media`. The worker's
+housekeeping deletes closed requests after their retention period.
+
 Job kinds include: process image or video, encode video, regenerate derivatives, purge
 media, send email, build album archive, export user data, import from
 Chevereto.

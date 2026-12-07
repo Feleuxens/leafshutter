@@ -522,6 +522,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/removal-requests": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Open (or closed) removal requests, newest first, at most 200. */
+        get: operations["list_requests"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/removal-requests/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Acts on an open removal request. */
+        post: operations["act_on_request"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/server": {
         parameters: {
             query?: never;
@@ -1626,6 +1660,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/removal-requests": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Sends a removal request for a photo or video the visitor can see. Needs
+         *     the bot check, and the requests sent are limited per client address. Admins (and the
+         *     album's owner, when album owners handle requests) get an email when
+         *     email is set up.
+         */
+        post: operations["create_request"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/resolve": {
         parameters: {
             query?: never;
@@ -2092,6 +2148,11 @@ export interface components {
              *     who may change the album.
              */
             hdr_enabled?: boolean | null;
+            /**
+             * @description Hidden after a removal request: only the album's owner and admins see
+             *     it. Only for those who may change the album.
+             */
+            hidden?: boolean | null;
             /** @description Short ID used in API paths. */
             id: string;
             image?: components["schemas"]["Image"] | null;
@@ -2778,6 +2839,12 @@ export interface components {
              */
             hdr?: boolean | null;
             /**
+             * @description Hide them from everyone but their album's owner and admins (with
+             *     new media keys), or show them again. Only for those who may change
+             *     the album.
+             */
+            hidden?: boolean | null;
+            /**
              * @description Metadata to delete from their originals and the database, for good.
              *     Runs in the background; it can't be undone.
              */
@@ -2885,6 +2952,24 @@ export interface components {
             album: string;
             /** @description The old link, as a path (`/album/43n`) or the old site's full URL. */
             path: string;
+        };
+        /** @description A visitor's request to take a photo down. */
+        NewRemovalRequest: {
+            /** @description The album's short ID. */
+            album: string;
+            /**
+             * @description How to reply: an email address or a phone number, at most 300
+             *     characters.
+             */
+            contact: string;
+            /** @description The photo's or video's short ID. */
+            item: string;
+            /** @description Who asks, at most 200 characters. */
+            name: string;
+            /** @description Why, at most 2000 characters. */
+            reason: string;
+            /** @description The secret from the album's URL, for unlisted albums. */
+            secret?: string | null;
         };
         /** @description What a download offers, for the download menu. */
         Offer: {
@@ -3143,11 +3228,58 @@ export interface components {
          * @enum {string}
          */
         RegenerationScope: "instance" | "album" | "photo";
+        RemovalAction: {
+            action: components["schemas"]["RemovalActionKind"];
+        };
+        /**
+         * @description What to do about a request.
+         * @enum {string}
+         */
+        RemovalActionKind: "delete" | "hide" | "dismiss";
+        RemovalAlbum: {
+            /** @description Short ID. */
+            id: string;
+            slug: string;
+            title: string;
+        };
         /**
          * @description A group of fields that can be removed from originals for good.
          * @enum {string}
          */
         RemovalGroup: "gps_position" | "serial_numbers" | "software" | "everything";
+        RemovalPhoto: {
+            /** @description Hidden from everyone but the album's owner and admins. */
+            hidden: boolean;
+            /** @description Short ID. */
+            id: string;
+            image?: components["schemas"]["Image"] | null;
+            in_trash: boolean;
+            /** @description `image` or `video`. */
+            kind: string;
+            title: string;
+        };
+        /** @description A removal request, for those who handle it. */
+        RemovalRequest: {
+            album?: components["schemas"]["RemovalAlbum"] | null;
+            /** Format: date-time */
+            closed_at?: string | null;
+            /** @description Display name of who closed it. */
+            closed_by?: string | null;
+            contact: string;
+            /** Format: date-time */
+            created_at: string;
+            /** Format: uuid */
+            id: string;
+            name: string;
+            photo?: components["schemas"]["RemovalPhoto"] | null;
+            reason: string;
+            status: components["schemas"]["RemovalStatus"];
+        };
+        /**
+         * @description Where a request stands.
+         * @enum {string}
+         */
+        RemovalStatus: "open" | "deleted" | "hidden" | "dismissed";
         /** @description Whether the sign-in page offers "Forgot password". */
         ResetByEmail: {
             available: boolean;
@@ -3585,6 +3717,11 @@ export interface components {
             /** @description URL of the user's profile picture, if they set one. */
             avatar?: string | null;
             display_name: string;
+            /**
+             * @description The user handles removal requests: admins, and album owners while the
+             *     site lets them handle requests for their own albums.
+             */
+            handles_removals: boolean;
             /** Format: uuid */
             id: string;
             /** @description `owner`, `admin`, `editor` or `viewer`. */
@@ -5004,6 +5141,88 @@ export interface operations {
                 };
             };
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    list_requests: {
+        parameters: {
+            query?: {
+                /** @description Closed requests instead of open ones. */
+                closed?: boolean;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RemovalRequest"][];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    act_on_request: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-CSRF-Token": string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RemovalAction"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RemovalRequest"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description The request is closed, or its photo is gone */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -7650,6 +7869,63 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+        };
+    };
+    create_request: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-CSRF-Token": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NewRemovalRequest"];
+            };
+        };
+        responses: {
+            /** @description The request was sent */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The bot check comes first */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
             };
         };
     };

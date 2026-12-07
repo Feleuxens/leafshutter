@@ -2191,6 +2191,9 @@ pub struct AlbumItem {
     /// A replacement file is waiting or being processed; the item shows its
     /// current version until then. Only for those who may change the album.
     pub replacing: Option<bool>,
+    /// Hidden after a removal request: only the album's owner and admins see
+    /// it. Only for those who may change the album.
+    pub hidden: Option<bool>,
     /// The original's colour profile, for example `Display P3`, once
     /// processed. Only for those who may change the album.
     pub color_space: Option<String>,
@@ -2255,9 +2258,11 @@ pub async fn list_album_media(
     };
     let total = sqlx::query_scalar!(
         r#"SELECT count(*) AS "count!" FROM media_items
-           WHERE album_id = $1 AND trashed_at IS NULL AND ($2 OR processed_at IS NOT NULL)"#,
+           WHERE album_id = $1 AND trashed_at IS NULL AND ($2 OR processed_at IS NOT NULL)
+             AND ($3 OR hidden_at IS NULL)"#,
         album.row.id,
         album.can_manage_media,
+        album.can_edit,
     )
     .fetch_one(&state.db)
     .await?;
@@ -2270,12 +2275,15 @@ pub async fn list_album_media(
                   (SELECT o.color_space FROM media_files o
                    WHERE o.item_id = m.id AND o.role = 'original' AND o.item_version = m.version) AS color_space,
                   EXISTS (SELECT 1 FROM media_files r
-                          WHERE r.item_id = m.id AND r.role = 'replacement') AS "replacing!"
+                          WHERE r.item_id = m.id AND r.role = 'replacement') AS "replacing!",
+                  m.hidden_at IS NOT NULL AS "hidden!"
            FROM media_items m JOIN media_item_order o ON o.item_id = m.id AND o.album_id = $1
            JOIN albums a ON a.id = m.album_id
            LEFT JOIN categories pc ON pc.id = m.category_id
            LEFT JOIN categories ac ON ac.id = a.default_category_id AND NOT m.category_none
            WHERE m.album_id = $1 AND ($2 OR m.processed_at IS NOT NULL)
+             -- Hidden after a removal request: for the album's owner and admins.
+             AND ($6 OR m.hidden_at IS NULL)
            ORDER BY (SELECT coalesce(sum(c.views), 0) FROM media_counts c
                      WHERE $5::date IS NOT NULL AND c.item_id = m.id AND c.day >= $5) DESC,
                     o.position
@@ -2285,6 +2293,7 @@ pub async fn list_album_media(
         page.offset,
         page.limit,
         views_since,
+        album.can_edit,
     )
     .fetch_all(&state.db)
     .await?;
@@ -2314,6 +2323,7 @@ pub async fn list_album_media(
                     captured_at: r.captured_at.filter(|_| shows_capture),
                     processed: r.processed,
                     replacing: album.can_manage_media.then_some(r.replacing),
+                    hidden: album.can_manage_media.then_some(r.hidden),
                     color_space: r.color_space.filter(|_| album.can_manage_media),
                     hdr: r.hdr,
                     hdr_enabled: album.can_manage_media.then_some(r.hdr_enabled),

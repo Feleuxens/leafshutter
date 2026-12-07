@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT id, title, description FROM media_items\n         WHERE short_id = $1 AND album_id = $2 AND trashed_at IS NULL AND processed_at IS NOT NULL",
+  "query": "SELECT id, media_key, version, generation FROM media_items\n         WHERE short_id = $1 AND album_id = $2 AND trashed_at IS NULL AND processed_at IS NOT NULL\n           AND hidden_at IS NULL",
   "describe": {
     "columns": [
       {
@@ -16,23 +16,34 @@
       },
       {
         "ordinal": 1,
-        "name": "title",
+        "name": "media_key",
         "type_info": "Text",
         "origin": {
           "Table": {
             "table": "media_items",
-            "name": "title"
+            "name": "media_key"
           }
         }
       },
       {
         "ordinal": 2,
-        "name": "description",
-        "type_info": "Text",
+        "name": "version",
+        "type_info": "Int4",
         "origin": {
           "Table": {
             "table": "media_items",
-            "name": "description"
+            "name": "version"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "generation",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "media_items",
+            "name": "generation"
           }
         }
       }
@@ -46,8 +57,9 @@
     "nullable": [
       false,
       false,
+      false,
       false
     ]
   },
-  "hash": "96f643e222cddb09ba566e98bc19f896788c0d012c411a291c81b4a8b375f624"
+  "hash": "8bc9f5aa22daf48644743c28fae1996761cf71a95824ea026db7431500777d97"
 }

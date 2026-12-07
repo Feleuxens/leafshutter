@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT m.id, m.short_id, m.kind, m.title, m.version, m.generation\n           FROM media_items m JOIN media_item_order o ON o.item_id = m.id AND o.album_id = $1\n           WHERE m.album_id = $1 AND m.processed_at IS NOT NULL\n           ORDER BY o.position",
+  "query": "SELECT m.id, m.short_id, m.kind, m.title, m.version, m.generation\n           FROM media_items m JOIN media_item_order o ON o.item_id = m.id AND o.album_id = $1\n           WHERE m.album_id = $1 AND m.processed_at IS NOT NULL AND m.hidden_at IS NULL\n           ORDER BY o.position",
   "describe": {
     "columns": [
       {
@@ -84,5 +84,5 @@
       false
     ]
   },
-  "hash": "f9da18fb3c02e3e974b7569f71011a73bbb87e9236e3ab8e4992b2efa48ca60c"
+  "hash": "4cb138ef18001be2ac56ab8d50f4b75d76989cf04f4a9ae0f42141237b7d9eb1"
 }

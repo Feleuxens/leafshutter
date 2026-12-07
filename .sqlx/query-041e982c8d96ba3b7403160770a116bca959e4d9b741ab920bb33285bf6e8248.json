@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT m.id, m.short_id, m.kind, m.title, m.duration_ms, a.slug AS album_slug\n           FROM media_item_tags mt\n           JOIN tags t ON t.id = mt.tag_id\n           JOIN media_items m ON m.id = mt.item_id JOIN albums a ON a.id = m.album_id\n           WHERE t.id = $1\n             AND a.effective_visibility = 'public' AND NOT a.effective_locked\n             AND NOT a.effective_trashed AND m.trashed_at IS NULL AND m.processed_at IS NOT NULL\n             AND (t.kind = 'manual' OR ($2 AND coalesce(a.effective_metadata_shown, $3) ? t.kind))\n           ORDER BY m.captured_at DESC NULLS LAST, m.created_at DESC, m.id\n           OFFSET $4 LIMIT $5",
+  "query": "SELECT m.id, m.short_id, m.kind, m.title, m.duration_ms, a.slug AS album_slug\n           FROM media_items m JOIN albums a ON a.id = m.album_id\n           WHERE coalesce(m.category_id, CASE WHEN m.category_none THEN NULL ELSE a.default_category_id END) = $1\n             AND a.effective_visibility = 'public' AND NOT a.effective_locked\n             AND NOT a.effective_trashed AND m.trashed_at IS NULL AND m.processed_at IS NOT NULL AND m.hidden_at IS NULL\n           ORDER BY m.captured_at DESC NULLS LAST, m.created_at DESC, m.id\n           OFFSET $2 LIMIT $3",
   "describe": {
     "columns": [
       {
@@ -73,8 +73,6 @@
     "parameters": {
       "Left": [
         "Uuid",
-        "Bool",
-        "Jsonb",
         "Int8",
         "Int8"
       ]
@@ -88,5 +86,5 @@
       false
     ]
   },
-  "hash": "939c5a25052eb3c8761c623fbde56d055c8513956c2bcedefe346444d29b3d31"
+  "hash": "041e982c8d96ba3b7403160770a116bca959e4d9b741ab920bb33285bf6e8248"
 }

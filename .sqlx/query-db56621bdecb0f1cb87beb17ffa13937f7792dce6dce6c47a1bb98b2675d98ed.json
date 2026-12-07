@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "DELETE FROM removal_requests\n         WHERE status <> 'open' AND closed_at < now() - make_interval(days => $1)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int4"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "db56621bdecb0f1cb87beb17ffa13937f7792dce6dce6c47a1bb98b2675d98ed"
+}

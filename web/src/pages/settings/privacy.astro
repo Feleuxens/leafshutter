@@ -27,6 +27,10 @@ const initial: PrivacyValues = {
   'counts.public_views': (value('counts.public_views') as boolean | undefined) ?? false,
   'counts.public_downloads': (value('counts.public_downloads') as boolean | undefined) ?? false,
   'counts.public_shares': (value('counts.public_shares') as boolean | undefined) ?? false,
+  'removal_requests.album_owners':
+    (value('removal_requests.album_owners') as boolean | undefined) ?? false,
+  'removal_requests.retention_days':
+    (value('removal_requests.retention_days') as number | undefined) ?? 90,
   // A value saved before a limit existed lacks it: the default fills in.
   rate_limits: {
     ...(settings.find((s) => s.key === 'rate_limits')?.default as RateLimits | undefined),

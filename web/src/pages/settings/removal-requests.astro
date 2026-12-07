@@ -1,0 +1,24 @@
+---
+// Removal requests: admins see every request, album owners (while the site
+// lets them) those for their own albums.
+import { adminApi } from '../../admin/server';
+import { RemovalRequests } from '../../components/admin/RemovalRequests';
+import { t } from '../../i18n';
+import AdminLayout from '../../layouts/AdminLayout.astro';
+
+const lang = Astro.locals.lang;
+if (!Astro.locals.user?.handles_removals) return Astro.rewrite('/404');
+const api = adminApi(Astro);
+const [{ data: open = [] }, { data: closed = [] }] = await Promise.all([
+  api.GET('/api/v1/admin/removal-requests'),
+  api.GET('/api/v1/admin/removal-requests', { params: { query: { closed: true } } }),
+]);
+---
+
+<AdminLayout title={t(lang, 'admin.nav.removals')}>
+  <div class="ls-admin-head">
+    <h1 class="ls-admin-title">{t(lang, 'admin.nav.removals')}</h1>
+  </div>
+  <p class="ls-admin-lead">{t(lang, 'removals.lead')}</p>
+  <RemovalRequests client:load lang={lang} open={open} closed={closed} />
+</AdminLayout>

@@ -1,38 +1,38 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT m.id, m.short_id, m.title, a.id AS album_id, a.title AS album_title,\n                  a.owner_id, a.effective_visibility, a.effective_locked,\n                  album_downloads(a.downloads) AS \"downloads!\",\n                  (m.trashed_at IS NOT NULL OR a.effective_trashed) AS \"trashed!\"\n           FROM media_items m JOIN albums a ON a.id = m.album_id\n           WHERE m.media_key = $1 AND m.version = $2 AND m.generation = $3",
+  "query": "SELECT f.id AS file_id, f.storage_path, f.byte_size, a.id AS album_id, a.owner_id,\n                  a.effective_visibility,\n                  a.effective_locked, (m.trashed_at IS NOT NULL OR a.effective_trashed) AS \"trashed!\",\n                  m.hidden_at IS NOT NULL AS \"hidden!\",\n                  album_downloads(a.downloads) AS \"downloads!\"\n           FROM media_items m\n           JOIN albums a ON a.id = m.album_id\n           JOIN media_files f ON f.item_id = m.id AND f.role = 'derivative'\n                              AND f.item_version = m.version AND f.generation = m.generation\n                              AND f.size = $4 AND f.format = $5 AND f.is_hdr = $6\n           WHERE m.media_key = $1 AND m.version = $2 AND m.generation = $3\n             -- HDR files only while HDR delivery is on for the instance and the photo.\n             AND (NOT f.is_hdr OR (m.hdr_enabled AND $7))",
   "describe": {
     "columns": [
       {
         "ordinal": 0,
-        "name": "id",
+        "name": "file_id",
         "type_info": "Uuid",
         "origin": {
           "Table": {
-            "table": "media_items",
+            "table": "media_files",
             "name": "id"
           }
         }
       },
       {
         "ordinal": 1,
-        "name": "short_id",
+        "name": "storage_path",
         "type_info": "Text",
         "origin": {
           "Table": {
-            "table": "media_items",
-            "name": "short_id"
+            "table": "media_files",
+            "name": "storage_path"
           }
         }
       },
       {
         "ordinal": 2,
-        "name": "title",
-        "type_info": "Text",
+        "name": "byte_size",
+        "type_info": "Int8",
         "origin": {
           "Table": {
-            "table": "media_items",
-            "name": "title"
+            "table": "media_files",
+            "name": "byte_size"
           }
         }
       },
@@ -49,17 +49,6 @@
       },
       {
         "ordinal": 4,
-        "name": "album_title",
-        "type_info": "Text",
-        "origin": {
-          "Table": {
-            "table": "albums",
-            "name": "title"
-          }
-        }
-      },
-      {
-        "ordinal": 5,
         "name": "owner_id",
         "type_info": "Uuid",
         "origin": {
@@ -70,7 +59,7 @@
         }
       },
       {
-        "ordinal": 6,
+        "ordinal": 5,
         "name": "effective_visibility",
         "type_info": "Text",
         "origin": {
@@ -81,7 +70,7 @@
         }
       },
       {
-        "ordinal": 7,
+        "ordinal": 6,
         "name": "effective_locked",
         "type_info": "Bool",
         "origin": {
@@ -92,15 +81,21 @@
         }
       },
       {
+        "ordinal": 7,
+        "name": "trashed!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      },
+      {
         "ordinal": 8,
-        "name": "downloads!",
-        "type_info": "Text",
+        "name": "hidden!",
+        "type_info": "Bool",
         "origin": "Expression"
       },
       {
         "ordinal": 9,
-        "name": "trashed!",
-        "type_info": "Bool",
+        "name": "downloads!",
+        "type_info": "Text",
         "origin": "Expression"
       }
     ],
@@ -108,7 +103,11 @@
       "Left": [
         "Text",
         "Int4",
-        "Int4"
+        "Int4",
+        "Text",
+        "Text",
+        "Bool",
+        "Bool"
       ]
     },
     "nullable": [
@@ -119,10 +118,10 @@
       false,
       false,
       false,
-      false,
+      null,
       null,
       null
     ]
   },
-  "hash": "3e3d3320128f64856e4297e40d2a0bd14408ec21dbb6fbc439ecdf6ee0ade50d"
+  "hash": "7e3d921190c43eba7e4885bb00c053d52827d88f6e36f066a53612c3dc01e267"
 }

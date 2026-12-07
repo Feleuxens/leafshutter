@@ -42,6 +42,7 @@ struct MediaFile {
     effective_visibility: String,
     effective_locked: bool,
     trashed: bool,
+    hidden: bool,
 }
 
 /// For media that needs the bot check: 403, which also stops hotlinking.
@@ -167,6 +168,7 @@ async fn respond(
         r#"SELECT f.id AS file_id, f.storage_path, f.byte_size, a.id AS album_id, a.owner_id,
                   a.effective_visibility,
                   a.effective_locked, (m.trashed_at IS NOT NULL OR a.effective_trashed) AS "trashed!",
+                  m.hidden_at IS NOT NULL AS "hidden!",
                   album_downloads(a.downloads) AS "downloads!"
            FROM media_items m
            JOIN albums a ON a.id = m.album_id
@@ -200,6 +202,7 @@ async fn respond(
         visibility: parse_visibility(&found.effective_visibility),
         locked: found.effective_locked,
         trashed: found.trashed,
+        hidden: found.hidden,
     };
     if !allowed(state, &access, headers).await? {
         return Ok(not_found());
@@ -275,7 +278,8 @@ async fn respond_download(
         r#"SELECT m.id, m.short_id, m.title, a.id AS album_id, a.title AS album_title,
                   a.owner_id, a.effective_visibility, a.effective_locked,
                   album_downloads(a.downloads) AS "downloads!",
-                  (m.trashed_at IS NOT NULL OR a.effective_trashed) AS "trashed!"
+                  (m.trashed_at IS NOT NULL OR a.effective_trashed) AS "trashed!",
+                  m.hidden_at IS NOT NULL AS "hidden!"
            FROM media_items m JOIN albums a ON a.id = m.album_id
            WHERE m.media_key = $1 AND m.version = $2 AND m.generation = $3"#,
         key,
@@ -293,6 +297,7 @@ async fn respond_download(
         visibility: parse_visibility(&found.effective_visibility),
         locked: found.effective_locked,
         trashed: found.trashed,
+        hidden: found.hidden,
     };
     if !allowed(state, &access, headers).await?
         || !dl::offers(&state.db, found.id, &found.downloads)
@@ -367,6 +372,8 @@ pub(crate) struct Access {
     pub visibility: Visibility,
     pub locked: bool,
     pub trashed: bool,
+    /// Hidden after a removal request: only for owner and admins.
+    pub hidden: bool,
 }
 
 impl Access {
@@ -384,6 +391,7 @@ impl Access {
             self.locked,
             unlocked,
             self.trashed,
+            self.hidden,
             &self.owner_id,
             &viewer(actor),
             shared,
@@ -392,7 +400,7 @@ impl Access {
 
     /// Anyone may load it, without a session: shared caches may keep it.
     pub fn public(&self) -> bool {
-        self.visibility == Visibility::Public && !self.locked && !self.trashed
+        self.visibility == Visibility::Public && !self.locked && !self.trashed && !self.hidden
     }
 }
 
@@ -425,7 +433,11 @@ pub(crate) async fn decide(
         return Ok(Grant::Allowed);
     }
     // Behind a password: the visitor's unlocks, signed in or not.
-    if access.locked && access.visibility != Visibility::Private && !access.trashed {
+    if access.locked
+        && access.visibility != Visibility::Private
+        && !access.trashed
+        && !access.hidden
+    {
         let visit = crate::unlocks::Visit::from_headers(headers);
         if visit.0.is_some()
             && crate::unlocks::covers(&state.db, &visit, access.album_id).await?
@@ -447,7 +459,7 @@ pub(crate) async fn decide(
     if access.allows(Some(&actor), false) {
         return Ok(Grant::Allowed);
     }
-    if access.visibility != Visibility::Private || access.trashed {
+    if access.visibility != Visibility::Private || access.trashed || access.hidden {
         return Ok(Grant::Denied);
     }
     let shared = crate::shares::for_album(&state.db, user.user_id, access.album_id)

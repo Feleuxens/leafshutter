@@ -11,6 +11,8 @@ export interface NavItem {
   /** `personal`: the user's own work, at the top. `admin`: the instance, at
    * the bottom under "Administration". */
   group: 'personal' | 'admin';
+  /** Shown only to users who handle removal requests (`handles_removals`). */
+  removals?: boolean;
 }
 
 const RANK: Record<Role, number> = { viewer: 0, editor: 1, admin: 2, owner: 3 };
@@ -45,6 +47,13 @@ export const NAV: readonly NavItem[] = [
     label: 'admin.nav.trash',
     minimum: 'editor',
     group: 'personal',
+  },
+  {
+    href: '/settings/removal-requests',
+    label: 'admin.nav.removals',
+    minimum: 'editor',
+    group: 'personal',
+    removals: true,
   },
   {
     href: '/settings/status',
@@ -128,9 +137,10 @@ export function atLeast(role: Role, minimum: Role): boolean {
   return RANK[role] >= RANK[minimum];
 }
 
-/** The items a user with `role` sees. */
-export function navFor(role: Role): NavItem[] {
-  return NAV.filter((item) => atLeast(role, item.minimum));
+/** The items a user with `role` sees; `removals`: they handle removal
+ * requests (admins, and album owners when the site lets them). */
+export function navFor(role: Role, removals = false): NavItem[] {
+  return NAV.filter((item) => atLeast(role, item.minimum) && (!item.removals || removals));
 }
 
 /** The item that `pathname` belongs to, for `aria-current`. */

@@ -20,7 +20,7 @@ const { title } = Astro.props;
 const lang = Astro.locals.lang;
 const user = Astro.locals.user!;
 const role = roleOf(user);
-const items = navFor(role);
+const items = navFor(role, user.handles_removals);
 const personal = items.filter((item) => item.group === 'personal');
 const administration = items.filter((item) => item.group === 'admin');
 const current = currentItem(Astro.url.pathname);

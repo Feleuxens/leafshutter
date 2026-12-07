@@ -43,6 +43,8 @@ pub struct RateLimits {
     pub check_per_minute: u32,
     /// Wrong album passwords per 15 minutes, per album.
     pub album_password_per_15_minutes: u32,
+    /// Removal requests sent per hour.
+    pub removal_requests_per_hour: u32,
 }
 
 impl Default for RateLimits {
@@ -54,6 +56,7 @@ impl Default for RateLimits {
             downloads_per_hour: 120,
             check_per_minute: 20,
             album_password_per_15_minutes: 10,
+            removal_requests_per_hour: 5,
         }
     }
 }
@@ -70,6 +73,7 @@ impl RateLimits {
                 "album_password_per_15_minutes",
                 self.album_password_per_15_minutes,
             ),
+            ("removal_requests_per_hour", self.removal_requests_per_hour),
         ];
         for (name, value) in all {
             if !(1..=100_000).contains(&value) {
@@ -88,6 +92,7 @@ pub enum Bucket {
     Api,
     Downloads,
     Check,
+    Removal,
 }
 
 impl Bucket {
@@ -98,13 +103,14 @@ impl Bucket {
             Self::Api => "api",
             Self::Downloads => "downloads",
             Self::Check => "check",
+            Self::Removal => "removal-requests",
         }
     }
 
     fn period(self) -> Duration {
         match self {
             Self::SignIn => Duration::from_secs(15 * 60),
-            Self::Downloads => Duration::from_secs(60 * 60),
+            Self::Downloads | Self::Removal => Duration::from_secs(60 * 60),
             Self::Search | Self::Api | Self::Check => Duration::from_secs(60),
         }
     }
@@ -116,6 +122,7 @@ impl Bucket {
             Self::Api => limits.api_per_minute,
             Self::Downloads => limits.downloads_per_hour,
             Self::Check => limits.check_per_minute,
+            Self::Removal => limits.removal_requests_per_hour,
         }
     }
 }
@@ -127,6 +134,7 @@ pub struct RequestLimits {
     api: Window<IpAddr>,
     downloads: Window<IpAddr>,
     check: Window<IpAddr>,
+    removal: Window<IpAddr>,
     /// Wrong album passwords, per address and album.
     album_passwords: Window<(IpAddr, uuid::Uuid)>,
     loaded: Mutex<Option<(Instant, RateLimits)>>,
@@ -141,6 +149,7 @@ impl Default for RequestLimits {
             api: window(Bucket::Api),
             downloads: window(Bucket::Downloads),
             check: window(Bucket::Check),
+            removal: window(Bucket::Removal),
             album_passwords: Window::new(usize::MAX, ALBUM_PASSWORD_PERIOD),
             loaded: Mutex::new(None),
             warned_forwarded: AtomicBool::new(false),
@@ -179,6 +188,7 @@ impl RequestLimits {
             Bucket::Api => &self.api,
             Bucket::Downloads => &self.downloads,
             Bucket::Check => &self.check,
+            Bucket::Removal => &self.removal,
         };
         let now = Instant::now();
         if let Err(retry_after) = window.check_with(&ip, now, limit) {

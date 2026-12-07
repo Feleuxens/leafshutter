@@ -351,6 +351,10 @@ pub struct MediaChanges {
     /// Runs in the background; it can't be undone.
     #[serde(default)]
     pub remove_metadata: Vec<super::metadata::RemovalGroup>,
+    /// Hide them from everyone but their album's owner and admins (with
+    /// new media keys), or show them again. Only for those who may change
+    /// the album.
+    pub hidden: Option<bool>,
     /// Tags to add, by name; a name no tag has yet makes a new tag.
     #[serde(default)]
     pub add_tags: Vec<String>,
@@ -459,7 +463,13 @@ pub async fn edit_batch(
             if item.trashed {
                 return Err(ApiError::NotFound);
             }
+            if changes.hidden.is_some() {
+                album_for(&state, &user, &item.album_short_id, AlbumAction::Edit).await?;
+            }
             let mut tx = state.db.begin().await?;
+            if let Some(hidden) = changes.hidden {
+                crate::removals::set_hidden(&mut tx, item.id, hidden).await?;
+            }
             sqlx::query!(
                 "UPDATE media_items SET title = coalesce($2, title), description = coalesce($3, description),
                         hdr_enabled = coalesce($4, hdr_enabled),

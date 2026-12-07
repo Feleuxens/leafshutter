@@ -291,7 +291,7 @@ pub async fn report_event(
             let found = sqlx::query_scalar!(
                 "SELECT id FROM media_items
                  WHERE short_id = $1 AND album_id = $2 AND trashed_at IS NULL
-                   AND processed_at IS NOT NULL",
+                   AND processed_at IS NOT NULL AND hidden_at IS NULL",
                 item,
                 album.row.id,
             )

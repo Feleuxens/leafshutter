@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT id FROM media_items\n                 WHERE short_id = $1 AND album_id = $2 AND trashed_at IS NULL\n                   AND processed_at IS NOT NULL",
+  "query": "SELECT id FROM media_items\n                 WHERE short_id = $1 AND album_id = $2 AND trashed_at IS NULL\n                   AND processed_at IS NOT NULL AND hidden_at IS NULL",
   "describe": {
     "columns": [
       {
@@ -25,5 +25,5 @@
       false
     ]
   },
-  "hash": "43bf6588b55acda528da330f6efdcba15a58f43615d92a4762836ffbc5efccd2"
+  "hash": "d31b4b7141d49680f0ff65c9b3bd9ee69210e6e63640cd69023d2c2c108f485a"
 }

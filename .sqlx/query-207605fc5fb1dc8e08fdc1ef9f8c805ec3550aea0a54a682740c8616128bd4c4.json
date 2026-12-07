@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE removal_requests SET status = $2, closed_at = now(), closed_by = $3\n         WHERE id = ANY($1) AND status = 'open'",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "UuidArray",
+        "Text",
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "207605fc5fb1dc8e08fdc1ef9f8c805ec3550aea0a54a682740c8616128bd4c4"
+}

@@ -296,6 +296,9 @@ export function PhotoView({
           </button>
         )}
         {copyright && <p className="ls-photo-copyright">{copyright}</p>}
+        <a className="ls-photo-removal" href={`${links.self}/removal`}>
+          {t(lang, 'photo.removal')}
+        </a>
       </aside>
       {full && photo.full_resolution && (
         <FullResolution

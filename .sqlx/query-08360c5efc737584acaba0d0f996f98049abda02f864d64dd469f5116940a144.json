@@ -1,0 +1,29 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT email FROM users\n         WHERE NOT deactivated AND email <> ''\n           AND (role IN ('owner', 'admin') OR ($2 AND id = $1 AND role <> 'viewer'))",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "email",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "users",
+            "name": "email"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Bool"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "08360c5efc737584acaba0d0f996f98049abda02f864d64dd469f5116940a144"
+}

@@ -30,6 +30,7 @@ mod overview;
 mod photos;
 mod profile;
 mod regenerate;
+mod removals;
 mod request_id;
 mod search;
 mod server;
@@ -64,6 +65,8 @@ mod permission_tests;
 mod redirect_tests;
 #[cfg(test)]
 mod regenerate_tests;
+#[cfg(test)]
+mod removal_tests;
 #[cfg(test)]
 mod share_tests;
 #[cfg(test)]
@@ -273,6 +276,9 @@ fn api_router() -> OpenApiRouter<AppState> {
         .routes(routes!(server::server_info))
         .routes(routes!(email::send_test))
         .routes(routes!(email::reset_by_email, email::forgot_password))
+        .routes(routes!(removals::create_request))
+        .routes(routes!(removals::list_requests))
+        .routes(routes!(removals::act_on_request))
         .routes(routes!(admin::failed_jobs))
         .routes(routes!(admin::retry_job))
         .routes(routes!(admin::discard_job))

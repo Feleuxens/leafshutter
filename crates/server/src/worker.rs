@@ -95,8 +95,9 @@ pub async fn run(args: &config::Worker) -> anyhow::Result<()> {
 
 /// Regular housekeeping while the worker runs: removes uploads that never
 /// finished, purges the trash after its retention period, deletes album
-/// archives that expired or are outdated and album unlocks that ended, and
-/// updates the
+/// archives that expired or are outdated, album unlocks that ended and
+/// removal requests closed longer than their retention period, and updates
+/// the
 /// search engines' crawler addresses once a day while any album allows them.
 async fn maintenance(
     db: sqlx::PgPool,
@@ -135,6 +136,18 @@ async fn maintenance(
             Ok(0) => {}
             Ok(deleted) => tracing::info!(deleted, "deleted outdated album archives"),
             Err(error) => tracing::warn!("cannot clean up album archives: {error:#}"),
+        }
+        match media
+            .settings
+            .get(&crate::settings::REMOVAL_RETENTION_DAYS)
+            .await
+        {
+            Ok(days) => match crate::removals::remove_closed(&db, days).await {
+                Ok(0) => {}
+                Ok(removed) => tracing::info!(removed, "deleted closed removal requests"),
+                Err(error) => tracing::warn!("cannot delete closed removal requests: {error:#}"),
+            },
+            Err(error) => tracing::warn!("cannot read the removal request retention: {error:#}"),
         }
         match crate::unlocks::remove_expired(&db).await {
             Ok(0) => {}

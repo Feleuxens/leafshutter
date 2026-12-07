@@ -1,0 +1,23 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "WITH RECURSIVE up (id, parent_id) AS (\n               SELECT DISTINCT a.id, a.parent_id\n               FROM albums a JOIN media_items m ON m.album_id = a.id\n               WHERE coalesce(m.category_id, CASE WHEN m.category_none THEN NULL ELSE a.default_category_id END) = $1\n                 AND a.effective_visibility = 'public' AND NOT a.effective_locked\n                 AND NOT a.effective_trashed AND m.trashed_at IS NULL AND m.processed_at IS NOT NULL AND m.hidden_at IS NULL\n               UNION\n               SELECT p.id, p.parent_id FROM albums p JOIN up ON p.id = up.parent_id\n           )\n           SELECT id AS \"id!\" FROM up WHERE parent_id IS NULL",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id!",
+        "type_info": "Uuid",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "7654ba13bdc503fbc85c52593eeb6d662013ff5ce426efcd2bf33a15d6b00ad3"
+}

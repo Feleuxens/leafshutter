@@ -25,6 +25,7 @@ mod migrate;
 mod owner;
 mod redirects;
 mod regenerate;
+mod removals;
 mod search;
 mod serve;
 mod settings;

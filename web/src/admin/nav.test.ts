@@ -19,6 +19,15 @@ describe('settings navigation', () => {
     expect(hrefs('editor')).not.toContain('/settings/site');
   });
 
+  it('shows removal requests only to those who handle them', () => {
+    expect(hrefs('admin')).not.toContain('/settings/removal-requests');
+    expect(navFor('admin', true).map((item) => item.href)).toContain('/settings/removal-requests');
+    expect(navFor('editor', true).map((item) => item.href)).toContain('/settings/removal-requests');
+    expect(navFor('viewer', true).map((item) => item.href)).not.toContain(
+      '/settings/removal-requests',
+    );
+  });
+
   it('puts the personal sections first and administration last', () => {
     const groups = navFor('owner').map((item) => item.group);
     expect(groups.indexOf('admin')).toBeGreaterThan(groups.lastIndexOf('personal'));

@@ -298,7 +298,7 @@ pub async fn items(
            JOIN media_items m ON m.id = mt.item_id JOIN albums a ON a.id = m.album_id
            WHERE t.id = $1
              AND a.effective_visibility = 'public' AND NOT a.effective_locked
-             AND NOT a.effective_trashed AND m.trashed_at IS NULL AND m.processed_at IS NOT NULL
+             AND NOT a.effective_trashed AND m.trashed_at IS NULL AND m.processed_at IS NOT NULL AND m.hidden_at IS NULL
              AND (t.kind = 'manual' OR ($2 AND coalesce(a.effective_metadata_shown, $3) ? t.kind))"#,
         tag,
         automatic,
@@ -314,7 +314,7 @@ pub async fn items(
            JOIN media_items m ON m.id = mt.item_id JOIN albums a ON a.id = m.album_id
            WHERE t.id = $1
              AND a.effective_visibility = 'public' AND NOT a.effective_locked
-             AND NOT a.effective_trashed AND m.trashed_at IS NULL AND m.processed_at IS NOT NULL
+             AND NOT a.effective_trashed AND m.trashed_at IS NULL AND m.processed_at IS NOT NULL AND m.hidden_at IS NULL
              AND (t.kind = 'manual' OR ($2 AND coalesce(a.effective_metadata_shown, $3) ? t.kind))
            ORDER BY m.captured_at DESC NULLS LAST, m.created_at DESC, m.id
            OFFSET $4 LIMIT $5"#,

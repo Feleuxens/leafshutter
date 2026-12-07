@@ -276,6 +276,25 @@ where
     }
 }
 
+/// Who handles a removal request for a photo (#90): admins always; the
+/// owner of the photo's album too, when the site lets album owners handle
+/// requests for their own albums. `album_owner` is `None` once the album is
+/// gone.
+pub fn may_handle_removal<U: PartialEq>(
+    actor: &Actor<U>,
+    album_owner: Option<&U>,
+    album_owners_allowed: bool,
+) -> bool {
+    actor.role.is_admin()
+        || (album_owners_allowed && actor.role != Role::Viewer && album_owner == Some(&actor.id))
+}
+
+/// Whether a user sees the removal requests page at all: admins, and
+/// editors while album owners handle their requests.
+pub fn handles_removals(role: Role, album_owners_allowed: bool) -> bool {
+    role.is_admin() || (album_owners_allowed && role == Role::Editor)
+}
+
 #[cfg(test)]
 mod tests {
     #[test]
@@ -490,5 +509,34 @@ mod tests {
                 "{role}"
             );
         }
+    }
+
+    #[test]
+    fn removal_requests_go_to_admins_and_optionally_album_owners() {
+        let editor = Actor {
+            id: 1,
+            role: Role::Editor,
+        };
+        let admin = Actor {
+            id: 2,
+            role: Role::Admin,
+        };
+        let viewer = Actor {
+            id: 3,
+            role: Role::Viewer,
+        };
+        for allowed in [false, true] {
+            assert!(may_handle_removal(&admin, Some(&1), allowed));
+            assert!(may_handle_removal(&admin, None, allowed));
+            assert!(!may_handle_removal(&editor, Some(&9), allowed));
+            assert!(!may_handle_removal(&viewer, Some(&3), allowed));
+            assert!(!may_handle_removal(&editor, None, allowed));
+        }
+        assert!(!may_handle_removal(&editor, Some(&1), false));
+        assert!(may_handle_removal(&editor, Some(&1), true));
+        assert!(handles_removals(Role::Owner, false));
+        assert!(!handles_removals(Role::Editor, false));
+        assert!(handles_removals(Role::Editor, true));
+        assert!(!handles_removals(Role::Viewer, true));
     }
 }

@@ -28,6 +28,9 @@ pub struct UserInfo {
     pub role: String,
     /// URL of the user's profile picture, if they set one.
     pub avatar: Option<String>,
+    /// The user handles removal requests: admins, and album owners while the
+    /// site lets them handle requests for their own albums.
+    pub handles_removals: bool,
 }
 
 impl From<&SessionUser> for UserInfo {
@@ -38,6 +41,7 @@ impl From<&SessionUser> for UserInfo {
             display_name: s.display_name.clone(),
             role: s.role.clone(),
             avatar: s.avatar_path.as_deref().map(crate::avatars::url),
+            handles_removals: false,
         }
     }
 }
@@ -72,7 +76,10 @@ pub async fn current_session(
         Some(user) => (
             jar,
             Json(SessionInfo {
-                user: Some(UserInfo::from(&user)),
+                user: Some(UserInfo {
+                    handles_removals: crate::removals::handles(&state, &user).await?,
+                    ..UserInfo::from(&user)
+                }),
                 csrf_token: user.csrf_token,
                 setup_required,
                 site_language,
@@ -184,7 +191,10 @@ pub async fn sign_in(
     Ok((
         jar,
         Json(SessionInfo {
-            user: Some(UserInfo::from(&session)),
+            user: Some(UserInfo {
+                handles_removals: crate::removals::handles(&state, &session).await?,
+                ..UserInfo::from(&session)
+            }),
             csrf_token: new.csrf_token,
             setup_required: false,
             site_language: state.settings.get(&crate::settings::SITE_LANGUAGE).await?,

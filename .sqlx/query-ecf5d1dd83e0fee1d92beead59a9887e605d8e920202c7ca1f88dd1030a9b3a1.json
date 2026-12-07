@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT f.id AS file_id, f.storage_path, f.byte_size, a.id AS album_id, a.owner_id,\n                  a.effective_visibility,\n                  a.effective_locked, (m.trashed_at IS NOT NULL OR a.effective_trashed) AS \"trashed!\",\n                  album_downloads(a.downloads) AS \"downloads!\"\n           FROM media_items m\n           JOIN albums a ON a.id = m.album_id\n           JOIN media_files f ON f.item_id = m.id AND f.role = 'derivative'\n                              AND f.item_version = m.version AND f.generation = m.generation\n                              AND f.size = $4 AND f.format = $5 AND f.is_hdr = $6\n           WHERE m.media_key = $1 AND m.version = $2 AND m.generation = $3\n             -- HDR files only while HDR delivery is on for the instance and the photo.\n             AND (NOT f.is_hdr OR (m.hdr_enabled AND $7))",
+  "query": "SELECT f.id AS file_id, a.id AS album_id, f.name, f.storage_path, f.byte_size, a.owner_id,\n                  a.effective_visibility, a.effective_locked,\n                  (m.trashed_at IS NOT NULL OR a.effective_trashed) AS \"trashed!\",\n                  m.hidden_at IS NOT NULL AS \"hidden!\"\n           FROM media_items m\n           JOIN albums a ON a.id = m.album_id\n           JOIN media_files f ON f.item_id = m.id AND f.role IN ('playlist', 'segment')\n                              AND f.item_version = m.version AND f.generation = $3\n           WHERE m.media_key = $1 AND m.version = $2 AND m.kind = 'video'",
   "describe": {
     "columns": [
       {
@@ -16,28 +16,6 @@
       },
       {
         "ordinal": 1,
-        "name": "storage_path",
-        "type_info": "Text",
-        "origin": {
-          "Table": {
-            "table": "media_files",
-            "name": "storage_path"
-          }
-        }
-      },
-      {
-        "ordinal": 2,
-        "name": "byte_size",
-        "type_info": "Int8",
-        "origin": {
-          "Table": {
-            "table": "media_files",
-            "name": "byte_size"
-          }
-        }
-      },
-      {
-        "ordinal": 3,
         "name": "album_id",
         "type_info": "Uuid",
         "origin": {
@@ -48,7 +26,40 @@
         }
       },
       {
+        "ordinal": 2,
+        "name": "name",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "media_files",
+            "name": "name"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "storage_path",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "media_files",
+            "name": "storage_path"
+          }
+        }
+      },
+      {
         "ordinal": 4,
+        "name": "byte_size",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "media_files",
+            "name": "byte_size"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
         "name": "owner_id",
         "type_info": "Uuid",
         "origin": {
@@ -59,7 +70,7 @@
         }
       },
       {
-        "ordinal": 5,
+        "ordinal": 6,
         "name": "effective_visibility",
         "type_info": "Text",
         "origin": {
@@ -70,7 +81,7 @@
         }
       },
       {
-        "ordinal": 6,
+        "ordinal": 7,
         "name": "effective_locked",
         "type_info": "Bool",
         "origin": {
@@ -81,15 +92,15 @@
         }
       },
       {
-        "ordinal": 7,
+        "ordinal": 8,
         "name": "trashed!",
         "type_info": "Bool",
         "origin": "Expression"
       },
       {
-        "ordinal": 8,
-        "name": "downloads!",
-        "type_info": "Text",
+        "ordinal": 9,
+        "name": "hidden!",
+        "type_info": "Bool",
         "origin": "Expression"
       }
     ],
@@ -97,16 +108,13 @@
       "Left": [
         "Text",
         "Int4",
-        "Int4",
-        "Text",
-        "Text",
-        "Bool",
-        "Bool"
+        "Int4"
       ]
     },
     "nullable": [
       false,
       false,
+      true,
       false,
       false,
       false,
@@ -116,5 +124,5 @@
       null
     ]
   },
-  "hash": "84da49a48fb5cbf45e46529146a3b952f4bb3d5ce432540e543adc9e62bd0682"
+  "hash": "ecf5d1dd83e0fee1d92beead59a9887e605d8e920202c7ca1f88dd1030a9b3a1"
 }

@@ -66,7 +66,7 @@ pub async fn content(
     let rows = sqlx::query!(
         r#"SELECT m.id, m.short_id, m.kind, m.title, m.version, m.generation
            FROM media_items m JOIN media_item_order o ON o.item_id = m.id AND o.album_id = $1
-           WHERE m.album_id = $1 AND m.processed_at IS NOT NULL
+           WHERE m.album_id = $1 AND m.processed_at IS NOT NULL AND m.hidden_at IS NULL
            ORDER BY o.position"#,
         album.id
     )

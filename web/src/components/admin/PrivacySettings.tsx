@@ -19,6 +19,7 @@ export interface RateLimits {
   downloads_per_hour: number;
   check_per_minute: number;
   album_password_per_15_minutes: number;
+  removal_requests_per_hour: number;
 }
 
 export interface PrivacyValues {
@@ -33,6 +34,8 @@ export interface PrivacyValues {
   'counts.public_views': boolean;
   'counts.public_downloads': boolean;
   'counts.public_shares': boolean;
+  'removal_requests.album_owners': boolean;
+  'removal_requests.retention_days': number;
   rate_limits: RateLimits;
 }
 
@@ -43,6 +46,7 @@ const LIMITS: (keyof RateLimits)[] = [
   'downloads_per_hour',
   'check_per_minute',
   'album_password_per_15_minutes',
+  'removal_requests_per_hour',
 ];
 
 type Key = keyof PrivacyValues;
@@ -168,6 +172,39 @@ export function PrivacySettings({ lang, initial }: Props) {
             </label>
           ),
         )}
+      </section>
+      <section className="ls-card ls-settings-card">
+        <h2>{tr('privacy.removals.title')}</h2>
+        <p className="ls-field-hint">{tr('privacy.removals.hint')}</p>
+        <label className="ls-check">
+          <input
+            type="checkbox"
+            checked={values['removal_requests.album_owners']}
+            onChange={(e) =>
+              setValues((s) => ({ ...s, 'removal_requests.album_owners': e.target.checked }))
+            }
+          />
+          <span>
+            {tr('privacy.removals.owners')}
+            <small className="ls-field-hint">{tr('privacy.removals.ownersHint')}</small>
+          </span>
+        </label>
+        <label className="ls-field">
+          <span className="ls-field-label">{tr('privacy.removals.retention')}</span>
+          <input
+            type="number"
+            min={1}
+            max={3650}
+            value={values['removal_requests.retention_days']}
+            onChange={(e) =>
+              setValues((s) => ({
+                ...s,
+                'removal_requests.retention_days': Number(e.target.value),
+              }))
+            }
+          />
+          <span className="ls-field-hint">{tr('privacy.removals.retentionHint')}</span>
+        </label>
       </section>
       <section className="ls-card ls-settings-card">
         <h2>{tr('privacy.limits.title')}</h2>

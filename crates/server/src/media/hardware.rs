@@ -381,17 +381,27 @@ pub async fn test_job(
     Ok(())
 }
 
+/// The test clip's size. An instance tests at 1080p, the size HDR
+/// renditions are made at, so a hardware encoder is tested the way it is
+/// used. Unit tests only check that the pipeline works, and a small clip
+/// keeps x265 within the test limits on a busy machine.
+#[cfg(not(test))]
+const TEST_CLIP: (u32, u32) = (1920, 1080);
+#[cfg(test)]
+const TEST_CLIP: (u32, u32) = (320, 180);
+
 /// Two seconds of a test pattern with a tone, through the encoder.
 async fn run_test(limits: &super::tools::Limits) -> anyhow::Result<()> {
     use anyhow::Context;
     let workdir = tempfile::Builder::new()
         .prefix("leafshutter-encoder-test-")
         .tempdir()?;
+    let (width, height) = TEST_CLIP;
     let probe = Probe {
         stream: 0,
         duration_ms: 2000,
-        width: 1920,
-        height: 1080,
+        width,
+        height,
         frame_rate: Some(30.0),
         rotation: 0,
         video_codec: "rawvideo".into(),
@@ -400,20 +410,21 @@ async fn run_test(limits: &super::tools::Limits) -> anyhow::Result<()> {
         matrix_known: true,
         dolby_vision_profile: None,
     };
-    let sdr = super::encode::plan(1920, 1080);
-    let hdr = super::encode::hdr_plan(&probe, &sdr, u64::MAX);
     let sdr_probe = Probe {
         transfer: Transfer::Sdr,
         ..probe.clone()
     };
-    for (label, probe, rendition) in [
-        ("H.264", &sdr_probe, sdr.last().context("no SDR rendition")?),
-        (
-            "HEVC Main 10",
-            &probe,
-            hdr.first().context("no HDR rendition")?,
-        ),
-    ] {
+    let sdr = Rendition {
+        name: "1080",
+        width,
+        height,
+        range: Range::Sdr,
+    };
+    let hdr = Rendition {
+        range: Range::Hlg,
+        ..sdr.clone()
+    };
+    for (label, probe, rendition) in [("H.264", &sdr_probe, &sdr), ("HEVC Main 10", &probe, &hdr)] {
         let dir = workdir.path().join(rendition.folder());
         std::fs::create_dir(&dir)?;
         test_one(limits, probe, rendition, workdir.path(), &dir)

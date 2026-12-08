@@ -102,6 +102,37 @@ database keeps running in the background, so the next start is faster. To stop
 it, and the test database that `just test` starts, run `just down`. Your
 development data is kept.
 
+## Test on a phone or another device
+
+At the end of this section you can open the development site from a phone on
+the same network, for example to try touch gestures.
+
+1. Start everything with the web app reachable from your network:
+
+   ```sh
+   just dev --public
+   ```
+
+   Astro's output now lists a **Network** address next to the local one, such as
+   `http://192.168.1.20:4321/`.
+
+2. On the phone, open that **Network** address. You should see the same start
+   page as on your computer.
+
+Only the web app listens on your network. It forwards API, media and upload
+requests to the server and tusd, which stay on `127.0.0.1`. Use the IP address
+Astro shows: names such as `my-mac.local` are refused by the development
+server.
+
+You can browse public albums this way, but you can't sign in or unlock
+password-protected albums. Their cookies are only accepted over HTTPS or on
+`localhost`, and the network address is plain HTTP. To test signed-in pages
+on a phone, make the album public for the test, or use a browser's device
+emulation on your computer.
+
+Anyone on the same network can open the site while `just dev --public` runs.
+Stop it with Ctrl-C when you are done, or use it only on a network you trust.
+
 ## How the parts connect
 
 | Part | Address | Started by |

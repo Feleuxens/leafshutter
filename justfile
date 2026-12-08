@@ -32,10 +32,19 @@ setup:
     npm --prefix web ci
     just _tusd
 
-# Start the dev database, apply migrations, then run server, worker and web. Ctrl-C stops all.
-dev: _require-env db-up
+# Start the dev database, apply migrations, then run server, worker and web (--public: reachable from your network). Ctrl-C stops all.
+dev *flags: _require-env db-up
     #!/usr/bin/env bash
     set -euo pipefail
+    # Only the web app needs to be reachable: it forwards API, media and upload
+    # requests to the server and tusd, which stay on the loopback interface.
+    web_host=()
+    for flag in {{flags}}; do
+        case "$flag" in
+            --public) web_host=(--host 0.0.0.0) ;;
+            *) echo "Unknown option: $flag (known: --public)" >&2; exit 2 ;;
+        esac
+    done
     mkdir -p .data/uploads .data/media
     [ -d web/node_modules ] || npm --prefix web ci
     cargo build --bin leafshutter
@@ -53,7 +62,7 @@ dev: _require-env db-up
         -hooks-http-timeout 300s -hooks-http-size-limit 65536 &
     # --ignore-lock keeps Astro in the foreground even when it detects a coding
     # agent, so Ctrl-C stops it together with the rest.
-    npm --prefix web run dev -- --ignore-lock &
+    npm --prefix web run dev -- --ignore-lock ${web_host[@]+"${web_host[@]}"} &
     wait
 
 # Create the owner account in the dev database. Asks for name, username, email and password.

@@ -79,8 +79,8 @@ export function externalOrigins(sources: Sources | undefined): string[] {
   return [...new Set(Object.values(sources).flat())].sort();
 }
 
-/** A short version for the script's address, so browsers fetch a changed
- * script at once. Not a security measure. */
+/** A short version for the address of the script or the stylesheet, so
+ * browsers fetch a changed one at once. Not a security measure. */
 export function scriptVersion(script: string): string {
   let hash = 0;
   for (let i = 0; i < script.length; i++) hash = (hash * 31 + script.charCodeAt(i)) | 0;

@@ -32,6 +32,9 @@ const { title, bodyClass, share, canonical, indexable = false, customCode = true
 // Content Security Policy for this page allows the origins they name.
 const code = customCode ? Astro.locals.customCode : undefined;
 const script = code?.script_enabled && code.script.trim() ? code.script : undefined;
+// Custom CSS (#81) goes after every style of the theme. Astro adds the
+// bundled stylesheets at the end of <head>, so the link opens <body>.
+const css = code?.css?.trim() ? code.css : undefined;
 const origin = publicOrigin(LEAFSHUTTER_PUBLIC_URL, Astro.url);
 // After a rewrite (404, 500) the address asked for, not the error route.
 const canonicalPath =
@@ -107,6 +110,7 @@ const canSwitch = maintenance && user != null && atLeast(roleOf(user), 'admin');
     {code?.head && <Fragment set:html={code.head} />}
   </head>
   <body class={bodyClass}>
+    {css && <link rel="stylesheet" href={`/custom.css?v=${scriptVersion(css)}`} />}
     {code?.body_start && <Fragment set:html={code.body_start} />}
     {maintenance && (
       <p class="ls-maintenance-banner" role="status">

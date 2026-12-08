@@ -1,8 +1,8 @@
-// HTML snippets and custom JavaScript (#82): three fixed places for HTML,
-// a separate switch for JavaScript with what it means, and the other
-// servers they may load from, per kind of file. Public pages only; the admin
-// area never loads any of it. The server refuses scripts in snippets while
-// the switch is off.
+// HTML snippets, custom CSS (#81) and custom JavaScript (#82): three fixed
+// places for HTML, a stylesheet, a separate switch for JavaScript with what
+// it means, and the other servers they may load from, per kind of file.
+// Public pages only; the admin area never loads any of it. The server
+// refuses scripts in snippets while the switch is off.
 import { useState, type FormEvent } from 'react';
 
 import { saveSetting } from '../../api/browser';
@@ -89,6 +89,22 @@ export function CustomCodeSettings({ lang, initial }: Props) {
             />
           </label>
         ))}
+      </section>
+
+      <section className="ls-card ls-settings-card">
+        <h2>{tr('code.css')}</h2>
+        <p className="ls-field-hint">{tr('code.cssHint')}</p>
+        <label className="ls-field">
+          <span className="ls-field-label">{tr('code.cssLabel')}</span>
+          <textarea
+            className="ls-code-input"
+            rows={8}
+            spellCheck={false}
+            autoCapitalize="off"
+            value={code.css}
+            onChange={(e) => set({ css: e.target.value })}
+          />
+        </label>
       </section>
 
       <section className="ls-card ls-settings-card">

@@ -91,6 +91,7 @@ export const DEFAULT_SITE: SiteInfo = {
     footer: '',
     script_enabled: false,
     script: '',
+    css: '',
     sources: {
       scripts: [],
       styles: [],

@@ -557,17 +557,18 @@ Views, downloads and share-button uses are counted on the server
   sent with `Cache-Control: private`: a shared cache between visitor and site
   never stores them. Settings pages are `private, no-store`.
 
-### Snippets and custom JavaScript
+### Snippets, custom CSS and custom JavaScript
 
-Admins add HTML snippets (end of `<head>`, start of the page, footer) and
-their own JavaScript under **Settings → Custom code** (setting
-`site.custom_code`, #82). The rules (`leafshutter_core::snippets`,
+Admins add HTML snippets (end of `<head>`, start of the page, footer), their
+own CSS (#81) and their own JavaScript under **Settings → Custom code**
+(setting `site.custom_code`, #82). The rules (`leafshutter_core::snippets`,
 `web/src/lib/custom-code.ts`):
 
 - **Public pages only.** The settings area, sign-in, invitations, password
   resets, setup, the maintenance page, the admin's live preview, and the
   pages where visitors type an album password or a removal request never
-  load snippets or scripts, and keep the strict policy.
+  load snippets, CSS or scripts, and keep the strict policy. A broken
+  stylesheet therefore never locks an admin out of the settings.
 - **No scripts by accident.** **Run custom JavaScript** is off by default.
   While it is off, the script isn't served, and saving a snippet with a
   `<script>` element, an event handler attribute, a `javascript:` URL or
@@ -579,8 +580,10 @@ their own JavaScript under **Settings → Custom code** (setting
   stylesheets, images, fonts, requests from scripts, embedded pages, audio
   and video): HTTPS origins such as `https://stats.example.com`, without
   paths or keywords. Each list widens only its own directive of the
-  Content Security Policy, on public pages only. The script itself is served
-  by the instance (`/custom.js`).
+  Content Security Policy, on public pages only. The script and the CSS are
+  served by the instance (`/custom.js`, `/custom.css`). A `url()` or
+  `@import` in custom CSS that points to another server is blocked unless
+  that server is on the list for its kind of file.
 - **Said where it matters.** While the allowlist names any server,
   **Settings → Privacy** shows a note listing them.
 

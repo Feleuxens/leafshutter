@@ -1124,12 +1124,15 @@ pub struct CustomCode {
     pub script_enabled: bool,
     /// JavaScript loaded on public pages while `script_enabled` is on.
     pub script: String,
+    /// CSS loaded on public pages after the theme's own styles (#81).
+    pub css: String,
     /// Other servers snippets and scripts may load from.
     pub sources: CspSources,
 }
 
 const MAX_SNIPPET_CHARS: usize = 20_000;
 const MAX_SCRIPT_CHARS: usize = 200_000;
+const MAX_CSS_CHARS: usize = 200_000;
 const MAX_SOURCES: usize = 50;
 
 fn check_custom_code(code: &CustomCode) -> Result<(), String> {
@@ -1153,6 +1156,9 @@ fn check_custom_code(code: &CustomCode) -> Result<(), String> {
     if code.script.chars().count() > MAX_SCRIPT_CHARS {
         return Err(format!("script: use at most {MAX_SCRIPT_CHARS} characters"));
     }
+    if code.css.chars().count() > MAX_CSS_CHARS {
+        return Err(format!("css: use at most {MAX_CSS_CHARS} characters"));
+    }
     for (name, list) in code.sources.lists() {
         if list.len() > MAX_SOURCES {
             return Err(format!("sources.{name}: use at most {MAX_SOURCES} entries"));
@@ -1171,7 +1177,7 @@ fn check_custom_code(code: &CustomCode) -> Result<(), String> {
 
 pub const CUSTOM_CODE: Setting<CustomCode> = Setting {
     key: "site.custom_code",
-    description: "HTML snippets for the end of <head>, the start of the page and the footer, custom JavaScript (off by default) and the other servers they may load from; public pages only",
+    description: "HTML snippets for the end of <head>, the start of the page and the footer, custom CSS, custom JavaScript (off by default) and the other servers they may load from; public pages only",
     default: CustomCode::default,
     check: check_custom_code,
 };

@@ -38,15 +38,26 @@ For a server you update deliberately, use a version (`1.2.3`) or a line
    Run `cargo check` so `Cargo.lock` picks up the version too.
 2. Commit, push to `main`, and wait until the **CI** workflow for that commit
    has finished successfully. Its summary lists the two published images.
-3. On GitHub, open **Releases → Draft a new release**. Create the tag `v` plus
+3. Check whether custom CSS may break. Run, with the tag of the previous
+   release:
+
+   ```sh
+   python3 scripts/ci/theming_changes.py v1.2.2
+   ```
+
+   You should see `No variable or class name was removed since v1.2.2.` If
+   it lists names instead, each one is a breaking change for custom CSS:
+   list them under a heading **Breaking changes** in the release notes in
+   step 5, with the name that replaces each one, if any.
+4. On GitHub, open **Releases → Draft a new release**. Create the tag `v` plus
    the version, for example `v1.2.3`, on that commit.
-4. Give the release a title. If it fixes a security issue, put the word
-   `Security` in the title, for example `v1.2.3 Security fix`. Instances
+5. Give the release a title and write the release notes. If it fixes a
+   security issue, put the word `Security` in the title, for example `v1.2.3 Security fix`. Instances
    that check for updates then show their admins a red notice instead of the
    usual one, also when they skip this release for a later one.
-5. For a version like `1.3.0-rc.1`, tick **Set as a pre-release**. Otherwise
+6. For a version like `1.3.0-rc.1`, tick **Set as a pre-release**. Otherwise
    leave **Set as the latest release** ticked if `latest` should move to it.
-6. Choose **Publish release**.
+7. Choose **Publish release**.
 
 The release starts the **CI** workflow again, but only its **Promote release
 images** job runs. When it finished successfully, its summary lists every tag

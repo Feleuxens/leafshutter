@@ -262,3 +262,22 @@ fn snippets_run_scripts_only_with_custom_javascript_on() {
             .contains("write https://images.example.com")
     );
 }
+
+#[test]
+fn custom_css_is_kept_and_has_a_limit() {
+    use super::{CUSTOM_CODE, CustomCode, Definition};
+    let check = |code: &CustomCode| CUSTOM_CODE.check_json(&serde_json::to_value(code).unwrap());
+    let styled = CustomCode {
+        css: ":root { --radius-pill: 4px; }".into(),
+        ..CustomCode::default()
+    };
+    assert_eq!(check(&styled), Ok(()));
+    // Stored settings from before custom CSS read as no CSS.
+    let old: CustomCode = serde_json::from_value(serde_json::json!({ "head": "" })).unwrap();
+    assert_eq!(old.css, "");
+    let huge = CustomCode {
+        css: "a".repeat(200_001),
+        ..CustomCode::default()
+    };
+    assert!(check(&huge).unwrap_err().starts_with("css:"));
+}

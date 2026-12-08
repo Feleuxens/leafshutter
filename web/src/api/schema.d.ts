@@ -2814,6 +2814,11 @@ export interface components {
              */
             body_start: string;
             /**
+             * @description CSS loaded on public pages after the theme's own styles (#81).
+             * @default
+             */
+            css: string;
+            /**
              * @description HTML at the end of the footer.
              * @default
              */

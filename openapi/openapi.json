@@ -9016,6 +9016,11 @@
             "description": "HTML at the start of the page, right after `<body>`.",
             "default": ""
           },
+          "css": {
+            "type": "string",
+            "description": "CSS loaded on public pages after the theme's own styles (#81).",
+            "default": ""
+          },
           "footer": {
             "type": "string",
             "description": "HTML at the end of the footer.",

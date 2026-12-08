@@ -887,6 +887,27 @@ export interface paths {
         patch: operations["change_user"];
         trace?: never;
     };
+    "/api/v1/admin/users/{id}/exports": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** A user's data exports, for admins. */
+        get: operations["user_exports"];
+        put?: never;
+        /**
+         * Starts an export of any user's data, for admins. The admin gets the
+         *     email when it is ready; the user sees it in their profile too.
+         */
+        post: operations["request_user_export"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/users/{id}/password-reset": {
         parameters: {
             query?: never;
@@ -1851,6 +1872,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/exports/{id}/download": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Downloads a data export, as an attachment. Only for the user whose data
+         *     it is and for admins; 404 for everyone else, and once it expired.
+         */
+        get: operations["download_export"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/feeds/albums": {
         parameters: {
             query?: never;
@@ -2056,6 +2097,27 @@ export interface paths {
         post?: never;
         /** Removes the avatar. */
         delete: operations["remove_avatar"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/profile/exports": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The signed-in user's data exports, newest first. */
+        get: operations["own_exports"];
+        put?: never;
+        /**
+         * Starts an export of the signed-in user's data, or returns the one being
+         *     built. When it is ready, the user gets an email if email is set up.
+         */
+        post: operations["request_own_export"];
+        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -2917,6 +2979,39 @@ export interface components {
             light: {
                 [key: string]: string;
             };
+        };
+        /** @description A data export. */
+        DataExport: {
+            /** @description It was asked for by someone else: an admin. */
+            by_admin: boolean;
+            /** Format: int64 */
+            byte_size?: number | null;
+            /** Format: date-time */
+            created_at: string;
+            /** @description Where to download it, once it is ready. */
+            download?: string | null;
+            /**
+             * Format: date-time
+             * @description After this, it is deleted.
+             */
+            expires_at?: string | null;
+            /** Format: date-time */
+            finished_at?: string | null;
+            id: string;
+            /**
+             * Format: int32
+             * @description Photos and videos in it, once it is ready.
+             */
+            items: number;
+            /**
+             * Format: float
+             * @description From 0 to 1 while it is built.
+             */
+            progress: number;
+            /** @description The name of whoever asked for it. */
+            requested_by?: string | null;
+            /** @description `building`, `ready` or `failed`. */
+            state: string;
         };
         /** @description One day's counts. */
         DayCounts: components["schemas"]["Counts"] & {
@@ -6780,6 +6875,82 @@ export interface operations {
             };
         };
     };
+    user_exports: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DataExport"][];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    request_user_export: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-CSRF-Token": string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DataExport"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
     reset_link: {
         parameters: {
             query?: never;
@@ -8911,6 +9082,43 @@ export interface operations {
             };
         };
     };
+    download_export: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/zip": number[];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
     album_feed: {
         parameters: {
             query?: {
@@ -9486,6 +9694,62 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+        };
+    };
+    own_exports: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DataExport"][];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    request_own_export: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-CSRF-Token": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DataExport"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
             };
         };
     };

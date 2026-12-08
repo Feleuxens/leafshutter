@@ -1000,6 +1000,68 @@ const PRIVATE_ROUTES: &[Case] = &[
             S::NO_CONTENT,
         ],
     ),
+    // Data exports (#91): every role exports their own data.
+    (
+        "GET /api/v1/profile/exports",
+        "/api/v1/profile/exports",
+        "GET",
+        no_body,
+        [UNAUTHORIZED, S::OK, S::OK, S::OK, S::OK],
+    ),
+    (
+        "POST /api/v1/profile/exports",
+        "/api/v1/profile/exports",
+        "POST",
+        no_body,
+        [
+            UNAUTHORIZED,
+            S::ACCEPTED,
+            S::ACCEPTED,
+            S::ACCEPTED,
+            S::ACCEPTED,
+        ],
+    ),
+    // Only the user and admins download an export; others learn nothing.
+    (
+        "GET /api/v1/exports/{id}/download",
+        "/api/v1/exports/AbCdEfGhIj/download",
+        "GET",
+        no_body,
+        [
+            UNAUTHORIZED,
+            S::NOT_FOUND,
+            S::NOT_FOUND,
+            S::NOT_FOUND,
+            S::NOT_FOUND,
+        ],
+    ),
+    // An admin exports any user's data.
+    (
+        "GET /api/v1/admin/users/{id}/exports",
+        "/api/v1/admin/users/00000000-0000-7000-8000-000000000001/exports",
+        "GET",
+        no_body,
+        [
+            UNAUTHORIZED,
+            FORBIDDEN,
+            FORBIDDEN,
+            S::NOT_FOUND,
+            S::NOT_FOUND,
+        ],
+    ),
+    (
+        "POST /api/v1/admin/users/{id}/exports",
+        "/api/v1/admin/users/00000000-0000-7000-8000-000000000001/exports",
+        "POST",
+        no_body,
+        [
+            UNAUTHORIZED,
+            FORBIDDEN,
+            FORBIDDEN,
+            S::NOT_FOUND,
+            S::NOT_FOUND,
+        ],
+    ),
     // Regenerating derivatives (#44): admins and the owner.
     (
         "GET /api/v1/admin/regenerations",

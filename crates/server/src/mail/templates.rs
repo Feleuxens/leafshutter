@@ -163,6 +163,56 @@ pub fn removal_request(
     }
 }
 
+/// A data export is ready (#91). `whose` is the person whose data it is,
+/// when an admin asked for someone else's.
+pub fn export_ready(
+    language: &str,
+    to: &str,
+    site: &str,
+    name: &str,
+    whose: Option<&str>,
+    link: &str,
+    expires: &str,
+) -> Email {
+    if german(language) {
+        let what = match whose {
+            Some(person) => format!("der Export der Daten von {person} bei {site} ist fertig."),
+            None => format!("der Export deiner Daten bei {site} ist fertig."),
+        };
+        email(
+            to,
+            format!("Datenexport von {site} ist fertig"),
+            &[
+                format!("Hallo {name},"),
+                what,
+                "Lade ihn hier herunter, nachdem du dich angemeldet hast:".into(),
+                "{link}".into(),
+                format!(
+                    "Der Download ist bis zum {expires} verfügbar. Danach wird der Export gelöscht."
+                ),
+            ],
+            Some(link),
+        )
+    } else {
+        let what = match whose {
+            Some(person) => format!("the export of {person}'s data at {site} is ready."),
+            None => format!("the export of your data at {site} is ready."),
+        };
+        email(
+            to,
+            format!("Your data export from {site} is ready"),
+            &[
+                format!("Hello {name},"),
+                what,
+                "Sign in and download it here:".into(),
+                "{link}".into(),
+                format!("You can download it until {expires}. Then the export is deleted."),
+            ],
+            Some(link),
+        )
+    }
+}
+
 /// The test email from the settings.
 pub fn test(language: &str, to: &str, site: &str) -> Email {
     if german(language) {

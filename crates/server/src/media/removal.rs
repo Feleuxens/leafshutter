@@ -178,6 +178,8 @@ pub async fn remove(
         return Err(error);
     }
     delete_older_originals(db, &media.storage, item_id).await?;
+    // Data exports hold the original as it was: they go too.
+    crate::exports::delete_for_items(db, &media.storage, &[item_id]).await?;
     // Camera and lens stay, but "everything" may have taken a lens name
     // the database kept only from before.
     crate::tags::refresh_automatic(db, &[item_id]).await?;

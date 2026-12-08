@@ -1,0 +1,28 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT short_id FROM user_exports WHERE user_id = $1 AND state = 'building'",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "short_id",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "user_exports",
+            "name": "short_id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "288f2b6f064a263cb1ca11eaebfcc2103c32e4852472ebb83544f25d4e51ac16"
+}

@@ -1114,5 +1114,19 @@
   "site.links.choosePageFor": "Seite für Link {n}",
   "site.legalNoticePage": "Seite für das Impressum",
   "site.privacyPage": "Seite für die Datenschutzerklärung",
-  "redirects.page": "Seite {name}"
+  "redirects.page": "Seite {name}",
+  "exports.title": "Deine Daten exportieren",
+  "exports.titleFor": "Datenexport von {name}",
+  "exports.hint": "Eine ZIP-Datei mit allen Alben und ihren Originalen wie hochgeladen, einer JSON-Datei pro Album mit Titeln, Beschreibungen, Schlagwörtern, Kategorien, Aufnahmezeiten und Sichtbarkeit, den Fotos ohne Album und dem Konto mit Sitzungen, Tokens und Freigaben. Alben und Fotos im Papierkorb fehlen. Wenn er fertig ist, kommt eine E-Mail, sofern E-Mail eingerichtet ist. Der Download funktioniert 7 Tage lang.",
+  "exports.start": "Export starten",
+  "exports.again": "Erneut exportieren",
+  "exports.started": "Der Export läuft. Du kannst diese Seite verlassen, er läuft im Hintergrund weiter.",
+  "exports.building": "Export wird vorbereitet …",
+  "exports.ready": "Fertig: {items} Fotos und Videos, {size}.",
+  "exports.until": "Verfügbar bis {date}.",
+  "exports.byAdmin": "Angefordert von {name}.",
+  "exports.download": "Export herunterladen",
+  "exports.failed": "Der Export ist fehlgeschlagen. Starte ihn erneut; schlägt er wieder fehl, findet ein Admin den Grund unter Status.",
+  "exports.forUser": "Daten exportieren",
+  "overview.kind.export_user_data": "Datenexport"
 }

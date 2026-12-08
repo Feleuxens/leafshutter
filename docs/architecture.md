@@ -337,6 +337,17 @@ current content, so a changed album never gets an outdated archive; the
 worker's regular housekeeping deletes outdated and expired archives, and
 purging photos or albums deletes the archives that hold them.
 
+Data exports (`crates/server/src/exports.rs`, #91): a user's request in
+their profile, or an admin's under **Settings → Users**, adds a row to
+`user_exports` and an `export_user_data` job. The job writes the user's
+albums as nested folders with their originals and an `album.json` each,
+`without-album/` and `account.json` into a ZIP without compression, like
+album archives, and emails whoever asked. One export per user is built at a
+time, and a finished one replaces the user's older ones. The worker's
+housekeeping deletes exports seven days after they are ready; purging items
+or albums, and removing metadata from an original, deletes their owner's
+exports. The JSON format is in [Export your data](data-export.md).
+
 Email goes through the operator's SMTP server, set up under **Settings → Email**. A
 request that sends email (an invite, "Forgot password") only queues an
 encrypted `send_email` job; the worker delivers it, with retries, so a slow

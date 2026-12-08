@@ -15,6 +15,7 @@ mod config;
 mod counters;
 mod crawlers;
 mod db;
+mod exports;
 mod healthcheck;
 mod imports;
 mod jobs;

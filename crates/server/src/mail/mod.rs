@@ -1,5 +1,5 @@
 //! Email through the operator's SMTP server (#104): invites, password
-//! resets and removal requests now, finished exports later.
+//! resets, removal requests and finished data exports (#91).
 //!
 //! - Email is optional. It is ready when a mail server and sender are set
 //!   and `LEAFSHUTTER_PUBLIC_URL` says where links lead. Without it, every

@@ -21,6 +21,7 @@ mod check;
 mod counts;
 mod email;
 pub mod error;
+mod exports;
 mod feeds;
 mod health;
 mod imports;
@@ -394,6 +395,9 @@ fn api_router() -> OpenApiRouter<AppState> {
         .routes(routes!(profile::own_profile, profile::change_profile))
         .routes(routes!(profile::upload_avatar, profile::remove_avatar))
         .routes(routes!(profile::public_profile))
+        .routes(routes!(exports::own_exports, exports::request_own_export))
+        .routes(routes!(exports::user_exports, exports::request_user_export))
+        .routes(routes!(exports::download_export))
         .routes(routes!(users::list_users))
         .routes(routes!(users::change_user))
         .routes(routes!(users::reset_link))

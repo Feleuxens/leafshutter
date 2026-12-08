@@ -145,6 +145,11 @@ async fn maintenance(
             Ok(deleted) => tracing::info!(deleted, "deleted outdated album archives"),
             Err(error) => tracing::warn!("cannot clean up album archives: {error:#}"),
         }
+        match crate::exports::clean(&db, &media.storage).await {
+            Ok(0) => {}
+            Ok(deleted) => tracing::info!(deleted, "deleted expired data exports"),
+            Err(error) => tracing::warn!("cannot clean up data exports: {error:#}"),
+        }
         match media
             .settings
             .get(&crate::settings::REMOVAL_RETENTION_DAYS)

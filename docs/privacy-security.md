@@ -512,8 +512,22 @@ Views, downloads and share-button uses are counted on the server
 - **Retention:** closed requests, with the name, contact and message they
   hold, are deleted after the retention period (**Settings → Privacy**,
   card **Removal requests**, 90 days by default). Open requests stay.
-- **Data export:** every user can download their albums, originals and metadata
-  as an archive.
+- **Data export** (#91, `crates/server/src/exports.rs`): every user can
+  download their albums with the originals, a JSON file per album, their
+  photos without an album and their account data as one ZIP file (see
+  [Export your data](data-export.md)); admins can do it for any user.
+  - Only the user and admins can download it. Others get 404, the same as
+    for an export that doesn't exist.
+  - It holds no secrets: no password hashes, unlisted links, media keys,
+    API tokens or second-factor secrets. Removal requests about the user's
+    photos appear without the visitor's name, contact and message, which
+    are another person's data.
+  - It is deleted seven days after it is ready, and when a newer export of
+    the same user is ready. Purging a photo or album, or removing metadata
+    from an original, deletes the owner's exports at once, because they
+    hold copies of the originals.
+  - The email that says it is ready goes to whoever asked for it and links
+    to the settings page, not to the file.
 
 ## Uploads
 

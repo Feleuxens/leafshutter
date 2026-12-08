@@ -10,6 +10,7 @@ import type { components } from '../../api/schema';
 import { messages, t, type Language, type MessageKey } from '../../i18n';
 import { dateTimeFormat } from '../../lib/format';
 import { useCopy } from '../ui/useCopy';
+import { DataExports, type DataExport } from './DataExports';
 
 type UserEntry = components['schemas']['UserEntry'];
 type Invite = components['schemas']['InviteEntry'];
@@ -21,6 +22,9 @@ interface Props {
   invites: Invite[];
   /** Email is set up: invites can be sent by email. */
   emailReady: boolean;
+  /** The user whose data exports to show at first (`?export=` from the
+   * email that says an export is ready), with their exports. */
+  exportUser?: { id: string; exports: DataExport[] };
 }
 
 const RANKS: Role[] = ['viewer', 'editor', 'admin', 'owner'];
@@ -33,8 +37,32 @@ export function UserManager({
   users: initialUsers,
   invites: initialInvites,
   emailReady,
+  exportUser,
 }: Props) {
   const tr = (k: MessageKey, values?: Record<string, string>) => t(lang, k, values);
+  const [exportFor, setExportFor] = useState<
+    { id: string; name: string; exports: DataExport[] } | undefined
+  >(() => {
+    const user = initialUsers.find((u) => u.id === exportUser?.id);
+    return user && exportUser && { name: user.display_name, ...exportUser };
+  });
+
+  /** Opens the export card for `user`, with their exports; closes it when
+   * it is open. */
+  async function toggleExports(user: UserEntry) {
+    if (exportFor?.id === user.id) {
+      setExportFor(undefined);
+      return;
+    }
+    const { data } = await browserApi()
+      .GET('/api/v1/admin/users/{id}/exports', { params: { path: { id: user.id } } })
+      .catch(() => ({ data: undefined }));
+    if (!data) {
+      setStatus(tr('settings.failed'));
+      return;
+    }
+    setExportFor({ id: user.id, name: user.display_name, exports: data });
+  }
   const [users, setUsers] = useState(initialUsers);
   const [invites, setInvites] = useState(initialInvites);
   const [link, setLink] = useState<{
@@ -334,6 +362,14 @@ export function UserManager({
                   {u.last_seen_at ? date.format(new Date(u.last_seen_at)) : tr('users.never')}
                 </td>
                 <td className="ls-user-actions">
+                  <button
+                    type="button"
+                    className="ls-link-button"
+                    aria-expanded={exportFor?.id === u.id}
+                    onClick={() => void toggleExports(u)}
+                  >
+                    {tr('exports.forUser')}
+                  </button>
                   {u.manageable && (
                     <>
                       <button
@@ -358,6 +394,16 @@ export function UserManager({
           </tbody>
         </table>
       </section>
+      {exportFor && (
+        <div className="ls-settings">
+          <DataExports
+            key={exportFor.id}
+            lang={lang}
+            initial={exportFor.exports}
+            user={{ id: exportFor.id, name: exportFor.name }}
+          />
+        </div>
+      )}
     </div>
   );
 }

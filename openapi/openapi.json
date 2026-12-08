@@ -2956,6 +2956,113 @@
         }
       }
     },
+    "/api/v1/admin/users/{id}/exports": {
+      "get": {
+        "tags": [
+          "users"
+        ],
+        "summary": "A user's data exports, for admins.",
+        "operationId": "user_exports",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/DataExport"
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "users"
+        ],
+        "summary": "Starts an export of any user's data, for admins. The admin gets the\nemail when it is ready; the user sees it in their profile too.",
+        "operationId": "request_user_export",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "X-CSRF-Token",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DataExport"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/admin/users/{id}/password-reset": {
       "post": {
         "tags": [
@@ -6352,6 +6459,59 @@
         }
       }
     },
+    "/api/v1/exports/{id}/download": {
+      "get": {
+        "tags": [
+          "profile"
+        ],
+        "summary": "Downloads a data export, as an attachment. Only for the user whose data\nit is and for admins; 404 for everyone else, and once it expired.",
+        "operationId": "download_export",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/zip": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "integer",
+                    "format": "int32",
+                    "minimum": 0
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/feeds/albums": {
       "get": {
         "tags": [
@@ -7180,6 +7340,75 @@
         ],
         "responses": {
           "204": {}
+        }
+      }
+    },
+    "/api/v1/profile/exports": {
+      "get": {
+        "tags": [
+          "profile"
+        ],
+        "summary": "The signed-in user's data exports, newest first.",
+        "operationId": "own_exports",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/DataExport"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "profile"
+        ],
+        "summary": "Starts an export of the signed-in user's data, or returns the one being\nbuilt. When it is ready, the user gets an email if email is set up.",
+        "operationId": "request_own_export",
+        "parameters": [
+          {
+            "name": "X-CSRF-Token",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DataExport"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
         }
       }
     },
@@ -9360,6 +9589,81 @@
             "propertyNames": {
               "type": "string"
             }
+          }
+        }
+      },
+      "DataExport": {
+        "type": "object",
+        "description": "A data export.",
+        "required": [
+          "id",
+          "state",
+          "progress",
+          "items",
+          "by_admin",
+          "created_at"
+        ],
+        "properties": {
+          "by_admin": {
+            "type": "boolean",
+            "description": "It was asked for by someone else: an admin."
+          },
+          "byte_size": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "download": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Where to download it, once it is ready."
+          },
+          "expires_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "After this, it is deleted."
+          },
+          "finished_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "id": {
+            "type": "string"
+          },
+          "items": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Photos and videos in it, once it is ready."
+          },
+          "progress": {
+            "type": "number",
+            "format": "float",
+            "description": "From 0 to 1 while it is built."
+          },
+          "requested_by": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The name of whoever asked for it."
+          },
+          "state": {
+            "type": "string",
+            "description": "`building`, `ready` or `failed`."
           }
         }
       },

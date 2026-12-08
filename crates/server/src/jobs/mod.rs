@@ -39,6 +39,7 @@ pub const STANDARD_CONCURRENCY: &[(&str, usize)] = &[
     // Regeneration runs beside new uploads, one at a time.
     (crate::regenerate::REGENERATE_MEDIA, 1),
     (crate::archives::BUILD_ARCHIVE, 1),
+    (crate::exports::EXPORT_USER_DATA, 1),
     (crate::avatars::PROCESS_AVATAR, 1),
     (crate::mail::SEND_EMAIL, 1),
     (crate::branding::PROCESS_BRANDING, 1),
@@ -218,6 +219,19 @@ impl Registry {
             {
                 let media = Arc::clone(&media);
                 move |ctx| crate::archives::job(ctx, Arc::clone(&media))
+            },
+        );
+        registry.register(
+            crate::exports::EXPORT_USER_DATA,
+            KindConfig {
+                concurrency: concurrency(crate::exports::EXPORT_USER_DATA),
+                // A worker that dies while writing hands the job on; it
+                // starts over.
+                max_attempts: crate::exports::ATTEMPTS,
+            },
+            {
+                let media = Arc::clone(&media);
+                move |ctx| crate::exports::job(ctx, Arc::clone(&media))
             },
         );
         registry.register(

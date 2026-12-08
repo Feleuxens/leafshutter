@@ -1114,5 +1114,19 @@
   "site.links.choosePageFor": "Page for link {n}",
   "site.legalNoticePage": "Page for the legal notice",
   "site.privacyPage": "Page for the privacy policy",
-  "redirects.page": "Page {name}"
+  "redirects.page": "Page {name}",
+  "exports.title": "Export your data",
+  "exports.titleFor": "Data export of {name}",
+  "exports.hint": "One ZIP file with every album and its originals as uploaded, a JSON file per album with titles, descriptions, tags, categories, capture times and visibility, the photos without an album, and the account with its sessions, tokens and shares. Albums and photos in the trash are left out. When it is ready, an email is sent if email is set up. The download works for 7 days.",
+  "exports.start": "Start export",
+  "exports.again": "Export again",
+  "exports.started": "The export has started. You can leave this page; it continues in the background.",
+  "exports.building": "Preparing the export…",
+  "exports.ready": "Ready: {items} photos and videos, {size}.",
+  "exports.until": "Available until {date}.",
+  "exports.byAdmin": "Requested by {name}.",
+  "exports.download": "Download export",
+  "exports.failed": "The export failed. Start it again; if it fails again, an admin finds the reason under Status.",
+  "exports.forUser": "Export data",
+  "overview.kind.export_user_data": "Data export"
 }

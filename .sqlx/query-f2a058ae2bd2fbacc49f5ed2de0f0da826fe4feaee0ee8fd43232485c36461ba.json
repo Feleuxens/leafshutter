@@ -1,0 +1,335 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT a.id, a.short_id, a.parent_id, p.short_id AS \"parent_short_id?\", a.slug, a.title,\n                  a.description, a.visibility, a.effective_visibility,\n                  a.password_hash IS NOT NULL AS \"password!\", a.event_date, a.time_zone,\n                  a.sort_order, a.downloads, a.metadata_shown, a.search_engines,\n                  c.short_id AS \"cover?\", a.default_category_id, a.copyright_creator,\n                  a.copyright_notice, a.copyright_usage_terms, a.button_label, a.button_url,\n                  a.seo_title, a.seo_description, a.created_at, a.updated_at\n           FROM albums a\n           LEFT JOIN albums p ON p.id = a.parent_id\n           LEFT JOIN media_items c ON c.id = a.cover_item_id AND c.trashed_at IS NULL\n           WHERE a.owner_id = $1 AND NOT a.effective_trashed\n           ORDER BY a.created_at, a.id",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "albums",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "short_id",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "albums",
+            "name": "short_id"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "parent_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "albums",
+            "name": "parent_id"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "parent_short_id?",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "albums",
+            "name": "short_id"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "slug",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "albums",
+            "name": "slug"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "title",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "albums",
+            "name": "title"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "description",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "albums",
+            "name": "description"
+          }
+        }
+      },
+      {
+        "ordinal": 7,
+        "name": "visibility",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "albums",
+            "name": "visibility"
+          }
+        }
+      },
+      {
+        "ordinal": 8,
+        "name": "effective_visibility",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "albums",
+            "name": "effective_visibility"
+          }
+        }
+      },
+      {
+        "ordinal": 9,
+        "name": "password!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 10,
+        "name": "event_date",
+        "type_info": "Date",
+        "origin": {
+          "Table": {
+            "table": "albums",
+            "name": "event_date"
+          }
+        }
+      },
+      {
+        "ordinal": 11,
+        "name": "time_zone",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "albums",
+            "name": "time_zone"
+          }
+        }
+      },
+      {
+        "ordinal": 12,
+        "name": "sort_order",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "albums",
+            "name": "sort_order"
+          }
+        }
+      },
+      {
+        "ordinal": 13,
+        "name": "downloads",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "albums",
+            "name": "downloads"
+          }
+        }
+      },
+      {
+        "ordinal": 14,
+        "name": "metadata_shown",
+        "type_info": "Jsonb",
+        "origin": {
+          "Table": {
+            "table": "albums",
+            "name": "metadata_shown"
+          }
+        }
+      },
+      {
+        "ordinal": 15,
+        "name": "search_engines",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "albums",
+            "name": "search_engines"
+          }
+        }
+      },
+      {
+        "ordinal": 16,
+        "name": "cover?",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "media_items",
+            "name": "short_id"
+          }
+        }
+      },
+      {
+        "ordinal": 17,
+        "name": "default_category_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "albums",
+            "name": "default_category_id"
+          }
+        }
+      },
+      {
+        "ordinal": 18,
+        "name": "copyright_creator",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "albums",
+            "name": "copyright_creator"
+          }
+        }
+      },
+      {
+        "ordinal": 19,
+        "name": "copyright_notice",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "albums",
+            "name": "copyright_notice"
+          }
+        }
+      },
+      {
+        "ordinal": 20,
+        "name": "copyright_usage_terms",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "albums",
+            "name": "copyright_usage_terms"
+          }
+        }
+      },
+      {
+        "ordinal": 21,
+        "name": "button_label",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "albums",
+            "name": "button_label"
+          }
+        }
+      },
+      {
+        "ordinal": 22,
+        "name": "button_url",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "albums",
+            "name": "button_url"
+          }
+        }
+      },
+      {
+        "ordinal": 23,
+        "name": "seo_title",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "albums",
+            "name": "seo_title"
+          }
+        }
+      },
+      {
+        "ordinal": 24,
+        "name": "seo_description",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "albums",
+            "name": "seo_description"
+          }
+        }
+      },
+      {
+        "ordinal": 25,
+        "name": "created_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "albums",
+            "name": "created_at"
+          }
+        }
+      },
+      {
+        "ordinal": 26,
+        "name": "updated_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "albums",
+            "name": "updated_at"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      true,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      null,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      false,
+      true,
+      true,
+      true,
+      true,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "f2a058ae2bd2fbacc49f5ed2de0f0da826fe4feaee0ee8fd43232485c36461ba"
+}

@@ -111,6 +111,38 @@ fn templates_come_in_both_languages_with_the_link_in_full() {
 }
 
 #[test]
+fn the_export_email_says_whose_data_and_until_when() {
+    let link = "https://photos.example.test/settings/profile#exports";
+    let own = templates::export_ready(
+        "en",
+        "a@example.test",
+        "Sunset",
+        "Anna",
+        None,
+        link,
+        "18 December 2026",
+    );
+    assert_eq!(own.subject, "Your data export from Sunset is ready");
+    assert!(own.text.contains("your data") && own.text.contains(link));
+    assert!(own.text.contains("until 18 December 2026"));
+    let for_admin = templates::export_ready(
+        "de",
+        "o@example.test",
+        "Sonne",
+        "Olga",
+        Some("Anna"),
+        link,
+        "18. Dezember 2026",
+    );
+    assert!(
+        for_admin.text.contains("Daten von Anna"),
+        "{}",
+        for_admin.text
+    );
+    assert!(for_admin.text.contains("bis zum 18. Dezember 2026"));
+}
+
+#[test]
 fn dates_read_naturally() {
     let at = time::macros::datetime!(2026-12-18 10:00 UTC);
     assert_eq!(templates::date("en", at), "18 December 2026");

@@ -16,6 +16,7 @@ const KINDS = [
   'remove_metadata',
   'regenerate_media',
   'build_archive',
+  'export_user_data',
 ];
 
 /** A job kind in words, or its key when there is no translation. */

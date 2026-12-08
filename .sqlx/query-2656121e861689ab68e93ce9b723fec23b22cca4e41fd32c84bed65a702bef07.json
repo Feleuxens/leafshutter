@@ -1,0 +1,17 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO user_exports (id, short_id, user_id, requested_by) VALUES ($1, $2, $3, $4)\n         ON CONFLICT (user_id) WHERE state = 'building' DO NOTHING",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text",
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "2656121e861689ab68e93ce9b723fec23b22cca4e41fd32c84bed65a702bef07"
+}

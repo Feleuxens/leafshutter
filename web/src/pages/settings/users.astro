@@ -17,6 +17,14 @@ const [{ data: users = [] }, { data: invites = [] }, { data: email }, { data: se
     api.GET('/api/v1/admin/email'),
     api.GET('/api/v1/admin/settings'),
   ]);
+// The email that says an export is ready links here with ?export=.
+const exportId = Astro.url.searchParams.get('export');
+const exportUser = exportId
+  ? await api
+      .GET('/api/v1/admin/users/{id}/exports', { params: { path: { id: exportId } } })
+      .then(({ data }) => (data ? { id: exportId, exports: data } : undefined))
+      .catch(() => undefined)
+  : undefined;
 const required = settings.find((s) => s.key === 'auth.require_second_factor')?.value === true;
 ---
 
@@ -32,6 +40,7 @@ const required = settings.find((s) => s.key === 'auth.require_second_factor')?.v
     users={users}
     invites={invites}
     emailReady={email?.ready ?? false}
+    exportUser={exportUser}
   />
   <div class="ls-settings">
     <SecondFactorPolicy client:load lang={lang} required={required} />

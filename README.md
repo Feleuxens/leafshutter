@@ -91,6 +91,7 @@ explains why.
 | Check which photo and video files work        | [Supported formats](docs/formats.md)              |
 | Move my photos over from Chevereto            | [Import from Chevereto](docs/chevereto-import.md) |
 | Back up my photos and restore them            | [Back up and restore](docs/backups.md)            |
+| Download everything I put into Leafshutter    | [Export your data](docs/data-export.md)           |
 | Move to a new release, or go back             | [Update Leafshutter](docs/updates.md)             |
 | Apply new sizes or copyright to old photos    | [Regenerate photos](docs/regenerate.md)           |
 | Show visitors a notice while I work on it     | [Maintenance mode](docs/maintenance-mode.md)      |

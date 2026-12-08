@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE user_exports SET state = 'failed', error = $2, finished_at = now()\n                     WHERE id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "dd491d12cfb9a3355634f671e1aa27ed5c27a09c2c2f3cbe6e699d7fb7a08d1a"
+}

@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE user_exports SET state = 'building', progress = 0, error = NULL,\n                 finished_at = NULL\n             WHERE id = $1 AND state = 'failed' AND NOT EXISTS (\n                 SELECT 1 FROM user_exports WHERE user_id = $2 AND state = 'building')",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "8d243d89356d1f4ea4037ab5d12387799ca9bcdcbfed22d8d2e50caf4025846e"
+}

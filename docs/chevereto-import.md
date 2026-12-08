@@ -181,6 +181,7 @@ Leafshutter username. Restart the worker afterwards.
 | Private album | Private album |
 | Album with a password, or with custom sharing | Private album; the report lists it |
 | Album title, description, parent album, creation date | The same |
+| Album cover (`album_cover_id`) | The same photo or video as cover, when it was imported into that album. A cover you choose in Leafshutter afterwards stays when the import runs again |
 | Image (`image_type` 1) | Photo |
 | Video (`image_type` 2) | Video |
 | Category (name, URL key, description) | Category with the same name in every UI language, the URL key as address, and the description |
@@ -206,7 +207,7 @@ from Chevereto's source code.
 |---|---|
 | `chv_settings` | `setting_name`, `setting_value`: `upload_storage_mode` (`datefolder`), `upload_image_path` (`images`) |
 | `chv_users` | `user_id`, `user_username`, `user_name`, `user_is_private` |
-| `chv_albums` | `album_id`, `album_user_id`, `album_parent_id`, `album_name`, `album_description`, `album_privacy` (`public`, `password`, `private`, `private_but_link`, `custom`), `album_password`, `album_date_gmt` |
+| `chv_albums` | `album_id`, `album_user_id`, `album_parent_id`, `album_name`, `album_description`, `album_privacy` (`public`, `password`, `private`, `private_but_link`, `custom`), `album_password`, `album_date_gmt`, `album_cover_id` (read only where the table has it) |
 | `chv_images` | `image_id`, `image_user_id`, `image_album_id`, `image_name`, `image_extension`, `image_original_filename`, `image_title`, `image_description`, `image_date` (local time), `image_date_gmt`, `image_size`, `image_width`, `image_height`, `image_duration` (seconds), `image_type` (1 image, 2 video), `image_storage_mode`, `image_storage_id`, `image_nsfw`, `image_expiration_date_gmt`, `image_is_approved`, `image_category_id` |
 | `chv_categories` | `category_id`, `category_name`, `category_url_key`, `category_description` |
 | `chv_tags`, `chv_tags_files` | counted only (`tag_file_file_id`) |

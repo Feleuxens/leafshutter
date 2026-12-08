@@ -32,6 +32,9 @@ pub struct Album {
     pub privacy: String,
     pub has_password: bool,
     pub date_gmt: PrimitiveDateTime,
+    /// The image or video shown as the album's cover (`album_cover_id`);
+    /// None when unset or when the instance's table has no such column.
+    pub cover_id: Option<u32>,
 }
 
 /// A Chevereto image or video.
@@ -224,13 +227,28 @@ pub async fn snapshot(connection: &mut MySqlConnection, prefix: &str) -> anyhow:
     })
     .collect();
 
+    // The cover column is read only where the table has it, so an instance
+    // without it imports its albums without covers instead of failing.
+    let has_cover: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM information_schema.COLUMNS
+         WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ? AND COLUMN_NAME = 'album_cover_id'",
+    )
+    .bind(format!("{p}albums"))
+    .fetch_one(&mut *connection)
+    .await?;
+    let cover = if has_cover > 0 {
+        "album_cover_id"
+    } else {
+        "CAST(NULL AS UNSIGNED)"
+    };
     let albums = rows(
         connection,
         &format!("{p}albums"),
         &format!(
             "SELECT album_id, album_user_id, album_parent_id, album_name, album_description,
                     coalesce(album_privacy, 'public'),
-                    album_password IS NOT NULL AND album_password <> '', album_date_gmt
+                    album_password IS NOT NULL AND album_password <> '', album_date_gmt,
+                    {cover}
              FROM {p}albums ORDER BY album_id"
         ),
     )
@@ -245,6 +263,7 @@ pub async fn snapshot(connection: &mut MySqlConnection, prefix: &str) -> anyhow:
         privacy: r.get(5),
         has_password: r.get::<i64, _>(6) != 0,
         date_gmt: r.get(7),
+        cover_id: r.get(8),
     })
     .collect();
 

@@ -18,6 +18,7 @@ fn album(id: u32, privacy: &str) -> Album {
         privacy: privacy.into(),
         has_password: false,
         date_gmt: datetime!(2026-05-01 10:00),
+        cover_id: None,
     }
 }
 
@@ -251,6 +252,10 @@ async fn the_import_creates_albums_and_items_once(db: sqlx::PgPool) {
     let mut snapshot = snapshot();
     snapshot.items[0].title = Some("Start".into());
     snapshot.items[0].description = Some("The start of the race".into());
+    // Album 1 shows its second photo as cover. Album 2's cover lies in
+    // another album, which Leafshutter doesn't allow: it gets none.
+    snapshot.albums[0].cover_id = Some(11);
+    snapshot.albums[1].cover_id = Some(13);
 
     let outcome = import(
         &db,
@@ -339,6 +344,33 @@ async fn the_import_creates_albums_and_items_once(db: sqlx::PgPool) {
     .unwrap();
     assert_eq!(orphan, NOT_IN_AN_ALBUM);
 
+    let covers = || async {
+        sqlx::query_as::<_, (String, Option<String>)>(
+            "SELECT i.external_id, m.external_id FROM albums a
+             JOIN imported_albums i ON i.album_id = a.id AND i.source = 'chevereto'
+             LEFT JOIN media_items m ON m.id = a.cover_item_id
+             WHERE i.external_id IN ('1', '2') ORDER BY i.external_id",
+        )
+        .fetch_all(&db)
+        .await
+        .unwrap()
+    };
+    assert_eq!(
+        covers().await,
+        [
+            ("1".into(), Some("chevereto:11".into())),
+            ("2".into(), None)
+        ]
+    );
+    // A cover chosen in Leafshutter since stays through the second run.
+    sqlx::query(
+        "UPDATE albums SET cover_item_id = (SELECT id FROM media_items WHERE external_id = 'chevereto:10')
+         WHERE id = (SELECT album_id FROM imported_albums WHERE external_id = '1')",
+    )
+    .execute(&db)
+    .await
+    .unwrap();
+
     // A second run, with one new item and one file that isn't a photo.
     let day = images.path().join("2026/07/24");
     std::fs::write(day.join("f.jpg"), b"a note, not a photo").unwrap();
@@ -365,6 +397,7 @@ async fn the_import_creates_albums_and_items_once(db: sqlx::PgPool) {
         .await
         .unwrap();
     assert_eq!(items, 5);
+    assert_eq!(covers().await[0].1.as_deref(), Some("chevereto:10"));
 }
 
 #[sqlx::test(migrations = "../../migrations")]

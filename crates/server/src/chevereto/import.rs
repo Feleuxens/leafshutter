@@ -8,6 +8,8 @@
 //! - Photos and videos keep title, description and file name. Their capture
 //!   time comes from the file; Chevereto's upload time is the fallback.
 //! - Items outside any album go to a private album "Not in an album".
+//! - An album's cover is the item Chevereto showed as its cover, when that
+//!   item was imported into the album and no cover was chosen here since.
 //! - Categories come over with their name (in every UI language), URL key as
 //!   slug, and description. A new album's default category is the one most
 //!   of its photos have; a photo gets its own category, or "none", only
@@ -393,6 +395,24 @@ pub async fn import(
                 outcome.failed.push((item.id, name, reason));
             }
         }
+    }
+    // Covers, once their items exist. An interrupted run sets those it got
+    // to; the run that resumes it sets the rest.
+    for album in &snapshot.albums {
+        let (Some(cover), Some(id)) = (album.cover_id, albums.get(&album.id)) else {
+            continue;
+        };
+        sqlx::query!(
+            "UPDATE albums SET cover_item_id = m.id
+             FROM media_items m
+             WHERE albums.id = $1 AND albums.cover_item_id IS NULL
+               AND m.album_id = albums.id AND m.owner_id = $2 AND m.external_id = $3",
+            id,
+            owner_of(album.user_id),
+            external_id(cover),
+        )
+        .execute(db)
+        .await?;
     }
     Ok(outcome)
 }

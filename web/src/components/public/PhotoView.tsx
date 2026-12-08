@@ -3,7 +3,7 @@
 // component renders the photo page on the server and the overlay over the
 // album. Every control is a link or button that works without JavaScript;
 // the overlay replaces the links' navigation with its own.
-import { useEffect, useRef, useState, useSyncExternalStore, type TouchEvent } from 'react';
+import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 
 import { browserApi, csrfHeader } from '../../api/browser';
 import type { components } from '../../api/schema';
@@ -48,6 +48,8 @@ interface Props {
 }
 
 const SWIPE = 50;
+/** Movement after which a one-finger touch is a swipe, not a tap. */
+const CLAIM = 10;
 const noSubscription = () => () => {};
 /** Height of a video's own control bar, where swipes don't navigate. */
 const CONTROLS = 72;
@@ -80,6 +82,7 @@ export function PhotoView({
       )
     : '';
   const touch = useRef<{ x: number; y: number } | null>(null);
+  const stage = useRef<HTMLDivElement>(null);
   const hdr = photo.image?.sources.some((s) => s.hdr) ?? false;
   const rows = metadataRows(photo, lang);
   const copyright = copyrightLine(photo.copyright);
@@ -148,41 +151,72 @@ export function PhotoView({
       </button>
     );
 
-  function onTouchStart(event: TouchEvent) {
-    const t0 = event.touches[0];
-    // A video's own controls sit along its bottom edge: dragging there seeks.
-    const target = event.target as HTMLElement;
-    if (target instanceof HTMLVideoElement) {
-      const rect = target.getBoundingClientRect();
-      if (t0.clientY > rect.bottom - CONTROLS) {
+  // Swipes: sideways to the neighbours, up and down for the details. Native,
+  // non-passive listeners, because a swipe has to claim its touch: left to
+  // the browser, iOS Safari pans the page instead and never reports an end.
+  useEffect(() => {
+    const element = stage.current;
+    if (!element) return;
+    const onStart = (event: TouchEvent) => {
+      touch.current = null;
+      // A second finger pinches; it's no swipe.
+      if (event.touches.length !== 1) return;
+      const t0 = event.touches[0];
+      // A video's own controls sit along its bottom edge: dragging there seeks.
+      const target = event.target;
+      if (target instanceof HTMLVideoElement) {
+        const rect = target.getBoundingClientRect();
+        if (t0.clientY > rect.bottom - CONTROLS) return;
+      }
+      touch.current = { x: t0.clientX, y: t0.clientY };
+    };
+    const onMove = (event: TouchEvent) => {
+      const start = touch.current;
+      if (!start) return;
+      if (event.touches.length !== 1) {
         touch.current = null;
         return;
       }
-    }
-    touch.current = { x: t0.clientX, y: t0.clientY };
-  }
-
-  function onTouchEnd(event: TouchEvent) {
-    const start = touch.current;
-    touch.current = null;
-    if (!start) return;
-    const end = event.changedTouches[0];
-    const dx = end.clientX - start.x;
-    const dy = end.clientY - start.y;
-    if (Math.abs(dx) > SWIPE && Math.abs(dx) > Math.abs(dy) * 1.5) {
-      if (dx < 0 && links.next) (onNext ?? (() => window.location.assign(links.next!)))();
-      if (dx > 0 && links.previous)
-        (onPrevious ?? (() => window.location.assign(links.previous!)))();
-    } else if (dy < -SWIPE && Math.abs(dy) > Math.abs(dx) * 1.5) {
-      setDetails(true);
-    } else if (dy > SWIPE && details) {
-      setDetails(false);
-    }
-  }
+      const t0 = event.touches[0];
+      // Past a tap's wobble the swipe is ours, so taps still click.
+      const moved = Math.hypot(t0.clientX - start.x, t0.clientY - start.y);
+      if (moved > CLAIM && event.cancelable) event.preventDefault();
+    };
+    const onEnd = (event: TouchEvent) => {
+      const start = touch.current;
+      touch.current = null;
+      if (!start) return;
+      const end = event.changedTouches[0];
+      const dx = end.clientX - start.x;
+      const dy = end.clientY - start.y;
+      if (Math.abs(dx) > SWIPE && Math.abs(dx) > Math.abs(dy) * 1.5) {
+        if (dx < 0 && links.next) (onNext ?? (() => window.location.assign(links.next!)))();
+        if (dx > 0 && links.previous)
+          (onPrevious ?? (() => window.location.assign(links.previous!)))();
+      } else if (dy < -SWIPE && Math.abs(dy) > Math.abs(dx) * 1.5) {
+        setDetails(true);
+      } else if (dy > SWIPE && Math.abs(dy) > Math.abs(dx) * 1.5) {
+        setDetails(false);
+      }
+    };
+    const onCancel = () => {
+      touch.current = null;
+    };
+    element.addEventListener('touchstart', onStart, { passive: true });
+    element.addEventListener('touchmove', onMove, { passive: false });
+    element.addEventListener('touchend', onEnd);
+    element.addEventListener('touchcancel', onCancel);
+    return () => {
+      element.removeEventListener('touchstart', onStart);
+      element.removeEventListener('touchmove', onMove);
+      element.removeEventListener('touchend', onEnd);
+      element.removeEventListener('touchcancel', onCancel);
+    };
+  }, [links, onNext, onPrevious]);
 
   return (
     <div className="ls-photo-view" data-details={details || undefined}>
-      <div className="ls-photo-stage" onTouchStart={onTouchStart} onTouchEnd={onTouchEnd}>
+      <div className="ls-photo-stage" ref={stage}>
         <div className="ls-photo-bar">
           <a
             className="ls-button ls-button--ghost ls-button--icon ls-photo-close"

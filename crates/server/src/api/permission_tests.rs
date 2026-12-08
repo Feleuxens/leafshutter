@@ -48,6 +48,8 @@ const PUBLIC_ROUTES: &[(&str, &str)] = &[
     ("GET", "/api/v1/categories/{slug}/media"),
     // The site's name, texts and links, for every page.
     ("GET", "/api/v1/site"),
+    // Pages an admin wrote for everyone (#83); tested in page_tests.rs.
+    ("GET", "/api/v1/pages/{slug}"),
     // The secret token in the link decides; tested in users/tests.rs.
     ("GET", "/api/v1/invites/{token}"),
     ("POST", "/api/v1/invites/{token}"),
@@ -174,6 +176,10 @@ fn viewer_share() -> Option<Value> {
 }
 fn setting_value() -> Option<Value> {
     Some(json!({ "value": 30 }))
+}
+
+fn empty_titles() -> Option<Value> {
+    Some(json!({ "titles": {} }))
 }
 
 fn software_encoder() -> Option<Value> {
@@ -633,6 +639,52 @@ const PRIVATE_ROUTES: &[Case] = &[
     (
         "DELETE /api/v1/admin/categories/{slug}",
         "/api/v1/admin/categories/none",
+        "DELETE",
+        no_body,
+        [
+            UNAUTHORIZED,
+            FORBIDDEN,
+            FORBIDDEN,
+            S::NOT_FOUND,
+            S::NOT_FOUND,
+        ],
+    ),
+    (
+        "GET /api/v1/admin/pages",
+        "/api/v1/admin/pages",
+        "GET",
+        no_body,
+        [UNAUTHORIZED, FORBIDDEN, FORBIDDEN, S::OK, S::OK],
+    ),
+    (
+        "POST /api/v1/admin/pages",
+        "/api/v1/admin/pages",
+        "POST",
+        empty_titles,
+        [
+            UNAUTHORIZED,
+            FORBIDDEN,
+            FORBIDDEN,
+            S::UNPROCESSABLE_ENTITY,
+            S::UNPROCESSABLE_ENTITY,
+        ],
+    ),
+    (
+        "PATCH /api/v1/admin/pages/{slug}",
+        "/api/v1/admin/pages/nothing",
+        "PATCH",
+        empty_object,
+        [
+            UNAUTHORIZED,
+            FORBIDDEN,
+            FORBIDDEN,
+            S::NOT_FOUND,
+            S::NOT_FOUND,
+        ],
+    ),
+    (
+        "DELETE /api/v1/admin/pages/{slug}",
+        "/api/v1/admin/pages/nothing",
         "DELETE",
         no_body,
         [

@@ -24,11 +24,13 @@ const [
   { data: site = DEFAULT_SITE },
   { data: assets = [] },
   { data: categories = [] },
+  { data: pages = [] },
 ] = await Promise.all([
   api.GET('/api/v1/admin/settings'),
   api.GET('/api/v1/site'),
   api.GET('/api/v1/admin/branding'),
   api.GET('/api/v1/admin/categories'),
+  api.GET('/api/v1/admin/pages'),
 ]);
 const origin = publicOrigin(LEAFSHUTTER_PUBLIC_URL, Astro.url);
 const value = (key: string) => settings.find((s) => s.key === key)?.value;
@@ -71,6 +73,7 @@ const albumDefaults: AlbumDefaultValues = {
       site={site}
       assets={assets}
       origin={origin}
+      pages={pages.map((p) => ({ slug: p.slug, titles: p.titles }))}
     />
     <AlbumDefaults client:load lang={lang} initial={albumDefaults} />
     <FeedSettings

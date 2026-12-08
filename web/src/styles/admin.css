@@ -2196,3 +2196,30 @@ button.ls-album-toggle:hover:not(:disabled) {
   border-radius: 4px;
   background: var(--surface-2);
 }
+
+/* Pages (#83): one group per language, the preview as visitors see it. */
+.ls-page-language {
+  display: grid;
+  gap: var(--space-3);
+  margin: 0;
+  padding: var(--space-3) var(--space-4) var(--space-4);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+}
+
+.ls-page-language legend {
+  padding: 0 var(--space-1);
+  font-weight: 600;
+}
+
+.ls-page-preview {
+  margin-top: 0;
+  padding: var(--space-4);
+  border-radius: 8px;
+  background: var(--bg);
+}
+
+/* A page chosen for a link fills in its address. */
+.ls-page-picker {
+  margin-top: var(--space-2);
+}

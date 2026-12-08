@@ -1,0 +1,37 @@
+---
+// An editable page (#83): a legal notice, a privacy policy, an "About"
+// page, in the visitor's language. The Markdown is rendered without raw
+// HTML (lib/markdown.ts). Old slugs redirect.
+import SiteFooter from '../../components/ui/SiteFooter.astro';
+import SiteHeader from '../../components/ui/SiteHeader.astro';
+import BaseLayout from '../../layouts/BaseLayout.astro';
+import { inLanguage, markdownText, renderMarkdown } from '../../lib/markdown';
+import { summary } from '../../lib/share';
+import { visitorApi } from '../../lib/visitor';
+
+const lang = Astro.locals.lang;
+const info = Astro.locals.site;
+const { data: page } = await visitorApi(Astro).GET('/api/v1/pages/{slug}', {
+  params: { path: { slug: Astro.params.slug ?? '' } },
+});
+if (!page) return Astro.rewrite('/404');
+const here = `/p/${page.slug}`;
+if (page.redirect) return Astro.redirect(here, 301);
+const title = inLanguage(page.titles, lang, info.language);
+const body = inLanguage(page.bodies, lang, info.language);
+const html = renderMarkdown(body);
+---
+
+<BaseLayout
+  title={`${title} · ${info.name}`}
+  canonical={here}
+  indexable={info.indexable}
+  share={{ title, description: summary(markdownText(body)), path: here }}
+>
+  <SiteHeader site={info} />
+  <main class="ls-page ls-text-page" id="main">
+    <h1 class="ls-page-title">{title}</h1>
+    <div class="ls-prose" set:html={html} />
+  </main>
+  <SiteFooter site={info} />
+</BaseLayout>

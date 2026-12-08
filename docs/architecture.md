@@ -417,6 +417,19 @@ Camera and lens tags** is on. Tag pages (`/t/{slug}`) cross albums like
 category pages: photos from effectively public albums only
 (`crates/server/src/tags.rs`).
 
+## Pages
+
+Admins write pages such as a legal notice or a privacy policy under
+**Settings → Pages** (#83, `crates/server/src/pages.rs`). A page has one slug
+(`/p/{slug}`) and a title and Markdown text per UI language; visitors get
+their language, else the site's. The server stores the Markdown as written.
+The web app renders it on the server with markdown-it (`web/src/lib/markdown.ts`)
+with raw HTML off, so HTML in the text shows as text, and links only to
+`http(s)`, `mailto`, `tel` and paths on the site. Header and footer links, the
+legal notice and the privacy policy point to a page by its path; a renamed
+page keeps its old path as a redirect (`redirects.target_kind = 'page'`), so
+those links keep working. A new instance has no pages.
+
 ## Storage
 
 Media is stored through a storage interface. Local disk is the default; other

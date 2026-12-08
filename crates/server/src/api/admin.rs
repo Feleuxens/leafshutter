@@ -262,7 +262,7 @@ pub async fn hand_over_ownership(
 pub struct Redirect {
     /// The old path, for example `/a/old-slug`.
     pub path: String,
-    /// What it points to: `album` or `user`.
+    /// What it points to: `album`, `user` or `page`.
     pub target_kind: String,
     /// The target album's short ID, current slug and title.
     pub album: Option<String>,
@@ -270,6 +270,8 @@ pub struct Redirect {
     pub album_title: Option<String>,
     /// The target user's current username.
     pub username: Option<String>,
+    /// The target page's current slug.
+    pub page: Option<String>,
     #[serde(with = "time::serde::rfc3339")]
     pub created_at: OffsetDateTime,
     /// Last time a visitor followed it; null if never.
@@ -299,6 +301,7 @@ pub async fn list_redirects(
                 album_slug: r.album_slug,
                 album_title: r.album_title,
                 username: r.username,
+                page: r.page_slug,
                 created_at: r.created_at,
                 last_used_at: r.last_used_at,
             })
@@ -362,6 +365,7 @@ pub async fn add_redirect(
             album_slug: row.album_slug,
             album_title: row.album_title,
             username: row.username,
+            page: row.page_slug,
             created_at: row.created_at,
             last_used_at: row.last_used_at,
         }),

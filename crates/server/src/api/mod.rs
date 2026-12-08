@@ -27,6 +27,7 @@ mod imports;
 pub(crate) mod media;
 pub(crate) mod metadata;
 mod overview;
+mod pages;
 mod photos;
 mod profile;
 mod regenerate;
@@ -61,6 +62,8 @@ mod import_tests;
 mod metadata_tests;
 #[cfg(test)]
 mod old_link_tests;
+#[cfg(test)]
+mod page_tests;
 #[cfg(test)]
 mod password_tests;
 #[cfg(test)]
@@ -363,6 +366,9 @@ fn api_router() -> OpenApiRouter<AppState> {
             categories::delete_category
         ))
         .routes(routes!(categories::order_categories))
+        .routes(routes!(pages::get_page))
+        .routes(routes!(pages::list_pages, pages::create_page))
+        .routes(routes!(pages::update_page, pages::delete_page))
         .routes(routes!(search::search))
         .routes(routes!(check::challenge, check::solve))
         .routes(routes!(tags::get_tag))

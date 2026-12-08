@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "DELETE FROM redirects WHERE old_path = $1 AND target_kind = 'page'",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "b12e8460541924c824c076bfe753ff5219d10670ec386e69b92c02cd09c5259c"
+}

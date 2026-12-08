@@ -1620,6 +1620,235 @@
         }
       }
     },
+    "/api/v1/admin/pages": {
+      "get": {
+        "tags": [
+          "admin"
+        ],
+        "summary": "Every page, for admins.",
+        "operationId": "list_pages",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Page"
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "admin"
+        ],
+        "summary": "Creates a page.",
+        "operationId": "create_page",
+        "parameters": [
+          {
+            "name": "X-CSRF-Token",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NewPage"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Page"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The slug is taken",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/pages/{slug}": {
+      "delete": {
+        "tags": [
+          "admin"
+        ],
+        "summary": "Deletes a page and the redirects to it. Links to it then lead to the\n\"not found\" page.",
+        "operationId": "delete_page",
+        "parameters": [
+          {
+            "name": "slug",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "X-CSRF-Token",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {},
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      },
+      "patch": {
+        "tags": [
+          "admin"
+        ],
+        "summary": "Changes a page's titles, texts or slug.",
+        "operationId": "update_page",
+        "parameters": [
+          {
+            "name": "slug",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "X-CSRF-Token",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PageChanges"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Page"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The slug is taken",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/admin/redirects": {
       "get": {
         "tags": [
@@ -6618,6 +6847,56 @@
         }
       }
     },
+    "/api/v1/pages/{slug}": {
+      "get": {
+        "tags": [
+          "pages"
+        ],
+        "summary": "One page, by its slug or an old one.",
+        "operationId": "get_page",
+        "parameters": [
+          {
+            "name": "slug",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Page"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {},
+          {
+            "session": []
+          },
+          {
+            "token": [
+              "albums:read"
+            ]
+          }
+        ]
+      }
+    },
     "/api/v1/password-resets/{token}": {
       "get": {
         "tags": [
@@ -10562,6 +10841,41 @@
           }
         }
       },
+      "NewPage": {
+        "type": "object",
+        "required": [
+          "titles"
+        ],
+        "properties": {
+          "bodies": {
+            "type": "object",
+            "description": "Markdown per UI language.",
+            "additionalProperties": {
+              "type": "string"
+            },
+            "propertyNames": {
+              "type": "string"
+            }
+          },
+          "slug": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Without it, one is made from the English title."
+          },
+          "titles": {
+            "type": "object",
+            "description": "Title per UI language; at least one.",
+            "additionalProperties": {
+              "type": "string"
+            },
+            "propertyNames": {
+              "type": "string"
+            }
+          }
+        }
+      },
       "NewPasskey": {
         "type": "object",
         "required": [
@@ -10730,6 +11044,87 @@
             "type": "integer",
             "format": "int64",
             "description": "How many jobs wait to run."
+          }
+        }
+      },
+      "Page": {
+        "type": "object",
+        "description": "A page, with its title and Markdown text per UI language.",
+        "required": [
+          "slug",
+          "titles",
+          "bodies",
+          "updated_at",
+          "redirect"
+        ],
+        "properties": {
+          "bodies": {
+            "type": "object",
+            "description": "Markdown per UI language. Raw HTML in it is shown as text.",
+            "additionalProperties": {
+              "type": "string"
+            },
+            "propertyNames": {
+              "type": "string"
+            }
+          },
+          "redirect": {
+            "type": "boolean",
+            "description": "The address asked for is an old slug of this page: send visitors to\n`/p/{slug}`."
+          },
+          "slug": {
+            "type": "string",
+            "description": "The page is at `/p/{slug}`."
+          },
+          "titles": {
+            "type": "object",
+            "description": "Title per UI language, for example `{\"en\": \"Legal notice\", \"de\": \"Impressum\"}`.",
+            "additionalProperties": {
+              "type": "string"
+            },
+            "propertyNames": {
+              "type": "string"
+            }
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "PageChanges": {
+        "type": "object",
+        "properties": {
+          "bodies": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "additionalProperties": {
+              "type": "string"
+            },
+            "propertyNames": {
+              "type": "string"
+            }
+          },
+          "slug": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "A new slug; the old address redirects to the new one."
+          },
+          "titles": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "additionalProperties": {
+              "type": "string"
+            },
+            "propertyNames": {
+              "type": "string"
+            }
           }
         }
       },
@@ -11361,13 +11756,20 @@
             "format": "date-time",
             "description": "Last time a visitor followed it; null if never."
           },
+          "page": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The target page's current slug."
+          },
           "path": {
             "type": "string",
             "description": "The old path, for example `/a/old-slug`."
           },
           "target_kind": {
             "type": "string",
-            "description": "What it points to: `album` or `user`."
+            "description": "What it points to: `album`, `user` or `page`."
           },
           "username": {
             "type": [

@@ -513,6 +513,45 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/pages": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Every page, for admins. */
+        get: operations["list_pages"];
+        put?: never;
+        /** Creates a page. */
+        post: operations["create_page"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/pages/{slug}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Deletes a page and the redirects to it. Links to it then lead to the
+         *     "not found" page.
+         */
+        delete: operations["delete_page"];
+        options?: never;
+        head?: never;
+        /** Changes a page's titles, texts or slug. */
+        patch: operations["update_page"];
+        trace?: never;
+    };
     "/api/v1/admin/redirects": {
         parameters: {
             query?: never;
@@ -1940,6 +1979,23 @@ export interface paths {
          *     way, so a guessable old link can't lead to it.
          */
         get: operations["resolve_old_link"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/pages/{slug}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** One page, by its slug or an old one. */
+        get: operations["get_page"];
         put?: never;
         post?: never;
         delete?: never;
@@ -3478,6 +3534,18 @@ export interface components {
             /** @description The new secret for sharing links. The old link stops working at once. */
             link_secret: string;
         };
+        NewPage: {
+            /** @description Markdown per UI language. */
+            bodies?: {
+                [key: string]: string;
+            };
+            /** @description Without it, one is made from the English title. */
+            slug?: string | null;
+            /** @description Title per UI language; at least one. */
+            titles: {
+                [key: string]: string;
+            };
+        };
         NewPasskey: {
             /** @description A name to recognise it by, such as "MacBook" or "Security key". */
             name: string;
@@ -3546,6 +3614,36 @@ export interface components {
              * @description How many jobs wait to run.
              */
             waiting: number;
+        };
+        /** @description A page, with its title and Markdown text per UI language. */
+        Page: {
+            /** @description Markdown per UI language. Raw HTML in it is shown as text. */
+            bodies: {
+                [key: string]: string;
+            };
+            /**
+             * @description The address asked for is an old slug of this page: send visitors to
+             *     `/p/{slug}`.
+             */
+            redirect: boolean;
+            /** @description The page is at `/p/{slug}`. */
+            slug: string;
+            /** @description Title per UI language, for example `{"en": "Legal notice", "de": "Impressum"}`. */
+            titles: {
+                [key: string]: string;
+            };
+            /** Format: date-time */
+            updated_at: string;
+        };
+        PageChanges: {
+            bodies?: {
+                [key: string]: string;
+            } | null;
+            /** @description A new slug; the old address redirects to the new one. */
+            slug?: string | null;
+            titles?: {
+                [key: string]: string;
+            } | null;
         };
         PasskeyInfo: {
             /** Format: date-time */
@@ -3752,9 +3850,11 @@ export interface components {
              * @description Last time a visitor followed it; null if never.
              */
             last_used_at?: string | null;
+            /** @description The target page's current slug. */
+            page?: string | null;
             /** @description The old path, for example `/a/old-slug`. */
             path: string;
-            /** @description What it points to: `album` or `user`. */
+            /** @description What it points to: `album`, `user` or `page`. */
             target_kind: string;
             /** @description The target user's current username. */
             username?: string | null;
@@ -5667,6 +5767,180 @@ export interface operations {
                 };
             };
             /** @description No active admin with this username */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    list_pages: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Page"][];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    create_page: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-CSRF-Token": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NewPage"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Page"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description The slug is taken */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    delete_page: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-CSRF-Token": string;
+            };
+            path: {
+                slug: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    update_page: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-CSRF-Token": string;
+            };
+            path: {
+                slug: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PageChanges"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Page"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description The slug is taken */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -8950,6 +9224,35 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Resolved"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    get_page: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                slug: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Page"];
                 };
             };
             404: {

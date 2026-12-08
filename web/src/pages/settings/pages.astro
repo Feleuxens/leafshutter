@@ -1,0 +1,19 @@
+---
+// Settings → Pages (#83): a legal notice, a privacy policy, an "About" page.
+// Admins only.
+import { adminApi } from '../../admin/server';
+import { PageManager } from '../../components/admin/PageManager';
+import { t } from '../../i18n';
+import AdminLayout from '../../layouts/AdminLayout.astro';
+
+const lang = Astro.locals.lang;
+const { data: pages = [] } = await adminApi(Astro).GET('/api/v1/admin/pages');
+---
+
+<AdminLayout title={t(lang, 'admin.nav.pages')}>
+  <div class="ls-admin-head">
+    <h1 class="ls-admin-title">{t(lang, 'admin.nav.pages')}</h1>
+  </div>
+  <p class="ls-admin-lead">{t(lang, 'pages.lead')}</p>
+  <PageManager client:load lang={lang} pages={pages} />
+</AdminLayout>

@@ -1134,3 +1134,91 @@
   font-size: var(--text-sm);
   color: var(--text-muted);
 }
+
+/* Editable pages (#83): a legal notice, a privacy policy, an "About" page. */
+.ls-text-page {
+  padding-block: var(--space-6) var(--space-8);
+}
+
+.ls-prose {
+  max-width: 40rem;
+  margin-top: var(--space-5);
+  line-height: 1.6;
+  overflow-wrap: break-word;
+}
+
+.ls-prose > :first-child {
+  margin-top: 0;
+}
+
+.ls-prose :is(h2, h3, h4, h5, h6) {
+  margin: var(--space-6) 0 var(--space-2);
+  font-family: var(--font-heading);
+  letter-spacing: var(--tracking-title);
+  line-height: 1.25;
+}
+
+.ls-prose h2 {
+  font-size: 1.375rem;
+}
+
+.ls-prose h3 {
+  font-size: 1.125rem;
+}
+
+.ls-prose :is(h4, h5, h6) {
+  font-size: var(--text-base);
+}
+
+.ls-prose :is(p, ul, ol, blockquote, pre, table) {
+  margin: 0 0 var(--space-4);
+}
+
+.ls-prose :is(ul, ol) {
+  padding-left: var(--space-5);
+}
+
+.ls-prose a {
+  color: inherit;
+  text-decoration: underline;
+  text-underline-offset: 0.15em;
+}
+
+.ls-prose blockquote {
+  padding-left: var(--space-4);
+  border-left: 2px solid var(--border);
+  color: var(--text-muted);
+}
+
+.ls-prose code {
+  font-family: var(--font-mono);
+  font-size: 0.9em;
+}
+
+.ls-prose pre {
+  padding: var(--space-3);
+  overflow-x: auto;
+  background: var(--surface-2);
+  border-radius: var(--radius-badge);
+}
+
+.ls-prose table {
+  border-collapse: collapse;
+}
+
+.ls-prose :is(th, td) {
+  padding: var(--space-1) var(--space-3) var(--space-1) 0;
+  border-bottom: 1px solid var(--border);
+  text-align: left;
+}
+
+.ls-prose hr {
+  margin: var(--space-6) 0;
+  border: 0;
+  border-top: 1px solid var(--border);
+}
+
+.ls-prose img {
+  max-width: 100%;
+  height: auto;
+}

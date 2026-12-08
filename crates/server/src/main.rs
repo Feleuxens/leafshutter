@@ -24,6 +24,7 @@ mod maintenance;
 mod media;
 mod migrate;
 mod owner;
+mod pages;
 mod redirects;
 mod regenerate;
 mod removals;

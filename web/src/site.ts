@@ -17,6 +17,8 @@ export interface SiteLink {
 
 export interface Site {
   name: string;
+  /** The site's default language, for texts missing in the visitor's. */
+  language: Language;
   subtitle: string;
   logo?: { url: string; width?: number | null; height?: number | null };
   /** Icon URLs by size; empty for the bundled icon. */
@@ -164,6 +166,7 @@ export function siteFor(info: SiteInfo, lang: Language): Site {
   const intro = pickIntro(lang) ?? pickIntro(fallback) ?? { label: '', heading: '', text: '' };
   return {
     name: info.name,
+    language: fallback,
     subtitle: info.subtitle,
     logo: info.logo ?? undefined,
     icons: Object.fromEntries(

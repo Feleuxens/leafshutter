@@ -181,6 +181,13 @@ has `aria-current="page"`, the selected filter chip `aria-current="true"` or
 | `.ls-removal-sent` | The confirmation after a removal request was sent |
 | `.ls-check`, `.ls-check-box`, `.ls-check-spinner`, `.ls-check-status` | The page that checks a visitor is not a program, before larger images load |
 
+### Pages
+
+| Class | Element |
+|---|---|
+| `.ls-text-page` | A page from **Settings → Pages** at `/p/{slug}`, such as a legal notice; its title is `.ls-page-title` |
+| `.ls-prose` | The page's text: headings (`h2` to `h6`), paragraphs, lists, quotes, code, tables and links |
+
 ### Profile page
 
 | Class | Element |

@@ -119,7 +119,9 @@ export function RedirectManager({ lang, redirects: initial, albums }: Props) {
                 <td>
                   {r.target_kind === 'album'
                     ? (r.album_title ?? '—')
-                    : tr('redirects.profile', { name: r.username ?? '' })}
+                    : r.target_kind === 'page'
+                      ? tr('redirects.page', { name: `/p/${r.page ?? ''}` })
+                      : tr('redirects.profile', { name: r.username ?? '' })}
                 </td>
                 <td>
                   {r.last_used_at ? date.format(new Date(r.last_used_at)) : tr('redirects.never')}

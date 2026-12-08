@@ -25,6 +25,7 @@ fn old_links_are_paths_or_full_urls_of_the_old_site() {
         "album/43n",
         "/a/race",
         "/u/anna",
+        "/p/legal-notice",
         "/api/v1/albums",
         "/media/x/1-1/400.jpeg",
         "/settings",

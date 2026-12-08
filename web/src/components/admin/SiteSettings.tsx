@@ -1,6 +1,7 @@
 // Site settings: identity (name, logo, favicon, language, copyright), the
 // start page's intro per language, header and footer links, the legal links
-// and HDR delivery. Each section saves the settings that changed; logo and favicon
+// and HDR delivery. Links and legal links can point to a page from
+// Settings → Pages (#83), which fills in its address. Each section saves the settings that changed; logo and favicon
 // upload on their own and are processed by the worker. Unsaved changes
 // survive switching tabs and reloading, and leaving with them asks first.
 import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
@@ -15,6 +16,12 @@ type Intro = components['schemas']['Intro'];
 type Link = components['schemas']['SiteLink'];
 type SiteInfo = components['schemas']['SiteInfo'];
 type Asset = components['schemas']['BrandingAsset'];
+
+/** A page from Settings → Pages, to link to. */
+export interface PageChoice {
+  slug: string;
+  titles: Record<string, string>;
+}
 
 export interface SiteValues {
   'site.name': string;
@@ -40,6 +47,7 @@ interface Props {
   site: SiteInfo;
   assets: Asset[];
   origin: string;
+  pages: PageChoice[];
 }
 
 export function SiteSettings({
@@ -48,6 +56,7 @@ export function SiteSettings({
   site: initialSite,
   assets: initialAssets,
   origin,
+  pages,
 }: Props) {
   const tr = (key: MessageKey, values?: Record<string, string>) => t(lang, key, values);
   const { values, setValues, saved, setSaved } = useDraft(STORAGE, initial);
@@ -140,6 +149,34 @@ export function SiteSettings({
 
   // --- Links ----------------------------------------------------------------
 
+  const pageTitle = (page: PageChoice) =>
+    page.titles[lang] ?? Object.values(page.titles)[0] ?? page.slug;
+
+  /** A choice of the site's pages that fills in an address; nothing
+   * without pages. */
+  function pagePicker(url: string, label: string, pick: (page: PageChoice) => void) {
+    if (pages.length === 0) return null;
+    const current = pages.find((p) => `/p/${p.slug}` === url.trim());
+    return (
+      <select
+        className="ls-page-picker"
+        aria-label={label}
+        value={current?.slug ?? ''}
+        onChange={(e) => {
+          const page = pages.find((p) => p.slug === e.target.value);
+          if (page) pick(page);
+        }}
+      >
+        <option value="">{tr('site.links.choosePage')}</option>
+        {pages.map((p) => (
+          <option key={p.slug} value={p.slug}>
+            {pageTitle(p)}
+          </option>
+        ))}
+      </select>
+    );
+  }
+
   function linkList(field: 'site.header_links' | 'site.footer_links') {
     const list = values[field];
     const update = (next: Link[]) => set(field, next);
@@ -161,6 +198,24 @@ export function SiteSettings({
                   update(list.map((l, j) => (j === i ? { ...l, url: e.target.value } : l)))
                 }
               />
+              {pagePicker(link.url, tr('site.links.choosePageFor', { n: String(i + 1) }), (page) =>
+                update(
+                  list.map((l, j) =>
+                    j === i
+                      ? {
+                          url: `/p/${page.slug}`,
+                          // Empty labels take the page's titles.
+                          labels: Object.fromEntries(
+                            LANGUAGES.map((language) => [
+                              language,
+                              l.labels[language]?.trim() || page.titles[language] || '',
+                            ]),
+                          ),
+                        }
+                      : l,
+                  ),
+                ),
+              )}
             </label>
             {LANGUAGES.map((l) => (
               <label key={l} className="ls-field">
@@ -441,6 +496,9 @@ export function SiteSettings({
               placeholder="https://"
               onChange={(e) => set('site.legal_notice_url', e.target.value)}
             />
+            {pagePicker(values['site.legal_notice_url'], tr('site.legalNoticePage'), (page) =>
+              set('site.legal_notice_url', `/p/${page.slug}`),
+            )}
           </label>
           <label className="ls-field">
             <span className="ls-field-label">{tr('site.label.privacy_url')}</span>
@@ -450,6 +508,9 @@ export function SiteSettings({
               placeholder="https://"
               onChange={(e) => set('site.privacy_url', e.target.value)}
             />
+            {pagePicker(values['site.privacy_url'], tr('site.privacyPage'), (page) =>
+              set('site.privacy_url', `/p/${page.slug}`),
+            )}
           </label>
         </div>
       </section>

@@ -1,5 +1,5 @@
-//! Old URLs that keep working. A redirect points at an album or a user, not
-//! at another path, so following one never leads to a second redirect.
+//! Old URLs that keep working. A redirect points at an album, a user or a
+//! page, not at another path, so following one never leads to a second redirect.
 
 use sqlx::{PgConnection, PgExecutor};
 use time::OffsetDateTime;
@@ -18,7 +18,8 @@ pub async fn add_user(db: &mut PgConnection, old_username: &str, user: Uuid) -> 
     sqlx::query!(
         "INSERT INTO redirects (id, old_path, target_kind, user_id) VALUES ($1, $2, 'user', $3)
          ON CONFLICT (old_path) DO UPDATE
-         SET target_kind = 'user', user_id = excluded.user_id, album_id = NULL, created_at = now(), last_used_at = NULL",
+         SET target_kind = 'user', user_id = excluded.user_id, album_id = NULL, page_id = NULL,
+             created_at = now(), last_used_at = NULL",
         crate::db::new_id(),
         user_path(old_username),
         user,
@@ -65,7 +66,8 @@ pub async fn add_album(db: &mut PgConnection, old_slug: &str, album: Uuid) -> sq
     sqlx::query!(
         "INSERT INTO redirects (id, old_path, target_kind, album_id) VALUES ($1, $2, 'album', $3)
          ON CONFLICT (old_path) DO UPDATE
-         SET target_kind = 'album', album_id = excluded.album_id, created_at = now(), last_used_at = NULL",
+         SET target_kind = 'album', album_id = excluded.album_id, user_id = NULL, page_id = NULL,
+             created_at = now(), last_used_at = NULL",
         crate::db::new_id(),
         album_path(old_slug),
         album,
@@ -75,8 +77,43 @@ pub async fn add_album(db: &mut PgConnection, old_slug: &str, album: Uuid) -> sq
     Ok(())
 }
 
+/// Remembers that `old_path` (`/p/old-slug`) now means `page`.
+pub async fn add_page(db: &mut PgConnection, old_path: &str, page: Uuid) -> sqlx::Result<()> {
+    sqlx::query!(
+        "INSERT INTO redirects (id, old_path, target_kind, page_id) VALUES ($1, $2, 'page', $3)
+         ON CONFLICT (old_path) DO UPDATE
+         SET target_kind = 'page', page_id = excluded.page_id, album_id = NULL, user_id = NULL,
+             created_at = now(), last_used_at = NULL",
+        crate::db::new_id(),
+        old_path,
+        page,
+    )
+    .execute(db)
+    .await?;
+    Ok(())
+}
+
+/// Frees a page address, when a page takes it as its own.
+pub async fn remove_page_path(db: impl PgExecutor<'_>, path: &str) -> sqlx::Result<()> {
+    sqlx::query!(
+        "DELETE FROM redirects WHERE old_path = $1 AND target_kind = 'page'",
+        path
+    )
+    .execute(db)
+    .await?;
+    Ok(())
+}
+
 /// Paths an admin can't redirect: Leafshutter's own pages and files.
-const OWN_PREFIXES: &[&str] = &["/a/", "/u/", "/api/", "/media/", "/settings", "/upload"];
+const OWN_PREFIXES: &[&str] = &[
+    "/a/",
+    "/u/",
+    "/p/",
+    "/api/",
+    "/media/",
+    "/settings",
+    "/upload",
+];
 
 /// Checks and tidies an old link for a redirect: a path from the site's
 /// root, given as a path or a full URL of the old site. `None`: not usable.
@@ -113,7 +150,7 @@ pub async fn add_old_link(
     sqlx::query!(
         "INSERT INTO redirects (id, old_path, target_kind, album_id) VALUES ($1, $2, 'album', $3)
          ON CONFLICT (old_path) DO UPDATE
-         SET target_kind = 'album', album_id = excluded.album_id, user_id = NULL,
+         SET target_kind = 'album', album_id = excluded.album_id, user_id = NULL, page_id = NULL,
              created_at = now(), last_used_at = NULL",
         crate::db::new_id(),
         old_path,
@@ -181,6 +218,7 @@ pub struct RedirectRow {
     pub album_slug: Option<String>,
     pub album_title: Option<String>,
     pub username: Option<String>,
+    pub page_slug: Option<String>,
     pub created_at: OffsetDateTime,
     pub last_used_at: Option<OffsetDateTime>,
 }
@@ -190,8 +228,10 @@ pub async fn list(db: impl PgExecutor<'_>) -> sqlx::Result<Vec<RedirectRow>> {
     sqlx::query_as!(
         RedirectRow,
         r#"SELECT r.old_path, r.target_kind, a.short_id AS "album_short_id?", a.slug AS "album_slug?",
-                  a.title AS "album_title?", u.username AS "username?", r.created_at, r.last_used_at
+                  a.title AS "album_title?", u.username AS "username?", p.slug AS "page_slug?",
+                  r.created_at, r.last_used_at
            FROM redirects r LEFT JOIN albums a ON a.id = r.album_id LEFT JOIN users u ON u.id = r.user_id
+                LEFT JOIN pages p ON p.id = r.page_id
            ORDER BY r.last_used_at ASC NULLS FIRST, r.created_at, r.old_path"#
     )
     .fetch_all(db)

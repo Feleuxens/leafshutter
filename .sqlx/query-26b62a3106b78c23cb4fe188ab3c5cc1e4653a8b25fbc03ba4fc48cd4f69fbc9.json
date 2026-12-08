@@ -1,0 +1,17 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE pages SET\n             slug = coalesce($2, slug),\n             titles = coalesce($3, titles),\n             bodies = coalesce($4, bodies),\n             updated_at = now()\n         WHERE id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text",
+        "Jsonb",
+        "Jsonb"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "26b62a3106b78c23cb4fe188ab3c5cc1e4653a8b25fbc03ba4fc48cd4f69fbc9"
+}

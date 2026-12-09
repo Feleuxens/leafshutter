@@ -365,6 +365,55 @@ pub fn test_video(dir: &Path, name: &str, width: u32, height: u32, seconds: f64)
     path
 }
 
+/// A 10-bit HEVC HDR10 video: PQ BT.2020, with a mastering display of
+/// `mastering_nits` when given. Untagged (`tagged` false), it carries the
+/// same pixels without colour tags, as ffprobe shows Dolby Vision profile 5.
+pub fn test_pq_video(
+    dir: &Path,
+    name: &str,
+    (width, height): (u32, u32),
+    seconds: f64,
+    tagged: bool,
+    mastering_nits: Option<u32>,
+) -> PathBuf {
+    let path = dir.join(name);
+    let mut pattern = format!("smptehdbars=s={width}x{height}:r=30:d={seconds},format=yuv420p10le");
+    let mut params = "log-level=error".to_owned();
+    let mut args: Vec<String> = Vec::new();
+    if tagged {
+        pattern.push_str(
+            ",setparams=color_primaries=bt2020:color_trc=smpte2084:colorspace=bt2020nc:range=tv",
+        );
+        args.extend(
+            [
+                "-color_primaries",
+                "bt2020",
+                "-color_trc",
+                "smpte2084",
+                "-colorspace",
+                "bt2020nc",
+            ]
+            .map(str::to_owned),
+        );
+    }
+    if let Some(nits) = mastering_nits {
+        params.push_str(&format!(
+            ":hdr10=1:master-display=G(13250,34500)B(7500,3000)R(34000,16000)\
+             WP(15635,16450)L({},1):max-cll={nits},400",
+            nits * 10_000
+        ));
+    }
+    let mut all: Vec<String> = ["-f", "lavfi", "-i"].map(str::to_owned).to_vec();
+    all.push(pattern);
+    all.extend(["-c:v", "libx265", "-preset", "ultrafast", "-x265-params"].map(str::to_owned));
+    all.push(params);
+    all.extend(["-tag:v", "hvc1"].map(str::to_owned));
+    all.extend(args);
+    all.push(path.to_str().unwrap().to_owned());
+    ffmpeg(&all.iter().map(String::as_str).collect::<Vec<_>>());
+    path
+}
+
 /// A 10-bit HEVC video tagged as HLG BT.2020, like an iPhone's HDR video.
 pub fn test_hlg_video(dir: &Path, name: &str, width: u32, height: u32, seconds: f64) -> PathBuf {
     let path = dir.join(name);

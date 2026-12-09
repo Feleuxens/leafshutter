@@ -236,7 +236,7 @@ fn the_master_playlist_lists_each_rendition() {
 fn hdr_sources_are_tone_mapped_and_fast_ones_slowed() {
     let probe = hlg_probe();
     let r = &plan(3840, 2160)[0];
-    let f = filter(&probe, r);
+    let f = filter(&probe, r, false);
     assert!(f.starts_with("fps=60,"), "{f}");
     assert!(f.contains("w=1280:h=720"), "{f}");
     assert!(f.contains("intent=perceptual"), "{f}");
@@ -251,8 +251,32 @@ fn hdr_sources_are_tone_mapped_and_fast_ones_slowed() {
         frame_rate: Some(29.97),
         ..probe
     };
-    assert!(!filter(&sdr, r).contains("intent"));
-    assert!(!filter(&sdr, r).starts_with("fps"));
+    assert!(!filter(&sdr, r, false).contains("intent"));
+    assert!(!filter(&sdr, r, false).starts_with("fps"));
+}
+
+#[test]
+fn dolby_vision_5_uses_libplacebo_where_it_works() {
+    let dv5 = Probe {
+        transfer: Transfer::Pq,
+        matrix_known: false,
+        dolby_vision_profile: Some(5),
+        ..hlg_probe()
+    };
+    let r = &plan(3840, 2160)[1];
+    let f = filter(&dv5, r, false);
+    assert!(
+        f.contains("in_primaries=bt2020:in_transfer=smpte2084:in_color_matrix=bt2020nc:"),
+        "{f}"
+    );
+    let f = filter(&dv5, r, true);
+    assert!(
+        f.contains("libplacebo=w=1920:h=1080:apply_dolbyvision=1:peak_detect=0"),
+        "{f}"
+    );
+    assert!(f.ends_with("colorspace=bt709:range=tv"), "{f}");
+    // Other HDR sources keep the scaler, so posters and videos match.
+    assert!(filter(&hlg_probe(), r, true).contains("intent=perceptual"));
 }
 
 fn hlg_probe() -> Probe {
@@ -315,7 +339,7 @@ fn hdr_sources_get_hdr_renditions_of_the_large_sizes() {
 fn hdr_renditions_keep_their_transfer_in_ten_bits() {
     let probe = hlg_probe();
     let r = &hdr_plan(&probe, &plan(3840, 2160), 2048)[0];
-    let f = filter(&probe, r);
+    let f = filter(&probe, r, false);
     assert!(!f.contains("intent"), "never tone-mapped: {f}");
     assert!(f.contains("w=1920:h=1080"), "{f}");
     assert!(f.contains("format=yuv420p10le"), "{f}");
@@ -648,6 +672,96 @@ async fn an_hlg_video_is_encoded_as_sdr(db: PgPool) {
     assert!(
         stored.iter().all(|(n, _, _)| n != "master-hdr.m3u8"),
         "720p gets no HDR rendition"
+    );
+}
+
+/// The first frame of `video` as PNG, through `filter` (a trusted test step).
+fn frame(video: &Path, filter: &str, out: &Path) -> PathBuf {
+    testing::ffmpeg(&[
+        "-i",
+        video.to_str().unwrap(),
+        "-vf",
+        filter,
+        "-frames:v",
+        "1",
+        out.to_str().unwrap(),
+    ]);
+    out.to_owned()
+}
+
+fn pixel(png: &Path, x: u32, y: u32) -> f64 {
+    let out = std::process::Command::new("vips")
+        .args([
+            "getpoint",
+            png.to_str().unwrap(),
+            &x.to_string(),
+            &y.to_string(),
+        ])
+        .output()
+        .unwrap();
+    String::from_utf8_lossy(&out.stdout)
+        .split_whitespace()
+        .next()
+        .and_then(|v| v.parse().ok())
+        .unwrap()
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn a_pq_video_is_tone_mapped_like_its_poster(db: PgPool) {
+    if !testing::ffmpeg_tone_maps() {
+        return;
+    }
+    let f = encode_fixture(&db);
+    let mut anna = User::new(&f.state, "anna", "editor").await;
+    let album = anna.album("Event").await;
+    let source = tempfile::tempdir().unwrap();
+    let clip = testing::test_pq_video(
+        source.path(),
+        "hdr10.mov",
+        (1280, 720),
+        2.0,
+        true,
+        Some(1000),
+    );
+    let id = video_item(&f, &album, &clip).await;
+    run_encode(&f, id).await.unwrap();
+    let stored = files(&db, id).await;
+    let segment = first_segment(&f, &stored, "720", source.path());
+    let v = &probe_file(&segment)["streams"][0];
+    assert_eq!(v["color_transfer"], "bt709");
+
+    // The poster's filter on the source, and the rendition as a player
+    // shows it: the same levels, so the ramp is tone-mapped, not clipped.
+    let poster_filter = "scale=in_primaries=bt2020:in_transfer=smpte2084:\
+                         out_primaries=bt709:out_transfer=bt709:intent=perceptual,format=rgb24";
+    let expected = frame(&clip, poster_filter, &source.path().join("poster.png"));
+    let got = frame(
+        &segment,
+        "format=rgb24",
+        &source.path().join("rendition.png"),
+    );
+    // Along the ramp (black to HDR peak) and on the grey and white bars.
+    for (x, y) in [
+        (480, 510),
+        (640, 510),
+        (800, 510),
+        (960, 510),
+        (40, 200),
+        (200, 200),
+    ] {
+        let (e, g) = (pixel(&expected, x, y), pixel(&got, x, y));
+        assert!(
+            (e - g).abs() <= 4.0,
+            "at {x},{y}: poster {e}, rendition {g}"
+        );
+    }
+    let ramp: Vec<f64> = [640, 800, 960]
+        .iter()
+        .map(|&x| pixel(&got, x, 510))
+        .collect();
+    assert!(
+        ramp[0] < ramp[1] && ramp[1] < ramp[2],
+        "ramp keeps rising: {ramp:?}"
     );
 }
 

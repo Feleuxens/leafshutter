@@ -5,13 +5,17 @@
 //! tool run allows, so a hardware encode is two processes:
 //!
 //! 1. A decoder reads the uploaded file in the sandbox under the usual
-//!    limits, scales (and, where the encoder can't, tone-maps) the frames,
-//!    encodes the audio, and writes raw frames and AAC as NUT to a pipe.
+//!    limits, scales and (for SDR renditions of HDR videos) tone-maps the
+//!    frames, encodes the audio, and writes raw frames and AAC as NUT to a
+//!    pipe.
 //! 2. The encoder reads only that pipe, never the upload. It runs in the
 //!    sandbox too, with the same time limits and file restrictions, but
 //!    may open the graphics devices and has no address-space limit. It
-//!    uploads the frames to the GPU, tone-maps there where the encoder
-//!    supports it (VAAPI and Quick Sync), encodes and writes the rendition.
+//!    uploads the frames to the GPU, encodes and writes the rendition.
+//!
+//! Tone mapping stays in software for every encoder: the GPU filters (`tonemap_vaapi`, `vpp_qsv`) take
+//! HDR10 only, the pipe drops the mastering display they would need, and
+//! the result would differ from the poster and from software renditions.
 //!
 //! Keyframes, segments and colour tags are those of software encoding, so
 //! hardware and software renditions mix in one set. Hardware encoders give
@@ -60,12 +64,6 @@ impl Encoder {
 
     pub fn is_hardware(self) -> bool {
         self != Self::Software
-    }
-
-    /// Tone-maps HDR to SDR on the GPU. NVENC has no tone mapping in
-    /// FFmpeg without proprietary filters: there it stays in software.
-    pub fn tone_maps(self) -> bool {
-        matches!(self, Self::Vaapi | Self::Qsv)
     }
 }
 
@@ -121,52 +119,27 @@ fn pipe_format(ten_bit: bool) -> &'static str {
     if ten_bit { "p010le" } else { "nv12" }
 }
 
-/// Whether the encoder tone-maps this rendition on the GPU.
-fn tone_maps_on_gpu(hw: &Hardware, probe: &Probe, r: &Rendition) -> bool {
-    hw.encoder.tone_maps() && !r.range.is_hdr() && probe.transfer != Transfer::Sdr
-}
-
-/// The source's range, for frames the GPU tone-maps.
-fn source_range(probe: &Probe) -> Range {
-    match probe.transfer {
-        Transfer::Hlg => Range::Hlg,
-        Transfer::Pq => Range::Pq,
-        Transfer::Sdr => Range::Sdr,
-    }
-}
-
-/// The decoder's filter: scaling, and colours unless the GPU tone-maps.
-pub fn decoder_filter(hw: &Hardware, probe: &Probe, r: &Rendition) -> String {
-    if tone_maps_on_gpu(hw, probe, r) {
-        let fps = match probe.frame_rate {
-            Some(rate) if rate > 60.5 => "fps=60,".to_owned(),
-            _ => String::new(),
-        };
-        return format!(
-            "{fps}scale=w={}:h={}:out_color_matrix=bt2020:out_range=tv,format={}",
-            r.width,
-            r.height,
-            pipe_format(true)
-        );
-    }
+/// The decoder's filter: the software rendition's scaling and colours
+/// (see [`super::encode::filter`]), in the pipe's pixel format.
+/// `libplacebo`: the filter works in the sandbox (see `video`).
+pub fn decoder_filter(probe: &Probe, r: &Rendition, libplacebo: bool) -> String {
     format!(
         "{},format={}",
-        super::encode::filter(probe, r),
+        super::encode::filter(probe, r, libplacebo),
         pipe_format(r.range.is_hdr())
     )
 }
 
 /// The decoding process's arguments after its source arguments: frames and
 /// AAC audio as NUT on standard output.
-pub fn decoder_output(hw: &Hardware, probe: &Probe, r: &Rendition) -> Vec<String> {
-    let ten_bit = r.range.is_hdr() || tone_maps_on_gpu(hw, probe, r);
+pub fn decoder_output(probe: &Probe, r: &Rendition, libplacebo: bool) -> Vec<String> {
     let mut args = vec![
         "-vf".to_owned(),
-        decoder_filter(hw, probe, r),
+        decoder_filter(probe, r, libplacebo),
         "-c:v".to_owned(),
         "rawvideo".to_owned(),
         "-pix_fmt".to_owned(),
-        pipe_format(ten_bit).to_owned(),
+        pipe_format(r.range.is_hdr()).to_owned(),
     ];
     args.extend(audio_args());
     args.extend(["-f".to_owned(), "nut".to_owned(), "pipe:1".to_owned()]);
@@ -186,38 +159,12 @@ fn pipe_tags(range: Range) -> String {
     )
 }
 
-/// The encoder process's filter: colour tags, upload to the GPU, and tone
-/// mapping there where it applies.
-pub fn encoder_filter(hw: &Hardware, probe: &Probe, r: &Rendition) -> String {
-    let gpu_tone_map = tone_maps_on_gpu(hw, probe, r);
-    let input = if gpu_tone_map {
-        source_range(probe)
-    } else {
-        r.range
-    };
-    let tags = pipe_tags(input);
+/// The encoder process's filter: colour tags, and the upload to the GPU.
+pub fn encoder_filter(hw: &Hardware, r: &Rendition) -> String {
+    let tags = pipe_tags(r.range);
     match hw.encoder {
-        Encoder::Vaapi => {
-            let upload = format!("{tags},hwupload");
-            if gpu_tone_map {
-                format!(
-                    "{upload},tonemap_vaapi=format=nv12:primaries=bt709:transfer=bt709:matrix=bt709"
-                )
-            } else {
-                upload
-            }
-        }
-        Encoder::Qsv => {
-            let upload = format!("{tags},hwupload=extra_hw_frames=64");
-            if gpu_tone_map {
-                format!(
-                    "{upload},vpp_qsv=tonemap=1:format=nv12:out_color_matrix=bt709:\
-                     out_color_primaries=bt709:out_color_transfer=bt709"
-                )
-            } else {
-                upload
-            }
-        }
+        Encoder::Vaapi => format!("{tags},hwupload"),
+        Encoder::Qsv => format!("{tags},hwupload=extra_hw_frames=64"),
         Encoder::Nvenc | Encoder::Software => tags,
     }
 }
@@ -328,7 +275,7 @@ pub fn encoder_args(
         ]
         .map(str::to_owned),
     );
-    args.push(encoder_filter(hw, probe, r));
+    args.push(encoder_filter(hw, r));
     args.extend(encoder_codec(hw, probe, r, kbps));
     args.extend(["-c:a".to_owned(), "copy".to_owned()]);
     args.extend(hls_args(dir));

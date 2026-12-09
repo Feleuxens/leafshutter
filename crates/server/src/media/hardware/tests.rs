@@ -38,15 +38,13 @@ fn encoders_parse_by_name() {
     }
     assert_eq!(Encoder::parse("videotoolbox"), None);
     assert!(!Encoder::Software.is_hardware());
-    assert!(Encoder::Qsv.tone_maps() && Encoder::Vaapi.tone_maps());
-    assert!(!Encoder::Nvenc.tone_maps());
 }
 
 #[test]
 fn the_decoder_only_writes_frames_and_audio_to_the_pipe() {
     let p = probe(Transfer::Sdr);
     let r = &plan(3840, 2160)[1];
-    let args = decoder_output(&hw(Encoder::Vaapi), &p, r).join(" ");
+    let args = decoder_output(&p, r, false).join(" ");
     assert!(args.contains("-c:v rawvideo -pix_fmt nv12"), "{args}");
     assert!(args.contains("-c:a aac"), "{args}");
     assert!(args.ends_with("-f nut pipe:1"), "{args}");
@@ -54,24 +52,24 @@ fn the_decoder_only_writes_frames_and_audio_to_the_pipe() {
 }
 
 #[test]
-fn hdr_to_sdr_is_tone_mapped_on_the_gpu_where_the_encoder_can() {
-    let p = probe(Transfer::Hlg);
+fn hdr_to_sdr_is_tone_mapped_in_software_for_every_encoder() {
+    let hlg = probe(Transfer::Hlg);
+    let pq = probe(Transfer::Pq);
+    let dv5 = Probe {
+        dolby_vision_profile: Some(5),
+        ..probe(Transfer::Pq)
+    };
     let r = &plan(3840, 2160)[1];
-    // VAAPI: the decoder keeps HDR in 10 bits, the GPU tone-maps.
-    let decoder = decoder_filter(&hw(Encoder::Vaapi), &p, r);
-    assert!(!decoder.contains("intent"), "{decoder}");
-    assert!(decoder.ends_with("format=p010le"), "{decoder}");
-    let encoder = encoder_filter(&hw(Encoder::Vaapi), &p, r);
-    assert!(encoder.contains("color_trc=arib-std-b67"), "{encoder}");
-    assert!(encoder.contains("hwupload,tonemap_vaapi"), "{encoder}");
-    let qsv = encoder_filter(&hw(Encoder::Qsv), &p, r);
-    assert!(qsv.contains("vpp_qsv=tonemap=1"), "{qsv}");
-    // NVENC: tone-mapped in software, as without hardware.
-    let decoder = decoder_filter(&hw(Encoder::Nvenc), &p, r);
-    assert!(decoder.contains("intent=perceptual"), "{decoder}");
-    assert!(decoder.ends_with("format=nv12"), "{decoder}");
-    let encoder = encoder_filter(&hw(Encoder::Nvenc), &p, r);
-    assert!(!encoder.contains("tonemap"), "{encoder}");
+    for p in [&hlg, &pq, &dv5] {
+        let decoder = decoder_filter(p, r, false);
+        assert!(decoder.contains("intent=perceptual"), "{decoder}");
+        assert!(decoder.ends_with("format=nv12"), "{decoder}");
+        for encoder in [Encoder::Vaapi, Encoder::Qsv, Encoder::Nvenc] {
+            let encoder = encoder_filter(&hw(encoder), r);
+            assert!(!encoder.contains("tonemap"), "{encoder}");
+            assert!(encoder.contains("color_trc=bt709"), "{encoder}");
+        }
+    }
 }
 
 #[test]
@@ -80,8 +78,8 @@ fn hdr_renditions_stay_hdr_on_every_encoder() {
     let r = &hdr_plan(&p, &plan(3840, 2160), 4096)[0];
     for encoder in [Encoder::Vaapi, Encoder::Qsv, Encoder::Nvenc] {
         let hw = hw(encoder);
-        assert!(decoder_filter(&hw, &p, r).ends_with("format=p010le"));
-        assert!(!encoder_filter(&hw, &p, r).contains("tonemap"));
+        assert!(decoder_filter(&p, r, false).ends_with("format=p010le"));
+        assert!(!encoder_filter(&hw, r).contains("tonemap"));
         let codec = encoder_codec(&hw, &p, r, 7000).join(" ");
         assert!(codec.contains("hevc_"), "{codec}");
         assert!(codec.contains("-profile:v main10"), "{codec}");

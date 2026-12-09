@@ -9,7 +9,7 @@
 //!
 //! ffmpeg turns the frames upright, so the output has no rotation flag, and
 //! tone-maps HDR sources with the same filter as the poster (see
-//! [`super::video`]). Renditions keep no metadata from the source: no
+//! [`super::video`]), `libplacebo` for Dolby Vision profile 5 where it works. Renditions keep no metadata from the source: no
 //! location, no device names.
 //!
 //! HDR sources (HLG, PQ, and Dolby Vision with an HLG or PQ base layer) also
@@ -272,23 +272,30 @@ pub(crate) fn frame_rate(probe: &Probe) -> f64 {
 
 /// Scaling and colours for one rendition. SDR: BT.709, limited range,
 /// 8-bit. HDR: BT.2020 in the source's transfer, limited range, 10-bit;
-/// scaled, never tone-mapped.
-pub fn filter(probe: &Probe, r: &Rendition) -> String {
+/// scaled, never tone-mapped. `libplacebo`: the filter works here.
+pub fn filter(probe: &Probe, r: &Rendition, libplacebo: bool) -> String {
     let fps = match probe.frame_rate {
         Some(rate) if rate > MAX_FRAME_RATE + 0.5 => format!("fps={MAX_FRAME_RATE},"),
         _ => String::new(),
     };
     let size = format!("w={}:h={}", r.width, r.height);
+    // The source's colours, named for the scaler (see `video::hdr_input`).
+    let input = video::hdr_input(probe);
     if r.range.is_hdr() {
         let transfer = r.range.transfer();
         return format!(
-            "{fps}scale={size}:out_color_matrix=bt2020:out_range=tv,format=yuv420p10le,\
+            "{fps}scale={size}:{input}out_color_matrix=bt2020:out_range=tv,format=yuv420p10le,\
              setparams=color_primaries=bt2020:color_trc={transfer}:colorspace=bt2020nc:range=tv"
         );
     }
+    let sdr_tags = "setparams=color_primaries=bt709:color_trc=bt709:colorspace=bt709:range=tv";
+    if video::uses_libplacebo(probe, libplacebo) {
+        let scaled = video::libplacebo_to_sdr(Some((r.width, r.height)));
+        return format!("{fps}{scaled},{sdr_tags}");
+    }
     let colour = match probe.transfer {
         Transfer::Hlg | Transfer::Pq => {
-            ":out_primaries=bt709:out_transfer=bt709:intent=perceptual".to_owned()
+            format!(":{input}out_primaries=bt709:out_transfer=bt709:intent=perceptual")
         }
         Transfer::Sdr if !probe.matrix_known => {
             let matrix = if probe.width.max(probe.height) >= 1280 {
@@ -303,12 +310,12 @@ pub fn filter(probe: &Probe, r: &Rendition) -> String {
     // The frames carry BT.709 from here on, also when the source said
     // nothing about its colours.
     format!(
-        "{fps}scale={size}{colour}:out_color_matrix=bt709:out_range=tv,format=yuv420p,\
-         setparams=color_primaries=bt709:color_trc=bt709:colorspace=bt709:range=tv"
+        "{fps}scale={size}{colour}:out_color_matrix=bt709:out_range=tv,format=yuv420p,{sdr_tags}"
     )
 }
 
 /// ffmpeg's arguments for one rendition into `dir`, in software.
+#[allow(clippy::too_many_arguments)]
 fn arguments(
     input: &Path,
     format: &str,
@@ -316,11 +323,13 @@ fn arguments(
     r: &Rendition,
     kbps: u32,
     threads: Threads,
+    libplacebo: bool,
     dir: &Path,
 ) -> anyhow::Result<Vec<String>> {
     let mut args = quiet_with_progress();
+    args.extend(video::libplacebo_device(probe, libplacebo));
     args.extend(source_args(input, format, probe, threads)?);
-    args.extend(["-vf".to_owned(), filter(probe, r)]);
+    args.extend(["-vf".to_owned(), filter(probe, r, libplacebo)]);
     args.extend(video_codec(probe, r, kbps, threads));
     args.extend(audio_args());
     args.extend(hls_args(dir));
@@ -821,7 +830,16 @@ pub async fn encode(ctx: JobContext, media: Arc<MediaContext>) -> anyhow::Result
                 }
             }
             if !encoded {
-                let args = arguments(&input, &item.format, &probe, r, kbps, threads, &dir)?;
+                let args = arguments(
+                    &input,
+                    &item.format,
+                    &probe,
+                    r,
+                    kbps,
+                    threads,
+                    limits.libplacebo,
+                    &dir,
+                )?;
                 run_with_progress(
                     &ctx,
                     limits,
@@ -983,8 +1001,9 @@ async fn run_on_hardware(
 ) -> anyhow::Result<()> {
     let hw = &limits.video;
     let mut decode: Vec<String> = ["-nostdin", "-v", "error"].map(str::to_owned).to_vec();
+    decode.extend(video::libplacebo_device(probe, limits.libplacebo));
     decode.extend(source_args(input, format, probe, threads)?);
-    decode.extend(super::hardware::decoder_output(hw, probe, r));
+    decode.extend(super::hardware::decoder_output(probe, r, limits.libplacebo));
     let encode = super::hardware::encoder_args(hw, probe, r, kbps, dir);
     let devices = hw.devices();
     let (sender, lines) = tokio::sync::mpsc::unbounded_channel();

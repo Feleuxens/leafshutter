@@ -5,7 +5,7 @@ use serde_json::json;
 
 use super::*;
 use crate::media::tools::tests::limits;
-use crate::testing::{ffmpeg, ffmpeg_tone_maps, test_hlg_video, test_video};
+use crate::testing::{ffmpeg, ffmpeg_tone_maps, test_hlg_video, test_pq_video, test_video};
 
 fn stream(extra: Value) -> Value {
     let mut s = json!({
@@ -161,13 +161,48 @@ fn hdr_is_tone_mapped_and_untagged_sdr_gets_a_matrix() {
         json!({ "color_transfer": "arib-std-b67", "color_space": "bt2020nc" }),
     )])
     .unwrap();
-    assert!(colour_filter(&p).contains("intent=perceptual"));
+    assert!(colour_filter(&p, false).contains("intent=perceptual"));
     p.transfer = Transfer::Sdr;
-    assert_eq!(colour_filter(&p), "format=rgb24");
+    assert_eq!(colour_filter(&p, false), "format=rgb24");
     p.matrix_known = false;
-    assert!(colour_filter(&p).contains("in_color_matrix=bt709"));
+    assert!(colour_filter(&p, false).contains("in_color_matrix=bt709"));
     (p.width, p.height) = (640, 480);
-    assert!(colour_filter(&p).contains("in_color_matrix=bt601"));
+    assert!(colour_filter(&p, false).contains("in_color_matrix=bt601"));
+}
+
+#[test]
+fn hdr_sources_name_their_colours_for_the_scaler() {
+    let hlg = probe_of(vec![stream(
+        json!({ "color_transfer": "arib-std-b67", "color_space": "bt2020nc" }),
+    )])
+    .unwrap();
+    let f = colour_filter(&hlg, true);
+    assert!(
+        f.starts_with("scale=in_primaries=bt2020:in_transfer=arib-std-b67:out_primaries"),
+        "{f}"
+    );
+    // Dolby Vision 5: no tags, so ffmpeg must be told; libplacebo where it
+    // works, which applies its colour data.
+    let dv5 = probe_of(vec![stream(json!({ "side_data_list": [
+        { "side_data_type": "DOVI configuration record", "dv_profile": 5 }
+    ] }))])
+    .unwrap();
+    let f = colour_filter(&dv5, false);
+    assert!(
+        f.contains("in_transfer=smpte2084:in_color_matrix=bt2020nc:"),
+        "{f}"
+    );
+    assert!(f.contains("intent=perceptual"), "{f}");
+    assert!(libplacebo_device(&dv5, false).is_empty());
+    assert!(libplacebo_device(&hlg, true).is_empty());
+    assert_eq!(
+        libplacebo_device(&dv5, true).join(" "),
+        "-init_hw_device vulkan=vk -filter_hw_device vk"
+    );
+    let f = colour_filter(&dv5, true);
+    assert!(f.starts_with("libplacebo="), "{f}");
+    assert!(f.contains("apply_dolbyvision=1"), "{f}");
+    assert!(f.ends_with("format=rgb24"), "{f}");
 }
 
 #[test]
@@ -269,4 +304,109 @@ async fn an_hlg_poster_is_tone_mapped_not_clipped() {
     };
     let (a, b, c) = (level(380), level(470), level(540));
     assert!(a < b && b < c, "ramp keeps rising: {a} {b} {c}");
+}
+
+/// A pixel's first channel, read with vips (a trusted test check).
+fn pixel(png: &Path, x: u32, y: u32) -> f64 {
+    let out = std::process::Command::new("vips")
+        .args([
+            "getpoint",
+            png.to_str().unwrap(),
+            &x.to_string(),
+            &y.to_string(),
+        ])
+        .output()
+        .unwrap();
+    let text = String::from_utf8_lossy(&out.stdout);
+    text.split_whitespace()
+        .next()
+        .and_then(|v| v.parse::<f64>().ok())
+        .unwrap()
+}
+
+/// Points along the SMPTE bars' ramp, from dark to HDR peak, and the 40 %
+/// grey and 75 % white bars above it, in a 640 × 360 frame.
+const POINTS: [(u32, u32); 7] = [
+    (240, 255),
+    (320, 255),
+    (400, 255),
+    (440, 255),
+    (480, 255),
+    (20, 100),
+    (100, 100),
+];
+
+async fn poster_levels(clip: &Path, p: &Probe, work: &Path) -> Vec<f64> {
+    let png = poster(&limits(), clip, "mov", p, 1000, work).await.unwrap();
+    let levels = POINTS.iter().map(|&(x, y)| pixel(&png, x, y)).collect();
+    std::fs::remove_file(png).unwrap();
+    levels
+}
+
+#[tokio::test]
+async fn a_dolby_vision_5_poster_is_tone_mapped_without_colour_tags() {
+    if !ffmpeg_tone_maps() {
+        return;
+    }
+    let dir = tempfile::tempdir().unwrap();
+    let work = tempfile::tempdir().unwrap();
+    let tagged = test_pq_video(dir.path(), "pq.mov", (640, 360), 1.5, true, None);
+    let untagged = test_pq_video(dir.path(), "dv5.mov", (640, 360), 1.5, false, None);
+    let pq = probe(&limits(), &tagged, "mov", work.path()).await.unwrap();
+    assert_eq!(pq.transfer, Transfer::Pq);
+    let bare = probe(&limits(), &untagged, "mov", work.path())
+        .await
+        .unwrap();
+    assert_eq!(bare.transfer, Transfer::Sdr, "no tags: looks like SDR");
+    // As ffprobe reports profile 5: no tags, only the configuration record.
+    let dv5 = Probe {
+        dolby_vision_profile: Some(5),
+        transfer: Transfer::Pq,
+        ..bare.clone()
+    };
+
+    let expected = poster_levels(&tagged, &pq, work.path()).await;
+    let got = poster_levels(&untagged, &dv5, work.path()).await;
+    for (e, g) in expected.iter().zip(&got) {
+        assert!((e - g).abs() <= 2.0, "like HDR10: {expected:?} {got:?}");
+    }
+    // Without the named colours the frames would pass through unchanged.
+    let raw = poster_levels(&untagged, &bare, work.path()).await;
+    assert!(
+        raw.iter().zip(&got).any(|(r, g)| (r - g).abs() > 10.0),
+        "tone-mapped, not passed through: {raw:?} {got:?}"
+    );
+}
+
+#[tokio::test]
+async fn a_pq_poster_follows_its_mastering_display() {
+    if !ffmpeg_tone_maps() {
+        return;
+    }
+    let dir = tempfile::tempdir().unwrap();
+    let work = tempfile::tempdir().unwrap();
+    let bright = test_pq_video(dir.path(), "4000.mov", (640, 360), 1.5, true, Some(4000));
+    let dim = test_pq_video(dir.path(), "1000.mov", (640, 360), 1.5, true, Some(1000));
+    let p = probe(&limits(), &bright, "mov", work.path()).await.unwrap();
+    let at_4000 = poster_levels(&bright, &p, work.path()).await;
+    let at_1000 = poster_levels(&dim, &p, work.path()).await;
+    // The ramp's middle (about 300 nits): a 1000-nit master needs less
+    // compression, so it is brighter in SDR than the same signal from a
+    // 4000-nit master.
+    assert!(at_1000[2] > at_4000[2] + 10.0, "{at_1000:?} {at_4000:?}");
+}
+
+#[tokio::test]
+async fn libplacebo_counts_only_where_ffmpeg_has_it() {
+    let out = std::process::Command::new("ffmpeg")
+        .args(["-hide_banner", "-filters"])
+        .output()
+        .unwrap();
+    let built_in = String::from_utf8_lossy(&out.stdout).contains(" libplacebo ");
+    let works = libplacebo_works(&limits()).await;
+    // With the filter, whether it works depends on the Vulkan drivers.
+    assert!(
+        built_in || !works,
+        "libplacebo works without being built in"
+    );
 }

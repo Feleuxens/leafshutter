@@ -105,7 +105,7 @@ H.264.
 | MKV or WebM with VP8, VP9, AV1, H.264 or HEVC | SDR video | Poster, and H.264 renditions up to the original's size | As above. |
 | HLG video (iPhone HDR), with or without Dolby Vision 8.4 | HDR video | Tone-mapped SDR poster, SDR renditions, and HLG HDR renditions | Tone-mapped with libplacebo's curve in FFmpeg, so highlights keep detail and colours don't turn grey. The HDR renditions keep HLG; Dolby Vision data is not carried over. |
 | PQ video (HDR10), with or without Dolby Vision 8.1 | HDR video | Tone-mapped SDR poster, SDR renditions, and PQ HDR renditions | As above, using the mastering display's brightness when the file states it. |
-| Dolby Vision profile 5 | HDR video | Poster and SDR renditions | No HDR renditions: profile 5 has no HLG or HDR10 base layer. The colours may be wrong: the tone mapping doesn't apply Dolby Vision's own colour data. |
+| Dolby Vision profile 5 | HDR video | Tone-mapped SDR poster and SDR renditions | No HDR renditions: profile 5 has no HLG or HDR10 base layer. The server image applies Dolby Vision's own colour data with FFmpeg's `libplacebo` filter. With another FFmpeg that has no working `libplacebo` filter, the colours are close but can be slightly off; the worker log says at start which one applies. |
 | Videos longer than 15 minutes or larger than 4096 pixels on the long edge | Not accepted | — | Processing fails with a message that names the limit. An admin can raise both limits. |
 
 Videos keep none of their metadata in the streaming renditions: no location,

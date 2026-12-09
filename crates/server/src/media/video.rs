@@ -10,7 +10,16 @@
 //! later) with the perceptual intent: libplacebo's tone curve, which keeps
 //! highlight detail and mid-tones, and a perceptual gamut mapping from
 //! BT.2020 to BT.709. Renditions use the same filter, so a poster matches its
-//! video.
+//! video. The scaler is told the source's colours, not left to read them
+//! from the frames: Dolby Vision profile 5 has no colour tags, and untagged
+//! frames would pass through without any tone mapping.
+//!
+//! Dolby Vision profile 5 only looks right with its own colour data (the
+//! RPU) applied. Where ffmpeg's `libplacebo` filter works in the sandbox
+//! (an FFmpeg built with it and a Vulkan driver such as Mesa's lavapipe,
+//! checked once when the worker starts), profile 5 goes through that filter
+//! instead. Elsewhere its base layer is tone-mapped as BT.2020 PQ, and its
+//! colours are close but not exact.
 
 use std::path::{Path, PathBuf};
 
@@ -30,6 +39,15 @@ pub enum Transfer {
 }
 
 impl Transfer {
+    /// ffmpeg's name of the transfer.
+    pub fn ffmpeg_name(self) -> &'static str {
+        match self {
+            Self::Sdr => "bt709",
+            Self::Hlg => "arib-std-b67",
+            Self::Pq => "smpte2084",
+        }
+    }
+
     /// The value stored in `media_items.hdr_format`; `None` for SDR.
     pub fn hdr_format(self) -> Option<&'static str> {
         match self {
@@ -280,13 +298,68 @@ pub fn parse(json: &Value) -> Result<Probe, Rejected> {
     })
 }
 
+/// The scaler's options naming an HDR source's colours: BT.2020 in its
+/// transfer, and the BT.2020 matrix where the track names none or names
+/// Dolby Vision's own (profile 5). Empty for SDR.
+pub(crate) fn hdr_input(probe: &Probe) -> String {
+    if probe.transfer == Transfer::Sdr {
+        return String::new();
+    }
+    let matrix = if probe.matrix_known && probe.dolby_vision_profile != Some(5) {
+        ""
+    } else {
+        ":in_color_matrix=bt2020nc"
+    };
+    format!(
+        "in_primaries=bt2020:in_transfer={}{matrix}:",
+        probe.transfer.ffmpeg_name()
+    )
+}
+
+/// Whether this video is tone-mapped by the `libplacebo` filter, which
+/// applies Dolby Vision's colour data: profile 5, where the filter works.
+pub fn uses_libplacebo(probe: &Probe, libplacebo: bool) -> bool {
+    libplacebo && probe.dolby_vision_profile == Some(5)
+}
+
+/// ffmpeg's options for the Vulkan device `libplacebo` runs on, before the
+/// input; none where the filter isn't used. Named explicitly, so a CPU
+/// driver such as lavapipe counts: the filter skips those when it picks a
+/// device itself.
+pub fn libplacebo_device(probe: &Probe, libplacebo: bool) -> Vec<String> {
+    if uses_libplacebo(probe, libplacebo) {
+        VULKAN_DEVICE.map(str::to_owned).to_vec()
+    } else {
+        Vec::new()
+    }
+}
+
+const VULKAN_DEVICE: [&str; 4] = ["-init_hw_device", "vulkan=vk", "-filter_hw_device", "vk"];
+
+/// The `libplacebo` filter to BT.709 SDR in limited range, 8-bit 4:2:0,
+/// scaled to `size` when given. Without peak detection: every frame is
+/// mapped alike, so a poster matches its video and each
+/// rendition and segment matches the others.
+pub(crate) fn libplacebo_to_sdr(size: Option<(u32, u32)>) -> String {
+    let size = size.map_or_else(String::new, |(w, h)| format!("w={w}:h={h}:"));
+    format!(
+        "libplacebo={size}apply_dolbyvision=1:peak_detect=0:colorspace=bt709:color_primaries=bt709:\
+         color_trc=bt709:range=tv:format=yuv420p"
+    )
+}
+
 /// The filter that turns a frame into upright sRGB-ready RGB. ffmpeg has
-/// already applied the rotation (it does so by default).
-pub fn colour_filter(probe: &Probe) -> String {
+/// already applied the rotation (it does so by default). `libplacebo`: the
+/// filter works here (see [`libplacebo_works`]).
+pub fn colour_filter(probe: &Probe, libplacebo: bool) -> String {
+    if uses_libplacebo(probe, libplacebo) {
+        return format!("{},format=rgb24", libplacebo_to_sdr(None));
+    }
     match probe.transfer {
-        Transfer::Hlg | Transfer::Pq => {
-            "scale=out_primaries=bt709:out_transfer=bt709:intent=perceptual,format=rgb24".into()
-        }
+        Transfer::Hlg | Transfer::Pq => format!(
+            "scale={}out_primaries=bt709:out_transfer=bt709:intent=perceptual,format=rgb24",
+            hdr_input(probe)
+        ),
         // Untagged video: HD and larger is BT.709, smaller is BT.601, as
         // players assume.
         Transfer::Sdr if !probe.matrix_known => {
@@ -298,6 +371,56 @@ pub fn colour_filter(probe: &Probe) -> String {
             format!("scale=in_color_matrix={matrix},format=rgb24")
         }
         Transfer::Sdr => "format=rgb24".into(),
+    }
+}
+
+/// Whether ffmpeg's `libplacebo` filter works in the sandbox under
+/// `limits`: it needs an FFmpeg built with libplacebo and a Vulkan driver
+/// the limited process can use without graphics devices, such as Mesa's
+/// lavapipe. The worker checks this once at start.
+pub async fn libplacebo_works(limits: &Limits) -> bool {
+    let Ok(work) = tempfile::Builder::new()
+        .prefix("leafshutter-libplacebo-")
+        .tempdir()
+    else {
+        return false;
+    };
+    let source = "color=c=gray:s=64x64:d=0.1,format=yuv420p10le,\
+                  setparams=color_primaries=bt2020:color_trc=smpte2084:colorspace=bt2020nc:range=tv";
+    let mut args: Vec<String> = ["-nostdin", "-v", "error"].map(str::to_owned).to_vec();
+    args.extend(VULKAN_DEVICE.map(str::to_owned));
+    args.extend(
+        [
+            "-f",
+            "lavfi",
+            "-i",
+            source,
+            "-vf",
+            &libplacebo_to_sdr(Some((32, 32))),
+            "-frames:v",
+            "1",
+            "-f",
+            "null",
+            "-",
+        ]
+        .map(str::to_owned),
+    );
+    let result = tools::run(
+        limits,
+        Run {
+            program: "ffmpeg",
+            args,
+            read: Vec::new(),
+            write: work.path(),
+        },
+    )
+    .await;
+    match result {
+        Ok(_) => true,
+        Err(error) => {
+            tracing::debug!("libplacebo isn't usable: {error}");
+            false
+        }
     }
 }
 
@@ -344,10 +467,9 @@ async fn extract(
     at_ms: u64,
     output: &Path,
 ) -> Result<(), ToolError> {
-    let args = vec![
-        "-nostdin".into(),
-        "-v".into(),
-        "error".into(),
+    let mut args: Vec<String> = vec!["-nostdin".into(), "-v".into(), "error".into()];
+    args.extend(libplacebo_device(probe, limits.libplacebo));
+    args.extend([
         // A few threads: one frame is decoded, and every thread costs
         // address space under the memory limit.
         "-threads".into(),
@@ -366,7 +488,7 @@ async fn extract(
         "-sn".into(),
         "-dn".into(),
         "-vf".into(),
-        colour_filter(probe),
+        colour_filter(probe, limits.libplacebo),
         "-f".into(),
         "image2".into(),
         "-update".into(),
@@ -375,7 +497,7 @@ async fn extract(
         "png".into(),
         "-y".into(),
         arg(output),
-    ];
+    ]);
     tools::run(
         limits,
         Run {

@@ -213,7 +213,14 @@ upright and made into the same sizes and formats as a photo. HDR frames are
 tone-mapped to SDR by FFmpeg's scaler (`intent=perceptual`, FFmpeg 8.0 or
 later): libplacebo's tone curve and perceptual gamut mapping, which keep
 highlight detail and mid-tones instead of clipping or greying them. The
-renditions use the same filter, so the poster matches the video.
+scaler is told the source's colours explicitly, because Dolby Vision profile 5
+carries no colour tags. Profile 5 goes through FFmpeg's `libplacebo` filter
+instead, which applies its colour data, when the worker found that filter
+working in the sandbox at start (`media::video::libplacebo_works`). It runs
+on Mesa's CPU Vulkan driver (lavapipe), because the decoding process may not
+open graphics devices, with peak detection off, so every frame is mapped
+alike. The server image includes both. The renditions use the same filter,
+so the poster matches the video.
 `crates/server/src/media/video.rs` describes the details.
 
 Once the poster is there, an `encode_video` job makes the HLS renditions:
@@ -237,13 +244,15 @@ and then the SDR ones, each with its `VIDEO-RANGE`. The photo API hands out
 With a hardware encoder (`crate::media::hardware`, #50; setting
 `worker.video_encoder` or `LEAFSHUTTER_VIDEO_ENCODER`), each rendition is
 two sandboxed ffmpeg runs joined by a pipe (`tools::run_piped`): the first
-reads the upload under the usual limits, scales it (and tone-maps it where
-the encoder can't) and writes raw frames and AAC as NUT; the second reads
-only the pipe, may open the graphics devices, has no address-space limit,
-tone-maps on the GPU for VAAPI and Quick Sync, and writes the rendition
-with the same keyframes and colour tags as software. When a hardware encode
-fails, that rendition and the job's remaining ones are encoded in software
-and the worker logs a warning. **Test encoder** queues a
+reads the upload under the usual limits, scales and tone-maps it with the
+same filter as software encoding, and writes raw frames and AAC as NUT; the
+second reads only the pipe, may open the graphics devices, has no
+address-space limit, and writes the rendition with the same keyframes and
+colour tags as software. Tone mapping never runs on the GPU: VAAPI's and
+Quick Sync's filters accept HDR10 only, and the pipe doesn't carry the
+mastering display they need. When a hardware encode fails, that rendition
+and the job's remaining ones are encoded in software and the worker logs a
+warning. **Test encoder** queues a
 `test_video_encoder` job that sends a generated clip through the same path
 and records the outcome in `encoder_tests`.
 

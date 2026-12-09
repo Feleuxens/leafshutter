@@ -25,6 +25,9 @@ pub struct Limits {
     pub sandbox: PathBuf,
     /// The video encoder and its device (#50).
     pub video: super::hardware::Hardware,
+    /// Whether ffmpeg's `libplacebo` filter works in the sandbox, for Dolby
+    /// Vision profile 5 (see [`super::video`]). The worker checks at start.
+    pub libplacebo: bool,
 }
 
 impl Default for Limits {
@@ -39,6 +42,7 @@ impl Default for Limits {
             cpu_seconds: None,
             sandbox: std::env::current_exe().unwrap_or_else(|_| PathBuf::from("leafshutter")),
             video: super::hardware::Hardware::default(),
+            libplacebo: false,
         }
     }
 }
@@ -154,6 +158,9 @@ fn sandbox_command(limits: &Limits, run: &Run<'_>, devices: &[PathBuf]) -> Comma
         // glibc reserves address space for a malloc arena per thread; with
         // many threads that alone can exceed the memory limit.
         .env("MALLOC_ARENA_MAX", "2")
+        // Mesa's Vulkan driver (libplacebo, for Dolby Vision) would keep a
+        // shader cache in HOME, the work directory: nothing to reuse there.
+        .env("MESA_SHADER_CACHE_DISABLE", "true")
         .current_dir(run.write)
         .stderr(Stdio::piped())
         .kill_on_drop(true);

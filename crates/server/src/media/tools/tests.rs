@@ -25,6 +25,7 @@ pub(crate) fn limits() -> Limits {
         cpu_seconds: None,
         sandbox,
         video: crate::media::hardware::Hardware::default(),
+        libplacebo: false,
     }
 }
 

@@ -27,11 +27,24 @@ ARG VIPS_SHA256=a2eb91459bd12bbe25c5a76e186efb410f56291bec4b8939a40f80228c153464
 ARG UHDR_VERSION=2.0.2
 ARG UHDR_SHA256=aa8d193bb887c348c419780511dd03b374f4e07af8812b6d3f80c8537cf1ef2c
 
+# --- libplacebo -------------------------------------------------------------------
+#
+# FFmpeg's libplacebo filter tone-maps Dolby Vision profile 5 with its own
+# colour data. FFmpeg 9.1 needs libplacebo 7.351 or later; Debian 13 ships
+# 7.349. 7.351 builds against Debian's Vulkan headers (it was made for 1.4.310,
+# Debian has 1.4.309); later releases need newer headers. To update, change
+# both lines; the checksum is the SHA-256 of code.videolan.org's
+# libplacebo-vX.Y.Z.tar.gz archive.
+ARG PLACEBO_VERSION=7.351.0
+ARG PLACEBO_SHA256=4efe1c8d4da3c61295eb5fdfa50e6037409d8425eb3c15dd86788679c4ce59ee
+
 # --- FFmpeg -----------------------------------------------------------------------
 #
 # Videos: read with ffprobe, posters and renditions made with ffmpeg. HDR
 # videos are tone-mapped by the scaler's colour management, which FFmpeg 8.0
-# introduced; Debian 13 ships 7.1. Built without network protocols. To
+# introduced; Debian 13 ships 7.1. Dolby Vision profile 5 goes through the
+# libplacebo filter, on Mesa's CPU Vulkan driver (lavapipe), which applies
+# its colour data. Built without network protocols. To
 # update, change both lines; the checksum is the SHA-256 of
 # ffmpeg-X.Y.tar.xz from ffmpeg.org/releases (check its .asc signature).
 ARG FFMPEG_VERSION=9.1
@@ -109,13 +122,38 @@ RUN curl -fsSL -o /tmp/vips.tar.xz \
     && meson install -C build \
     && rm -rf /opt/vips/include /opt/vips/lib/pkgconfig /opt/vips/share /opt/vips/lib/*.a
 
+# --- libplacebo build ------------------------------------------------------------
+
+# Vulkan only (no OpenGL), shaders compiled with shaderc, Dolby Vision
+# support built in. Staged in /opt/placebo.
+FROM debian:trixie-slim AS placebo-build
+ARG PLACEBO_VERSION
+ARG PLACEBO_SHA256
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends \
+        ca-certificates curl build-essential meson ninja-build pkg-config \
+        python3 python3-jinja2 libvulkan-dev libshaderc-dev \
+    && rm -rf /var/lib/apt/lists/*
+RUN curl -fsSL -o /tmp/placebo.tar.gz \
+        "https://code.videolan.org/videolan/libplacebo/-/archive/v${PLACEBO_VERSION}/libplacebo-v${PLACEBO_VERSION}.tar.gz" \
+    && echo "${PLACEBO_SHA256}  /tmp/placebo.tar.gz" | sha256sum -c - \
+    && tar xzf /tmp/placebo.tar.gz -C /tmp \
+    && cd "/tmp/libplacebo-v${PLACEBO_VERSION}" \
+    && meson setup build --prefix=/opt/placebo --libdir=lib --buildtype=release \
+        -Dvulkan=enabled -Dvulkan-registry=/usr/share/vulkan/registry/vk.xml \
+        -Dshaderc=enabled -Dglslang=disabled -Dopengl=disabled -Dd3d11=disabled \
+        -Dlcms=disabled -Dlibdovi=disabled -Ddovi=enabled -Dxxhash=disabled -Dunwind=disabled \
+        -Ddemos=false -Dtests=false \
+    && ninja -C build install
+
 # --- FFmpeg build ------------------------------------------------------------
 
 # Only what Leafshutter uses: FFmpeg's own decoders, dav1d for AV1, x264 for
 # SDR renditions, x265 (Debian's build has 10-bit) for HDR renditions, and
 # the hardware encoders: VAAPI (Intel, AMD), NVENC (NVIDIA, headers only; the
 # driver comes from the host) and Intel Quick Sync through oneVPL.
-# FFmpeg's libraries are linked in; nothing is autodetected.
+# FFmpeg's libraries are linked in; nothing is autodetected. libplacebo and
+# Vulkan are for Dolby Vision profile 5 (see above).
 FROM debian:trixie-slim AS ffmpeg-build
 ARG FFMPEG_VERSION
 ARG FFMPEG_SHA256
@@ -124,7 +162,9 @@ RUN apt-get update \
         ca-certificates curl xz-utils build-essential nasm pkg-config \
         zlib1g-dev libx264-dev libx265-dev libdav1d-dev \
         libva-dev libdrm-dev libffmpeg-nvenc-dev libvpl-dev \
+        libvulkan-dev libshaderc-dev \
     && rm -rf /var/lib/apt/lists/*
+COPY --from=placebo-build /opt/placebo /usr/local
 RUN curl -fsSL -o /tmp/ffmpeg.tar.xz \
         "https://ffmpeg.org/releases/ffmpeg-${FFMPEG_VERSION}.tar.xz" \
     && echo "${FFMPEG_SHA256}  /tmp/ffmpeg.tar.xz" | sha256sum -c - \
@@ -133,6 +173,7 @@ RUN curl -fsSL -o /tmp/ffmpeg.tar.xz \
     && ./configure --prefix=/opt/ffmpeg \
         --enable-gpl --enable-libx264 --enable-libx265 --enable-libdav1d --enable-zlib \
         --enable-vaapi --enable-libdrm --enable-ffnvcodec --enable-nvenc --enable-libvpl \
+        --enable-vulkan --enable-libplacebo \
         --disable-autodetect --disable-network --disable-ffplay \
         --disable-doc --disable-debug \
     && make -j"$(nproc)" \
@@ -162,7 +203,8 @@ FROM debian:trixie-slim AS server
 # (webauthn-rs), in the server process. For hardware video encoding: libva
 # with Mesa's drivers (AMD, older Intel), Intel's media driver from Debian's
 # non-free component (full encoding on current Intel graphics) and the oneVPL
-# GPU runtime for Quick Sync.
+# GPU runtime for Quick Sync. libplacebo and Mesa's Vulkan drivers are for
+# Dolby Vision profile 5 (lavapipe runs on the CPU, inside the sandbox).
 RUN sed -i 's/^Components: main$/Components: main non-free/' /etc/apt/sources.list.d/debian.sources \
     && apt-get update \
     && apt-get install -y --no-install-recommends \
@@ -177,8 +219,10 @@ RUN sed -i 's/^Components: main$/Components: main non-free/' /etc/apt/sources.li
         zlib1g libx264-164 libx265-215 libdav1d7 \
         libva2 libva-drm2 libdrm2 mesa-va-drivers \
         libvpl2 libmfx-gen1.2 intel-media-va-driver-non-free \
+        libshaderc1 libvulkan1 mesa-vulkan-drivers \
     && rm -rf /var/lib/apt/lists/*
 COPY --from=vips-build /opt/vips /usr/local
+COPY --from=placebo-build /opt/placebo/lib/libplacebo.so* /usr/local/lib/
 COPY --from=ffmpeg-build /opt/ffmpeg/bin/ffmpeg /opt/ffmpeg/bin/ffprobe /usr/local/bin/
 # exiftool finds its modules next to the script, following the link.
 COPY --from=exiftool-build /opt/exiftool /usr/local/lib/exiftool
@@ -192,6 +236,7 @@ RUN ldconfig \
     && command -v ultrahdr_app heif-dec \
     && if ldd /usr/local/bin/ffmpeg /usr/local/bin/ffprobe | grep "not found"; then exit 1; fi \
     && ffmpeg -hide_banner -h filter=scale | grep -q intent \
+    && ffmpeg -hide_banner -h filter=libplacebo | grep -q apply_dolbyvision \
     && ffmpeg -hide_banner -h encoder=libx265 | grep -q yuv420p10le \
     && ffmpeg -hide_banner -encoders | grep -q hevc_vaapi \
     && ffmpeg -hide_banner -encoders | grep -q hevc_nvenc \

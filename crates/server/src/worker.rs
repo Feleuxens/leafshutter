@@ -34,6 +34,22 @@ pub async fn run(args: &config::Worker) -> anyhow::Result<()> {
         &name,
     )
     .await?;
+    // Dolby Vision profile 5 needs libplacebo; checked once, as it depends
+    // on the FFmpeg build and the Vulkan drivers, not on settings.
+    let libplacebo = crate::media::video::libplacebo_works(&media.limits.get()).await;
+    tracing::info!(
+        libplacebo,
+        "Dolby Vision profile 5 colour data {}",
+        if libplacebo {
+            "is applied with libplacebo"
+        } else {
+            "can't be applied: no working libplacebo filter in ffmpeg"
+        }
+    );
+    media.limits.set(crate::media::tools::Limits {
+        libplacebo,
+        ..media.limits.get()
+    });
     // The nightly download run, at the time the settings name now.
     if let Err(error) = crate::media::downloads::ahead::schedule_night(&db, &media.settings).await {
         tracing::warn!(

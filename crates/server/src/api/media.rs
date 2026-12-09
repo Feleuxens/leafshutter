@@ -738,7 +738,7 @@ pub async fn set_poster(
         ));
     };
     let time_ms = change.time_ms.map(i32::try_from).transpose().ok().flatten();
-    if change.time_ms.is_some() && !time_ms.is_some_and(|t| t < duration.max(1)) {
+    if change.time_ms.is_some() && time_ms.is_some_and(|t| t >= duration.max(1)) {
         return Err(ApiError::Invalid(
             "time_ms: choose a moment within the video".into(),
         ));

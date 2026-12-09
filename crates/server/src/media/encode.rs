@@ -9,7 +9,7 @@
 //!
 //! ffmpeg turns the frames upright, so the output has no rotation flag, and
 //! tone-maps HDR sources with the same filter as the poster (see
-//! [`super::video`]), `libplacebo` for Dolby Vision profile 5 where it works. Renditions keep no metadata from the source: no
+//! [`super::video`]). Renditions keep no metadata from the source: no
 //! location, no device names.
 //!
 //! HDR sources (HLG, PQ, and Dolby Vision with an HLG or PQ base layer) also

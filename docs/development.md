@@ -31,11 +31,12 @@ database. You also know which checks to run before you commit.
   tone-maps them. Homebrew's is new enough. Debian 13 and Ubuntu 24.04 ship an
   older one; the server image builds its own (see the `Dockerfile`). With an
   older FFmpeg, SDR videos work, HDR videos fail with a message that names the
-  version, and the HDR video tests are skipped with a message. Dolby Vision
-  profile 5 colours additionally need FFmpeg's `libplacebo` filter and a
-  Vulkan driver usable without a graphics device, such as Mesa's lavapipe.
-  The server image has both. Homebrew's FFmpeg has no libplacebo; profile 5
-  is then tone-mapped without its colour data.
+  version, and the HDR video tests are skipped with a message. HDR10 and
+  Dolby Vision videos are tone-mapped with FFmpeg's `libplacebo` filter, which
+  needs a Vulkan driver usable without a graphics device, such as Mesa's
+  lavapipe. The server image has both. Homebrew's FFmpeg has no libplacebo;
+  these videos are then tone-mapped by the scaler, darker and, for Dolby
+  Vision profile 5, with wrong colours.
 - **HDR tools**, for HDR photos: vips 8.18 or later built with libultrahdr,
   `ultrahdr_app` and `heif-dec`. On macOS, `brew install vips` brings all of
   them (libultrahdr and libheif are dependencies). Debian 13 and Ubuntu 24.04

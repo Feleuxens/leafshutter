@@ -29,8 +29,8 @@ ARG UHDR_SHA256=aa8d193bb887c348c419780511dd03b374f4e07af8812b6d3f80c8537cf1ef2c
 
 # --- libplacebo -------------------------------------------------------------------
 #
-# FFmpeg's libplacebo filter tone-maps Dolby Vision profile 5 with its own
-# colour data. FFmpeg 9.1 needs libplacebo 7.351 or later; Debian 13 ships
+# FFmpeg's libplacebo filter tone-maps HDR10 and Dolby Vision videos, and
+# applies the colour data Dolby Vision profile 5 needs. FFmpeg 9.1 needs libplacebo 7.351 or later; Debian 13 ships
 # 7.349. 7.351 builds against Debian's Vulkan headers (it was made for 1.4.310,
 # Debian has 1.4.309); later releases need newer headers. To update, change
 # both lines; the checksum is the SHA-256 of code.videolan.org's
@@ -42,9 +42,9 @@ ARG PLACEBO_SHA256=4efe1c8d4da3c61295eb5fdfa50e6037409d8425eb3c15dd86788679c4ce5
 #
 # Videos: read with ffprobe, posters and renditions made with ffmpeg. HDR
 # videos are tone-mapped by the scaler's colour management, which FFmpeg 8.0
-# introduced; Debian 13 ships 7.1. Dolby Vision profile 5 goes through the
-# libplacebo filter, on Mesa's CPU Vulkan driver (lavapipe), which applies
-# its colour data. Built without network protocols. To
+# introduced; Debian 13 ships 7.1. HDR10 and Dolby Vision videos go
+# through the libplacebo filter instead, on Mesa's CPU Vulkan driver
+# (lavapipe). Built without network protocols. To
 # update, change both lines; the checksum is the SHA-256 of
 # ffmpeg-X.Y.tar.xz from ffmpeg.org/releases (check its .asc signature).
 ARG FFMPEG_VERSION=9.1
@@ -153,7 +153,7 @@ RUN curl -fsSL -o /tmp/placebo.tar.gz \
 # the hardware encoders: VAAPI (Intel, AMD), NVENC (NVIDIA, headers only; the
 # driver comes from the host) and Intel Quick Sync through oneVPL.
 # FFmpeg's libraries are linked in; nothing is autodetected. libplacebo and
-# Vulkan are for Dolby Vision profile 5 (see above).
+# Vulkan are for HDR10 and Dolby Vision videos (see above).
 FROM debian:trixie-slim AS ffmpeg-build
 ARG FFMPEG_VERSION
 ARG FFMPEG_SHA256
@@ -204,7 +204,8 @@ FROM debian:trixie-slim AS server
 # with Mesa's drivers (AMD, older Intel), Intel's media driver from Debian's
 # non-free component (full encoding on current Intel graphics) and the oneVPL
 # GPU runtime for Quick Sync. libplacebo and Mesa's Vulkan drivers are for
-# Dolby Vision profile 5 (lavapipe runs on the CPU, inside the sandbox).
+# HDR10 and Dolby Vision videos (lavapipe runs on the CPU, inside the
+# sandbox).
 RUN sed -i 's/^Components: main$/Components: main non-free/' /etc/apt/sources.list.d/debian.sources \
     && apt-get update \
     && apt-get install -y --no-install-recommends \

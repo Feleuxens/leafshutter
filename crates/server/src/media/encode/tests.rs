@@ -256,12 +256,15 @@ fn hdr_sources_are_tone_mapped_and_fast_ones_slowed() {
 }
 
 #[test]
-fn dolby_vision_5_uses_libplacebo_where_it_works() {
-    let dv5 = Probe {
+fn pq_sources_use_libplacebo_where_it_works() {
+    let hdr10 = Probe {
         transfer: Transfer::Pq,
+        ..hlg_probe()
+    };
+    let dv5 = Probe {
         matrix_known: false,
         dolby_vision_profile: Some(5),
-        ..hlg_probe()
+        ..hdr10.clone()
     };
     let r = &plan(3840, 2160)[1];
     let f = filter(&dv5, r, false);
@@ -269,13 +272,16 @@ fn dolby_vision_5_uses_libplacebo_where_it_works() {
         f.contains("in_primaries=bt2020:in_transfer=smpte2084:in_color_matrix=bt2020nc:"),
         "{f}"
     );
-    let f = filter(&dv5, r, true);
-    assert!(
-        f.contains("libplacebo=w=1920:h=1080:apply_dolbyvision=1:peak_detect=0"),
-        "{f}"
-    );
-    assert!(f.ends_with("colorspace=bt709:range=tv"), "{f}");
-    // Other HDR sources keep the scaler, so posters and videos match.
+    for p in [&hdr10, &dv5] {
+        let f = filter(p, r, true);
+        assert!(
+            f.contains("libplacebo=w=1920:h=1080:tonemapping=bt.2390:apply_dolbyvision=1"),
+            "{f}"
+        );
+        assert!(f.contains("peak_detect=0:contrast_recovery=0"), "{f}");
+        assert!(f.ends_with("colorspace=bt709:range=tv"), "{f}");
+    }
+    // HLG keeps the scaler.
     assert!(filter(&hlg_probe(), r, true).contains("intent=perceptual"));
 }
 

@@ -5,21 +5,25 @@
 //! or Matroska can't be read as anything else (playlists or other formats
 //! that refer to further files, above all).
 //!
-//! HDR posters (HLG, PQ, and Dolby Vision with either as its base layer) are
-//! tone-mapped to SDR by the scaler's colour management (FFmpeg 8.0 and
-//! later) with the perceptual intent: libplacebo's tone curve, which keeps
-//! highlight detail and mid-tones, and a perceptual gamut mapping from
-//! BT.2020 to BT.709. Renditions use the same filter, so a poster matches its
-//! video. The scaler is told the source's colours, not left to read them
-//! from the frames: Dolby Vision profile 5 has no colour tags, and untagged
-//! frames would pass through without any tone mapping.
+//! HDR posters are tone-mapped to SDR, and renditions use the same filter,
+//! so a poster matches its video.
 //!
-//! Dolby Vision profile 5 only looks right with its own colour data (the
-//! RPU) applied. Where ffmpeg's `libplacebo` filter works in the sandbox
-//! (an FFmpeg built with it and a Vulkan driver such as Mesa's lavapipe,
-//! checked once when the worker starts), profile 5 goes through that filter
-//! instead. Elsewhere its base layer is tone-mapped as BT.2020 PQ, and its
-//! colours are close but not exact.
+//! PQ videos (HDR10, Dolby Vision 8.1 and 5) go through ffmpeg's
+//! `libplacebo` filter where it works in the sandbox (an FFmpeg built with
+//! it and a Vulkan driver such as Mesa's lavapipe, checked once when the
+//! worker starts). Its BT.2390 curve keeps HDR10's reference white near SDR
+//! white, so mid-tones are as bright as in Apple's own SDR export, and rolls
+//! highlights off up to the mastering display's peak instead of clipping
+//! them. It also applies Dolby Vision's colour data, which profile 5 needs to
+//! look right.
+//!
+//! HLG videos (iPhone HDR), and PQ videos where libplacebo doesn't work, are
+//! tone-mapped by the scaler's colour management (FFmpeg 8.0 and later) with
+//! the perceptual intent. For HLG that is close to Apple's export; for PQ the
+//! mid-tones come out darker, and Dolby Vision 5 colours are off. The scaler
+//! is told the source's colours, not left to read them from the frames:
+//! Dolby Vision profile 5 has no colour tags, and untagged frames would pass
+//! through without any tone mapping.
 
 use std::path::{Path, PathBuf};
 
@@ -316,10 +320,10 @@ pub(crate) fn hdr_input(probe: &Probe) -> String {
     )
 }
 
-/// Whether this video is tone-mapped by the `libplacebo` filter, which
-/// applies Dolby Vision's colour data: profile 5, where the filter works.
+/// Whether this video is tone-mapped by the `libplacebo` filter: PQ videos
+/// (Dolby Vision 5 included), where the filter works.
 pub fn uses_libplacebo(probe: &Probe, libplacebo: bool) -> bool {
-    libplacebo && probe.dolby_vision_profile == Some(5)
+    libplacebo && probe.transfer == Transfer::Pq
 }
 
 /// ffmpeg's options for the Vulkan device `libplacebo` runs on, before the
@@ -337,14 +341,16 @@ pub fn libplacebo_device(probe: &Probe, libplacebo: bool) -> Vec<String> {
 const VULKAN_DEVICE: [&str; 4] = ["-init_hw_device", "vulkan=vk", "-filter_hw_device", "vk"];
 
 /// The `libplacebo` filter to BT.709 SDR in limited range, 8-bit 4:2:0,
-/// scaled to `size` when given. Without peak detection: every frame is
-/// mapped alike, so a poster matches its video and each
-/// rendition and segment matches the others.
+/// scaled to `size` when given: the BT.2390 curve, Dolby Vision's colour
+/// data applied, and neither peak detection nor contrast recovery. Both
+/// adapt to the picture, so the same signal would come out differently in
+/// the poster, in each rendition and from segment to segment.
 pub(crate) fn libplacebo_to_sdr(size: Option<(u32, u32)>) -> String {
     let size = size.map_or_else(String::new, |(w, h)| format!("w={w}:h={h}:"));
     format!(
-        "libplacebo={size}apply_dolbyvision=1:peak_detect=0:colorspace=bt709:color_primaries=bt709:\
-         color_trc=bt709:range=tv:format=yuv420p"
+        "libplacebo={size}tonemapping=bt.2390:apply_dolbyvision=1:peak_detect=0:\
+         contrast_recovery=0:colorspace=bt709:color_primaries=bt709:color_trc=bt709:\
+         range=tv:format=yuv420p"
     )
 }
 

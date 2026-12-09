@@ -103,10 +103,15 @@ H.264.
 |---|---|---|---|
 | MP4, M4V or MOV with H.264, HEVC, AV1, ProRes or another codec FFmpeg decodes | SDR video | Poster, and H.264 renditions up to the original's size | The video is turned upright. Frame rates above 60 are reduced to 60. Any audio FFmpeg reads becomes AAC stereo. |
 | MKV or WebM with VP8, VP9, AV1, H.264 or HEVC | SDR video | Poster, and H.264 renditions up to the original's size | As above. |
-| HLG video (iPhone HDR), with or without Dolby Vision 8.4 | HDR video | Tone-mapped SDR poster, SDR renditions, and HLG HDR renditions | Tone-mapped with libplacebo's curve in FFmpeg, so highlights keep detail and colours don't turn grey. The HDR renditions keep HLG; Dolby Vision data is not carried over. |
-| PQ video (HDR10), with or without Dolby Vision 8.1 | HDR video | Tone-mapped SDR poster, SDR renditions, and PQ HDR renditions | As above, using the mastering display's brightness when the file states it. |
-| Dolby Vision profile 5 | HDR video | Tone-mapped SDR poster and SDR renditions | No HDR renditions: profile 5 has no HLG or HDR10 base layer. The server image applies Dolby Vision's own colour data with FFmpeg's `libplacebo` filter. With another FFmpeg that has no working `libplacebo` filter, the colours are close but can be slightly off; the worker log says at start which one applies. |
+| HLG video (iPhone HDR), with or without Dolby Vision 8.4 | HDR video | Tone-mapped SDR poster, SDR renditions, and HLG HDR renditions | Tone-mapped so that highlights keep detail and colours don't turn grey, close to Apple's own SDR export. The HDR renditions keep HLG; Dolby Vision data is not carried over. |
+| PQ video (HDR10), with or without Dolby Vision 8.1 | HDR video | Tone-mapped SDR poster, SDR renditions, and PQ HDR renditions | Tone-mapped with FFmpeg's `libplacebo` filter: mid-tones as bright as in Apple's SDR export, and highlights rolled off up to the mastering display's brightness instead of clipped. Videos mastered brighter than 1000 nits, or without mastering information, come out somewhat darker. |
+| Dolby Vision profile 5 | HDR video | Tone-mapped SDR poster and SDR renditions | No HDR renditions: profile 5 has no HLG or HDR10 base layer. `libplacebo` applies Dolby Vision's own colour data, which profile 5 needs. |
 | Videos longer than 15 minutes or larger than 4096 pixels on the long edge | Not accepted | — | Processing fails with a message that names the limit. An admin can raise both limits. |
+
+The server image includes the `libplacebo` filter. With an FFmpeg without
+it, PQ videos are tone-mapped by FFmpeg's scaler instead: their mid-tones come
+out darker, and Dolby Vision profile 5 colours are noticeably off. The worker
+log says at start which one applies.
 
 Videos keep none of their metadata in the streaming renditions: no location,
 no device names, no creation time. Like a photo's, the original's metadata is

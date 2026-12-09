@@ -210,17 +210,19 @@ codecs and transfer (SDR, HLG or PQ, Dolby Vision included). Videos above the
 length or resolution limit fail at this point, before any encoding. The
 poster is one frame (one second in, or a moment the editor chooses), turned
 upright and made into the same sizes and formats as a photo. HDR frames are
-tone-mapped to SDR by FFmpeg's scaler (`intent=perceptual`, FFmpeg 8.0 or
-later): libplacebo's tone curve and perceptual gamut mapping, which keep
-highlight detail and mid-tones instead of clipping or greying them. The
-scaler is told the source's colours explicitly, because Dolby Vision profile 5
-carries no colour tags. Profile 5 goes through FFmpeg's `libplacebo` filter
-instead, which applies its colour data, when the worker found that filter
-working in the sandbox at start (`media::video::libplacebo_works`). It runs
-on Mesa's CPU Vulkan driver (lavapipe), because the decoding process may not
-open graphics devices, with peak detection off, so every frame is mapped
-alike. The server image includes both. The renditions use the same filter,
-so the poster matches the video.
+tone-mapped to SDR. PQ videos (HDR10 and Dolby Vision) go through FFmpeg's
+`libplacebo` filter when the worker found it working in the sandbox at start
+(`media::video::libplacebo_works`): the BT.2390 curve, which keeps HDR10's
+reference white near SDR white and rolls highlights off up to the mastering
+display's peak, with Dolby Vision's colour data applied. Peak detection and
+contrast recovery are off, so every frame is mapped alike. It runs on Mesa's
+CPU Vulkan driver (lavapipe), because the decoding process may not open
+graphics devices; the server image includes both. HLG videos, and PQ videos
+without a working `libplacebo`, are tone-mapped by FFmpeg's scaler
+(`intent=perceptual`, FFmpeg 8.0 or later), which is told the source's
+colours explicitly because Dolby Vision profile 5 carries no colour tags.
+The renditions use the same filter as the poster, so the poster matches the
+video.
 `crates/server/src/media/video.rs` describes the details.
 
 Once the poster is there, an `encode_video` job makes the HLS renditions:

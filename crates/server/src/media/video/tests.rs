@@ -182,7 +182,7 @@ fn hdr_sources_name_their_colours_for_the_scaler() {
         "{f}"
     );
     // Dolby Vision 5: no tags, so ffmpeg must be told; libplacebo where it
-    // works, which applies its colour data.
+    // works, as for every PQ video.
     let dv5 = probe_of(vec![stream(json!({ "side_data_list": [
         { "side_data_type": "DOVI configuration record", "dv_profile": 5 }
     ] }))])
@@ -203,6 +203,12 @@ fn hdr_sources_name_their_colours_for_the_scaler() {
     assert!(f.starts_with("libplacebo="), "{f}");
     assert!(f.contains("apply_dolbyvision=1"), "{f}");
     assert!(f.ends_with("format=rgb24"), "{f}");
+    let hdr10 = probe_of(vec![stream(
+        json!({ "color_transfer": "smpte2084", "color_space": "bt2020nc" }),
+    )])
+    .unwrap();
+    assert!(colour_filter(&hdr10, true).starts_with("libplacebo="));
+    assert!(colour_filter(&hdr10, false).contains("intent=perceptual"));
 }
 
 #[test]

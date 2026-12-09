@@ -34,16 +34,18 @@ pub async fn run(args: &config::Worker) -> anyhow::Result<()> {
         &name,
     )
     .await?;
-    // Dolby Vision profile 5 needs libplacebo; checked once, as it depends
-    // on the FFmpeg build and the Vulkan drivers, not on settings.
+    // HDR10 and Dolby Vision videos are tone-mapped with libplacebo where it
+    // works; checked once, as it depends on the FFmpeg build and the Vulkan
+    // drivers, not on settings.
     let libplacebo = crate::media::video::libplacebo_works(&media.limits.get()).await;
     tracing::info!(
         libplacebo,
-        "Dolby Vision profile 5 colour data {}",
+        "HDR10 and Dolby Vision videos {}",
         if libplacebo {
-            "is applied with libplacebo"
+            "are tone-mapped with libplacebo"
         } else {
-            "can't be applied: no working libplacebo filter in ffmpeg"
+            "are tone-mapped by the scaler: no working libplacebo filter in ffmpeg; \
+             they come out darker and Dolby Vision 5 colours are off"
         }
     );
     media.limits.set(crate::media::tools::Limits {

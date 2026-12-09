@@ -25,9 +25,12 @@ export default defineConfig({
       }),
       // The site's public address, for canonical URLs and link previews.
       // Taken from the environment, never from the request's Host header.
+      // `secret` although it isn't one: Astro inlines public server variables
+      // at build time, and the image is built without it. Secret ones are
+      // read when the server runs.
       LEAFSHUTTER_PUBLIC_URL: envField.string({
         context: 'server',
-        access: 'public',
+        access: 'secret',
         url: true,
         optional: true,
       }),

@@ -623,6 +623,63 @@ fn rendition_files(dir: &Path) -> anyhow::Result<Vec<(String, PathBuf)>> {
     Ok(files)
 }
 
+/// Fails unless every segment the playlist names holds media. Short of
+/// memory, ffmpeg 6.1 can write a segment with nothing but its header and
+/// still report success; the video would then skip its first seconds.
+fn check_segments(dir: &Path, playlist: &str) -> anyhow::Result<()> {
+    let names = playlist
+        .lines()
+        .map(str::trim)
+        .filter(|l| !l.is_empty() && !l.starts_with('#'));
+    for name in names {
+        anyhow::ensure!(
+            !name.contains('/'),
+            "ffmpeg listed {name:?} outside the rendition"
+        );
+        let path = dir.join(name);
+        let file = std::fs::File::open(&path)
+            .with_context(|| format!("ffmpeg listed {name:?} but did not write it"))?;
+        anyhow::ensure!(
+            holds_media(file).with_context(|| format!("cannot read {name:?}"))?,
+            "ffmpeg wrote {name:?} without video data, probably because it reached its \
+             memory limit; raise the memory limit per tool run"
+        );
+    }
+    Ok(())
+}
+
+/// Whether an fMP4 segment has a fragment (`moof`) and media data (`mdat`
+/// with content). Reads only the headers of its top-level boxes.
+fn holds_media(mut file: impl std::io::Read + std::io::Seek) -> std::io::Result<bool> {
+    use std::io::SeekFrom;
+    let end = file.seek(SeekFrom::End(0))?;
+    let (mut fragment, mut data) = (false, false);
+    let mut at = 0u64;
+    while end - at >= 8 {
+        file.seek(SeekFrom::Start(at))?;
+        let mut header = [0u8; 16];
+        file.read_exact(&mut header[..8])?;
+        let kind: [u8; 4] = header[4..8].try_into().unwrap();
+        let (size, header_len) = match u32::from_be_bytes(header[..4].try_into().unwrap()) {
+            // The box runs to the end of the file.
+            0 => (end - at, 8),
+            // A 64-bit size follows the type.
+            1 => {
+                file.read_exact(&mut header[8..16])?;
+                (u64::from_be_bytes(header[8..16].try_into().unwrap()), 16)
+            }
+            n => (u64::from(n), 8),
+        };
+        if size < header_len || size > end - at {
+            return Ok(false);
+        }
+        fragment |= &kind == b"moof";
+        data |= &kind == b"mdat" && size > header_len;
+        at += size;
+    }
+    Ok(fragment && data)
+}
+
 fn kind_of(name: &str) -> (&'static str, &'static str) {
     match name.rsplit('.').next() {
         Some("m3u8") => ("playlist", "m3u8"),
@@ -782,6 +839,8 @@ pub async fn encode(ctx: JobContext, media: Arc<MediaContext>) -> anyhow::Result
 
             let files = rendition_files(&dir)?;
             let playlist = std::fs::read_to_string(dir.join("index.m3u8"))?;
+            check_segments(&dir, &playlist)
+                .with_context(|| format!("cannot encode the {folder} rendition"))?;
             let (peak, average) = bandwidth(&playlist, |name| {
                 std::fs::metadata(dir.join(name)).ok().map(|m| m.len())
             })

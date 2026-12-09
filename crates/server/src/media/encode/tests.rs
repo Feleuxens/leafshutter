@@ -8,7 +8,7 @@ use sqlx::PgPool;
 
 use super::*;
 use crate::api::album_tests::User;
-use crate::testing::{self, Fixture, fixture};
+use crate::testing::{self, Fixture};
 
 fn sizes(width: u32, height: u32) -> Vec<(&'static str, u32, u32)> {
     plan(width, height)
@@ -121,6 +121,78 @@ fn bandwidth_comes_from_segment_sizes() {
         None,
         "a missing segment is an error"
     );
+}
+
+/// One ISO BMFF box with a 32-bit size.
+fn mp4_box(kind: &[u8; 4], payload: &[u8]) -> Vec<u8> {
+    let mut b = u32::try_from(payload.len() + 8)
+        .unwrap()
+        .to_be_bytes()
+        .to_vec();
+    b.extend(kind);
+    b.extend(payload);
+    b
+}
+
+#[test]
+fn only_segments_with_a_fragment_and_data_hold_media() {
+    let holds = |bytes: Vec<u8>| holds_media(std::io::Cursor::new(bytes)).unwrap();
+    let styp = mp4_box(b"styp", b"msdhmsdhmsix");
+    let moof = mp4_box(b"moof", &[0; 16]);
+    let mdat = mp4_box(b"mdat", &[1; 32]);
+
+    assert!(holds([styp.clone(), moof.clone(), mdat.clone()].concat()));
+    // What ffmpeg writes when it runs out of memory: the header alone.
+    assert!(!holds(styp.clone()));
+    assert!(!holds([styp.clone(), moof.clone()].concat()), "no data");
+    assert!(
+        !holds([styp.clone(), moof.clone(), mp4_box(b"mdat", &[])].concat()),
+        "empty data"
+    );
+    assert!(!holds(Vec::new()));
+
+    // A 64-bit size, and a size of 0 for "to the end of the file".
+    let mut large = 1u32.to_be_bytes().to_vec();
+    large.extend(b"mdat");
+    large.extend(48u64.to_be_bytes());
+    large.extend([1; 32]);
+    assert!(holds([moof.clone(), large].concat()));
+    let mut open = 0u32.to_be_bytes().to_vec();
+    open.extend(b"mdat");
+    open.extend([1; 32]);
+    assert!(holds([moof.clone(), open].concat()));
+
+    // A box claiming more than the file has.
+    let mut cut = [moof, mdat].concat();
+    cut.truncate(cut.len() - 1);
+    assert!(!holds(cut));
+}
+
+#[test]
+fn a_rendition_with_an_empty_segment_is_an_error() {
+    let dir = tempfile::tempdir().unwrap();
+    let good = [
+        mp4_box(b"styp", b"msdh"),
+        mp4_box(b"moof", &[0; 16]),
+        mp4_box(b"mdat", &[1; 32]),
+    ]
+    .concat();
+    std::fs::write(dir.path().join("seg-00000.m4s"), mp4_box(b"styp", b"msdh")).unwrap();
+    std::fs::write(dir.path().join("seg-00001.m4s"), &good).unwrap();
+    let playlist = "#EXTM3U\n#EXT-X-MAP:URI=\"init.mp4\"\n\
+                    #EXTINF:4.000000,\nseg-00000.m4s\n\
+                    #EXTINF:4.000000,\nseg-00001.m4s\n#EXT-X-ENDLIST\n";
+
+    let error = check_segments(dir.path(), playlist).unwrap_err();
+    assert!(error.to_string().contains("memory limit"), "{error:#}");
+
+    std::fs::write(dir.path().join("seg-00000.m4s"), &good).unwrap();
+    check_segments(dir.path(), playlist).unwrap();
+    assert!(
+        check_segments(dir.path(), "seg-00002.m4s\n").is_err(),
+        "missing"
+    );
+    assert!(check_segments(dir.path(), "../seg-00000.m4s\n").is_err());
 }
 
 fn variant(folder: &str, width: u32, height: u32, level: u8, peak: u64) -> Variant {
@@ -328,6 +400,17 @@ async fn video_item(f: &Fixture, album: &str, file: &Path) -> Uuid {
     id
 }
 
+/// A fixture whose tools get the default memory limit per tool run, as a
+/// worker does. The tests' usual 1024 MiB is too tight for 1080p: x264
+/// then fails, crashes or (ffmpeg 6.1) silently writes an empty segment.
+fn encode_fixture(db: &PgPool) -> Fixture {
+    let f = testing::fixture(db);
+    let mut limits = f.media.limits.get();
+    limits.memory_mib = u64::from((crate::settings::TOOL_MEMORY_MIB.default)());
+    f.media.limits.set(limits);
+    f
+}
+
 async fn run_encode(f: &Fixture, item: Uuid) -> anyhow::Result<()> {
     let ctx = JobContext::for_tests(f.state.db.clone(), json!({ "item": item }));
     encode(ctx, Arc::clone(&f.media)).await
@@ -388,7 +471,7 @@ fn probe_file(path: &Path) -> Value {
 
 #[sqlx::test(migrations = "../../migrations")]
 async fn a_video_becomes_aligned_hls_renditions_without_metadata(db: PgPool) {
-    let f = fixture(&db);
+    let f = encode_fixture(&db);
     let mut anna = User::new(&f.state, "anna", "editor").await;
     let album = anna.album("Event").await;
     let source = tempfile::tempdir().unwrap();
@@ -485,7 +568,7 @@ async fn a_video_becomes_aligned_hls_renditions_without_metadata(db: PgPool) {
 
 #[sqlx::test(migrations = "../../migrations")]
 async fn a_new_encode_replaces_the_old_set(db: PgPool) {
-    let f = fixture(&db);
+    let f = encode_fixture(&db);
     let mut anna = User::new(&f.state, "anna", "editor").await;
     let album = anna.album("Event").await;
     let source = tempfile::tempdir().unwrap();
@@ -519,7 +602,7 @@ fn stored_files(f: &Fixture) -> usize {
 
 #[sqlx::test(migrations = "../../migrations")]
 async fn a_failed_encode_leaves_no_files(db: PgPool) {
-    let f = fixture(&db);
+    let f = encode_fixture(&db);
     let mut anna = User::new(&f.state, "anna", "editor").await;
     let album = anna.album("Event").await;
     let source = tempfile::tempdir().unwrap();
@@ -544,7 +627,7 @@ async fn an_hlg_video_is_encoded_as_sdr(db: PgPool) {
     if !testing::ffmpeg_tone_maps() {
         return;
     }
-    let f = fixture(&db);
+    let f = encode_fixture(&db);
     let mut anna = User::new(&f.state, "anna", "editor").await;
     let album = anna.album("Event").await;
     let source = tempfile::tempdir().unwrap();
@@ -573,7 +656,7 @@ async fn a_1080p_hlg_video_gets_an_hevc_hdr_rendition(db: PgPool) {
     if !testing::ffmpeg_tone_maps() {
         return;
     }
-    let f = fixture(&db);
+    let f = encode_fixture(&db);
     let mut anna = User::new(&f.state, "anna", "editor").await;
     let album = anna.album("Event").await;
     let source = tempfile::tempdir().unwrap();
@@ -640,9 +723,8 @@ async fn four_k_hdr_fits_the_default_memory_limit(db: PgPool) {
     if !testing::ffmpeg_tone_maps() {
         return;
     }
-    let f = fixture(&db);
+    let f = encode_fixture(&db);
     let mut limits = f.media.limits.get();
-    limits.memory_mib = u64::from((crate::settings::TOOL_MEMORY_MIB.default)());
     limits.timeout = Duration::from_secs(600);
     f.media.limits.set(limits);
     let mut anna = User::new(&f.state, "anna", "editor").await;
@@ -661,7 +743,7 @@ async fn four_k_hdr_fits_the_default_memory_limit(db: PgPool) {
 /// nothing but time: every rendition is encoded in software (#50).
 #[sqlx::test(migrations = "../../migrations")]
 async fn a_failing_hardware_encoder_falls_back_to_software(db: PgPool) {
-    let f = fixture(&db);
+    let f = encode_fixture(&db);
     let mut limits = f.media.limits.get();
     limits.video = crate::media::hardware::Hardware {
         encoder: crate::media::hardware::Encoder::Vaapi,

@@ -1,7 +1,7 @@
 // The poster frame of one video: the moment, in seconds, that the album grid
 // shows. Empty means the default, one second in. The worker makes the poster
 // again; the old one stays until the new one is ready.
-import { useState, type FormEvent } from 'react';
+import { useState, type SubmitEvent } from 'react';
 
 import { browserApi, csrfHeader } from '../../api/browser';
 import type { components } from '../../api/schema';
@@ -24,7 +24,7 @@ export function PosterMoment({ lang, video, onChosen, onFailed }: Props) {
   const [value, setValue] = useState(start);
   const [busy, setBusy] = useState(false);
 
-  async function save(event: FormEvent) {
+  async function save(event: SubmitEvent) {
     event.preventDefault();
     const seconds = value.trim() === '' ? null : Number(value);
     if (seconds !== null && (!Number.isFinite(seconds) || seconds < 0 || seconds >= duration)) {

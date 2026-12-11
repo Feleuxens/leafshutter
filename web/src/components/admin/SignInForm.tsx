@@ -3,7 +3,7 @@
 // form never tells whether an account exists. Accounts with a second factor
 // (#19) then type a code or use a passkey; accounts that must add one do so
 // here before they are signed in.
-import { useState, type FormEvent } from 'react';
+import { useState, type SubmitEvent } from 'react';
 
 import { browserApi, csrfHeader, setCsrf } from '../../api/browser';
 import type { components } from '../../api/schema';
@@ -32,7 +32,7 @@ export function SignInForm({ next, lang }: Props) {
     window.location.assign(next);
   };
 
-  async function submit(event: FormEvent<HTMLFormElement>) {
+  async function submit(event: SubmitEvent<HTMLFormElement>) {
     event.preventDefault();
     const form = new FormData(event.currentTarget);
     setBusy(true);
@@ -63,7 +63,7 @@ export function SignInForm({ next, lang }: Props) {
     setBusy(false);
   }
 
-  async function sendCode(event: FormEvent) {
+  async function sendCode(event: SubmitEvent) {
     event.preventDefault();
     setBusy(true);
     setError(undefined);

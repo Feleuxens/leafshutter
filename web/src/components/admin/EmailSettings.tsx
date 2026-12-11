@@ -1,6 +1,6 @@
 // Email settings: the mail server, the sender, and a test email that shows
 // the server's answer. The password is sent once and never shown again.
-import { useState, type FormEvent } from 'react';
+import { useState, type SubmitEvent } from 'react';
 
 import { browserApi, csrfHeader, saveSetting } from '../../api/browser';
 import { t, type Language, type MessageKey } from '../../i18n';
@@ -42,7 +42,7 @@ export function EmailSettings({ lang, initial, passwordSet: initialSet, publicUr
   const set = <K extends Key>(key: K, value: EmailValues[K]) =>
     setValues((v) => ({ ...v, [key]: value }));
 
-  async function save(event: FormEvent) {
+  async function save(event: SubmitEvent) {
     event.preventDefault();
     setBusy(true);
     setStatus(undefined);

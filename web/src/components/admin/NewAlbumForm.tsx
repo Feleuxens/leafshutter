@@ -1,6 +1,6 @@
 // "New album": a title and, optionally, the album to put it in. Everything
 // else has defaults; new albums are private.
-import { useState, type FormEvent } from 'react';
+import { useState, type SubmitEvent } from 'react';
 
 import { browserApi, csrfHeader } from '../../api/browser';
 
@@ -25,7 +25,7 @@ export function NewAlbumForm({ parents, parent, labels }: Props) {
   const [invalid, setInvalid] = useState(false);
   const [busy, setBusy] = useState(false);
 
-  async function submit(event: FormEvent<HTMLFormElement>) {
+  async function submit(event: SubmitEvent<HTMLFormElement>) {
     event.preventDefault();
     const form = new FormData(event.currentTarget);
     const title = String(form.get('title') ?? '').trim();

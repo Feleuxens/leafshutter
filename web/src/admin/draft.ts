@@ -23,9 +23,9 @@ export function useLeaveWarning(active: boolean): void {
   useEffect(() => {
     if (!active) return;
     const onLeave = (event: BeforeUnloadEvent) => {
+      // Every current browser asks on preventDefault(); the deprecated
+      // returnValue was only needed by Chrome before version 119.
       event.preventDefault();
-      // Older Safari shows the prompt only with returnValue set.
-      event.returnValue = '';
     };
     window.addEventListener('beforeunload', onLeave);
     return () => window.removeEventListener('beforeunload', onLeave);

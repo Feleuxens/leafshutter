@@ -1,6 +1,6 @@
 // The removal request form (#90): who asks, how to reply, and why. The
 // photo is already chosen. Sent to the API, which needs the bot check.
-import { useState, type FormEvent } from 'react';
+import { useState, type SubmitEvent } from 'react';
 
 import { browserApi, csrfHeader } from '../../api/browser';
 import { t, type Language } from '../../i18n/public';
@@ -28,7 +28,7 @@ export function RemovalForm({ lang, album, item, secret, privacyUrl, back }: Pro
   const [state, setState] = useState<State>('editing');
   const [problem, setProblem] = useState<Problem>();
 
-  async function submit(event: FormEvent) {
+  async function submit(event: SubmitEvent) {
     event.preventDefault();
     if (!name.trim() || !contact.trim() || !reason.trim()) {
       setProblem('invalid');

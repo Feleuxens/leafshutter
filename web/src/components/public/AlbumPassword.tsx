@@ -1,7 +1,7 @@
 // The password form in front of a password-protected album: sends the
 // password to the API, which remembers the unlock for this browser session,
 // then reloads the page the visitor asked for.
-import { useState, type FormEvent } from 'react';
+import { useState, type SubmitEvent } from 'react';
 
 import { browserApi, csrfHeader } from '../../api/browser';
 import { t, type Language } from '../../i18n/public';
@@ -21,7 +21,7 @@ export function AlbumPassword({ lang, album, secret }: Props) {
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<Problem>();
 
-  async function submit(event: FormEvent) {
+  async function submit(event: SubmitEvent) {
     event.preventDefault();
     if (!password) return;
     setBusy(true);

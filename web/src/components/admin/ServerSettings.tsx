@@ -1,7 +1,7 @@
 // The Server section: what the instance runs with. Worker limits set by an
 // environment variable are shown read-only with the variable's name; the
 // others are settings, applied by the worker within half a minute.
-import { useState, type FormEvent } from 'react';
+import { useState, type SubmitEvent } from 'react';
 
 import { jobKindLabel } from '../../admin/jobs';
 import { saveSetting } from '../../api/browser';
@@ -44,7 +44,7 @@ export function ServerSettings({ lang, initial: info }: Props) {
   const date = dateTimeFormat(lang);
   const dirty = JSON.stringify(values) !== JSON.stringify(saved);
 
-  async function save(event: FormEvent) {
+  async function save(event: SubmitEvent) {
     event.preventDefault();
     setBusy(true);
     setStatus(undefined);

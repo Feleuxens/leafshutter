@@ -1,7 +1,7 @@
 // Redirects: old links that lead to an album, such as album links from a
 // site Leafshutter replaced, and old slugs of renamed albums. Admins add old
 // links, see when each was last used, and delete those nobody needs.
-import { useState, type FormEvent } from 'react';
+import { useState, type SubmitEvent } from 'react';
 
 import { browserApi, csrfHeader } from '../../api/browser';
 import type { components } from '../../api/schema';
@@ -27,7 +27,7 @@ export function RedirectManager({ lang, redirects: initial, albums }: Props) {
   const date = new Intl.DateTimeFormat(lang, { dateStyle: 'medium' });
   const sorted = [...albums].sort((a, b) => a.title.localeCompare(b.title, lang));
 
-  async function add(event: FormEvent) {
+  async function add(event: SubmitEvent) {
     event.preventDefault();
     setBusy(true);
     setStatus(undefined);

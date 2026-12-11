@@ -2,7 +2,7 @@
 // admin turns it on, because it is the one request the instance sends on
 // its own to another site. The card says what it contacts and what the
 // last check found.
-import { useState, type FormEvent } from 'react';
+import { useState, type SubmitEvent } from 'react';
 
 import { saveSetting } from '../../api/browser';
 import type { components } from '../../api/schema';
@@ -24,7 +24,7 @@ export function UpdateCheck({ lang, initial }: Props) {
   const [busy, setBusy] = useState(false);
   const [status, setStatus] = useState<Status>();
 
-  async function save(event: FormEvent) {
+  async function save(event: SubmitEvent) {
     event.preventDefault();
     setBusy(true);
     setStatus(undefined);

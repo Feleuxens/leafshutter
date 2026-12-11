@@ -1,7 +1,7 @@
 // An album's password (#27): visitors type it before they see the album,
 // its child albums and photos. Setting, changing or removing it takes effect
 // at once and ends the access of everyone who typed the old one.
-import { useState, type FormEvent } from 'react';
+import { useState, type SubmitEvent } from 'react';
 
 import { browserApi, csrfHeader } from '../../api/browser';
 import { t, type Language, type MessageKey } from '../../i18n';
@@ -51,7 +51,7 @@ export function AlbumPasswordCard({ lang, album, hasPassword, locked, isPrivate 
     });
   }
 
-  function submit(event: FormEvent) {
+  function submit(event: SubmitEvent) {
     event.preventDefault();
     if (password.length < 4) {
       setStatus({ kind: 'error', text: tr('albumPassword.tooShort') });

@@ -1,7 +1,7 @@
 // Album settings: visibility first, because it decides who sees the album,
 // then content and order, then which metadata visitors see. Unsaved changes survive switching tabs and
 // reloading (session storage), and leaving with unsaved changes asks first.
-import { useState, type FormEvent } from 'react';
+import { useState, type SubmitEvent } from 'react';
 
 import type { Level } from '../../admin/albums';
 import { useDraft } from '../../admin/draft';
@@ -134,7 +134,7 @@ export function AlbumSettings({
   const origin = (publicUrl ?? window.location.origin).replace(/\/+$/, '');
   const link = secret ? `${origin}/a/${saved.slug}~${secret}` : null;
 
-  async function save(event: FormEvent) {
+  async function save(event: SubmitEvent) {
     event.preventDefault();
     if (!values.title.trim()) {
       setStatus({ kind: 'error', text: tr('admin.newAlbum.titleRequired') });

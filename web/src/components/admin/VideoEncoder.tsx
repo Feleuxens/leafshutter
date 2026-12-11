@@ -3,7 +3,7 @@
 // has a worker encode a short generated clip with the chosen encoder, as
 // H.264 and as HEVC Main 10, and shows what came of it. A value
 // LEAFSHUTTER_VIDEO_ENCODER fixes is shown read-only, and can still be tested.
-import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type SubmitEvent } from 'react';
 
 import { browserApi, csrfHeader, saveSetting } from '../../api/browser';
 import type { components } from '../../api/schema';
@@ -34,7 +34,7 @@ export function VideoEncoder({ lang, initial, workerRunning }: Props) {
   const polling = useRef<number | undefined>(undefined);
   useEffect(() => () => window.clearInterval(polling.current), []);
 
-  async function save(event: FormEvent) {
+  async function save(event: SubmitEvent) {
     event.preventDefault();
     setBusy(true);
     setStatus(undefined);

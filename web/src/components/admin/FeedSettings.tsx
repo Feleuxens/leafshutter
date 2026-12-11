@@ -1,7 +1,7 @@
 // Show albums on other websites (#107): which websites may load the feed
 // from scripts, and the embed snippet and feed addresses, ready to copy,
 // for a number of albums and a category the admin chooses.
-import { useState, type FormEvent } from 'react';
+import { useState, type SubmitEvent } from 'react';
 
 import { saveSetting } from '../../api/browser';
 import { t, type Language, type MessageKey } from '../../i18n';
@@ -62,7 +62,7 @@ export function FeedSettings({ lang, initial, origin, publicUrlSet, categories }
   const [limit, setLimit] = useState(6);
   const [category, setCategory] = useState('');
 
-  async function save(event: FormEvent) {
+  async function save(event: SubmitEvent) {
     event.preventDefault();
     const origins = parseOrigins(text);
     if ('invalid' in origins) {

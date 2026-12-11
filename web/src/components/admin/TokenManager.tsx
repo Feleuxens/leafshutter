@@ -1,7 +1,7 @@
 // API tokens (#20): the user makes tokens for scripts and tools, with a
 // name, scopes and an optional expiry, sees when each was last used, and
 // revokes them. A new token is shown once; the server keeps only its hash.
-import { useState, type FormEvent } from 'react';
+import { useState, type SubmitEvent } from 'react';
 
 import { browserApi, csrfHeader } from '../../api/browser';
 import type { components } from '../../api/schema';
@@ -46,7 +46,7 @@ export function TokenManager({ lang, initial }: Props) {
     setScopes((list) => (on ? [...list, scope] : list.filter((s) => s !== scope)));
   }
 
-  async function create(event: FormEvent) {
+  async function create(event: SubmitEvent) {
     event.preventDefault();
     if (scopes.length === 0) {
       setStatus({ kind: 'error', text: tr('tokens.needScope') });

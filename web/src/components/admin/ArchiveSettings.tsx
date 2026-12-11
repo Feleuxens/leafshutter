@@ -1,6 +1,6 @@
 // Album archives (#57): the largest archive visitors may download at once,
 // and how long built archives are kept after their last download.
-import { useState, type FormEvent } from 'react';
+import { useState, type SubmitEvent } from 'react';
 
 import { saveSetting } from '../../api/browser';
 import { t, type Language, type MessageKey } from '../../i18n';
@@ -22,7 +22,7 @@ export function ArchiveSettings({ lang, initial }: Props) {
   const [busy, setBusy] = useState(false);
   const [status, setStatus] = useState<Status>();
 
-  async function save(event: FormEvent) {
+  async function save(event: SubmitEvent) {
     event.preventDefault();
     setBusy(true);
     setStatus(undefined);

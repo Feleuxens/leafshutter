@@ -2,7 +2,7 @@
 // own, what the uploader removes from originals by default, and the
 // protection against scripts: the bot check and request limits, and which
 // counters visitors see.
-import { useState, type FormEvent } from 'react';
+import { useState, type SubmitEvent } from 'react';
 
 import { useLeaveWarning } from '../../admin/draft';
 import type { Field, Removal } from '../../admin/metadata';
@@ -67,7 +67,7 @@ export function PrivacySettings({ lang, initial }: Props) {
   const changed = (Object.keys(values) as Key[]).filter((k) => !same(values[k], saved[k]));
   useLeaveWarning(changed.length > 0);
 
-  async function save(event: FormEvent) {
+  async function save(event: SubmitEvent) {
     event.preventDefault();
     setBusy(true);
     setStatus(undefined);

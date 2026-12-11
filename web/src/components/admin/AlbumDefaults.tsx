@@ -2,7 +2,7 @@
 // themselves in their own settings, and a changed default applies to those
 // albums at once. The metadata and search engine defaults are under
 // Privacy.
-import { useState, type FormEvent } from 'react';
+import { useState, type SubmitEvent } from 'react';
 
 import { saveSetting } from '../../api/browser';
 import { t, type Language, type MessageKey } from '../../i18n';
@@ -28,7 +28,7 @@ export function AlbumDefaults({ lang, initial }: Props) {
   const set = <K extends keyof AlbumDefaultValues>(key: K, value: AlbumDefaultValues[K]) =>
     setValues((v) => ({ ...v, [key]: value }));
 
-  async function save(event: FormEvent) {
+  async function save(event: SubmitEvent) {
     event.preventDefault();
     setBusy(true);
     setStatus(undefined);

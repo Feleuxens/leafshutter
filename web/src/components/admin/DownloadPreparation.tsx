@@ -1,7 +1,7 @@
 // When downloads that take work are made (setting `downloads.prepare`): on a
 // visitor's first request, right after upload, or every night at a time the
 // admin picks, in the site's time zone.
-import { useState, type FormEvent } from 'react';
+import { useState, type SubmitEvent } from 'react';
 
 import { saveSetting } from '../../api/browser';
 import { t, type Language, type MessageKey } from '../../i18n';
@@ -29,7 +29,7 @@ export function DownloadPreparation({ lang, initial, timeZone }: Props) {
   const [busy, setBusy] = useState(false);
   const [status, setStatus] = useState<Status>();
 
-  async function save(event: FormEvent) {
+  async function save(event: SubmitEvent) {
     event.preventDefault();
     setBusy(true);
     setStatus(undefined);

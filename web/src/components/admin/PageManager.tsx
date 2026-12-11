@@ -2,7 +2,7 @@
 // an "About" page, at /p/{slug}. Each has a title and Markdown text per UI
 // language. Header and footer links, the legal notice and the privacy
 // policy choose them under Settings → Site.
-import { useState, type FormEvent } from 'react';
+import { useState, type SubmitEvent } from 'react';
 
 import { browserApi, csrfHeader } from '../../api/browser';
 import type { components } from '../../api/schema';
@@ -50,7 +50,7 @@ export function PageManager({ lang, pages: initial }: Props) {
     );
   }
 
-  async function save(event: FormEvent) {
+  async function save(event: SubmitEvent) {
     event.preventDefault();
     if (editing === null) return;
     setBusy(true);

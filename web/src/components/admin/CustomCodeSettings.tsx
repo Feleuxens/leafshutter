@@ -3,7 +3,7 @@
 // it means, and the other servers they may load from, per kind of file.
 // Public pages only; the admin area never loads any of it. The server
 // refuses scripts in snippets while the switch is off.
-import { useState, type FormEvent } from 'react';
+import { useState, type SubmitEvent } from 'react';
 
 import { saveSetting } from '../../api/browser';
 import { t, type Language, type MessageKey } from '../../i18n';
@@ -47,7 +47,7 @@ export function CustomCodeSettings({ lang, initial }: Props) {
   const [status, setStatus] = useState<Status>();
   const set = (changes: Partial<CustomCode>) => setCode((c) => ({ ...c, ...changes }));
 
-  async function save(event: FormEvent) {
+  async function save(event: SubmitEvent) {
     event.preventDefault();
     const value: CustomCode = {
       ...code,

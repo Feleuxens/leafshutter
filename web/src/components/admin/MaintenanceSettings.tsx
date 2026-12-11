@@ -1,7 +1,7 @@
 // Maintenance mode (#106): visitors see a maintenance page with an optional
 // message per language, while signed-in admins and editors go on working.
 // `leafshutter maintenance on|off` switches it from the command line too.
-import { useState, type FormEvent } from 'react';
+import { useState, type SubmitEvent } from 'react';
 
 import { saveSetting } from '../../api/browser';
 import { messages, t, type Language, type MessageKey } from '../../i18n';
@@ -27,7 +27,7 @@ export function MaintenanceSettings({ lang, initial }: Props) {
   const [status, setStatus] = useState<Status>();
   const [messageLang, setMessageLang] = useState<Language>(lang);
 
-  async function save(event: FormEvent) {
+  async function save(event: SubmitEvent) {
     event.preventDefault();
     setBusy(true);
     setStatus(undefined);

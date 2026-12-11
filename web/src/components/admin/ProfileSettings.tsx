@@ -1,7 +1,7 @@
 // The signed-in user's profile: name, username, bio, website, avatar, and
 // the email address (which needs the current password). The avatar uploads
 // on its own; the worker re-encodes it and removes its metadata.
-import { useEffect, useState, type FormEvent } from 'react';
+import { useEffect, useState, type SubmitEvent } from 'react';
 
 import { browserApi, csrfHeader, sendFile } from '../../api/browser';
 import type { components } from '../../api/schema';
@@ -35,7 +35,7 @@ export function ProfileSettings({ lang, initial }: Props) {
     return () => window.clearInterval(timer);
   }, [profile.avatar_processing]);
 
-  async function save(event: FormEvent<HTMLFormElement>) {
+  async function save(event: SubmitEvent<HTMLFormElement>) {
     event.preventDefault();
     const form = new FormData(event.currentTarget);
     const value = (name: string) => String(form.get(name) ?? '');

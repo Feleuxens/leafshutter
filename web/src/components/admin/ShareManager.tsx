@@ -1,7 +1,7 @@
 // Sharing a private album with users (#28): the owner adds users by their
 // username as viewer or editor, changes the role, and removes shares.
 // Removing a share takes effect with the user's next request.
-import { useState, type FormEvent } from 'react';
+import { useState, type SubmitEvent } from 'react';
 
 import { browserApi, csrfHeader } from '../../api/browser';
 import type { components } from '../../api/schema';
@@ -49,7 +49,7 @@ export function ShareManager({ lang, album, initial }: Props) {
     return true;
   }
 
-  async function add(event: FormEvent) {
+  async function add(event: SubmitEvent) {
     event.preventDefault();
     const name = username.trim();
     if (!name) return;

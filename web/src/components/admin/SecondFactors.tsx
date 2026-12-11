@@ -2,7 +2,7 @@
 // recovery codes that come with the first one. In the profile it manages
 // them; while signing in (`enroll`) it adds the first one an account must
 // have, which finishes the sign-in.
-import { useState, type FormEvent } from 'react';
+import { useState, type SubmitEvent } from 'react';
 
 import { browserApi, csrfHeader, setCsrf } from '../../api/browser';
 import type { components } from '../../api/schema';
@@ -68,7 +68,7 @@ export function SecondFactors({ lang, initial, enroll }: Props) {
     else fail(error);
   }
 
-  async function confirmTotp(event: FormEvent) {
+  async function confirmTotp(event: SubmitEvent) {
     event.preventDefault();
     setBusy(true);
     setStatus(undefined);
@@ -86,7 +86,7 @@ export function SecondFactors({ lang, initial, enroll }: Props) {
     await added(data, 'factors.totpAdded');
   }
 
-  async function addPasskey(event: FormEvent) {
+  async function addPasskey(event: SubmitEvent) {
     event.preventDefault();
     setBusy(true);
     setStatus(undefined);
@@ -118,7 +118,7 @@ export function SecondFactors({ lang, initial, enroll }: Props) {
     setConfirming(() => action);
   }
 
-  async function reauthenticate(event?: FormEvent, withPasskey = false) {
+  async function reauthenticate(event?: SubmitEvent, withPasskey = false) {
     event?.preventDefault();
     if (!confirming) return;
     setBusy(true);

@@ -2,7 +2,7 @@
 // (bundled or uploaded WOFF2), with a live preview of the start page.
 // Unsaved changes survive switching tabs and reloading; leaving with them
 // asks first.
-import { useEffect, useMemo, useState, type ChangeEvent, type FormEvent } from 'react';
+import { useEffect, useMemo, useState, type ChangeEvent, type SubmitEvent } from 'react';
 
 import { useDraft } from '../../admin/draft';
 import { browserApi, csrfHeader, saveSetting, sendFile } from '../../api/browser';
@@ -97,7 +97,7 @@ export function AppearanceSettings({ lang, initial, uploaded: initialUploaded, a
     }));
   }
 
-  async function save(event: FormEvent) {
+  async function save(event: SubmitEvent) {
     event.preventDefault();
     if (
       issueCount > 0 &&

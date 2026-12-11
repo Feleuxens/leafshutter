@@ -1,6 +1,6 @@
 // The form behind an invite link (create an account) or a password reset
 // link (choose a new password). The token in the link is the permission.
-import { useState, type FormEvent } from 'react';
+import { useState, type SubmitEvent } from 'react';
 
 import { browserApi, csrfHeader } from '../../api/browser';
 import { t, type Language } from '../../i18n';
@@ -18,7 +18,7 @@ export function AccountLinkForm({ lang, kind, token, privacyUrl }: Props) {
   const [busy, setBusy] = useState(false);
   const [done, setDone] = useState(false);
 
-  async function submit(event: FormEvent<HTMLFormElement>) {
+  async function submit(event: SubmitEvent<HTMLFormElement>) {
     event.preventDefault();
     const form = new FormData(event.currentTarget);
     const value = (name: string) => String(form.get(name) ?? '');

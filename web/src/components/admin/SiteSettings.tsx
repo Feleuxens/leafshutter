@@ -4,7 +4,7 @@
 // Settings → Pages (#83), which fills in its address. Each section saves the settings that changed; logo and favicon
 // upload on their own and are processed by the worker. Unsaved changes
 // survive switching tabs and reloading, and leaving with them asks first.
-import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
+import { useEffect, useMemo, useRef, useState, type SubmitEvent } from 'react';
 
 import { useDraft } from '../../admin/draft';
 import { browserApi, csrfHeader, saveSetting, sendFile } from '../../api/browser';
@@ -78,7 +78,7 @@ export function SiteSettings({
   const set = <K extends Key>(key: K, value: SiteValues[K]) =>
     setValues((v) => ({ ...v, [key]: value }));
 
-  async function save(event: FormEvent) {
+  async function save(event: SubmitEvent) {
     event.preventDefault();
     setBusy(true);
     setStatus(undefined);

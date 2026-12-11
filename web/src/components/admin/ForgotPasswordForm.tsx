@@ -1,6 +1,6 @@
 // "Forgot password": asks for the account's email address. The answer is the
 // same whether an account has this address or not, so the page never tells.
-import { useState, type FormEvent } from 'react';
+import { useState, type SubmitEvent } from 'react';
 
 import { browserApi, csrfHeader } from '../../api/browser';
 import { t, type Language } from '../../i18n';
@@ -13,7 +13,7 @@ export function ForgotPasswordForm({ lang }: Props) {
   const [state, setState] = useState<'form' | 'busy' | 'sent'>('form');
   const [error, setError] = useState<string>();
 
-  async function submit(event: FormEvent<HTMLFormElement>) {
+  async function submit(event: SubmitEvent<HTMLFormElement>) {
     event.preventDefault();
     const email = String(new FormData(event.currentTarget).get('email') ?? '').trim();
     if (!email) {

@@ -2,7 +2,7 @@
 // categories that group photos across albums. Each has a name (and an
 // optional description) per UI language; albums choose a default category in
 // their settings, photos their own in the album's photo list.
-import { useState, type FormEvent } from 'react';
+import { useState, type SubmitEvent } from 'react';
 
 import { browserApi, csrfHeader } from '../../api/browser';
 import type { components } from '../../api/schema';
@@ -62,7 +62,7 @@ export function CategoryManager({ lang, categories: initial }: Props) {
     );
   }
 
-  async function save(event: FormEvent) {
+  async function save(event: SubmitEvent) {
     event.preventDefault();
     if (editing === null) return;
     setBusy(true);

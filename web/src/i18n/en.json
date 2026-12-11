@@ -843,6 +843,7 @@
   "search.placeholder": "Name, number, event…",
   "search.submit": "Search",
   "search.none": "Nothing found for “{q}”.",
+  "search.quoted": "“{q}”",
   "search.albums": "Albums",
   "search.photos": "Photos",
   "privacy.check.title": "Bot check",

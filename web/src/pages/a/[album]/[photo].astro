@@ -3,8 +3,19 @@
 // for shared links, link previews and visitors without JavaScript.
 import { PhotoView } from '../../../components/public/PhotoView';
 import BaseLayout from '../../../layouts/BaseLayout.astro';
+import { t } from '../../../i18n';
+import { categoryName } from '../../../lib/categories';
 import { checkRequired, passwordRequired } from '../../../lib/check';
 import { report } from '../../../lib/count';
+import {
+  listPage,
+  loadList,
+  neighboursIn,
+  parsePlace,
+  placeQuery,
+  windowAround,
+  type ListPlace,
+} from '../../../lib/lists';
 import { parseAlbumParam } from '../../../lib/route';
 import { visitorApi } from '../../../lib/visitor';
 import { albumUrl, photoUrl } from '../../../site';
@@ -61,6 +72,44 @@ const links = {
   next: photo.next ? `${base}/${photo.next}` : undefined,
   self,
 };
+
+// Opened from search, a category or a tag (#116): step through that list and
+// close back to it. The list comes from the API as the visitor, so it holds
+// only what they may see. Where the photo isn't found where the link says
+// (the list changed, or the search limit was reached), it steps through its
+// album, and still closes back to the list.
+async function inList({ list, index }: ListPlace, album: string, id: string) {
+  const span = windowAround(index);
+  const [loaded, label] = await Promise.all([
+    loadList(api, list, span.offset, span.limit),
+    list.kind === 'search'
+      ? t(lang, 'search.quoted', { q: list.q })
+      : list.kind === 'category'
+        ? api
+            .GET('/api/v1/categories/{slug}', { params: { path: { slug: list.slug } } })
+            .then(({ data }) => data && categoryName(data.names, lang))
+        : api
+            .GET('/api/v1/tags/{slug}', { params: { path: { slug: list.slug } } })
+            .then(({ data }) => data?.name),
+  ]);
+  if (!loaded || !label) return undefined;
+  const found = neighboursIn(loaded.items, span.offset, loaded.total, index, album, id);
+  return found && { ...found, label };
+}
+const at = param.secret ? undefined : parsePlace(Astro.url.searchParams);
+const listed = at && (await inList(at, resolved.slug, photo.id).catch(() => undefined));
+if (at) links.close = listPage(at.list);
+if (at && listed) {
+  const step = (item: { album: string; id: string } | undefined, index: number) =>
+    item && `/a/${item.album}/${item.id}${placeQuery(at.list, index)}`;
+  links.previous = step(listed.previous, listed.index - 1);
+  links.next = step(listed.next, listed.index + 1);
+}
+const place = listed && {
+  label: listed.label,
+  position: listed.index + 1,
+  total: listed.total,
+};
 const title = photo.title || album.title;
 // Link previews, as on the album page: never for private albums.
 const share =
@@ -86,6 +135,7 @@ const share =
       photo={photo}
       albumTitle={album.title}
       links={links}
+      place={place}
       lang={lang}
       album={album.id}
       secret={param.secret}

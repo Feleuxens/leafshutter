@@ -32,6 +32,9 @@ interface Props {
   albumTitle: string;
   links: PhotoLinks;
   lang: Language;
+  /** Opened from a list across albums (search, a category, a tag): what
+   * the bar shows instead of the album and the photo's place in it. */
+  place?: { label: string; position: number; total: number };
   /** The album's short ID and unlisted secret, for downloads. */
   album: string;
   secret?: string;
@@ -58,6 +61,7 @@ export function PhotoView({
   photo,
   albumTitle,
   links,
+  place,
   lang,
   album,
   secret,
@@ -227,7 +231,9 @@ export function PhotoView({
             <LineIcon name="close" />
           </a>
           <p className="ls-meta ls-photo-position">
-            {albumTitle} · {photo.position} / {photo.total}
+            {place
+              ? `${place.label} · ${place.position} / ${place.total}`
+              : `${albumTitle} · ${photo.position} / ${photo.total}`}
           </p>
           <div className="ls-photo-tools">
             <ShareButton

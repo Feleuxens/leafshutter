@@ -1,40 +1,25 @@
 // Photos across albums in the masonry grid: a category's or a tag's photos
 // from public albums, or search results. Each photo links to its page in its
-// album; more load while scrolling.
+// album, which steps through this list and closes back to it; more load
+// while scrolling.
 import { useEffect, useMemo, useRef, useState } from 'react';
 
 import { browserApi } from '../../api/browser';
-import type { components } from '../../api/schema';
 import { t, type Language } from '../../i18n/public';
+import { loadList, placeQuery, type ListItem, type PhotoList } from '../../lib/lists';
 import { masonryStyle, MASONRY_COLUMNS, placeMasonry } from '../../lib/masonry';
 import { Picture } from '../ui/Picture';
 import { VideoBadge } from '../ui/VideoBadge';
 
-type Item = components['schemas']['CategoryItem'] | components['schemas']['ListedPhoto'];
+type Item = ListItem;
 
 /** Where more photos come from. */
-export type Source =
-  | { kind: 'category'; slug: string }
-  | { kind: 'tag'; slug: string }
-  | { kind: 'search'; q: string };
+export type Source = PhotoList;
 
 /** The next page of photos from `source`, one more than asked to see if
  * there are more. */
 async function load(source: Source, offset: number, limit: number): Promise<Item[] | undefined> {
-  const api = browserApi();
-  const query = { offset, limit };
-  const request =
-    source.kind === 'category'
-      ? api.GET('/api/v1/categories/{slug}/media', {
-          params: { path: { slug: source.slug }, query },
-        })
-      : source.kind === 'tag'
-        ? api.GET('/api/v1/tags/{slug}/media', { params: { path: { slug: source.slug }, query } })
-        : api
-            .GET('/api/v1/search', { params: { query: { q: source.q, ...query } } })
-            .then((r) => ({ data: r.data?.photos }));
-  const { data } = await request.catch(() => ({ data: undefined }));
-  return data;
+  return (await loadList(browserApi(), source, offset, limit))?.items;
 }
 
 interface Props {
@@ -104,7 +89,10 @@ export function PhotoMasonry({
             const style = { '--ar': ratios[index], ...masonryStyle(placements, index) };
             return (
               <li key={item.id} style={style as React.CSSProperties}>
-                <a className="ls-photo-tile" href={`/a/${item.album}/${item.id}`}>
+                <a
+                  className="ls-photo-tile"
+                  href={`/a/${item.album}/${item.id}${placeQuery(source, index)}`}
+                >
                   <Picture image={item.image} sizes={SIZES} alt={item.title} eager={index < 6} />
                   {hdr && <span className="ls-badge ls-badge--hdr ls-badge--on-photo">HDR</span>}
                   {item.kind === 'video' && (

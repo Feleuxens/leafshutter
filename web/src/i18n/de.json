@@ -843,6 +843,7 @@
   "search.placeholder": "Name, Startnummer, Veranstaltung…",
   "search.submit": "Suchen",
   "search.none": "Nichts gefunden für „{q}“.",
+  "search.quoted": "„{q}“",
   "search.albums": "Alben",
   "search.photos": "Fotos",
   "privacy.check.title": "Bot-Prüfung",

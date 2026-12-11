@@ -230,8 +230,8 @@ async fn execute(
     outcome(tool, status, &err).map(|()| out)
 }
 
-/// A finished tool's exit status as a result, with the last line it wrote
-/// to its error output.
+/// A finished tool's exit status as a result, with the end of what it
+/// wrote to its error output (see [`error_summary`]).
 fn outcome(tool: String, status: std::process::ExitStatus, err: &[u8]) -> Result<(), ToolError> {
     if status.success() {
         return Ok(());
@@ -239,13 +239,67 @@ fn outcome(tool: String, status: std::process::ExitStatus, err: &[u8]) -> Result
     if let Some(signal) = std::os::unix::process::ExitStatusExt::signal(&status) {
         return Err(ToolError::Killed { tool, signal });
     }
-    let message = String::from_utf8_lossy(err)
-        .trim()
-        .lines()
-        .last()
-        .unwrap_or("no error message")
-        .to_owned();
-    Err(ToolError::Failed { tool, message })
+    Err(ToolError::Failed {
+        tool,
+        message: error_summary(err),
+    })
+}
+
+/// Lines of error output a failure message keeps, at most.
+const ERROR_LINES: usize = 4;
+/// Characters a failure message keeps, at most.
+const ERROR_CHARS: usize = 600;
+
+/// The last lines of a tool's error output, joined with ` · `. The last
+/// line alone often only says that something failed (ffmpeg: "Error
+/// parsing global options"); the lines before it say what. ffmpeg's memory
+/// addresses (`[QSV @ 0x55…]`) and repetition notes are left out.
+pub(crate) fn error_summary(err: &[u8]) -> String {
+    let text = String::from_utf8_lossy(err);
+    let mut lines: Vec<String> = Vec::new();
+    for line in text.lines().map(str::trim).filter(|l| !l.is_empty()) {
+        if line.starts_with("Last message repeated") {
+            continue;
+        }
+        let line = without_addresses(line);
+        if lines.last() != Some(&line) {
+            lines.push(line);
+        }
+    }
+    let start = lines.len().saturating_sub(ERROR_LINES);
+    let message = lines[start..].join(" · ");
+    if message.is_empty() {
+        return "no error message".to_owned();
+    }
+    match message.char_indices().nth(ERROR_CHARS) {
+        // The end says most: keep it.
+        Some(_) => {
+            let skip = message.chars().count() - ERROR_CHARS;
+            format!("…{}", message.chars().skip(skip).collect::<String>())
+        }
+        None => message,
+    }
+}
+
+/// `[hevc_vaapi @ 0x5640233696c0] No usable …` as `[hevc_vaapi] No usable …`.
+fn without_addresses(line: &str) -> String {
+    let mut out = String::with_capacity(line.len());
+    let mut rest = line;
+    while let Some(at) = rest.find(" @ 0x") {
+        let after = &rest[at + 5..];
+        let hex = after
+            .find(|c: char| !c.is_ascii_hexdigit())
+            .unwrap_or(after.len());
+        if hex == 0 {
+            out.push_str(&rest[..at + 5]);
+            rest = after;
+            continue;
+        }
+        out.push_str(&rest[..at]);
+        rest = &after[hex..];
+    }
+    out.push_str(rest);
+    out
 }
 
 /// SIGPIPE: a process whose reader went away.

@@ -384,3 +384,27 @@ mod linux {
         );
     }
 }
+
+#[test]
+fn failure_messages_keep_the_lines_that_say_what_failed() {
+    let qsv = b"[QSV @ 0x556f5111b840] Error creating a MFX session: -9.\n\
+Device creation failed: -1313558101.\n\
+Failed to set value 'qsv=qs@va' for option 'init_hw_device': Unknown error occurred\n\
+Error parsing global options: Unknown error occurred\n";
+    assert_eq!(
+        super::error_summary(qsv),
+        "[QSV] Error creating a MFX session: -9. · Device creation failed: -1313558101. · \
+         Failed to set value 'qsv=qs@va' for option 'init_hw_device': Unknown error occurred · \
+         Error parsing global options: Unknown error occurred"
+    );
+    let repeated = b"a\nb\nb\n    Last message repeated 1 times\nc\nd\ne\n";
+    assert_eq!(super::error_summary(repeated), "b · c · d · e");
+    assert_eq!(super::error_summary(b" \n"), "no error message");
+    let long = "x".repeat(2000);
+    let summary = super::error_summary(long.as_bytes());
+    assert!(
+        summary.starts_with('…') && summary.chars().count() == 601,
+        "{summary}"
+    );
+    assert_eq!(super::error_summary(b"a @ 0xzz"), "a @ 0xzz");
+}

@@ -141,7 +141,8 @@ Without it, everything works too, just slower.
 
 | Your graphics | Encoder to choose |
 |---|---|
-| Intel with Quick Sync (6th generation Core and later) | **Intel Quick Sync**, or **VAAPI** |
+| Intel Core 11th generation and later, Intel N-series (such as the N100), Intel Arc | **Intel Quick Sync**, or **VAAPI** |
+| Intel Core 6th to 10th generation | **VAAPI** (Quick Sync needs an 11th generation Core or later) |
 | AMD Radeon | **VAAPI** |
 | NVIDIA GeForce, Quadro or Tesla | **NVIDIA NVENC** |
 
@@ -194,7 +195,8 @@ Without it, everything works too, just slower.
    If you see `… doesn't work` instead, the message says why. A message
    about a device that can't be opened means step 2 is missing or the host
    has no such device. On Intel, try **VAAPI** if **Intel Quick Sync**
-   fails, or the other way round.
+   fails, or the other way round. A message that Quick Sync needs an 11th
+   generation Core means your processor is older: choose **VAAPI**.
 
 5. Choose **Save**. New videos, and videos you
    [regenerate](regenerate.md), are encoded with the hardware.

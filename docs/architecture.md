@@ -247,10 +247,11 @@ With a hardware encoder (`crate::media::hardware`, #50; setting
 `worker.video_encoder` or `LEAFSHUTTER_VIDEO_ENCODER`), each rendition is
 two sandboxed ffmpeg runs joined by a pipe (`tools::run_piped`): the first
 reads the upload under the usual limits, scales and tone-maps it with the
-same filter as software encoding, and writes raw frames and AAC as NUT; the
+same filter as software encoding, and writes raw frames (NV12, or 10-bit
+planar YUV: NUT turns P010 into RGB) and AAC as NUT; the
 second reads only the pipe, may open the graphics devices, has no
-address-space limit, and writes the rendition with the same keyframes and
-colour tags as software. Tone mapping never runs on the GPU: VAAPI's and
+address-space limit, converts the frames to the GPU's NV12 or P010, and
+writes the rendition with the same keyframes and colour tags as software. Tone mapping never runs on the GPU: VAAPI's and
 Quick Sync's filters accept HDR10 only, and the pipe doesn't carry the
 mastering display they need. When a hardware encode fails, that rendition
 and the job's remaining ones are encoded in software and the worker logs a

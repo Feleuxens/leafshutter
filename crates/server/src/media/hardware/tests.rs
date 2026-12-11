@@ -78,8 +78,10 @@ fn hdr_renditions_stay_hdr_on_every_encoder() {
     let r = &hdr_plan(&p, &plan(3840, 2160), 4096)[0];
     for encoder in [Encoder::Vaapi, Encoder::Qsv, Encoder::Nvenc] {
         let hw = hw(encoder);
-        assert!(decoder_filter(&p, r, false).ends_with("format=p010le"));
-        assert!(!encoder_filter(&hw, r).contains("tonemap"));
+        assert!(decoder_filter(&p, r, false).ends_with("format=yuv420p10le"));
+        let filter = encoder_filter(&hw, r);
+        assert!(!filter.contains("tonemap"), "{filter}");
+        assert!(filter.contains("format=p010le"), "{filter}");
         let codec = encoder_codec(&hw, &p, r, 7000).join(" ");
         assert!(codec.contains("hevc_"), "{codec}");
         assert!(codec.contains("-profile:v main10"), "{codec}");
@@ -122,6 +124,58 @@ fn the_encoder_reads_the_pipe_and_opens_its_device() {
         vec![std::path::PathBuf::from("/dev/dri")]
     );
     assert!(hw(Encoder::Software).devices().is_empty());
+}
+
+#[test]
+fn quick_sync_on_an_older_processor_says_what_to_choose() {
+    let error = || {
+        anyhow::anyhow!("[QSV] Error creating a MFX session: -9. · Error parsing global options")
+    };
+    let message = format!("{:#}", explain(Encoder::Qsv, error()));
+    assert!(
+        message.starts_with("Intel Quick Sync needs an 11th generation"),
+        "{message}"
+    );
+    assert!(
+        message.contains("MFX session: -9"),
+        "the details stay: {message}"
+    );
+    let other = format!("{:#}", explain(Encoder::Vaapi, error()));
+    assert!(!other.contains("11th generation"), "{other}");
+}
+
+/// NUT doesn't carry every pixel format: P010 comes out as `rgb555le`,
+/// which no hardware encoder takes. The frames must arrive as they left.
+#[test]
+fn frames_keep_their_pixel_format_through_the_pipe() {
+    use std::process::{Command, Stdio};
+    for ten_bit in [false, true] {
+        let format = pipe_format(ten_bit);
+        let mut decoder = Command::new("ffmpeg")
+            .args(["-nostdin", "-v", "error", "-f", "lavfi", "-i"])
+            .arg(format!("testsrc2=s=64x64:r=30:d=0.1,format={format}"))
+            .args([
+                "-c:v", "rawvideo", "-pix_fmt", format, "-f", "nut", "pipe:1",
+            ])
+            .stdout(Stdio::piped())
+            .spawn()
+            .expect("ffmpeg is installed");
+        let probe = Command::new("ffprobe")
+            .args([
+                "-v",
+                "error",
+                "-show_entries",
+                "stream=pix_fmt",
+                "-of",
+                "csv=p=0",
+                "-",
+            ])
+            .stdin(decoder.stdout.take().unwrap())
+            .output()
+            .expect("ffprobe is installed");
+        decoder.wait().unwrap();
+        assert_eq!(String::from_utf8_lossy(&probe.stdout).trim(), format);
+    }
 }
 
 // "Test encoder" (#50): through the API to a worker's job and back.

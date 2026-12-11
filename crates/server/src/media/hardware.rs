@@ -114,8 +114,16 @@ impl Hardware {
 /// How much higher hardware encoders' bitrate cap is than the setting's.
 pub const BITRATE_FACTOR: f64 = 1.25;
 
-/// The pixel format of frames on the pipe: 8 or 10 bits.
+/// The pixel format of frames on the pipe: 8 or 10 bits. NUT carries
+/// these two; P010 frames come out of it as `rgb555le`, so 10-bit frames
+/// travel as planar YUV and become P010 in the encoder (see
+/// [`upload_format`]).
 fn pipe_format(ten_bit: bool) -> &'static str {
+    if ten_bit { "yuv420p10le" } else { "nv12" }
+}
+
+/// The pixel format hardware encoders take: NV12, or P010 for 10 bits.
+fn upload_format(ten_bit: bool) -> &'static str {
     if ten_bit { "p010le" } else { "nv12" }
 }
 
@@ -159,9 +167,14 @@ fn pipe_tags(range: Range) -> String {
     )
 }
 
-/// The encoder process's filter: colour tags, and the upload to the GPU.
+/// The encoder process's filter: colour tags, the encoder's pixel format,
+/// and the upload to the GPU.
 pub fn encoder_filter(hw: &Hardware, r: &Rendition) -> String {
-    let tags = pipe_tags(r.range);
+    let tags = format!(
+        "{},format={}",
+        pipe_tags(r.range),
+        upload_format(r.range.is_hdr())
+    );
     match hw.encoder {
         Encoder::Vaapi => format!("{tags},hwupload"),
         Encoder::Qsv => format!("{tags},hwupload=extra_hw_frames=64"),
@@ -309,7 +322,9 @@ pub async fn test_job(
     let encoder = Encoder::parse(&name).unwrap_or_default();
     let mut limits = media.limits.get();
     limits.video.encoder = encoder;
-    let outcome = run_test(&limits).await;
+    let outcome = run_test(&limits)
+        .await
+        .map_err(|error| explain(encoder, error));
     let (status, message) = match &outcome {
         Ok(()) => ("passed", None),
         Err(error) => ("failed", Some(format!("{error:#}"))),
@@ -326,6 +341,20 @@ pub async fn test_job(
     .execute(&ctx.db)
     .await?;
     Ok(())
+}
+
+/// The oneVPL runtime in the image (`libmfx-gen`) supports Intel graphics
+/// from Tiger Lake on; older ones answer "unsupported" (-9) when the
+/// session is created. Their runtime, the Media SDK, is no longer shipped.
+fn explain(encoder: Encoder, error: anyhow::Error) -> anyhow::Error {
+    if encoder == Encoder::Qsv && format!("{error:#}").contains("Error creating a MFX session: -9")
+    {
+        return error.context(
+            "Intel Quick Sync needs an 11th generation Intel Core processor or newer; \
+             on older ones, choose VAAPI",
+        );
+    }
+    error
 }
 
 /// The test clip's size. An instance tests at 1080p, the size HDR

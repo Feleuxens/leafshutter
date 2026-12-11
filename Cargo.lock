@@ -1946,7 +1946,7 @@ checksum = "20870f649af7073d53e38067b2a84312175d56ea15217e1b15bc83506ec50afb"
 
 [[package]]
 name = "leafshutter-core"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "deunicode",
  "hmac",
@@ -1963,7 +1963,7 @@ dependencies = [
 
 [[package]]
 name = "leafshutter-server"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "anyhow",
  "argon2",

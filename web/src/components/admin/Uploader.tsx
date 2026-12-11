@@ -19,6 +19,7 @@ import {
 import * as tus from 'tus-js-client';
 
 import { sha256 } from '../../admin/checksum';
+import { useTimeZones } from '../../admin/time-zones';
 import {
   DUPLICATE_MODE_KEY,
   exifDate,
@@ -151,13 +152,7 @@ export function Uploader({
   const next = useRef<() => void>(() => {});
   const folderPicker = useRef<HTMLInputElement>(null);
 
-  const zones = useMemo(() => {
-    try {
-      return Intl.supportedValuesOf('timeZone');
-    } catch {
-      return [];
-    }
-  }, []);
+  const zones = useTimeZones(timeZone);
   const chosen = albums.find((a) => a.id === album);
   const summary = summarize(entries);
 

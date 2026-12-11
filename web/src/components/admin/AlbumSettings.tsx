@@ -1,10 +1,11 @@
 // Album settings: visibility first, because it decides who sees the album,
 // then content and order, then which metadata visitors see. Unsaved changes survive switching tabs and
 // reloading (session storage), and leaving with unsaved changes asks first.
-import { useMemo, useState, type FormEvent } from 'react';
+import { useState, type FormEvent } from 'react';
 
 import type { Level } from '../../admin/albums';
 import { useDraft } from '../../admin/draft';
+import { useTimeZones } from '../../admin/time-zones';
 import { FIELDS, type Field } from '../../admin/metadata';
 import { browserApi, csrfHeader } from '../../api/browser';
 import type { components } from '../../api/schema';
@@ -265,13 +266,7 @@ export function AlbumSettings({
     }
   }
 
-  const zones = useMemo(() => {
-    try {
-      return Intl.supportedValuesOf('timeZone');
-    } catch {
-      return [];
-    }
-  }, []);
+  const zones = useTimeZones(values.timeZone);
 
   return (
     <form className="ls-settings" onSubmit={(e) => void save(e)} noValidate>

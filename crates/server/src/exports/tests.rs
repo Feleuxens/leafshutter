@@ -118,6 +118,17 @@ async fn an_export_holds_the_users_albums_photos_and_account(db: PgPool) {
     let mut bob = User::new(&f.state, "bob", "editor").await;
     let olga = User::new(&f.state, "olga", "owner").await;
     let anna_id = user_id(&db, "anna").await;
+    let reply = anna
+        .call(
+            Method::PATCH,
+            "/api/v1/profile",
+            Some(json!({ "links": [
+                { "url": "mailto:hello@anna.example", "icon": "email" },
+                { "url": "https://www.instagram.com/anna", "icon": "instagram", "icon_only": true },
+            ] })),
+        )
+        .await;
+    assert_eq!(reply.status, StatusCode::OK, "{}", reply.body);
 
     let race = anna.album("Race").await;
     set_visibility(&db, &race, "unlisted").await;
@@ -240,6 +251,13 @@ async fn an_export_holds_the_users_albums_photos_and_account(db: PgPool) {
 
     let account = json_of(&files, "account.json");
     assert_eq!(account["account"]["username"], "anna");
+    assert_eq!(account["account"]["links"][1]["icon"], "instagram");
+    assert_eq!(account["account"]["links"][1]["icon_only"], true);
+    // The first web address, for readers of the one-website format.
+    assert_eq!(
+        account["account"]["website"],
+        "https://www.instagram.com/anna"
+    );
     assert!(account["account"]["email"].as_str().unwrap().contains('@'));
     assert_eq!(account["sessions"].as_array().unwrap().len(), 1);
 

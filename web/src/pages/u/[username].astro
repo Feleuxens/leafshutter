@@ -1,13 +1,15 @@
 ---
-// A public profile: name, avatar, bio, website and the user's public
+// A public profile: name, avatar, bio, links and the user's public
 // albums. Only users with at least one public album have one; everyone else
 // is a 404. The email address is never part of it. Old usernames redirect.
 import { AlbumTile } from '../../components/public/AlbumTile';
+import LinkIcon from '../../components/ui/LinkIcon.astro';
 import SiteFooter from '../../components/ui/SiteFooter.astro';
 import SiteHeader from '../../components/ui/SiteHeader.astro';
 import { t } from '../../i18n';
 import BaseLayout from '../../layouts/BaseLayout.astro';
 import { albumMeta } from '../../lib/format';
+import { addressText, LINK_ICONS } from '../../lib/link-icons';
 import { summary } from '../../lib/share';
 import { visitorApi } from '../../lib/visitor';
 import { albumUrl } from '../../site';
@@ -20,6 +22,17 @@ const { data: profile } = await visitorApi(Astro).GET('/api/v1/users/{username}'
 if (!profile) return Astro.rewrite('/404');
 const here = `/u/${profile.username}`;
 if (profile.redirect) return Astro.redirect(here, 301);
+// A link shows its label, else its address. Icon-only links name the
+// platform when they have no label, so screen readers say "Instagram".
+const links = profile.links.map((link) => {
+  const iconOnly = Boolean(link.icon && link.icon_only);
+  const drawing = link.icon ? LINK_ICONS[link.icon] : undefined;
+  const text =
+    link.label ||
+    (iconOnly && drawing?.kind === 'brand' ? drawing.name : '') ||
+    addressText(link.url);
+  return { url: link.url, icon: link.icon ?? undefined, iconOnly, text };
+});
 const titles = info.layout.tile_titles === 'below' ? 'below' : 'over';
 const share = {
   title: profile.display_name,
@@ -46,12 +59,24 @@ const share = {
       <div class="ls-profile-text">
         <h1 class="ls-page-title">{profile.display_name}</h1>
         {profile.bio && <p class="ls-profile-bio">{profile.bio}</p>}
-        {profile.website && (
-          <p class="ls-profile-link">
-            <a href={profile.website} rel="nofollow ugc noopener noreferrer me">
-              {profile.website.replace(/^https?:\/\//, '').replace(/\/$/, '')}
-            </a>
-          </p>
+        {links.length > 0 && (
+          <ul class="ls-profile-links" role="list">
+            {links.map((link) => (
+              <li class="ls-profile-link">
+                {/* rel="me" lets Mastodon and others confirm the profile is theirs. */}
+                <a
+                  class:list={[link.iconOnly && 'ls-link--icon-only']}
+                  href={link.url}
+                  rel="nofollow ugc noopener noreferrer me"
+                  aria-label={link.iconOnly ? link.text : undefined}
+                  title={link.iconOnly ? link.text : undefined}
+                >
+                  {link.icon && <LinkIcon name={link.icon} />}
+                  {!link.iconOnly && link.text}
+                </a>
+              </li>
+            ))}
+          </ul>
         )}
       </div>
     </header>

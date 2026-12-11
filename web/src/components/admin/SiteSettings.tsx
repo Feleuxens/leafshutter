@@ -1,7 +1,8 @@
 // Site settings: identity (name, logo, favicon, language, copyright), the
 // start page's intro per language, header and footer links, the legal links
 // and HDR delivery. Links and legal links can point to a page from
-// Settings → Pages (#83), which fills in its address. Each section saves the settings that changed; logo and favicon
+// Settings → Pages (#83), which fills in its address. Links can show an
+// icon, which the address suggests, before their label or alone. Each section saves the settings that changed; logo and favicon
 // upload on their own and are processed by the worker. Unsaved changes
 // survive switching tabs and reloading, and leaving with them asks first.
 import { useEffect, useMemo, useRef, useState, type SubmitEvent } from 'react';
@@ -10,6 +11,8 @@ import { useDraft } from '../../admin/draft';
 import { browserApi, csrfHeader, saveSetting, sendFile } from '../../api/browser';
 import type { components } from '../../api/schema';
 import { messages, t, type Language, type MessageKey } from '../../i18n';
+import { followIcon } from '../../lib/link-icons';
+import { LinkIconFields } from './LinkIconFields';
 import { StatusLine, type Status } from './StatusLine';
 
 type Intro = components['schemas']['Intro'];
@@ -177,6 +180,19 @@ export function SiteSettings({
     );
   }
 
+  /** A link with an icon, or without the icon fields when it has none, so
+   * links without icons are stored as before. */
+  function setIcon(link: Link, icon: Link['icon'], iconOnly = false): Link {
+    const rest: Link = { url: link.url, labels: link.labels };
+    return icon ? { ...rest, icon, ...(iconOnly ? { icon_only: true } : {}) } : rest;
+  }
+
+  /** `link` with its icon following an address that changed from `before`. */
+  function withIcon(link: Link, icon: Link['icon'], before: string): Link {
+    const next = followIcon(icon, before, link.url);
+    return setIcon(link, next, next === icon ? link.icon_only : false);
+  }
+
   function linkList(field: 'site.header_links' | 'site.footer_links') {
     const list = values[field];
     const update = (next: Link[]) => set(field, next);
@@ -195,7 +211,11 @@ export function SiteSettings({
                 inputMode="url"
                 placeholder="https://"
                 onChange={(e) =>
-                  update(list.map((l, j) => (j === i ? { ...l, url: e.target.value } : l)))
+                  update(
+                    list.map((l, j) =>
+                      j === i ? withIcon({ ...l, url: e.target.value }, l.icon, l.url) : l,
+                    ),
+                  )
                 }
               />
               {pagePicker(link.url, tr('site.links.choosePageFor', { n: String(i + 1) }), (page) =>
@@ -203,7 +223,7 @@ export function SiteSettings({
                   list.map((l, j) =>
                     j === i
                       ? {
-                          url: `/p/${page.slug}`,
+                          ...withIcon({ ...l, url: `/p/${page.slug}` }, l.icon, l.url),
                           // Empty labels take the page's titles.
                           labels: Object.fromEntries(
                             LANGUAGES.map((language) => [
@@ -266,6 +286,14 @@ export function SiteSettings({
                 {tr('site.links.remove')}
               </button>
             </div>
+            <LinkIconFields
+              lang={lang}
+              icon={link.icon}
+              iconOnly={link.icon_only}
+              onChange={(icon, iconOnly) =>
+                update(list.map((l, j) => (j === i ? setIcon(l, icon, iconOnly) : l)))
+              }
+            />
           </fieldset>
         ))}
         <button

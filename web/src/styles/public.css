@@ -870,14 +870,37 @@
   white-space: pre-line;
 }
 
-.ls-profile-link {
+.ls-profile-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-4);
   margin: 0;
+  padding: 0;
+  list-style: none;
   font-size: var(--text-sm);
 }
 
 .ls-profile-link a {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  min-height: 2rem;
   color: var(--text-muted);
   overflow-wrap: anywhere;
+}
+
+.ls-profile-link a:hover {
+  color: var(--text);
+}
+
+.ls-profile-link .ls-link--icon-only {
+  justify-content: center;
+  min-width: 2rem;
+}
+
+.ls-profile-link .ls-link--icon-only .ls-link-icon {
+  width: 1.375rem;
+  height: 1.375rem;
 }
 
 @media (max-width: 40rem) {

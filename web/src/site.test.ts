@@ -35,6 +35,42 @@ describe('site view', () => {
     expect(en.intro.label).toBe('Fotografie');
   });
 
+  it('keeps icons, and shows a link as icon only only when it has an icon', () => {
+    const s = siteFor(
+      {
+        ...DEFAULT_SITE,
+        header_links: [
+          {
+            url: 'https://www.instagram.com/example',
+            labels: { en: 'Instagram' },
+            icon: 'instagram',
+            icon_only: true,
+          },
+          { url: 'mailto:studio@example.org', labels: { en: 'Email' }, icon: 'email' },
+          { url: '/about', labels: { en: 'About' }, icon_only: true },
+        ],
+      },
+      'en',
+    );
+    expect(s.navLinks).toEqual([
+      {
+        label: 'Instagram',
+        href: 'https://www.instagram.com/example',
+        external: true,
+        icon: 'instagram',
+        iconOnly: true,
+      },
+      {
+        label: 'Email',
+        href: 'mailto:studio@example.org',
+        external: false,
+        icon: 'email',
+        iconOnly: false,
+      },
+      { label: 'About', href: '/about', external: false },
+    ]);
+  });
+
   it('adds legal links only when set', () => {
     const s = siteFor({ ...DEFAULT_SITE, privacy_url: 'https://example.org/privacy' }, 'en');
     expect(s.footerLinks).toEqual([

@@ -148,7 +148,11 @@ pub struct Account {
     /// `owner`, `admin`, `editor` or `viewer`.
     pub role: String,
     pub bio: String,
+    /// The first web address in `links`, for readers of the first version
+    /// of the format, which had only one website.
     pub website: Option<String>,
+    /// The profile's links, in order.
+    pub links: Vec<crate::links::ProfileLink>,
     pub deactivated: bool,
     #[serde(with = "time::serde::rfc3339")]
     pub created_at: OffsetDateTime,

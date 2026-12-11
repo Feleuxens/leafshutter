@@ -147,7 +147,9 @@ Each entry of `items`:
 | Field | Meaning |
 |---|---|
 | `exported_at` | When the export was made |
-| `account` | `username`, `display_name`, `email`, `role`, `bio`, `website`, `deactivated`, `created_at`, `last_seen_at` |
+| `account` | `username`, `display_name`, `email`, `role`, `bio`, `links`, `website`, `deactivated`, `created_at`, `last_seen_at` |
+| `account.links` | The links on your profile, in order: `url`, `label` (empty when the profile shows the address), `icon` (`null` without one) and `icon_only` |
+| `account.website` | The first `https://` or `http://` address in `links`, or `null`. Exports made before profiles had several links have only this field |
 | `avatar` | The profile picture's file name next to `account.json`; `null` without one |
 | `sessions` | Signed-in devices: `user_agent`, `created_at`, `last_used_at`, `expires_at` |
 | `api_tokens` | `name`, `hint` (the token's first characters), `scopes`, `created_at`, `expires_at`, `last_used_at` |

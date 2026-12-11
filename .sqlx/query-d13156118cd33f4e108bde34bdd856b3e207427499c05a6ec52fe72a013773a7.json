@@ -1,0 +1,19 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE users SET display_name = coalesce($2, display_name), username = coalesce($3, username),\n                email = coalesce($4, email), bio = coalesce($5, bio),\n                links = coalesce($6, links)\n         WHERE id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text",
+        "Text",
+        "Text",
+        "Text",
+        "Jsonb"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "d13156118cd33f4e108bde34bdd856b3e207427499c05a6ec52fe72a013773a7"
+}

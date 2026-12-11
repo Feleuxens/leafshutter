@@ -3468,6 +3468,12 @@ export interface components {
             /** Format: int64 */
             value: number;
         };
+        /**
+         * @description An icon for a link. `website`, `email`, `shop` and `feed` are general
+         *     icons; the others are platform logos.
+         * @enum {string}
+         */
+        LinkIcon: "website" | "email" | "shop" | "feed" | "instagram" | "mastodon" | "pixelfed" | "bluesky" | "threads" | "flickr" | "500px" | "glass" | "unsplash" | "vsco" | "behance" | "youtube" | "vimeo" | "tiktok" | "facebook" | "x" | "pinterest" | "tumblr" | "github" | "patreon" | "kofi";
         /** @description What a link is good for. */
         LinkState: {
             /** @description For an invite: the role it gives. */
@@ -3900,8 +3906,8 @@ export interface components {
             bio: string;
             display_name: string;
             email: string;
+            links: components["schemas"]["ProfileLink"][];
             username: string;
-            website?: string | null;
         };
         ProfileChanges: {
             /** @description Up to 500 characters. */
@@ -3910,10 +3916,23 @@ export interface components {
             display_name?: string | null;
             /** @description Needs `current_password`. */
             email?: string | null;
+            /** @description Replaces all links, in order. Up to 10; an empty list removes them. */
+            links?: components["schemas"]["ProfileLink"][] | null;
             /** @description The old profile address redirects to the new one. */
             username?: string | null;
-            /** @description An `https://` or `http://` address, or empty to remove it. */
-            website?: string | null;
+        };
+        /** @description A link on a profile: a website, a social profile or an email address. */
+        ProfileLink: {
+            icon?: components["schemas"]["LinkIcon"] | null;
+            /** @description Show only the icon. Needs an icon. */
+            icon_only?: boolean;
+            /**
+             * @description Up to 60 characters. Empty shows the address. Icon-only links use it
+             *     as their accessible name and tooltip.
+             */
+            label?: string;
+            /** @description An `https://` or `http://` address, or `mailto:` and an email address. */
+            url: string;
         };
         /**
          * @description The counts visitors may see, all time. A counter the album doesn't show
@@ -3933,10 +3952,10 @@ export interface components {
             avatar?: string | null;
             bio: string;
             display_name: string;
+            links: components["schemas"]["ProfileLink"][];
             /** @description Set when the address used an old username: go to this one. */
             redirect: boolean;
             username: string;
-            website?: string | null;
         };
         /** @description A tag as visitors see it: only with photos from public albums. */
         PublicTag: {
@@ -4323,10 +4342,20 @@ export interface components {
         };
         /** @description A link in the header or footer, labelled per language. */
         SiteLink: {
-            /** @description The label per language, for example `{"en": "Blog", "de": "Blog"}`. */
+            icon?: components["schemas"]["LinkIcon"] | null;
+            /** @description Show only the icon, not the label. Needs an icon. */
+            icon_only?: boolean;
+            /**
+             * @description The label per language, for example `{"en": "Blog", "de": "Blog"}`.
+             *     Icon-only links use it as their accessible name and tooltip.
+             */
             labels: {
                 [key: string]: string;
             };
+            /**
+             * @description An `https://` or `http://` address, a path on the site, or a
+             *     `mailto:` address.
+             */
             url: string;
         };
         SiteLogo: {

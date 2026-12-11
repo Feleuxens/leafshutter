@@ -1,0 +1,40 @@
+---
+// A link's icon: a line icon, or a platform logo in the text colour. Always
+// decorative: the link carries the name, as its text or its aria-label.
+import { LINK_ICONS, type LinkIconName } from '../../lib/link-icons';
+import { ICONS } from './icons';
+
+interface Props {
+  name: LinkIconName;
+}
+
+const drawing = LINK_ICONS[Astro.props.name];
+---
+
+{drawing.kind === 'line' ? (
+  <svg
+    class="ls-icon ls-link-icon"
+    viewBox="0 0 24 24"
+    width="24"
+    height="24"
+    fill="none"
+    stroke="currentColor"
+    stroke-width="1.75"
+    stroke-linecap="round"
+    stroke-linejoin="round"
+    aria-hidden="true"
+    set:html={ICONS[drawing.icon]}
+  />
+) : (
+  <svg
+    class="ls-icon ls-link-icon ls-link-icon--brand"
+    viewBox="0 0 24 24"
+    width="24"
+    height="24"
+    fill="currentColor"
+    aria-hidden="true"
+  >
+    {/* Logos fill the whole grid; line icons leave a margin. */}
+    <path d={drawing.path} transform="translate(3 3) scale(0.75)" />
+  </svg>
+)}

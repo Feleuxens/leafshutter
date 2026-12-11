@@ -243,6 +243,18 @@ async fn settings_check_links_and_texts(db: PgPool) {
             json!([{ "url": "https://example.org", "labels": { "fr": "Accueil" } }]),
         ),
         set(
+            "site.header_links",
+            json!([{ "url": "https://example.org", "labels": { "en": "Me" }, "icon": "linkedin" }]),
+        ),
+        set(
+            "site.header_links",
+            json!([{ "url": "https://example.org", "labels": { "en": "Me" }, "icon_only": true }]),
+        ),
+        set(
+            "site.footer_links",
+            json!([{ "url": "mailto:me@example.org?subject=x", "labels": { "en": "Mail" } }]),
+        ),
+        set(
             "site.intro",
             json!({ "xx": { "label": "", "heading": "", "text": "" } }),
         ),
@@ -266,7 +278,19 @@ async fn settings_check_links_and_texts(db: PgPool) {
         set("site.privacy_url", json!("https://example.org/privacy")),
         set(
             "site.header_links",
-            json!([{ "url": "/", "labels": { "en": "Albums", "de": "Alben" } }]),
+            json!([
+                { "url": "/", "labels": { "en": "Albums", "de": "Alben" } },
+                {
+                    "url": "https://www.instagram.com/example",
+                    "labels": { "en": "Instagram" },
+                    "icon": "instagram",
+                    "icon_only": true
+                }
+            ]),
+        ),
+        set(
+            "site.footer_links",
+            json!([{ "url": "mailto:studio@example.org", "labels": { "en": "Email" }, "icon": "email" }]),
         ),
         set(
             "site.intro",
@@ -286,6 +310,14 @@ async fn settings_check_links_and_texts(db: PgPool) {
     let s = site(&f).await;
     assert_eq!(s["name"], "Example Studio");
     assert_eq!(s["header_links"][0]["labels"]["de"], "Alben");
+    // Links without an icon look as they did before icons existed.
+    assert_eq!(
+        s["header_links"][0],
+        json!({ "url": "/", "labels": { "en": "Albums", "de": "Alben" } })
+    );
+    assert_eq!(s["header_links"][1]["icon"], "instagram");
+    assert_eq!(s["header_links"][1]["icon_only"], true);
+    assert_eq!(s["footer_links"][0]["url"], "mailto:studio@example.org");
     assert_eq!(s["intro"]["de"]["text"], "Zeile 1\nZeile 2");
 }
 

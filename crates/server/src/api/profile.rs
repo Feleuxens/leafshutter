@@ -1,6 +1,6 @@
 //! The signed-in user's profile, and public profile pages (#18).
 //!
-//! A public profile shows the name, bio, website, avatar and public albums of
+//! A public profile shows the name, bio, links, avatar and public albums of
 //! a user with at least one public album. The email address is never part of
 //! it. Old usernames keep the profile address working.
 
@@ -9,18 +9,23 @@ use axum::body::Body;
 use axum::extract::{Path, State};
 use axum::http::StatusCode;
 use leafshutter_core::accounts::{check_display_name, check_email, check_username};
+use leafshutter_core::links::{mail_address, web_address};
 use leafshutter_core::permissions::InstanceAction;
 use serde::{Deserialize, Serialize};
+use sqlx::types::Json as Jsonb;
 use utoipa::ToSchema;
 
 use super::AppState;
 use super::albums::{Album, public_album_list};
 use super::error::{ApiError, ErrorBody};
 use crate::auth::{CurrentUser, MaybeUser};
+use crate::links::ProfileLink;
 use crate::{avatars, redirects};
 
 const MAX_BIO: usize = 500;
-const MAX_WEBSITE: usize = 300;
+const MAX_LINKS: usize = 10;
+const MAX_LINK_URL: usize = 300;
+const MAX_LINK_LABEL: usize = 60;
 
 #[derive(Debug, Serialize, ToSchema)]
 pub struct Profile {
@@ -28,7 +33,7 @@ pub struct Profile {
     pub display_name: String,
     pub email: String,
     pub bio: String,
-    pub website: Option<String>,
+    pub links: Vec<ProfileLink>,
     /// The processed avatar, if any.
     pub avatar: Option<String>,
     /// An uploaded avatar is waiting for the worker.
@@ -39,8 +44,9 @@ pub struct Profile {
 
 async fn load(state: &AppState, user: uuid::Uuid) -> Result<Profile, ApiError> {
     let row = sqlx::query!(
-        "SELECT username, display_name, email, bio, website, avatar_storage_path, avatar_upload_path, avatar_error
-         FROM users WHERE id = $1",
+        r#"SELECT username, display_name, email, bio, links AS "links: Jsonb<Vec<ProfileLink>>",
+                avatar_storage_path, avatar_upload_path, avatar_error
+         FROM users WHERE id = $1"#,
         user
     )
     .fetch_one(&state.db)
@@ -50,7 +56,7 @@ async fn load(state: &AppState, user: uuid::Uuid) -> Result<Profile, ApiError> {
         display_name: row.display_name,
         email: row.email,
         bio: row.bio,
-        website: row.website,
+        links: row.links.0,
         avatar: row.avatar_storage_path.as_deref().map(avatars::url),
         avatar_processing: row.avatar_upload_path.is_some(),
         avatar_error: row.avatar_error,
@@ -82,24 +88,53 @@ pub struct ProfileChanges {
     pub current_password: Option<String>,
     /// Up to 500 characters.
     pub bio: Option<String>,
-    /// An `https://` or `http://` address, or empty to remove it.
-    pub website: Option<String>,
+    /// Replaces all links, in order. Up to 10; an empty list removes them.
+    pub links: Option<Vec<ProfileLink>>,
 }
 
 fn invalid(field: &str) -> impl Fn(String) -> ApiError + '_ {
     move |message| ApiError::Invalid(format!("{field}: {message}"))
 }
 
-fn check_website(value: &str) -> Result<Option<String>, ApiError> {
-    if value.trim().is_empty() {
-        return Ok(None);
+/// Checks the links and returns them trimmed.
+fn check_links(links: Vec<ProfileLink>) -> Result<Vec<ProfileLink>, ApiError> {
+    if links.len() > MAX_LINKS {
+        return Err(ApiError::Invalid(format!(
+            "links: use at most {MAX_LINKS} links"
+        )));
     }
-    // Shown as a link with rel="nofollow ugc", so a plain address is enough.
-    leafshutter_core::links::web_address(value, MAX_WEBSITE)
-        .map(|v| Some(v.to_owned()))
-        .ok_or_else(|| {
-            ApiError::Invalid("website: use a full address that starts with https://".into())
+    links
+        .into_iter()
+        .map(|link| {
+            // Shown with rel="nofollow ugc", so a plain address is enough.
+            let url = web_address(&link.url, MAX_LINK_URL)
+                .or_else(|| mail_address(&link.url, MAX_LINK_URL))
+                .ok_or_else(|| {
+                    ApiError::Invalid(
+                        "links: use a full address that starts with https://, or mailto: and an email address"
+                            .into(),
+                    )
+                })?
+                .to_owned();
+            let label = link.label.trim().to_owned();
+            if label.chars().count() > MAX_LINK_LABEL || label.chars().any(char::is_control) {
+                return Err(ApiError::Invalid(format!(
+                    "links: use labels of at most {MAX_LINK_LABEL} characters on one line"
+                )));
+            }
+            if link.icon_only && link.icon.is_none() {
+                return Err(ApiError::Invalid(
+                    "links: a link that shows only its icon needs one".into(),
+                ));
+            }
+            Ok(ProfileLink {
+                url,
+                label,
+                icon: link.icon,
+                icon_only: link.icon_only,
+            })
         })
+        .collect()
 }
 
 /// Changes the signed-in user's profile. Only the fields given change.
@@ -142,7 +177,7 @@ pub async fn change_profile(
             "bio: use at most {MAX_BIO} characters"
         )));
     }
-    let website = changes.website.as_deref().map(check_website).transpose()?;
+    let links = changes.links.map(check_links).transpose()?;
 
     let current = sqlx::query!(
         "SELECT username, email FROM users WHERE id = $1",
@@ -177,15 +212,14 @@ pub async fn change_profile(
     let updated = sqlx::query!(
         "UPDATE users SET display_name = coalesce($2, display_name), username = coalesce($3, username),
                 email = coalesce($4, email), bio = coalesce($5, bio),
-                website = CASE WHEN $6 THEN $7 ELSE website END
+                links = coalesce($6, links)
          WHERE id = $1",
         user.user_id,
         display_name,
         username,
         email,
         changes.bio.as_deref().map(str::trim),
-        website.is_some(),
-        website.flatten(),
+        links.map(Jsonb) as _,
     )
     .execute(&mut *tx)
     .await;
@@ -272,7 +306,7 @@ pub struct PublicProfile {
     pub redirect: bool,
     pub display_name: String,
     pub bio: String,
-    pub website: Option<String>,
+    pub links: Vec<ProfileLink>,
     pub avatar: Option<String>,
     /// Public albums only.
     pub albums: Vec<Album>,
@@ -309,8 +343,9 @@ pub async fn public_profile(
         }
     };
     let row = sqlx::query!(
-        "SELECT id, username, display_name, bio, website, avatar_storage_path FROM users
-         WHERE id = $1 AND NOT deactivated",
+        r#"SELECT id, username, display_name, bio, links AS "links: Jsonb<Vec<ProfileLink>>",
+                avatar_storage_path
+         FROM users WHERE id = $1 AND NOT deactivated"#,
         id
     )
     .fetch_optional(&state.db)
@@ -326,7 +361,7 @@ pub async fn public_profile(
         redirect,
         display_name: row.display_name,
         bio: row.bio,
-        website: row.website,
+        links: row.links.0,
         avatar: row.avatar_storage_path.as_deref().map(avatars::url),
         albums,
     }))

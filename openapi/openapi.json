@@ -10759,6 +10759,37 @@
           }
         }
       },
+      "LinkIcon": {
+        "type": "string",
+        "description": "An icon for a link. `website`, `email`, `shop` and `feed` are general\nicons; the others are platform logos.",
+        "enum": [
+          "website",
+          "email",
+          "shop",
+          "feed",
+          "instagram",
+          "mastodon",
+          "pixelfed",
+          "bluesky",
+          "threads",
+          "flickr",
+          "500px",
+          "glass",
+          "unsplash",
+          "vsco",
+          "behance",
+          "youtube",
+          "vimeo",
+          "tiktok",
+          "facebook",
+          "x",
+          "pinterest",
+          "tumblr",
+          "github",
+          "patreon",
+          "kofi"
+        ]
+      },
       "LinkState": {
         "type": "object",
         "description": "What a link is good for.",
@@ -11890,6 +11921,7 @@
           "display_name",
           "email",
           "bio",
+          "links",
           "avatar_processing"
         ],
         "properties": {
@@ -11920,14 +11952,14 @@
           "email": {
             "type": "string"
           },
+          "links": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ProfileLink"
+            }
+          },
           "username": {
             "type": "string"
-          },
-          "website": {
-            "type": [
-              "string",
-              "null"
-            ]
           }
         }
       },
@@ -11960,19 +11992,54 @@
             ],
             "description": "Needs `current_password`."
           },
+          "links": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/ProfileLink"
+            },
+            "description": "Replaces all links, in order. Up to 10; an empty list removes them."
+          },
           "username": {
             "type": [
               "string",
               "null"
             ],
             "description": "The old profile address redirects to the new one."
+          }
+        }
+      },
+      "ProfileLink": {
+        "type": "object",
+        "description": "A link on a profile: a website, a social profile or an email address.",
+        "required": [
+          "url"
+        ],
+        "properties": {
+          "icon": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/LinkIcon",
+                "description": "The icon shown before the label; none when absent."
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
-          "website": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "description": "An `https://` or `http://` address, or empty to remove it."
+          "icon_only": {
+            "type": "boolean",
+            "description": "Show only the icon. Needs an icon."
+          },
+          "label": {
+            "type": "string",
+            "description": "Up to 60 characters. Empty shows the address. Icon-only links use it\nas their accessible name and tooltip."
+          },
+          "url": {
+            "type": "string",
+            "description": "An `https://` or `http://` address, or `mailto:` and an email address."
           }
         }
       },
@@ -12010,6 +12077,7 @@
           "redirect",
           "display_name",
           "bio",
+          "links",
           "albums"
         ],
         "properties": {
@@ -12032,18 +12100,18 @@
           "display_name": {
             "type": "string"
           },
+          "links": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ProfileLink"
+            }
+          },
           "redirect": {
             "type": "boolean",
             "description": "Set when the address used an old username: go to this one."
           },
           "username": {
             "type": "string"
-          },
-          "website": {
-            "type": [
-              "string",
-              "null"
-            ]
           }
         }
       },
@@ -13050,9 +13118,24 @@
           "labels"
         ],
         "properties": {
+          "icon": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/LinkIcon",
+                "description": "The icon shown before the label; none when absent."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "icon_only": {
+            "type": "boolean",
+            "description": "Show only the icon, not the label. Needs an icon."
+          },
           "labels": {
             "type": "object",
-            "description": "The label per language, for example `{\"en\": \"Blog\", \"de\": \"Blog\"}`.",
+            "description": "The label per language, for example `{\"en\": \"Blog\", \"de\": \"Blog\"}`.\nIcon-only links use it as their accessible name and tooltip.",
             "additionalProperties": {
               "type": "string"
             },
@@ -13061,7 +13144,8 @@
             }
           },
           "url": {
-            "type": "string"
+            "type": "string",
+            "description": "An `https://` or `http://` address, a path on the site, or a\n`mailto:` address."
           }
         }
       },

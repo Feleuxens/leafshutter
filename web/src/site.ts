@@ -3,6 +3,7 @@
 // page view.
 import type { components } from './api/schema';
 import { isLanguage, t, type Language } from './i18n';
+import type { LinkIconName } from './lib/link-icons';
 import { themeCss } from './lib/theme';
 
 export type SiteInfo = components['schemas']['SiteInfo'];
@@ -13,6 +14,10 @@ export interface SiteLink {
   href: string;
   /** Points to another site: opens in a new tab. */
   external: boolean;
+  /** Shown before the label. */
+  icon?: LinkIconName;
+  /** Shows only the icon; the label becomes its accessible name. */
+  iconOnly?: boolean;
 }
 
 export interface Site {
@@ -132,6 +137,7 @@ function links(list: ApiLink[], lang: Language, fallback: string): SiteLink[] {
       label: label(l.labels, lang, fallback),
       href: l.url.trim(),
       external: isExternal(l.url.trim()),
+      ...(l.icon ? { icon: l.icon, iconOnly: Boolean(l.icon_only) } : {}),
     }))
     .filter((l) => l.label && l.href);
 }

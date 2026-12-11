@@ -3,6 +3,7 @@
 // legal notice and privacy policy when they are set. Without settings it
 // shows only "© year site name".
 import type { Site } from '../../site';
+import LinkIcon from './LinkIcon.astro';
 
 interface Props {
   site: Site;
@@ -18,15 +19,19 @@ const { site } = Astro.props;
     <span>{site.copyright}</span>
     {site.footerLinks.length > 0 && (
       <nav class="ls-footer-links">
-        {site.footerLinks.map((link) =>
-          link.external ? (
-            <a href={link.href} target="_blank" rel="noopener">
-              {link.label}
-            </a>
-          ) : (
-            <a href={link.href}>{link.label}</a>
-          ),
-        )}
+        {site.footerLinks.map((link) => (
+          <a
+            class:list={['ls-footer-link', link.iconOnly && 'ls-link--icon-only']}
+            href={link.href}
+            target={link.external ? '_blank' : undefined}
+            rel={link.external ? 'noopener' : undefined}
+            aria-label={link.iconOnly ? link.label : undefined}
+            title={link.iconOnly ? link.label : undefined}
+          >
+            {link.icon && <LinkIcon name={link.icon} />}
+            {!link.iconOnly && link.label}
+          </a>
+        ))}
       </nav>
     )}
     {/* The operator's footer snippet (#82), only on pages that load custom code. */}

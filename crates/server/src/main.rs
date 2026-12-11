@@ -20,6 +20,7 @@ mod healthcheck;
 mod imports;
 mod jobs;
 mod limits;
+mod links;
 mod mail;
 mod maintenance;
 mod media;

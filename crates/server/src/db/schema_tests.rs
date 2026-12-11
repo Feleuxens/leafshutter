@@ -198,3 +198,49 @@ async fn an_album_cannot_be_its_own_parent(db: PgPool) {
     .await;
     assert!(result.is_err());
 }
+
+#[sqlx::test(migrations = false)]
+async fn a_profile_website_becomes_the_first_link(db: PgPool) {
+    for sql in [
+        include_str!("../../../../migrations/20261205000000_initial.sql"),
+        include_str!("../../../../migrations/20261208000000_pages_and_exports.sql"),
+    ] {
+        sqlx::raw_sql(sql).execute(&db).await.unwrap();
+    }
+    for (name, website) in [("anna", Some("https://anna.example")), ("ben", None)] {
+        sqlx::query(
+            "INSERT INTO users (id, username, display_name, email, role, website)
+             VALUES ($1, $2, $2, $2 || '@example.test', 'editor', $3)",
+        )
+        .bind(new_id())
+        .bind(name)
+        .bind(website)
+        .execute(&db)
+        .await
+        .unwrap();
+    }
+    sqlx::raw_sql(include_str!(
+        "../../../../migrations/20261211000000_profile_links.sql"
+    ))
+    .execute(&db)
+    .await
+    .unwrap();
+
+    let links: Vec<(String, serde_json::Value)> =
+        sqlx::query_as("SELECT username, links FROM users ORDER BY username")
+            .fetch_all(&db)
+            .await
+            .unwrap();
+    assert_eq!(
+        links,
+        [
+            ("anna".into(), json!([{ "url": "https://anna.example" }])),
+            ("ben".into(), json!([])),
+        ]
+    );
+    // What the migration wrote reads as a link without label or icon.
+    let link: crate::links::ProfileLink = serde_json::from_value(links[0].1[0].clone()).unwrap();
+    assert_eq!(link.label, "");
+    assert_eq!(link.icon, None);
+    assert!(!link.icon_only);
+}

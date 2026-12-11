@@ -1068,6 +1068,33 @@ button.ls-album-toggle:hover:not(:disabled) {
   gap: var(--space-1);
 }
 
+/* A link's icon and whether it shows alone, on a row of their own. */
+.ls-link-options {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: start;
+  gap: var(--space-3);
+}
+
+.ls-link-icon-pick {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.ls-link-icon-preview {
+  display: inline-flex;
+  flex: none;
+  width: 24px;
+  height: 24px;
+}
+
+/* A profile's links: address, label and the tools in one row. */
+.ls-link-row--profile {
+  grid-template-columns: minmax(0, 2fr) minmax(0, 1fr) auto;
+}
+
 @media (max-width: 48rem) {
   .ls-asset-row,
   .ls-link-row {

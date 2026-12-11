@@ -18,26 +18,19 @@ async fn profile_changes_and_old_usernames_redirect(db: PgPool) {
         .call(
             Method::PATCH,
             "/api/v1/profile",
-            Some(json!({ "display_name": "Anna K", "bio": "Runner.", "website": "https://anna.example" })),
+            Some(json!({
+                "display_name": "Anna K",
+                "bio": "Runner.",
+                "links": [{ "url": " https://anna.example " }]
+            })),
         )
         .await;
     assert_eq!(reply.status, StatusCode::OK, "{}", reply.body);
     assert_eq!(reply.body["bio"], "Runner.");
-    for bad in [
-        "javascript:alert(1)",
-        "anna.example",
-        "https://",
-        "https://a b.example",
-    ] {
-        let reply = anna
-            .call(
-                Method::PATCH,
-                "/api/v1/profile",
-                Some(json!({ "website": bad })),
-            )
-            .await;
-        assert_eq!(reply.status, StatusCode::UNPROCESSABLE_ENTITY, "{bad}");
-    }
+    assert_eq!(
+        reply.body["links"],
+        json!([{ "url": "https://anna.example", "label": "", "icon": null, "icon_only": false }])
+    );
     let reply = anna
         .call(
             Method::PATCH,
@@ -100,7 +93,7 @@ async fn profile_changes_and_old_usernames_redirect(db: PgPool) {
         .map(|a| a["title"].as_str().unwrap())
         .collect();
     assert_eq!(titles, ["Races"], "public albums only");
-    assert_eq!(profile.body["website"], "https://anna.example");
+    assert_eq!(profile.body["links"][0]["url"], "https://anna.example");
 
     // Rename: the old name redirects, the new one works.
     assert_eq!(
@@ -193,4 +186,87 @@ async fn avatars_are_queued_for_the_worker(db: PgPool) {
         anna.get("/api/v1/profile").await.body["avatar_processing"],
         false
     );
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn profile_links_are_checked(db: PgPool) {
+    let state = AppState::for_tests(db.clone());
+    let mut anna = User::new(&state, "anna", "editor").await;
+    let link = |url: &str| json!({ "url": url });
+    let too_many: Vec<_> = (0..11)
+        .map(|i| link(&format!("https://anna.example/{i}")))
+        .collect();
+    let bad = [
+        json!([link("javascript:alert(1)")]),
+        json!([link("anna.example")]),
+        json!([link("https://")]),
+        json!([link("https://a b.example")]),
+        json!([link("mailto:anna")]),
+        json!([link("mailto:anna@example.org?subject=hi")]),
+        json!([link("mailto:anna@example.org,ben@example.org")]),
+        json!([{ "url": "https://anna.example", "icon": "linkedin" }]),
+        json!([{ "url": "https://anna.example", "icon_only": true }]),
+        json!([{ "url": "https://anna.example", "label": "x".repeat(61) }]),
+        json!([{ "url": "https://anna.example", "label": "two\nlines" }]),
+        json!(too_many),
+    ];
+    for links in bad {
+        let reply = anna
+            .call(
+                Method::PATCH,
+                "/api/v1/profile",
+                Some(json!({ "links": links })),
+            )
+            .await;
+        assert_eq!(reply.status, StatusCode::UNPROCESSABLE_ENTITY, "{links}");
+    }
+
+    let links = json!([
+        { "url": "https://www.instagram.com/anna", "label": " Instagram ", "icon": "instagram", "icon_only": true },
+        { "url": "https://pixelfed.example/anna", "icon": "pixelfed" },
+        { "url": "mailto:hello@anna.example", "label": "Write to me", "icon": "email" },
+    ]);
+    let reply = anna
+        .call(
+            Method::PATCH,
+            "/api/v1/profile",
+            Some(json!({ "links": links })),
+        )
+        .await;
+    assert_eq!(reply.status, StatusCode::OK, "{}", reply.body);
+    assert_eq!(reply.body["links"][0]["label"], "Instagram", "trimmed");
+    assert_eq!(reply.body["links"][1]["icon"], "pixelfed");
+    assert_eq!(reply.body["links"][1]["label"], "");
+
+    // Other changes keep the links.
+    let reply = anna
+        .call(
+            Method::PATCH,
+            "/api/v1/profile",
+            Some(json!({ "bio": "Runner." })),
+        )
+        .await;
+    assert_eq!(reply.body["links"].as_array().unwrap().len(), 3);
+
+    // The public profile shows them in order, and still not the account's
+    // email address.
+    let public = anna.album("Races").await;
+    set_visibility(&db, &public, "public").await;
+    let mut guest = Browser::from_address(state.clone(), "10.8.1.2:1000");
+    let profile = guest.get("/api/v1/users/anna").await;
+    assert_eq!(profile.status, StatusCode::OK);
+    assert_eq!(profile.body["links"][0]["icon_only"], true);
+    assert_eq!(profile.body["links"][2]["url"], "mailto:hello@anna.example");
+    assert!(profile.body.get("email").is_none());
+    assert!(!profile.body.to_string().contains("anna@example.test"));
+
+    // An empty list removes them.
+    let reply = anna
+        .call(
+            Method::PATCH,
+            "/api/v1/profile",
+            Some(json!({ "links": [] })),
+        )
+        .await;
+    assert_eq!(reply.body["links"], json!([]));
 }

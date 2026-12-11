@@ -7,6 +7,7 @@ import { t } from '../../i18n';
 import type { Site } from '../../site';
 import { ProfileMenu } from '../public/ProfileMenu';
 import Icon from './Icon.astro';
+import LinkIcon from './LinkIcon.astro';
 
 interface Props {
   site: Site;
@@ -50,8 +51,15 @@ const external = (href: string, isExternal: boolean) =>
       <nav class="ls-nav" aria-label={t(lang, 'nav.label')}>
         <div class="ls-nav-links">
           {links.map((link) => (
-            <a class="ls-nav-link" href={link.href} {...external(link.href, link.external)}>
-              {link.label}
+            <a
+              class:list={['ls-nav-link', link.iconOnly && 'ls-link--icon-only']}
+              href={link.href}
+              aria-label={link.iconOnly ? link.label : undefined}
+              title={link.iconOnly ? link.label : undefined}
+              {...external(link.href, link.external)}
+            >
+              {link.icon && <LinkIcon name={link.icon} />}
+              {!link.iconOnly && link.label}
             </a>
           ))}
         </div>
@@ -70,8 +78,10 @@ const external = (href: string, isExternal: boolean) =>
               <Icon name="menu" />
             </summary>
             <div class="ls-menu-panel">
+              {/* The menu has room for labels, so icon-only links show theirs here. */}
               {links.map((link) => (
                 <a class="ls-menu-link" href={link.href} {...external(link.href, link.external)}>
+                  {link.icon && <LinkIcon name={link.icon} />}
                   {link.label}
                 </a>
               ))}

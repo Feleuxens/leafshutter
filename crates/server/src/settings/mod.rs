@@ -846,9 +846,18 @@ pub const SITE_INTRO: Setting<std::collections::BTreeMap<String, Intro>> = Setti
     Debug, Clone, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize, utoipa::ToSchema,
 )]
 pub struct SiteLink {
+    /// An `https://` or `http://` address, a path on the site, or a
+    /// `mailto:` address.
     pub url: String,
     /// The label per language, for example `{"en": "Blog", "de": "Blog"}`.
+    /// Icon-only links use it as their accessible name and tooltip.
     pub labels: std::collections::BTreeMap<String, String>,
+    /// The icon shown before the label; none when absent.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub icon: Option<crate::links::LinkIcon>,
+    /// Show only the icon, not the label. Needs an icon.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub icon_only: bool,
 }
 
 fn check_links(links: &[SiteLink]) -> Result<(), String> {
@@ -859,9 +868,21 @@ fn check_links(links: &[SiteLink]) -> Result<(), String> {
         if link.url.trim().is_empty() {
             return Err("every link needs an address".into());
         }
-        check_url(&link.url)?;
+        if leafshutter_core::links::mail_address(&link.url, 2000).is_none() {
+            check_url(&link.url).map_err(|_| {
+                String::from(
+                    "use an address starting with https://, a path starting with /, or mailto: and an email address",
+                )
+            })?;
+        }
         if link.labels.values().all(|l| l.trim().is_empty()) {
             return Err(format!("the link to {} needs a label", link.url));
+        }
+        if link.icon_only && link.icon.is_none() {
+            return Err(format!(
+                "the link to {} shows only its icon, so it needs one",
+                link.url
+            ));
         }
         for (language, label) in &link.labels {
             if !LANGUAGES.contains(&language.as_str()) {

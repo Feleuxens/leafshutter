@@ -543,9 +543,10 @@ async fn account(
     user: Uuid,
 ) -> anyhow::Result<(format::AccountFile, Option<(String, String)>)> {
     let row = sqlx::query!(
-        "SELECT username, display_name, email, role, bio, website, deactivated, created_at,
-                last_seen_at, avatar_storage_path
-         FROM users WHERE id = $1",
+        r#"SELECT username, display_name, email, role, bio,
+                links AS "links: sqlx::types::Json<Vec<crate::links::ProfileLink>>",
+                deactivated, created_at, last_seen_at, avatar_storage_path
+         FROM users WHERE id = $1"#,
         user
     )
     .fetch_one(db)
@@ -678,7 +679,13 @@ async fn account(
             email: row.email,
             role: row.role,
             bio: row.bio,
-            website: row.website,
+            website: row
+                .links
+                .0
+                .iter()
+                .find(|l| leafshutter_core::links::web_address(&l.url, usize::MAX).is_some())
+                .map(|l| l.url.clone()),
+            links: row.links.0,
             deactivated: row.deactivated,
             created_at: row.created_at,
             last_seen_at: row.last_seen_at,

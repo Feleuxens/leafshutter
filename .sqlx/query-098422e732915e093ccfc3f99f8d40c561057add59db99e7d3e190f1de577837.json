@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT username, display_name, email, role, bio, website, deactivated, created_at,\n                last_seen_at, avatar_storage_path\n         FROM users WHERE id = $1",
+  "query": "SELECT username, display_name, email, role, bio,\n                links AS \"links: sqlx::types::Json<Vec<crate::links::ProfileLink>>\",\n                deactivated, created_at, last_seen_at, avatar_storage_path\n         FROM users WHERE id = $1",
   "describe": {
     "columns": [
       {
@@ -60,12 +60,12 @@
       },
       {
         "ordinal": 5,
-        "name": "website",
-        "type_info": "Text",
+        "name": "links: sqlx::types::Json<Vec<crate::links::ProfileLink>>",
+        "type_info": "Jsonb",
         "origin": {
           "Table": {
             "table": "users",
-            "name": "website"
+            "name": "links"
           }
         }
       },
@@ -125,12 +125,12 @@
       false,
       false,
       false,
-      true,
+      false,
       false,
       false,
       true,
       true
     ]
   },
-  "hash": "ad08feee0734b1372a39a179e8aee3caa5b2e34109df7ed9b854c49c3ed26867"
+  "hash": "098422e732915e093ccfc3f99f8d40c561057add59db99e7d3e190f1de577837"
 }

@@ -117,7 +117,9 @@ Every public class starts with `ls-`.
 | `.ls-page-title` | A page's main heading |
 | `.ls-header`, `.ls-site-name`, `.ls-nav`, `.ls-nav-links`, `.ls-nav-link`, `.ls-nav-search` | The header: site name or logo, navigation and its links, search |
 | `.ls-menu`, `.ls-menu-panel`, `.ls-menu-link` | The navigation menu on narrow screens |
-| `.ls-footer`, `.ls-footer-inner`, `.ls-footer-links` | The footer, its content column and its links |
+| `.ls-footer`, `.ls-footer-inner`, `.ls-footer-links`, `.ls-footer-link` | The footer, its content column, its links and each link |
+| `.ls-link-icon`, `.ls-link-icon--brand` | The icon of a link in the header, the footer or on a profile; a platform logo rather than a line icon. Icons take the link's text colour |
+| `.ls-link--icon-only` | A link that shows only its icon; its label is the `aria-label` and the tooltip |
 | `.ls-footer-snippet` | The footer snippet from **Settings → Custom code**, when one is set |
 | `.ls-button` | A button or a link shaped like one |
 | `.ls-button--primary`, `--secondary`, `--ghost`, `--danger`, `--on-photo`, `--icon` | Button styles |
@@ -192,7 +194,8 @@ has `aria-current="page"`, the selected filter chip `aria-current="true"` or
 
 | Class | Element |
 |---|---|
-| `.ls-profile`, `.ls-profile-head`, `.ls-profile-text`, `.ls-profile-bio`, `.ls-profile-link` | A person's profile page at `/u/{username}` |
+| `.ls-profile`, `.ls-profile-head`, `.ls-profile-text`, `.ls-profile-bio` | A person's profile page at `/u/{username}` |
+| `.ls-profile-links`, `.ls-profile-link` | The list of the person's links under the bio, and each link in it |
 | `.ls-avatar`, `.ls-avatar--large` | A profile picture, or the name's first letter without one |
 
 ### Photo view

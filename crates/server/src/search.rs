@@ -7,16 +7,19 @@
 //! `leafshutter_core::search::Query`.
 //!
 //! Text is compared through `search_text` (lower case, no accents) on both
-//! sides. A match counts in three tiers, best first:
-//! 3. every word as a whole word (full text, `simple` configuration);
-//! 2. every word, longer ones also as the start of a word;
-//! 1. the words as a whole are close to part of the text (trigrams), which
-//!    finds typos.
+//! sides. Every word must match (#115): "Turm Linde" doesn't find "Turm
+//! Eiche". A word matches a text in three tiers, best first:
+//! 3. as a whole word (full text, `simple` configuration);
+//! 2. longer words also as the start of a word;
+//! 1. the word is close to a word of the text (trigrams), which finds typos.
+//!
+//! A result counts in the tier of its weakest word.
 //!
 //! Photos match on their title and description, their tags (camera and
 //! lens tags only where the album's policy shows them, as in
-//! `crate::tags`) and their category's names; albums on their title and
-//! description.
+//! `crate::tags`) and their category's names, each word wherever it
+//! matches: "Lauf Müller" finds a photo titled "Lauf" tagged "Müller".
+//! Albums match on their title and description.
 
 use leafshutter_core::metadata::MetadataPolicy;
 use leafshutter_core::search::Query;
@@ -76,25 +79,27 @@ pub async fn albums(
     let (words, prefixes) = words(query);
     sqlx::query_scalar!(
         r#"WITH words AS (
-               SELECT regexp_replace(search_text(w), '[^[:alnum:]]+', '', 'g') AS w, p
-               FROM unnest($1::text[], $2::bool[]) AS x(w, p)
+               SELECT n, regexp_replace(search_text(w), '[^[:alnum:]]+', '', 'g') AS w, p
+               FROM unnest($1::text[], $2::bool[]) WITH ORDINALITY AS x(w, p, n)
            ), q AS (
-               SELECT (SELECT string_agg(quote_literal(w), ' & ') FROM words WHERE w <> '')::tsquery AS exact,
-                      (SELECT string_agg(quote_literal(w) || CASE WHEN p THEN ':*' ELSE '' END, ' & ')
-                       FROM words WHERE w <> '')::tsquery AS prefix,
-                      search_text($3) AS txt
+               -- One row per word, numbered.
+               SELECT n, w, quote_literal(w)::tsquery AS exact,
+                      (quote_literal(w) || CASE WHEN p THEN ':*' ELSE '' END)::tsquery AS prefix
+               FROM words WHERE w <> ''
            )
            SELECT a.id AS "id!"
-           FROM albums a, q
+           FROM albums a
+           JOIN q ON to_tsvector('simple', search_text(a.title || ' ' || a.description)) @@ q.prefix
+                  OR q.w <% search_text(a.title || ' ' || a.description)
            WHERE a.id = ANY($4)
-             AND (to_tsvector('simple', search_text(a.title || ' ' || a.description)) @@ q.prefix
-                  OR q.txt <% search_text(a.title || ' ' || a.description))
-           ORDER BY CASE
+           GROUP BY a.id
+           HAVING count(*) = (SELECT count(*) FROM q)
+           ORDER BY min(CASE
                         WHEN to_tsvector('simple', search_text(a.title || ' ' || a.description)) @@ q.exact THEN 3
                         WHEN to_tsvector('simple', search_text(a.title || ' ' || a.description)) @@ q.prefix THEN 2
                         ELSE 1
-                    END DESC,
-                    word_similarity(q.txt, search_text(a.title || ' ' || a.description)) DESC,
+                    END) DESC,
+                    word_similarity(search_text($3), search_text(a.title || ' ' || a.description)) DESC,
                     coalesce(a.event_date, a.created_at::date) DESC, a.id
            LIMIT $5"#,
         &words,
@@ -130,66 +135,69 @@ pub async fn photos(
     let (words, prefixes) = words(query);
     let rows = sqlx::query!(
         r#"WITH words AS (
-               SELECT regexp_replace(search_text(w), '[^[:alnum:]]+', '', 'g') AS w, p
-               FROM unnest($1::text[], $2::bool[]) AS x(w, p)
+               SELECT n, regexp_replace(search_text(w), '[^[:alnum:]]+', '', 'g') AS w, p
+               FROM unnest($1::text[], $2::bool[]) WITH ORDINALITY AS x(w, p, n)
            ), q AS (
-               SELECT (SELECT string_agg(quote_literal(w), ' & ') FROM words WHERE w <> '')::tsquery AS exact,
-                      (SELECT string_agg(quote_literal(w) || CASE WHEN p THEN ':*' ELSE '' END, ' & ')
-                       FROM words WHERE w <> '')::tsquery AS prefix,
-                      search_text($3) AS txt
+               -- One row per word, numbered.
+               SELECT n, w, quote_literal(w)::tsquery AS exact,
+                      (quote_literal(w) || CASE WHEN p THEN ':*' ELSE '' END)::tsquery AS prefix
+               FROM words WHERE w <> ''
            ), tag_hits AS (
-               SELECT t.id, t.kind,
+               SELECT t.id, t.kind, q.n,
                       CASE WHEN to_tsvector('simple', search_text(t.name)) @@ q.exact THEN 3
                            WHEN to_tsvector('simple', search_text(t.name)) @@ q.prefix THEN 2
                            ELSE 1 END AS rank
-               FROM tags t, q
-               WHERE to_tsvector('simple', search_text(t.name)) @@ q.prefix
-                  OR q.txt <% search_text(t.name)
+               FROM tags t
+               JOIN q ON to_tsvector('simple', search_text(t.name)) @@ q.prefix
+                      OR q.w <% search_text(t.name)
            ), category_hits AS (
-               SELECT c.id,
-                      CASE WHEN to_tsvector('simple', search_text(n.names)) @@ q.exact THEN 3
-                           WHEN to_tsvector('simple', search_text(n.names)) @@ q.prefix THEN 2
+               SELECT c.id, q.n,
+                      CASE WHEN to_tsvector('simple', search_text(cn.names)) @@ q.exact THEN 3
+                           WHEN to_tsvector('simple', search_text(cn.names)) @@ q.prefix THEN 2
                            ELSE 1 END AS rank
                FROM categories c
-               CROSS JOIN LATERAL (SELECT string_agg(value, ' ') AS names FROM jsonb_each_text(c.names)) n,
-                    q
-               WHERE to_tsvector('simple', search_text(n.names)) @@ q.prefix
-                  OR q.txt <% search_text(n.names)
+               CROSS JOIN LATERAL (SELECT string_agg(value, ' ') AS names FROM jsonb_each_text(c.names)) cn
+               JOIN q ON to_tsvector('simple', search_text(cn.names)) @@ q.prefix
+                      OR q.w <% search_text(cn.names)
            ), hits AS (
-               SELECT m.id,
+               -- Which word matched which photo, and how well.
+               SELECT m.id, q.n,
                       CASE WHEN to_tsvector('simple', search_text(m.title || ' ' || m.description)) @@ q.exact THEN 3
                            WHEN to_tsvector('simple', search_text(m.title || ' ' || m.description)) @@ q.prefix THEN 2
                            ELSE 1 END AS rank
-               FROM media_items m, q
-               WHERE m.album_id = ANY($4)
-                 AND (to_tsvector('simple', search_text(m.title || ' ' || m.description)) @@ q.prefix
-                      OR q.txt <% search_text(m.title || ' ' || m.description))
+               FROM media_items m
+               JOIN q ON to_tsvector('simple', search_text(m.title || ' ' || m.description)) @@ q.prefix
+                      OR q.w <% search_text(m.title || ' ' || m.description)
+               WHERE m.album_id = ANY($3)
                UNION ALL
                -- Camera and lens tags only where the album's policy shows them.
-               SELECT mt.item_id, th.rank
+               SELECT mt.item_id, th.n, th.rank
                FROM tag_hits th
                JOIN media_item_tags mt ON mt.tag_id = th.id
                JOIN media_items m ON m.id = mt.item_id JOIN albums a ON a.id = m.album_id
-               WHERE m.album_id = ANY($4)
-                 AND (th.kind = 'manual' OR ($5 AND coalesce(a.effective_metadata_shown, $6) ? th.kind))
+               WHERE m.album_id = ANY($3)
+                 AND (th.kind = 'manual' OR ($4 AND coalesce(a.effective_metadata_shown, $5) ? th.kind))
                UNION ALL
-               SELECT m.id, ch.rank
+               SELECT m.id, ch.n, ch.rank
                FROM media_items m JOIN albums a ON a.id = m.album_id
                JOIN category_hits ch ON ch.id = coalesce(m.category_id,
                    CASE WHEN m.category_none THEN NULL ELSE a.default_category_id END)
-               WHERE m.album_id = ANY($4)
+               WHERE m.album_id = ANY($3)
+           ), per_word AS (
+               SELECT id, n, max(rank) AS rank FROM hits GROUP BY id, n
            ), best AS (
-               SELECT id, max(rank) AS rank FROM hits GROUP BY id
+               -- Every word matched somewhere; the weakest word sets the tier.
+               SELECT id, min(rank) AS rank FROM per_word GROUP BY id
+               HAVING count(*) = (SELECT count(*) FROM q)
            )
            SELECT m.id, m.short_id, m.kind, m.title, m.duration_ms, a.slug AS album_slug,
                   count(*) OVER () AS "total!"
            FROM best b JOIN media_items m ON m.id = b.id JOIN albums a ON a.id = m.album_id
            WHERE m.trashed_at IS NULL AND m.processed_at IS NOT NULL AND m.hidden_at IS NULL
            ORDER BY b.rank DESC, m.captured_at DESC NULLS LAST, m.created_at DESC, m.id
-           OFFSET $7 LIMIT $8"#,
+           OFFSET $6 LIMIT $7"#,
         &words,
         &prefixes,
-        query.text(),
         scope,
         automatic_tags,
         crate::tags::policy_json(site_policy),

@@ -1,0 +1,32 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "WITH words AS (\n               SELECT n, regexp_replace(search_text(w), '[^[:alnum:]]+', '', 'g') AS w, p\n               FROM unnest($1::text[], $2::bool[]) WITH ORDINALITY AS x(w, p, n)\n           ), q AS (\n               -- One row per word, numbered.\n               SELECT n, w, quote_literal(w)::tsquery AS exact,\n                      (quote_literal(w) || CASE WHEN p THEN ':*' ELSE '' END)::tsquery AS prefix\n               FROM words WHERE w <> ''\n           )\n           SELECT a.id AS \"id!\"\n           FROM albums a\n           JOIN q ON to_tsvector('simple', search_text(a.title || ' ' || a.description)) @@ q.prefix\n                  OR q.w <% search_text(a.title || ' ' || a.description)\n           WHERE a.id = ANY($4)\n           GROUP BY a.id\n           HAVING count(*) = (SELECT count(*) FROM q)\n           ORDER BY min(CASE\n                        WHEN to_tsvector('simple', search_text(a.title || ' ' || a.description)) @@ q.exact THEN 3\n                        WHEN to_tsvector('simple', search_text(a.title || ' ' || a.description)) @@ q.prefix THEN 2\n                        ELSE 1\n                    END) DESC,\n                    word_similarity(search_text($3), search_text(a.title || ' ' || a.description)) DESC,\n                    coalesce(a.event_date, a.created_at::date) DESC, a.id\n           LIMIT $5",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id!",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "albums",
+            "name": "id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "TextArray",
+        "BoolArray",
+        "Text",
+        "UuidArray",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "96784fb6529e54acc08390451d5239eacba6ea50136c907c1c0e7eda80b84d10"
+}

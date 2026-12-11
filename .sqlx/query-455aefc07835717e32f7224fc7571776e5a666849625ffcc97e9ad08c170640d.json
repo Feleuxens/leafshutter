@@ -1,0 +1,101 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "WITH words AS (\n               SELECT n, regexp_replace(search_text(w), '[^[:alnum:]]+', '', 'g') AS w, p\n               FROM unnest($1::text[], $2::bool[]) WITH ORDINALITY AS x(w, p, n)\n           ), q AS (\n               -- One row per word, numbered.\n               SELECT n, w, quote_literal(w)::tsquery AS exact,\n                      (quote_literal(w) || CASE WHEN p THEN ':*' ELSE '' END)::tsquery AS prefix\n               FROM words WHERE w <> ''\n           ), tag_hits AS (\n               SELECT t.id, t.kind, q.n,\n                      CASE WHEN to_tsvector('simple', search_text(t.name)) @@ q.exact THEN 3\n                           WHEN to_tsvector('simple', search_text(t.name)) @@ q.prefix THEN 2\n                           ELSE 1 END AS rank\n               FROM tags t\n               JOIN q ON to_tsvector('simple', search_text(t.name)) @@ q.prefix\n                      OR q.w <% search_text(t.name)\n           ), category_hits AS (\n               SELECT c.id, q.n,\n                      CASE WHEN to_tsvector('simple', search_text(cn.names)) @@ q.exact THEN 3\n                           WHEN to_tsvector('simple', search_text(cn.names)) @@ q.prefix THEN 2\n                           ELSE 1 END AS rank\n               FROM categories c\n               CROSS JOIN LATERAL (SELECT string_agg(value, ' ') AS names FROM jsonb_each_text(c.names)) cn\n               JOIN q ON to_tsvector('simple', search_text(cn.names)) @@ q.prefix\n                      OR q.w <% search_text(cn.names)\n           ), hits AS (\n               -- Which word matched which photo, and how well.\n               SELECT m.id, q.n,\n                      CASE WHEN to_tsvector('simple', search_text(m.title || ' ' || m.description)) @@ q.exact THEN 3\n                           WHEN to_tsvector('simple', search_text(m.title || ' ' || m.description)) @@ q.prefix THEN 2\n                           ELSE 1 END AS rank\n               FROM media_items m\n               JOIN q ON to_tsvector('simple', search_text(m.title || ' ' || m.description)) @@ q.prefix\n                      OR q.w <% search_text(m.title || ' ' || m.description)\n               WHERE m.album_id = ANY($3)\n               UNION ALL\n               -- Camera and lens tags only where the album's policy shows them.\n               SELECT mt.item_id, th.n, th.rank\n               FROM tag_hits th\n               JOIN media_item_tags mt ON mt.tag_id = th.id\n               JOIN media_items m ON m.id = mt.item_id JOIN albums a ON a.id = m.album_id\n               WHERE m.album_id = ANY($3)\n                 AND (th.kind = 'manual' OR ($4 AND coalesce(a.effective_metadata_shown, $5) ? th.kind))\n               UNION ALL\n               SELECT m.id, ch.n, ch.rank\n               FROM media_items m JOIN albums a ON a.id = m.album_id\n               JOIN category_hits ch ON ch.id = coalesce(m.category_id,\n                   CASE WHEN m.category_none THEN NULL ELSE a.default_category_id END)\n               WHERE m.album_id = ANY($3)\n           ), per_word AS (\n               SELECT id, n, max(rank) AS rank FROM hits GROUP BY id, n\n           ), best AS (\n               -- Every word matched somewhere; the weakest word sets the tier.\n               SELECT id, min(rank) AS rank FROM per_word GROUP BY id\n               HAVING count(*) = (SELECT count(*) FROM q)\n           )\n           SELECT m.id, m.short_id, m.kind, m.title, m.duration_ms, a.slug AS album_slug,\n                  count(*) OVER () AS \"total!\"\n           FROM best b JOIN media_items m ON m.id = b.id JOIN albums a ON a.id = m.album_id\n           WHERE m.trashed_at IS NULL AND m.processed_at IS NOT NULL AND m.hidden_at IS NULL\n           ORDER BY b.rank DESC, m.captured_at DESC NULLS LAST, m.created_at DESC, m.id\n           OFFSET $6 LIMIT $7",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "media_items",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "short_id",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "media_items",
+            "name": "short_id"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "kind",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "media_items",
+            "name": "kind"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "title",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "media_items",
+            "name": "title"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "duration_ms",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "media_items",
+            "name": "duration_ms"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "album_slug",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "albums",
+            "name": "slug"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "total!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "TextArray",
+        "BoolArray",
+        "UuidArray",
+        "Bool",
+        "Jsonb",
+        "Int8",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      true,
+      false,
+      null
+    ]
+  },
+  "hash": "455aefc07835717e32f7224fc7571776e5a666849625ffcc97e9ad08c170640d"
+}

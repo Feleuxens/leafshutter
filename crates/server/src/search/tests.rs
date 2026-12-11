@@ -103,6 +103,52 @@ async fn whole_words_come_before_prefixes_before_typos(db: PgPool) {
     );
 }
 
+/// #115: a search for two words finds only what matches both, each word
+/// wherever it matches, a typo judged word by word.
+#[sqlx::test(migrations = "../../migrations")]
+async fn every_word_must_match_somewhere(db: PgPool) {
+    let state = AppState::for_tests(db.clone());
+    let mut anna = User::new(&state, "anna", "editor").await;
+    let album = anna.album("Turm Linde und Turm Eiche").await;
+    set_visibility(&db, &album, "public").await;
+    let other = anna.album("Turm im Wald").await;
+    set_visibility(&db, &other, "public").await;
+    photo(&db, &album, "Ziel", "Turm Linde im Ziel").await;
+    photo(&db, &album, "Start", "Turm Eiche am Start").await;
+    let tagged = photo(&db, &album, "Turm", "").await;
+    let reply = anna
+        .call(
+            Method::POST,
+            "/api/v1/media/batch",
+            Some(json!({ "items": [tagged], "changes": { "add_tags": ["Linde"] } })),
+        )
+        .await;
+    assert_eq!(reply.status, StatusCode::OK, "{}", reply.body);
+
+    let mut visitor = Browser::from_address(state.clone(), "10.50.0.6:1000");
+    let mut found = photo_titles(&find(&mut visitor, "Turm Linde").await);
+    found.sort();
+    // The title and a tag together match both words.
+    assert_eq!(found, ["Turm", "Ziel"]);
+    let mut found = photo_titles(&find(&mut visitor, "Turm").await);
+    found.sort();
+    assert_eq!(found, ["Start", "Turm", "Ziel"]);
+    // A typo in one word still finds the photo, not a different one.
+    assert_eq!(
+        photo_titles(&find(&mut visitor, "Turm Eichr").await),
+        ["Start"]
+    );
+    // Albums too.
+    assert_eq!(
+        album_titles(&find(&mut visitor, "Turm Linde").await),
+        ["Turm Linde und Turm Eiche"]
+    );
+    assert_eq!(
+        album_titles(&find(&mut visitor, "Turm Wald").await),
+        ["Turm im Wald"]
+    );
+}
+
 #[sqlx::test(migrations = "../../migrations")]
 async fn accents_and_umlauts_are_ignored_on_both_sides(db: PgPool) {
     let state = AppState::for_tests(db.clone());
@@ -322,6 +368,20 @@ async fn a_bib_number_among_ten_thousand_photos_is_found_quickly(db: PgPool) {
     eprintln!("search for 3233 among 10,000 photos: {elapsed:?}");
     assert_eq!(hits[0].title, "Startnummer 3233 Meier");
     assert!(total >= 1);
+    assert!(
+        elapsed < std::time::Duration::from_millis(500),
+        "the search took {elapsed:?}"
+    );
+    // Each word is looked up on its own: a number with a name, where the
+    // name alone matches a quarter of the photos.
+    let query = leafshutter_core::search::Query::parse("Müller 3233").unwrap();
+    let started = std::time::Instant::now();
+    let (hits, _) = super::photos(&db, &query, &scope, &policy, true, 0, 60)
+        .await
+        .unwrap();
+    let elapsed = started.elapsed();
+    eprintln!("search for Müller 3233 among 10,000 photos: {elapsed:?}");
+    assert!(hits.is_empty(), "3233 is Meier, not Müller");
     assert!(
         elapsed < std::time::Duration::from_millis(500),
         "the search took {elapsed:?}"

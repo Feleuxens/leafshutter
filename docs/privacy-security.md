@@ -551,6 +551,13 @@ Views, downloads and share-button uses are counted on the server
   players within that time. Decisions that rest on a share or an unlocked
   album password are never kept.
 - Derivatives are re-encoded, never copied from the upload.
+- Duplicates are recognized by the SHA-256 of the uploaded bytes, within the
+  target album (or the uploader's own photos without an album). The uploader
+  can compute it in the browser and ask `POST /api/v1/uploads/duplicates`
+  before sending a file. That check answers only those who may upload into
+  the album, the same check as starting an upload: to anyone else it would
+  reveal what a private album contains. The server checks again after every
+  upload, so a client that skips or fakes the question gains nothing.
 - Hardware video encoding (#50) runs as two processes. One `ffmpeg` reads the
   upload under the usual time and memory limits and writes decoded frames and
   audio to a pipe. The other reads only that pipe, never the upload, and is
@@ -564,6 +571,10 @@ Views, downloads and share-button uses are counted on the server
 - A strict Content Security Policy on all pages. Public pages load fonts,
   scripts and styles only from the instance itself, unless the admin allows
   other servers for snippets (see below).
+- WebAssembly is blocked everywhere except on the upload page
+  (`/settings/upload`), which adds `'wasm-unsafe-eval'` to compute checksums
+  with hash-wasm. JavaScript `eval` stays blocked there too, and the page
+  loads no custom code.
 - Custom CSS is allowed. Custom JavaScript is an explicit admin setting with a
   warning, because it runs with the visitor's access to the site.
 - Session cookies are `HttpOnly`, `Secure` and `SameSite=Lax`.

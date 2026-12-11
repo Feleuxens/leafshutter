@@ -385,6 +385,7 @@ fn api_router() -> OpenApiRouter<AppState> {
         .routes(routes!(imports::stop_import))
         .routes(routes!(uploads::upload_result))
         .routes(routes!(uploads::upload_defaults))
+        .routes(routes!(uploads::check_duplicates))
         .routes(routes!(media::delete_item))
         .routes(routes!(media::edit_batch))
         .routes(routes!(media::set_poster))

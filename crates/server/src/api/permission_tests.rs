@@ -103,6 +103,10 @@ fn no_body() -> Option<Value> {
     None
 }
 
+fn no_checksums() -> Option<Value> {
+    Some(json!({ "album": "none", "sha256": [] }))
+}
+
 fn empty_media_batch() -> Option<Value> {
     Some(json!({ "items": [], "changes": {} }))
 }
@@ -847,6 +851,13 @@ const PRIVATE_ROUTES: &[Case] = &[
         "/api/v1/uploads/defaults",
         "GET",
         no_body,
+        [UNAUTHORIZED, FORBIDDEN, S::OK, S::OK, S::OK],
+    ),
+    (
+        "POST /api/v1/uploads/duplicates",
+        "/api/v1/uploads/duplicates",
+        "POST",
+        no_checksums,
         [UNAUTHORIZED, FORBIDDEN, S::OK, S::OK, S::OK],
     ),
     (

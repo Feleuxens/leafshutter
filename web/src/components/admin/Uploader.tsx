@@ -2,7 +2,9 @@
 // metadata to remove above a drop zone; below, the queue with each file's state. Files go to tusd as
 // resumable uploads (tus), several at a time, starting as soon as they are
 // added. Capture time, HDR and colour space are read in the browser first and
-// replaced by the server's values once the file is processed.
+// replaced by the server's values once the file is processed. Unless the
+// photographer chooses otherwise, each file's checksum is computed here first
+// and files the album already has are never sent.
 import exifr from 'exifr';
 import {
   useCallback,
@@ -16,13 +18,17 @@ import {
 } from 'react';
 import * as tus from 'tus-js-client';
 
+import { sha256 } from '../../admin/checksum';
 import {
+  DUPLICATE_MODE_KEY,
   exifDate,
   formatBytes,
   hasGainMap,
   STATUSES,
+  storedDuplicateMode,
   summarize,
   wanted,
+  type DuplicateMode,
   type Entry,
   type Status,
 } from '../../admin/upload';
@@ -54,6 +60,8 @@ interface Props {
 
 /** Uploads running at the same time. */
 const PARALLEL = 3;
+/** Checksums asked about in one request, at most. */
+const CHECK_BATCH = 50;
 /** Polling for processed files. */
 const POLL_MS = 2000;
 /** An upload without progress for this long is restarted from the server's
@@ -70,8 +78,14 @@ interface Job {
   file: File;
   album: string;
   timeZone: string;
-  duplicates: 'skip' | 'add';
+  duplicates: DuplicateMode;
   remove: Removal[];
+}
+
+/** A file whose checksum is known, waiting for the server's answer. */
+interface Hashed {
+  key: string;
+  sum: string;
 }
 
 /** For values that never change after the component starts. */
@@ -93,7 +107,7 @@ export function Uploader({
   const [newLevel, setNewLevel] = useState<Level>('private');
   const [albumError, setAlbumError] = useState<string>();
   const [timeZone, setTimeZone] = useState('');
-  const [duplicates, setDuplicates] = useState<'skip' | 'add'>('skip');
+  const [duplicates, setDuplicates] = useState<DuplicateMode>('browser');
   const [remove, setRemove] = useState<Removal[]>(removeDefault);
   const [entries, setEntries] = useState<Entry[]>([]);
   const [dragging, setDragging] = useState(false);
@@ -104,9 +118,33 @@ export function Uploader({
     () => true,
     () => false,
   );
+  useEffect(() => {
+    let stored: string | null = null;
+    try {
+      stored = window.localStorage.getItem(DUPLICATE_MODE_KEY);
+    } catch {
+      // Storage blocked: start with the default.
+    }
+    const mode = storedDuplicateMode(stored);
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- the server renders the default
+    if (mode) setDuplicates(mode);
+  }, []);
+  const chooseDuplicates = (mode: DuplicateMode) => {
+    setDuplicates(mode);
+    if (mode === 'add') return;
+    try {
+      window.localStorage.setItem(DUPLICATE_MODE_KEY, mode);
+    } catch {
+      // Not remembered; the choice still applies to this page.
+    }
+  };
   const jobs = useRef(new Map<string, Job>());
   const running = useRef(new Set<string>());
   const waiting = useRef<string[]>([]);
+  /** Files whose checksum is still to be computed, one at a time. */
+  const toHash = useRef<string[]>([]);
+  const hashing = useRef(false);
+  const hashed = useRef<Hashed[]>([]);
   const counter = useRef(0);
   const filePicker = useRef<HTMLInputElement>(null);
   /** Starts the next waiting uploads; set once `pump` exists. */
@@ -178,7 +216,7 @@ export function Uploader({
         filename: job.file.name,
         filetype: job.file.type,
         lastModified: String(job.file.lastModified),
-        duplicates: job.duplicates,
+        duplicates: job.duplicates === 'add' ? 'add' : 'skip',
       };
       if (job.timeZone) metadata.timeZone = job.timeZone;
       if (job.remove.length > 0) metadata.removeMetadata = removalParam(job.remove);
@@ -247,6 +285,82 @@ export function Uploader({
   useEffect(() => {
     next.current = pump;
   }, [pump]);
+
+  // --- Skipping files the album already has ---------------------------------
+
+  /** Asks the server which of the hashed files their album already has.
+   * Those are done; the others join the upload queue. A failed request
+   * sends them all: the server checks again after each upload. */
+  const askServer = useCallback(async () => {
+    const batch = hashed.current.splice(0);
+    const byAlbum = new Map<string, Hashed[]>();
+    for (const file of batch) {
+      const album = jobs.current.get(file.key)?.album;
+      if (album) byAlbum.set(album, [...(byAlbum.get(album) ?? []), file]);
+    }
+    for (const [album, files] of byAlbum) {
+      const { data } = await browserApi()
+        .POST('/api/v1/uploads/duplicates', {
+          params: { header: await csrfHeader() },
+          body: { album, sha256: files.map((f) => f.sum) },
+        })
+        .catch(() => ({ data: undefined }));
+      const known = new Map((data ?? []).map((k) => [k.sha256, k]));
+      for (const { key, sum } of files) {
+        const existing = known.get(sum);
+        if (!existing) {
+          waiting.current.push(key);
+          update(key, { status: 'waiting' });
+          continue;
+        }
+        const filename = jobs.current.get(key)?.file.name ?? '';
+        jobs.current.delete(key);
+        update(key, {
+          status: 'duplicate',
+          item: existing.item,
+          link: existing.link,
+          message: noticeText(lang, {
+            code: 'duplicate_file',
+            message: `${filename} is identical to a file already in this album`,
+            params: { filename },
+          }),
+        });
+      }
+      next.current();
+    }
+  }, [lang, update]);
+
+  /** Computes checksums one file at a time and asks the server in batches:
+   * as soon as uploads run out of work, or a batch is full. */
+  const hashNext = useCallback(async () => {
+    if (hashing.current) return;
+    hashing.current = true;
+    try {
+      while (toHash.current.length > 0) {
+        const key = toHash.current.shift()!;
+        const job = jobs.current.get(key);
+        if (!job) continue;
+        const sum = await sha256(job.file).catch(() => undefined);
+        if (sum) {
+          hashed.current.push({ key, sum });
+        } else {
+          // Not readable here: send it, the server checks.
+          waiting.current.push(key);
+          update(key, { status: 'waiting' });
+          next.current();
+        }
+        const idle = running.current.size < PARALLEL && waiting.current.length === 0;
+        if (
+          hashed.current.length >= CHECK_BATCH ||
+          (hashed.current.length > 0 && (idle || toHash.current.length === 0))
+        ) {
+          void askServer();
+        }
+      }
+    } finally {
+      hashing.current = false;
+    }
+  }, [askServer, update]);
 
   // --- Reading files in the browser -----------------------------------------
 
@@ -325,13 +439,14 @@ export function Uploader({
         counter.current += 1;
         const key = `f${counter.current}`;
         jobs.current.set(key, { file, album: target, timeZone, duplicates, remove });
-        waiting.current.push(key);
+        const check = duplicates === 'browser';
+        (check ? toHash : waiting).current.push(key);
         fresh.push({
           key,
           album: target,
           name: file.name,
           size: file.size,
-          status: 'waiting',
+          status: check ? 'checking' : 'waiting',
           sent: 0,
         });
       }
@@ -343,8 +458,9 @@ export function Uploader({
         thumbnail(entry.key, file);
       }
       pump();
+      void hashNext();
     },
-    [album, duplicates, inspect, pump, remove, thumbnail, timeZone, tr],
+    [album, duplicates, hashNext, inspect, pump, remove, thumbnail, timeZone, tr],
   );
 
   const onDrop = useCallback(
@@ -536,11 +652,13 @@ export function Uploader({
           <select
             value={duplicates}
             disabled={!ready}
-            onChange={(e) => setDuplicates(e.target.value as 'skip' | 'add')}
+            onChange={(e) => chooseDuplicates(e.target.value as DuplicateMode)}
           >
-            <option value="skip">{tr('upload.duplicates.skip')}</option>
+            <option value="browser">{tr('upload.duplicates.browser')}</option>
+            <option value="server">{tr('upload.duplicates.server')}</option>
             <option value="add">{tr('upload.duplicates.add')}</option>
           </select>
+          <span className="ls-field-hint">{tr(`upload.duplicates.${duplicates}Hint`)}</span>
         </label>
       </div>
       <div className="ls-upload-removal">
@@ -731,7 +849,9 @@ export function Uploader({
 }
 
 function rowProgress(entry: Entry): number {
-  if (entry.status === 'waiting' || entry.status === 'error') return 0;
+  if (entry.status === 'checking' || entry.status === 'waiting' || entry.status === 'error') {
+    return 0;
+  }
   if (entry.status === 'uploading') return entry.size > 0 ? entry.sent / entry.size : 0;
   return 1;
 }

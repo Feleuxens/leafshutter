@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { contentSecurityPolicy, externalOrigins, loadsCustomCode } from './custom-code';
+import { allowsWasm, contentSecurityPolicy, externalOrigins, loadsCustomCode } from './custom-code';
 
 const none = {
   scripts: [],
@@ -38,6 +38,18 @@ describe('custom code', () => {
     expect(strict).toContain("frame-ancestors 'self'");
     expect(strict).not.toContain('https:');
     expect(contentSecurityPolicy(none)).toBe(strict);
+  });
+
+  it('allows WebAssembly on the upload page only, and never eval', () => {
+    expect(allowsWasm('/settings/upload')).toBe(true);
+    expect(allowsWasm('/settings/upload/')).toBe(true);
+    for (const path of ['/', '/settings', '/settings/site', '/settings/uploads', '/a/upload']) {
+      expect(allowsWasm(path), path).toBe(false);
+    }
+    const policy = contentSecurityPolicy(undefined, { wasm: true });
+    expect(policy).toContain("script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval';");
+    expect(policy).not.toContain("'unsafe-eval'");
+    expect(contentSecurityPolicy()).not.toContain('wasm');
   });
 
   it('adds each origin to its own directive only', () => {

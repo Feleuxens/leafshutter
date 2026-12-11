@@ -184,7 +184,10 @@ in both modes.
   dragging on a touch screen. A blue bar shows the count and the actions; a side panel edits the fields
   of all selected photos. Empty fields keep each photo's own value.
 - **Upload:** target album, camera time zone and duplicate handling above the
-  drop zone. The drop zone also accepts pasted files. The queue shows each file's
+  drop zone. Duplicates are skipped after a check in the browser (the
+  default), skipped after the server's check, or added anyway; the browser
+  remembers where to check, so a slow computer can leave it to the server.
+  The drop zone also accepts pasted files. The queue shows each file's
   capture time, detected HDR and colour space, and a clear status.
 - **Settings** are grouped in cards with plain labels and a sentence of
   explanation where a choice has consequences (visibility, metadata, search

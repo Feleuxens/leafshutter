@@ -60,16 +60,28 @@ const DIRECTIVE: Record<keyof Sources, string> = {
 /** Only what the server accepts: HTTPS origins, with an optional `*.`. */
 const ORIGIN = /^https:\/\/(\*\.)?[a-z0-9-]+(\.[a-z0-9-]+)+(:\d{1,5})?$/;
 
-/** The policy for a page; `sources` widen it for public pages. */
-export function contentSecurityPolicy(sources?: Sources): string {
+/** The upload page compiles WebAssembly to hash files before sending them
+ * (hash-wasm). Only this page may; JavaScript `eval` stays blocked. */
+const WASM_PAGES = ['/settings/upload'];
+
+/** Whether the page at `path` may compile WebAssembly. */
+export function allowsWasm(path: string): boolean {
+  const trimmed = path.length > 1 ? path.replace(/\/$/, '') : path;
+  return WASM_PAGES.includes(trimmed);
+}
+
+/** The policy for a page; `sources` widen it for public pages, `wasm`
+ * allows compiling WebAssembly. */
+export function contentSecurityPolicy(sources?: Sources, { wasm = false } = {}): string {
   return BASE.map(([name, values]) => {
+    const own = wasm && name === 'script-src' ? [...values, "'wasm-unsafe-eval'"] : values;
     const extra = sources
       ? (Object.keys(DIRECTIVE) as (keyof Sources)[])
           .filter((kind) => DIRECTIVE[kind] === name)
           .flatMap((kind) => sources[kind] ?? [])
           .filter((origin) => ORIGIN.test(origin))
       : [];
-    return [name, ...values, ...new Set(extra)].join(' ');
+    return [name, ...own, ...new Set(extra)].join(' ');
   }).join('; ');
 }
 

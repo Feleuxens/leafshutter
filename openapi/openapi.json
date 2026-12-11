@@ -8005,6 +8005,86 @@
         ]
       }
     },
+    "/api/v1/uploads/duplicates": {
+      "post": {
+        "tags": [
+          "uploads"
+        ],
+        "summary": "Which of these files the album already has, so a client can skip them\nbefore sending them. Uploading one anyway gives the same answer\n(`duplicate_file`) after the upload. Only those who may upload into the\nalbum may ask: for anyone else the answer would tell what it contains.",
+        "operationId": "check_duplicates",
+        "parameters": [
+          {
+            "name": "X-CSRF-Token",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DuplicateCheck"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/KnownFile"
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "token": [
+              "media:upload"
+            ]
+          }
+        ]
+      }
+    },
     "/api/v1/uploads/{id}": {
       "get": {
         "tags": [
@@ -9720,6 +9800,27 @@
           }
         }
       },
+      "DuplicateCheck": {
+        "type": "object",
+        "description": "Files a client is about to upload, by checksum.",
+        "required": [
+          "album",
+          "sha256"
+        ],
+        "properties": {
+          "album": {
+            "type": "string",
+            "description": "The album's short ID, or `none` for photos without an album: the\n`album` upload metadata."
+          },
+          "sha256": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "SHA-256 of each file's bytes, as 64 hexadecimal digits. At most 1000."
+          }
+        }
+      },
       "EmailStatus": {
         "type": "object",
         "description": "Whether email works, for the admin area.",
@@ -10551,6 +10652,29 @@
             "type": "number",
             "format": "double",
             "description": "Time the worker spent on these files as it passed: from the first\nprocessing start to the last finish (for videos, encoding included),\npauses left out, in seconds. Jobs that ran side by side count once."
+          }
+        }
+      },
+      "KnownFile": {
+        "type": "object",
+        "description": "A file the target already has.",
+        "required": [
+          "sha256",
+          "item",
+          "link"
+        ],
+        "properties": {
+          "item": {
+            "type": "string",
+            "description": "The existing item's short ID."
+          },
+          "link": {
+            "type": "string",
+            "description": "The existing item's page."
+          },
+          "sha256": {
+            "type": "string",
+            "description": "The checksum, in lowercase."
           }
         }
       },

@@ -2318,6 +2318,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/uploads/duplicates": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Which of these files the album already has, so a client can skip them
+         *     before sending them. Uploading one anyway gives the same answer
+         *     (`duplicate_file`) after the upload. Only those who may upload into the
+         *     album may ask: for anyone else the answer would tell what it contains.
+         */
+        post: operations["check_duplicates"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/uploads/{id}": {
         parameters: {
             query?: never;
@@ -3034,6 +3056,16 @@ export interface components {
             ready: boolean;
             url?: string | null;
         };
+        /** @description Files a client is about to upload, by checksum. */
+        DuplicateCheck: {
+            /**
+             * @description The album's short ID, or `none` for photos without an album: the
+             *     `album` upload metadata.
+             */
+            album: string;
+            /** @description SHA-256 of each file's bytes, as 64 hexadecimal digits. At most 1000. */
+            sha256: string[];
+        };
         /** @description Whether email works, for the admin area. */
         EmailStatus: {
             /** @description A mail server and sender are set. */
@@ -3366,6 +3398,15 @@ export interface components {
              *     pauses left out, in seconds. Jobs that ran side by side count once.
              */
             wall_seconds: number;
+        };
+        /** @description A file the target already has. */
+        KnownFile: {
+            /** @description The existing item's short ID. */
+            item: string;
+            /** @description The existing item's page. */
+            link: string;
+            /** @description The checksum, in lowercase. */
+            sha256: string;
         };
         /** @description How the public pages are laid out. The defaults are the Darkroom design. */
         Layout: {
@@ -10068,6 +10109,55 @@ export interface operations {
                 };
             };
             403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    check_duplicates: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-CSRF-Token": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DuplicateCheck"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["KnownFile"][];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            422: {
                 headers: {
                     [name: string]: unknown;
                 };

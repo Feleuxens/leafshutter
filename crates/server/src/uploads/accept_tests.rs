@@ -3,7 +3,7 @@
 
 use std::sync::Arc;
 
-use axum::http::Method;
+use axum::http::{Method, StatusCode};
 use serde_json::{Value, json};
 use sqlx::PgPool;
 
@@ -327,4 +327,117 @@ async fn the_metadata_to_remove_travels_to_the_processing_job(db: PgPool) {
         "MetaData": { "album": album, "filename": "b.jpg", "filetype": "", "removeMetadata": "owner_name" } });
     let (_, body) = hook(&s.state, SECRET, "pre-create", create, headers).await;
     assert_eq!(body["RejectUpload"], true, "{body}");
+}
+
+fn sha256_hex(bytes: &[u8]) -> String {
+    use sha2::{Digest, Sha256};
+    Sha256::digest(bytes)
+        .iter()
+        .map(|b| format!("{b:02x}"))
+        .collect()
+}
+
+async fn known(user: &mut User, album: &str, checksums: &[String]) -> (StatusCode, Value) {
+    let reply = user
+        .call(
+            Method::POST,
+            "/api/v1/uploads/duplicates",
+            Some(json!({ "album": album, "sha256": checksums })),
+        )
+        .await;
+    (reply.status, reply.body)
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn the_duplicate_check_finds_what_the_upload_would_skip(db: PgPool) {
+    let s = setup(&db);
+    let mut anna = User::new(&s.state, "anna", "editor").await;
+    let album = anna.album("Event").await;
+    let other = anna.album("Other").await;
+    let (first, _) = upload(&s, &mut anna, &album, "a.jpg", &jpeg_bytes(1), json!({})).await;
+    let (trashed, _) = upload(&s, &mut anna, &album, "b.jpg", &jpeg_bytes(2), json!({})).await;
+    let (unfiled, _) = upload(&s, &mut anna, "none", "c.jpg", &jpeg_bytes(3), json!({})).await;
+    let trash = anna
+        .call(
+            Method::DELETE,
+            &format!("/api/v1/media/{}", trashed["item"].as_str().unwrap()),
+            None,
+        )
+        .await;
+    assert_eq!(trash.status, StatusCode::NO_CONTENT, "{}", trash.body);
+
+    let all: Vec<String> = (1..=4).map(|seed| sha256_hex(&jpeg_bytes(seed))).collect();
+    let (status, body) = known(&mut anna, &album, &all).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(
+        body,
+        json!([{ "sha256": all[0], "item": first["item"], "link": first["link"] }]),
+        "the trashed file, a file without an album and a new file are not in the album"
+    );
+
+    let (_, body) = known(&mut anna, "none", &all).await;
+    assert_eq!(body.as_array().unwrap().len(), 1, "{body}");
+    assert_eq!(body[0]["item"], unfiled["item"]);
+    assert_eq!(body[0]["link"], unfiled["link"]);
+
+    let (_, body) = known(&mut anna, &other, &all).await;
+    assert_eq!(body, json!([]), "other albums don't count");
+
+    // Uppercase works too; the answer is in lowercase.
+    let (_, body) = known(&mut anna, &album, &[all[0].to_uppercase()]).await;
+    assert_eq!(body[0]["sha256"], all[0]);
+
+    for wrong in ["abc", &format!("+{}", &all[0][1..]), &"g".repeat(64)] {
+        let (status, _) = known(&mut anna, &album, &[wrong.to_owned()]).await;
+        assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{wrong}");
+    }
+    let (status, _) = known(&mut anna, &album, &vec![all[0].clone(); 1001]).await;
+    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "too many at once");
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn the_duplicate_check_tells_nothing_about_albums_one_may_not_upload_to(db: PgPool) {
+    let s = setup(&db);
+    let mut anna = User::new(&s.state, "anna", "editor").await;
+    let mut ben = User::new(&s.state, "ben", "editor").await;
+    let mut vera = User::new(&s.state, "vera", "viewer").await;
+    let bytes = jpeg_bytes(9);
+    let checksum = vec![sha256_hex(&bytes)];
+    let mut albums = Vec::new();
+    for visibility in ["private", "unlisted", "public"] {
+        let album = anna.album(visibility).await;
+        upload(&s, &mut anna, &album, "a.jpg", &bytes, json!({})).await;
+        crate::api::album_tests::set_visibility(&db, &album, visibility).await;
+        albums.push(album);
+    }
+    upload(&s, &mut anna, "none", "a.jpg", &bytes, json!({})).await;
+
+    for album in &albums {
+        for user in [&mut ben, &mut vera] {
+            let (status, body) = known(user, album, &checksum).await;
+            assert!(
+                status == StatusCode::FORBIDDEN || status == StatusCode::NOT_FOUND,
+                "{album}: {status} {body}"
+            );
+            assert!(body.get(0).is_none(), "{body}");
+        }
+    }
+    // Viewing a private album through a share is not enough.
+    let share = anna
+        .call(
+            Method::PUT,
+            &format!("/api/v1/albums/{}/shares/vera", albums[0]),
+            Some(json!({ "role": "viewer" })),
+        )
+        .await;
+    assert!(share.status.is_success(), "{}", share.body);
+    let (status, _) = known(&mut vera, &albums[0], &checksum).await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
+
+    // Photos without an album are each user's own.
+    let (status, body) = known(&mut ben, "none", &checksum).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(body, json!([]));
+    let (status, _) = known(&mut vera, "none", &checksum).await;
+    assert_eq!(status, StatusCode::FORBIDDEN, "viewers don't upload");
 }

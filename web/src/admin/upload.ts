@@ -1,9 +1,11 @@
 // The uploader's queue: entries, their states and the batch summary. Kept
 // free of browser APIs so it can be tested.
 
-export type Status = 'waiting' | 'uploading' | 'processing' | 'done' | 'duplicate' | 'error';
+export type Status =
+  'checking' | 'waiting' | 'uploading' | 'processing' | 'done' | 'duplicate' | 'error';
 
 export const STATUSES: readonly Status[] = [
+  'checking',
   'waiting',
   'uploading',
   'processing',
@@ -41,7 +43,7 @@ export interface Summary {
   counts: Record<Status, number>;
   /** 0 to 1, by bytes: sent bytes of running uploads, all bytes of finished ones. */
   progress: number;
-  /** Something is still being sent or waiting to be sent. */
+  /** Something is still being checked, sent or waiting to be sent. */
   busy: boolean;
 }
 
@@ -66,7 +68,7 @@ export function summarize(entries: readonly Entry[]): Summary {
         : entries.length > 0 && entries.every((e) => FINISHED.has(e.status))
           ? 1
           : 0,
-    busy: counts.waiting + counts.uploading > 0,
+    busy: counts.checking + counts.waiting + counts.uploading > 0,
   };
 }
 
@@ -106,4 +108,20 @@ export function formatBytes(bytes: number, lang: string): string {
   }
   const digits = unit === 0 || value >= 100 ? 0 : 1;
   return `${new Intl.NumberFormat(lang, { maximumFractionDigits: digits }).format(value)} ${units[unit]}`;
+}
+
+/** How the uploader handles files the album already has: skip them after a
+ * check in this browser, before sending; skip them after the server's check,
+ * once sent; or add them anyway. */
+export type DuplicateMode = 'browser' | 'server' | 'add';
+
+const DUPLICATE_MODES: readonly DuplicateMode[] = ['browser', 'server', 'add'];
+
+/** Where to check is remembered per device: a slow computer checks on the
+ * server. Adding duplicates is chosen for one batch, never remembered. */
+export const DUPLICATE_MODE_KEY = 'leafshutter.upload.duplicateCheck';
+
+export function storedDuplicateMode(stored: string | null): DuplicateMode | undefined {
+  const mode = DUPLICATE_MODES.find((m) => m === stored);
+  return mode === 'add' ? undefined : mode;
 }

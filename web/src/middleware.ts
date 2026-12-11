@@ -7,7 +7,7 @@ import { apiForVisitor } from './api/client';
 import { atLeast, currentItem, NAV, roleOf, safeNext, settingsHome } from './admin/nav';
 import { isLanguage, pickLanguage } from './i18n';
 import { MAINTENANCE_PATH, maintenanceFor, RETRY_AFTER_SECONDS } from './lib/maintenance';
-import { contentSecurityPolicy, loadsCustomCode } from './lib/custom-code';
+import { allowsWasm, contentSecurityPolicy, loadsCustomCode } from './lib/custom-code';
 import { applyPreview, decodePreview } from './lib/preview';
 import { DEFAULT_SITE, siteFor, type SiteInfo } from './site';
 
@@ -17,6 +17,8 @@ const SETUP_PATH = '/setup';
 // custom CSS. Only public pages widen this, by the origins the admin allowed
 // for their snippets and scripts (#82; lib/custom-code.ts).
 const STRICT_POLICY = contentSecurityPolicy();
+// The uploader hashes files with WebAssembly to skip duplicates.
+const UPLOAD_POLICY = contentSecurityPolicy(undefined, { wasm: true });
 
 function secure(response: Response, policy = STRICT_POLICY): Response {
   try {
@@ -105,7 +107,11 @@ export const onRequest = defineMiddleware(async (context, next) => {
   const customCode =
     loadsCustomCode(path) && !inAdmin && !(preview && admin) ? siteInfo.custom_code : undefined;
   context.locals.customCode = customCode;
-  const policy = customCode ? contentSecurityPolicy(customCode.sources) : STRICT_POLICY;
+  const policy = customCode
+    ? contentSecurityPolicy(customCode.sources)
+    : allowsWasm(path)
+      ? UPLOAD_POLICY
+      : STRICT_POLICY;
   if (inAdmin && !context.locals.user) {
     const back = encodeURIComponent(path + context.url.search);
     return context.redirect(`${LOGIN_PATH}?next=${back}`, 302);

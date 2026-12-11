@@ -1,6 +1,14 @@
 import { describe, expect, it } from 'vitest';
 
-import { exifDate, formatBytes, hasGainMap, summarize, wanted, type Entry } from './upload';
+import {
+  exifDate,
+  formatBytes,
+  hasGainMap,
+  storedDuplicateMode,
+  summarize,
+  wanted,
+  type Entry,
+} from './upload';
 
 const entry = (status: Entry['status'], size: number, sent = 0): Entry => ({
   key: status + size,
@@ -25,6 +33,15 @@ describe('upload queue', () => {
     expect(s.busy).toBe(true);
     expect(summarize([entry('processing', 0), entry('duplicate', 10)]).busy).toBe(false);
     expect(summarize([]).progress).toBe(0);
+    expect(summarize([entry('checking', 10), entry('done', 10)]).busy).toBe(true);
+  });
+
+  it('remembers only where to check for duplicates', () => {
+    expect(storedDuplicateMode('browser')).toBe('browser');
+    expect(storedDuplicateMode('server')).toBe('server');
+    expect(storedDuplicateMode('add')).toBeUndefined();
+    expect(storedDuplicateMode(null)).toBeUndefined();
+    expect(storedDuplicateMode('nonsense')).toBeUndefined();
   });
 
   it('leaves out hidden files from folders', () => {

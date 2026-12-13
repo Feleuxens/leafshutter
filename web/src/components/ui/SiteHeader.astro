@@ -1,8 +1,8 @@
 ---
 // The site's header: name or logo, optional subtitle, the operator's links,
 // and the profile circle. Everything shown comes from the branding settings;
-// nothing personal is built in. On narrow screens the links move into a menu
-// (a native disclosure, no script).
+// nothing personal is built in. On narrow screens the labelled links move
+// into a menu (a native disclosure, no script); icon-only links stay in the bar.
 import { t } from '../../i18n';
 import type { Site } from '../../site';
 import { ProfileMenu } from '../public/ProfileMenu';
@@ -25,6 +25,7 @@ const user = Astro.locals.user;
 const profile = user !== null || site.layout.profile_menu;
 const here = Astro.url.pathname + Astro.url.search;
 const links = site.navLinks;
+const menuLinks = links.filter((link) => !link.iconOnly);
 const external = (href: string, isExternal: boolean) =>
   isExternal
     ? { target: '_blank', rel: 'noopener' }
@@ -72,14 +73,13 @@ const external = (href: string, isExternal: boolean) =>
             <Icon name="search" />
           </a>
         )}
-        {links.length > 0 && (
+        {menuLinks.length > 0 && (
           <details class="ls-menu">
             <summary class="ls-button ls-button--icon" aria-label={t(lang, 'nav.menu')}>
               <Icon name="menu" />
             </summary>
             <div class="ls-menu-panel">
-              {/* The menu has room for labels, so icon-only links show theirs here. */}
-              {links.map((link) => (
+              {menuLinks.map((link) => (
                 <a class="ls-menu-link" href={link.href} {...external(link.href, link.external)}>
                   {link.icon && <LinkIcon name={link.icon} />}
                   {link.label}

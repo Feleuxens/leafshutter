@@ -269,7 +269,7 @@ textarea {
   gap: var(--space-2);
 }
 
-/* The menu replaces the links on narrow screens. */
+/* The menu replaces the labelled links on narrow screens. */
 .ls-menu {
   display: none;
   position: relative;
@@ -316,8 +316,9 @@ textarea {
   color: var(--text);
 }
 
+/* Icon-only links are small enough to stay in the bar. */
 @media (max-width: 40rem) {
-  .ls-nav-links {
+  .ls-nav-link:not(.ls-link--icon-only) {
     display: none;
   }
 

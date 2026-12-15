@@ -1,0 +1,56 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE media_items SET title = coalesce($2, title),\n                  description = coalesce($3, description), updated_at = now()\n           WHERE id = $1 AND trashed_at IS NULL\n             AND ($4::text IS NULL OR title = $4)\n             AND ($5::text IS NULL OR description = $5)\n           RETURNING short_id AS id, title, description",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "media_items",
+            "name": "short_id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "title",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "media_items",
+            "name": "title"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "description",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "media_items",
+            "name": "description"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text",
+        "Text",
+        "Text",
+        "Text"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "539394ad2a6ece39b959b681ded7b1506042b452c5f1483b68e811d01373f0cd"
+}

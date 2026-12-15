@@ -1966,7 +1966,13 @@ export interface paths {
         delete: operations["delete_item"];
         options?: never;
         head?: never;
-        patch?: never;
+        /**
+         * Changes one photo's or video's title or description. With
+         *     `expected_title` or `expected_description`, the change is made only while
+         *     the stored value still matches, in one step, so a change made in between
+         *     is never overwritten: the answer is then 409 with the current texts.
+         */
+        patch: operations["edit_item"];
         trace?: never;
     };
     "/api/v1/media/{id}/poster": {
@@ -3586,6 +3592,39 @@ export interface components {
              *     photos and admins; not together with `album`.
              */
             unfile?: boolean;
+        };
+        /** @description New texts for one photo or video. Fields left out keep their value. */
+        MediaEdit: {
+            description?: string | null;
+            /**
+             * @description The description the client last read, with the same rule as
+             *     `expected_title`. Tools that write descriptions send it, so they
+             *     never overwrite a change someone made in the meantime.
+             */
+            expected_description?: string | null;
+            /**
+             * @description The title the client last read. When given, the change is made only
+             *     while the stored title is still this one; otherwise the answer is
+             *     409 with the current texts and nothing changes.
+             */
+            expected_title?: string | null;
+            title?: string | null;
+        };
+        /** @description The answer when the stored texts are no longer what the client expected. */
+        MediaEditConflict: {
+            /** @description The texts as they are now. Nothing was changed. */
+            current: components["schemas"]["MediaText"];
+            /** @description Always `text_changed`. */
+            error: string;
+            /** @description A sentence for people, in English. */
+            message: string;
+        };
+        /** @description A photo's or video's texts. */
+        MediaText: {
+            description: string;
+            /** @description Short ID. */
+            id: string;
+            title: string;
         };
         /**
          * @description A piece of metadata an album can show or hide. `gps_position` and
@@ -9388,6 +9427,66 @@ export interface operations {
                 };
             };
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    edit_item: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-CSRF-Token": string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MediaEdit"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MediaText"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description The title or description is no longer the expected one */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MediaEditConflict"];
+                };
+            };
+            422: {
                 headers: {
                     [name: string]: unknown;
                 };

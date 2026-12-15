@@ -2,7 +2,7 @@
 
 At the end of this guide you have an API token and know how to call the
 Leafshutter API with it from a script or tool, for example to list your
-albums, create one, or upload photos.
+albums, create one, upload photos, or write their descriptions.
 
 A token acts for you: it can do what your account can, limited to the scopes
 you choose. Anyone who has it can use it, so keep it like a password.
@@ -71,6 +71,28 @@ resumes instead of starting over. Use any tus client with the endpoint
 The token needs the scope `media:upload`. When an upload finishes, the
 worker processes the file like one uploaded in the browser.
 
+## Change a photo's description
+
+Send the new texts to the photo's short ID, the `id` in the album's media
+list. The token needs the scope `albums:write`:
+
+```sh
+curl -X PATCH \
+  -H "Authorization: Bearer lsh_…" \
+  -H "Content-Type: application/json" \
+  -d '{"description": "Runners 112 and 245 at the finish", "expected_description": ""}' \
+  https://photos.example.com/api/v1/media/Ab3xY7kQ2m
+```
+
+You should see the photo's `id`, `title` and `description` as JSON.
+
+`expected_description` is the description your tool read before. The
+change is made only while the photo still has exactly that description.
+If someone changed it in the meantime, you get `409` with the error
+`text_changed`, the current texts under `current`, and nothing changes.
+Leave `expected_description` out to overwrite whatever is there.
+`expected_title` does the same for `title`.
+
 ## When something doesn't work
 
 - **`401` with `unauthorized`:** the token is wrong, revoked or expired, or
@@ -82,6 +104,8 @@ worker processes the file like one uploaded in the browser.
 - **`403` with `forbidden` or `404`:** your account may not do this, for
   example change another user's album. A token never has more rights than
   its user.
+- **`409` with `text_changed`:** the photo's title or description changed
+  since your tool read it. Read `current` from the answer and decide again.
 
 ## Revoke a token
 

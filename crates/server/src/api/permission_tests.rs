@@ -186,6 +186,10 @@ fn empty_titles() -> Option<Value> {
     Some(json!({ "titles": {} }))
 }
 
+fn new_description() -> Option<Value> {
+    Some(json!({ "description": "New" }))
+}
+
 fn software_encoder() -> Option<Value> {
     Some(json!({ "encoder": "software" }))
 }
@@ -878,6 +882,19 @@ const PRIVATE_ROUTES: &[Case] = &[
         "/api/v1/media/AbCdEfGhIj",
         "DELETE",
         no_body,
+        [
+            UNAUTHORIZED,
+            S::NOT_FOUND,
+            S::NOT_FOUND,
+            S::NOT_FOUND,
+            S::NOT_FOUND,
+        ],
+    ),
+    (
+        "PATCH /api/v1/media/{id}",
+        "/api/v1/media/AbCdEfGhIj",
+        "PATCH",
+        new_description,
         [
             UNAUTHORIZED,
             S::NOT_FOUND,

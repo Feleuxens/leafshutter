@@ -60,6 +60,8 @@ mod category_tests;
 #[cfg(test)]
 mod import_tests;
 #[cfg(test)]
+mod media_edit_tests;
+#[cfg(test)]
 mod metadata_tests;
 #[cfg(test)]
 mod old_link_tests;
@@ -80,7 +82,7 @@ mod second_factor_tests;
 #[cfg(test)]
 mod share_tests;
 #[cfg(test)]
-mod token_tests;
+pub(crate) mod token_tests;
 #[cfg(test)]
 mod trash_tests;
 #[cfg(test)]
@@ -386,7 +388,7 @@ fn api_router() -> OpenApiRouter<AppState> {
         .routes(routes!(uploads::upload_result))
         .routes(routes!(uploads::upload_defaults))
         .routes(routes!(uploads::check_duplicates))
-        .routes(routes!(media::delete_item))
+        .routes(routes!(media::delete_item, media::edit_item))
         .routes(routes!(media::edit_batch))
         .routes(routes!(media::set_poster))
         .routes(routes!(media::restore_item))

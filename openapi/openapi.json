@@ -6829,6 +6829,99 @@
             ]
           }
         ]
+      },
+      "patch": {
+        "tags": [
+          "media"
+        ],
+        "summary": "Changes one photo's or video's title or description. With\n`expected_title` or `expected_description`, the change is made only while\nthe stored value still matches, in one step, so a change made in between\nis never overwritten: the answer is then 409 with the current texts.",
+        "operationId": "edit_item",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "X-CSRF-Token",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MediaEdit"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MediaText"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The title or description is no longer the expected one",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MediaEditConflict"
+                }
+              }
+            }
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "token": [
+              "albums:write"
+            ]
+          }
+        ]
       }
     },
     "/api/v1/media/{id}/poster": {
@@ -11040,6 +11133,82 @@
           "unfile": {
             "type": "boolean",
             "description": "Take them out of their album: they become photos without an album,\nwhich only their owner and admins see. Only for the owner of the\nphotos and admins; not together with `album`."
+          }
+        }
+      },
+      "MediaEdit": {
+        "type": "object",
+        "description": "New texts for one photo or video. Fields left out keep their value.",
+        "properties": {
+          "description": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "expected_description": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The description the client last read, with the same rule as\n`expected_title`. Tools that write descriptions send it, so they\nnever overwrite a change someone made in the meantime."
+          },
+          "expected_title": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The title the client last read. When given, the change is made only\nwhile the stored title is still this one; otherwise the answer is\n409 with the current texts and nothing changes."
+          },
+          "title": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
+      "MediaEditConflict": {
+        "type": "object",
+        "description": "The answer when the stored texts are no longer what the client expected.",
+        "required": [
+          "error",
+          "message",
+          "current"
+        ],
+        "properties": {
+          "current": {
+            "$ref": "#/components/schemas/MediaText",
+            "description": "The texts as they are now. Nothing was changed."
+          },
+          "error": {
+            "type": "string",
+            "description": "Always `text_changed`."
+          },
+          "message": {
+            "type": "string",
+            "description": "A sentence for people, in English."
+          }
+        }
+      },
+      "MediaText": {
+        "type": "object",
+        "description": "A photo's or video's texts.",
+        "required": [
+          "id",
+          "title",
+          "description"
+        ],
+        "properties": {
+          "description": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string",
+            "description": "Short ID."
+          },
+          "title": {
+            "type": "string"
           }
         }
       },

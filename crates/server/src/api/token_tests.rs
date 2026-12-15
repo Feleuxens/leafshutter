@@ -13,7 +13,11 @@ use super::album_tests::{User, set_visibility};
 use super::auth_tests::Reply;
 
 /// Makes a token for a signed-in user. Returns the token and its ID.
-async fn make(user: &mut User, scopes: &[&str], expires_at: Option<&str>) -> (String, String) {
+pub(crate) async fn make(
+    user: &mut User,
+    scopes: &[&str],
+    expires_at: Option<&str>,
+) -> (String, String) {
     let reply = user
         .call(
             Method::POST,
@@ -30,7 +34,7 @@ async fn make(user: &mut User, scopes: &[&str], expires_at: Option<&str>) -> (St
 
 /// A request with a token and nothing else: no cookies (so no session and
 /// no bot check), no CSRF token. `cookie` adds a cookie header.
-async fn call(
+pub(crate) async fn call(
     state: &AppState,
     token: &str,
     method: Method,

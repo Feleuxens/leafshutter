@@ -101,6 +101,145 @@ pub async fn delete_item(
     Ok(StatusCode::NO_CONTENT)
 }
 
+/// Characters a photo's title may have, at most.
+pub(crate) const MAX_TITLE_CHARS: usize = 200;
+/// Characters a photo's description may have, at most.
+pub(crate) const MAX_DESCRIPTION_CHARS: usize = 5000;
+
+/// Refuses a title or description that is too long. Each comes with the
+/// name the error message gives it, such as the field or metadata key.
+pub(crate) fn check_texts(
+    title: Option<(&str, &str)>,
+    description: Option<(&str, &str)>,
+) -> Result<(), ApiError> {
+    if let Some((name, title)) = title
+        && title.chars().count() > MAX_TITLE_CHARS
+    {
+        return Err(ApiError::Invalid(format!(
+            "{name}: use at most {MAX_TITLE_CHARS} characters"
+        )));
+    }
+    if let Some((name, description)) = description
+        && description.chars().count() > MAX_DESCRIPTION_CHARS
+    {
+        return Err(ApiError::Invalid(format!(
+            "{name}: use at most {MAX_DESCRIPTION_CHARS} characters"
+        )));
+    }
+    Ok(())
+}
+
+/// New texts for one photo or video. Fields left out keep their value.
+#[derive(Debug, Deserialize, ToSchema)]
+pub struct MediaEdit {
+    pub title: Option<String>,
+    pub description: Option<String>,
+    /// The title the client last read. When given, the change is made only
+    /// while the stored title is still this one; otherwise the answer is
+    /// 409 with the current texts and nothing changes.
+    pub expected_title: Option<String>,
+    /// The description the client last read, with the same rule as
+    /// `expected_title`. Tools that write descriptions send it, so they
+    /// never overwrite a change someone made in the meantime.
+    pub expected_description: Option<String>,
+}
+
+/// A photo's or video's texts.
+#[derive(Debug, Serialize, ToSchema)]
+pub struct MediaText {
+    /// Short ID.
+    pub id: String,
+    pub title: String,
+    pub description: String,
+}
+
+/// The answer when the stored texts are no longer what the client expected.
+#[derive(Debug, Serialize, ToSchema)]
+pub struct MediaEditConflict {
+    /// Always `text_changed`.
+    pub error: String,
+    /// A sentence for people, in English.
+    pub message: String,
+    /// The texts as they are now. Nothing was changed.
+    pub current: MediaText,
+}
+
+/// Changes one photo's or video's title or description. With
+/// `expected_title` or `expected_description`, the change is made only while
+/// the stored value still matches, in one step, so a change made in between
+/// is never overwritten: the answer is then 409 with the current texts.
+#[utoipa::path(
+    patch,
+    path = "/api/v1/media/{id}",
+    tag = "media",
+    params(("id" = String, Path), ("X-CSRF-Token" = String, Header)),
+    request_body = MediaEdit,
+    responses(
+        (status = OK, body = MediaText),
+        (status = CONFLICT, body = MediaEditConflict, description = "The title or description is no longer the expected one"),
+        (status = NOT_FOUND, body = ErrorBody),
+        (status = FORBIDDEN, body = ErrorBody),
+        (status = UNPROCESSABLE_ENTITY, body = ErrorBody),
+    ),
+    security(("session" = []), ("token" = ["albums:write"]))
+)]
+pub async fn edit_item(
+    State(state): State<AppState>,
+    CurrentUser(user): CurrentUser,
+    Path(id): Path<String>,
+    Json(edit): Json<MediaEdit>,
+) -> Result<axum::response::Response, ApiError> {
+    use axum::response::IntoResponse;
+    let title = edit.title.as_deref().map(str::trim);
+    check_texts(
+        title.map(|t| ("title", t)),
+        edit.description.as_deref().map(|d| ("description", d)),
+    )?;
+    let item = item_for(&state, &user, &id).await?;
+    if item.trashed {
+        return Err(ApiError::NotFound);
+    }
+    // Compare and change in one statement: nothing can come in between.
+    let changed = sqlx::query_as!(
+        MediaText,
+        r#"UPDATE media_items SET title = coalesce($2, title),
+                  description = coalesce($3, description), updated_at = now()
+           WHERE id = $1 AND trashed_at IS NULL
+             AND ($4::text IS NULL OR title = $4)
+             AND ($5::text IS NULL OR description = $5)
+           RETURNING short_id AS id, title, description"#,
+        item.id,
+        title,
+        edit.description.as_deref(),
+        edit.expected_title.as_deref(),
+        edit.expected_description.as_deref(),
+    )
+    .fetch_optional(&state.db)
+    .await?;
+    if let Some(changed) = changed {
+        tracing::info!(item = id, by = %user.user_id, "photo texts changed");
+        return Ok(Json(changed).into_response());
+    }
+    let current = sqlx::query_as!(
+        MediaText,
+        "SELECT short_id AS id, title, description FROM media_items
+         WHERE id = $1 AND trashed_at IS NULL",
+        item.id
+    )
+    .fetch_optional(&state.db)
+    .await?
+    .ok_or(ApiError::NotFound)?;
+    Ok((
+        StatusCode::CONFLICT,
+        Json(MediaEditConflict {
+            error: "text_changed".into(),
+            message: "the title or description changed in the meantime; nothing was changed".into(),
+            current,
+        }),
+    )
+        .into_response())
+}
+
 /// Restores a photo or video from the trash to its album.
 #[utoipa::path(
     post,
@@ -429,24 +568,10 @@ pub async fn edit_batch(
 ) -> Result<Json<TrashBatchResult>, ApiError> {
     user.permit(InstanceAction::CreateAlbum)?;
     let changes = batch.changes;
-    if changes
-        .title
-        .as_ref()
-        .is_some_and(|t| t.chars().count() > 200)
-    {
-        return Err(ApiError::Invalid(
-            "title: use at most 200 characters".into(),
-        ));
-    }
-    if changes
-        .description
-        .as_ref()
-        .is_some_and(|d| d.chars().count() > 5000)
-    {
-        return Err(ApiError::Invalid(
-            "description: use at most 5000 characters".into(),
-        ));
-    }
+    check_texts(
+        changes.title.as_deref().map(|t| ("title", t)),
+        changes.description.as_deref().map(|d| ("description", d)),
+    )?;
     if batch.items.len() > 2000 {
         return Err(ApiError::Invalid(
             "items: change at most 2000 at once".into(),

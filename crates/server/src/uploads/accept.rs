@@ -269,8 +269,8 @@ async fn accept(state: &AppState, upload: &Upload, path: &Path) -> anyhow::Resul
         file_modified_at: modified,
         time_zone: options.time_zone.as_deref(),
         external_id: options.external_id.as_deref(),
-        title: "",
-        description: "",
+        title: options.title.as_deref().unwrap_or_default(),
+        description: options.description.as_deref().unwrap_or_default(),
         remove_metadata: &options.remove_metadata,
     };
     match insert_item(&state.db, &new).await {

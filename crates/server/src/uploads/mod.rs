@@ -96,6 +96,12 @@ pub struct UploadOptions {
     /// The photo or video this file replaces, instead of adding a new one.
     #[serde(default)]
     pub replace: Option<uuid::Uuid>,
+    /// The new photo's title, so it never appears without one.
+    #[serde(default)]
+    pub title: Option<String>,
+    /// The new photo's description.
+    #[serde(default)]
+    pub description: Option<String>,
 }
 
 /// The `album` upload metadata for photos without an album.
@@ -357,7 +363,22 @@ async fn check_new_upload(
             })
         })
         .collect::<Result<Vec<_>, _>>()?;
+    // Texts for the new photo. A replacement keeps the photo's own texts.
+    let title = meta("title").map(str::trim).filter(|t| !t.is_empty());
+    let description = meta("description");
+    if replace.is_some() && (title.is_some() || description.is_some()) {
+        return Err(ApiError::Invalid(
+            "title, description: a replacement keeps the photo's texts; change them on the photo"
+                .into(),
+        ));
+    }
+    crate::api::media::check_texts(
+        title.map(|t| ("title", t)),
+        description.map(|d| ("description", d)),
+    )?;
     let options = UploadOptions {
+        title: title.map(str::to_owned),
+        description: description.map(str::to_owned),
         remove_metadata,
         time_zone,
         last_modified_ms: meta("lastModified").and_then(|v| v.parse().ok()),

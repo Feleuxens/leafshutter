@@ -441,3 +441,36 @@ async fn the_duplicate_check_tells_nothing_about_albums_one_may_not_upload_to(db
     let (status, _) = known(&mut vera, "none", &checksum).await;
     assert_eq!(status, StatusCode::FORBIDDEN, "viewers don't upload");
 }
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn an_upload_can_bring_its_title_and_description(db: PgPool) {
+    let s = setup(&db);
+    let mut anna = User::new(&s.state, "anna", "editor").await;
+    let album = anna.album("Event").await;
+
+    let extra = json!({ "title": "  Start  ", "description": "Runners at the start line" });
+    let (result, _) = upload(&s, &mut anna, &album, "a.jpg", &jpeg_bytes(8), extra).await;
+    assert_eq!(result["status"], "accepted", "{result}");
+    let texts: (String, String) =
+        sqlx::query_as("SELECT title, description FROM media_items WHERE short_id = $1")
+            .bind(result["item"].as_str().unwrap())
+            .fetch_one(&db)
+            .await
+            .unwrap();
+    assert_eq!(texts, ("Start".into(), "Runners at the start line".into()));
+
+    // Too long, or on a replacement, is refused before the upload starts.
+    let headers = browser_headers(&mut anna).await;
+    let item = result["item"].as_str().unwrap();
+    for meta in [
+        json!({ "album": album, "filename": "b.jpg", "filetype": "", "description": "x".repeat(5001) }),
+        json!({ "album": album, "filename": "b.jpg", "filetype": "", "title": "x".repeat(201) }),
+        json!({ "replace": item, "filename": "b.jpg", "filetype": "", "description": "New" }),
+    ] {
+        let create =
+            json!({ "ID": "", "Size": 10, "SizeIsDeferred": false, "Offset": 0, "MetaData": meta });
+        let (_, body) = hook(&s.state, SECRET, "pre-create", create, headers.clone()).await;
+        assert_eq!(body["RejectUpload"], true, "{body}");
+        assert_eq!(body["HTTPResponse"]["StatusCode"], 422, "{body}");
+    }
+}

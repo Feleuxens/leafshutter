@@ -67,9 +67,18 @@ resumes instead of starting over. Use any tus client with the endpoint
 | `album` | The album's `id` |
 | `filename` | The file's name, such as `IMG_1234.jpg` |
 | `filetype` | Its media type, such as `image/jpeg` (optional) |
+| `title` | The photo's title, at most 200 characters (optional) |
+| `description` | The photo's description, at most 5000 characters (optional) |
 
 The token needs the scope `media:upload`. When an upload finishes, the
-worker processes the file like one uploaded in the browser.
+worker processes the file like one uploaded in the browser. With `title`
+and `description`, the photo has its texts from the start, so it never
+appears in a public album without them.
+
+tus sends metadata in a request header. Reverse proxies limit header size,
+nginx to 8 KB per header line by default, so a very long description can
+make the upload fail with `400` or `431`. Upload without it, then set it as
+described in the next section.
 
 ## Change a photo's description
 

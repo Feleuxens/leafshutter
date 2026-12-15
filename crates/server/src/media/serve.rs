@@ -329,17 +329,7 @@ async fn respond_download(
     else {
         return Ok(not_found());
     };
-    let mime = match file.format.as_str() {
-        "jpeg" => "image/jpeg",
-        "png" => "image/png",
-        "webp" => "image/webp",
-        "avif" => "image/avif",
-        "heif" => "image/heic",
-        "tiff" => "image/tiff",
-        "mp4" => "video/mp4",
-        "mov" => "video/quicktime",
-        _ => "application/octet-stream",
-    };
+    let mime = mime_for(&file.format);
     let name = dl::file_name(
         &found.album_title,
         &found.title,
@@ -503,6 +493,23 @@ pub(crate) struct StoredFile {
     pub id: Uuid,
     pub storage_path: String,
     pub byte_size: i64,
+}
+
+/// The media type of a stored file's format.
+pub(crate) fn mime_for(format: &str) -> &'static str {
+    match format {
+        "jpeg" => "image/jpeg",
+        "png" => "image/png",
+        "webp" => "image/webp",
+        "avif" => "image/avif",
+        "heif" => "image/heic",
+        "tiff" => "image/tiff",
+        "mp4" => "video/mp4",
+        "mov" => "video/quicktime",
+        "mkv" => "video/x-matroska",
+        "webm" => "video/webm",
+        _ => "application/octet-stream",
+    }
 }
 
 /// Sends a file the request may load: cache headers, ETag, ranges.

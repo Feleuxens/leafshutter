@@ -941,6 +941,8 @@
   "tokens.scope.albumsWriteHint": "Alben, Fotos und Videos anlegen, bearbeiten, verschieben und löschen, die du ändern darfst, und Alben teilen.",
   "tokens.scope.mediaUpload": "Hochladen",
   "tokens.scope.mediaUploadHint": "Fotos und Videos in Alben hochladen, in die du hochladen darfst.",
+  "tokens.scope.mediaOriginals": "Originale herunterladen",
+  "tokens.scope.mediaOriginalsHint": "Die Originaldateien deiner eigenen Alben unverändert herunterladen, mit allen Metadaten, auch denen, die das Album verbirgt.",
   "tokens.needScope": "Wähle mindestens einen Bereich.",
   "tokens.expiry": "Läuft ab",
   "tokens.expiryHint": "Der Token funktioniert bis zum Ende dieses Tages. Leer lassen für einen Token ohne Ablauf.",

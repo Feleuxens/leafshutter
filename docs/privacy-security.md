@@ -147,8 +147,8 @@ Each album is **public**, **unlisted** or **private**:
 ## API tokens
 
 - Users make tokens for scripts and tools under **Settings → Profile**,
-  with a name, scopes (`albums:read`, `albums:write`, `media:upload`) and an
-  optional expiry. A token starts with `lsh_` and carries about 256 random
+  with a name, scopes (`albums:read`, `albums:write`, `media:upload`,
+  `media:originals`) and an optional expiry. A token starts with `lsh_` and carries about 256 random
   bits; it is shown once, and only its SHA-256 hash is stored.
 - A token acts for its user with the user's current role, limited to its
   scopes, so it never has more rights than the user and loses them with
@@ -162,6 +162,8 @@ Each album is **public**, **unlisted** or **private**:
   `Authorization` header on their own, so another site can't make such a
   request. They skip the bot check.
 - The user sees when each token was last used and revokes it there.
+- `media:originals` is the one scope that reaches past an album's metadata
+  policy: see "Originals for their owner" below. No other scope includes it.
 
 ## Secrets in URLs
 
@@ -291,6 +293,18 @@ never carries an unlisted album's secret.
   **Settings → Server → Album archives** (24 hours by default) go too.
   Archives above the size limit there (4096 MB by default) are refused
   with a message saying so (`crates/server/src/archives.rs`).
+- **Originals for their owner.** The owner of an album, and admins, can
+  download its originals exactly as stored, with every metadata field,
+  through `GET /api/v1/media/{id}/original` (`crates/server/src/api/media.rs`,
+  rule in `leafshutter_core::permissions::check_original`). API tokens need
+  the scope `media:originals`. This is the same file the owner's data
+  export contains, one at a time, for tools that analyse photos. The
+  album's download setting, metadata policy and the download limit don't
+  apply, the request isn't counted, and the answer is never cached
+  (`Cache-Control: private, no-store`). Album editors, viewers and everyone
+  else get 404, because the file holds what the album hides from them.
+  Metadata removed from an original is gone from this file too: the route
+  serves the current version only.
 - Very large photos can be loaded in full resolution in the photo view, only
   in albums that allow full-resolution downloads (anyone who can view the
   file can save it). That file is a derivative like the others.

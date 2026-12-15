@@ -240,6 +240,78 @@ pub async fn edit_item(
         .into_response())
 }
 
+/// Downloads a photo's or video's original exactly as stored, with all its
+/// metadata, whatever its album allows visitors to download or see. Only
+/// for the owner of its album and admins; API tokens need the scope
+/// `media:originals`. After metadata was removed or the photo replaced,
+/// this is the current file. Supports ranges; not counted as a download.
+#[utoipa::path(
+    get,
+    path = "/api/v1/media/{id}/original",
+    tag = "media",
+    params(("id" = String, Path)),
+    responses(
+        (status = OK, content_type = "application/octet-stream", description = "The original file, with its own media type"),
+        (status = PARTIAL_CONTENT, description = "The requested range"),
+        (status = NOT_FOUND, body = ErrorBody, description = "No such item, or only its album's owner and admins get its original"),
+    ),
+    security(("session" = []), ("token" = ["media:originals"]))
+)]
+pub async fn download_original(
+    State(state): State<AppState>,
+    CurrentUser(user): CurrentUser,
+    Path(id): Path<String>,
+    method: axum::http::Method,
+    headers: axum::http::HeaderMap,
+) -> Result<axum::response::Response, ApiError> {
+    use axum::http::{HeaderValue, header};
+    ShortId::parse(&id).map_err(|_| ApiError::NotFound)?;
+    let found = sqlx::query!(
+        r#"SELECT m.original_filename, coalesce(a.owner_id, m.owner_id) AS "album_owner!",
+                  f.id AS file_id, f.storage_path, f.byte_size, f.format
+           FROM media_items m
+           LEFT JOIN albums a ON a.id = m.album_id
+           JOIN media_files f ON f.item_id = m.id AND f.role = 'original'
+                             AND f.item_version = m.version
+           WHERE m.short_id = $1 AND m.trashed_at IS NULL
+             AND NOT coalesce(a.effective_trashed, false)"#,
+        id
+    )
+    .fetch_optional(&state.db)
+    .await?
+    .ok_or(ApiError::NotFound)?;
+    match leafshutter_core::permissions::check_original(Some(&user.actor()?), &found.album_owner) {
+        Decision::Allow => {}
+        denied => return Err(denied.into()),
+    }
+    let file = crate::media::serve::StoredFile {
+        id: found.file_id,
+        storage_path: found.storage_path,
+        byte_size: found.byte_size,
+    };
+    let mime = crate::media::serve::mime_for(&found.format);
+    let name = if found.original_filename.is_empty() {
+        format!("{id}.{}", found.format)
+    } else {
+        found.original_filename
+    };
+    let mut response =
+        crate::media::serve::deliver(&state, &file, mime, false, &method, &headers).await?;
+    let response_headers = response.headers_mut();
+    // The file holds what the album may hide: never in any cache.
+    response_headers.insert(
+        header::CACHE_CONTROL,
+        HeaderValue::from_static("private, no-store"),
+    );
+    response_headers.insert(
+        header::CONTENT_DISPOSITION,
+        HeaderValue::from_str(&crate::media::downloads::disposition(&name))
+            .map_err(|e| ApiError::Internal(e.into()))?,
+    );
+    tracing::info!(item = id, by = %user.user_id, "original downloaded");
+    Ok(response)
+}
+
 /// Restores a photo or video from the trash to its album.
 #[utoipa::path(
     post,

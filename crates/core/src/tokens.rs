@@ -43,16 +43,26 @@ pub enum Scope {
     AlbumsWrite,
     /// Upload photos and videos into albums the user may add to.
     MediaUpload,
+    /// Download originals unchanged, with all their metadata, from the
+    /// user's own albums (all albums for admins), whatever the album's
+    /// download and metadata settings.
+    MediaOriginals,
 }
 
 impl Scope {
-    pub const ALL: [Self; 3] = [Self::AlbumsRead, Self::AlbumsWrite, Self::MediaUpload];
+    pub const ALL: [Self; 4] = [
+        Self::AlbumsRead,
+        Self::AlbumsWrite,
+        Self::MediaUpload,
+        Self::MediaOriginals,
+    ];
 
     pub fn as_str(self) -> &'static str {
         match self {
             Self::AlbumsRead => "albums:read",
             Self::AlbumsWrite => "albums:write",
             Self::MediaUpload => "media:upload",
+            Self::MediaOriginals => "media:originals",
         }
     }
 }

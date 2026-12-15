@@ -24,6 +24,11 @@ const SCOPES: { scope: Scope; label: MessageKey; hint: MessageKey }[] = [
     label: 'tokens.scope.mediaUpload',
     hint: 'tokens.scope.mediaUploadHint',
   },
+  {
+    scope: 'media:originals',
+    label: 'tokens.scope.mediaOriginals',
+    hint: 'tokens.scope.mediaOriginalsHint',
+  },
 ];
 
 interface Props {

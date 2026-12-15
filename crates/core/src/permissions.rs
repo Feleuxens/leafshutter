@@ -292,6 +292,16 @@ pub fn check_unfiled<U: PartialEq>(actor: Option<&Actor<U>>, owner: &U) -> Decis
     }
 }
 
+/// Who may download an original unchanged, with every metadata field the
+/// album hides: the owner of its album (of the item itself when it has no
+/// album) while an editor or above, and admins. These are the people who
+/// already get the originals as stored in a data export. Album editors and
+/// viewers don't: they would see fields, such as the GPS position, that
+/// the album keeps from them. Everyone else gets 404.
+pub fn check_original<U: PartialEq>(actor: Option<&Actor<U>>, album_owner: &U) -> Decision {
+    check_unfiled(actor, album_owner)
+}
+
 /// The visibility of an item without an album: private, with no album path,
 /// no password and no shares.
 pub const UNFILED_VISIBILITY: Visibility = Visibility::Private;
@@ -332,6 +342,31 @@ mod tests {
         assert!(may_assign(Owner, Admin) && may_assign(Admin, Editor));
         assert!(
             !may_assign(Admin, Admin) && !may_assign(Owner, Owner) && !may_assign(Editor, Viewer)
+        );
+    }
+
+    #[test]
+    fn only_album_owners_and_admins_get_originals_unchanged() {
+        use super::*;
+        let album_owner = 1;
+        let as_role = |id, role| Actor { id, role };
+        assert_eq!(check_original(None, &album_owner), Decision::NotFound);
+        assert_eq!(
+            check_original(Some(&as_role(1, Role::Editor)), &album_owner),
+            Decision::Allow
+        );
+        assert_eq!(
+            check_original(Some(&as_role(2, Role::Admin)), &album_owner),
+            Decision::Allow
+        );
+        // Another editor, for example one the album is shared with.
+        assert_eq!(
+            check_original(Some(&as_role(2, Role::Editor)), &album_owner),
+            Decision::NotFound
+        );
+        assert_eq!(
+            check_original(Some(&as_role(1, Role::Viewer)), &album_owner),
+            Decision::NotFound
         );
     }
 

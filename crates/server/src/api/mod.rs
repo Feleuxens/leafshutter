@@ -66,6 +66,8 @@ mod metadata_tests;
 #[cfg(test)]
 mod old_link_tests;
 #[cfg(test)]
+mod original_tests;
+#[cfg(test)]
 mod page_tests;
 #[cfg(test)]
 mod password_tests;
@@ -391,6 +393,7 @@ fn api_router() -> OpenApiRouter<AppState> {
         .routes(routes!(media::delete_item, media::edit_item))
         .routes(routes!(media::edit_batch))
         .routes(routes!(media::set_poster))
+        .routes(routes!(media::download_original))
         .routes(routes!(media::restore_item))
         .routes(routes!(media::list_trash))
         .routes(routes!(unfiled::list_unfiled))

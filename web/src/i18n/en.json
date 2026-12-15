@@ -941,6 +941,8 @@
   "tokens.scope.albumsWriteHint": "Create, edit, move and delete albums, photos and videos you may change, and share albums.",
   "tokens.scope.mediaUpload": "Upload",
   "tokens.scope.mediaUploadHint": "Upload photos and videos into albums you may add to.",
+  "tokens.scope.mediaOriginals": "Download originals",
+  "tokens.scope.mediaOriginalsHint": "Download the original files of your own albums unchanged, with all metadata, including what the album hides.",
   "tokens.needScope": "Choose at least one scope.",
   "tokens.expiry": "Expires",
   "tokens.expiryHint": "The token stops working at the end of this day. Leave it empty for a token that doesn't expire.",

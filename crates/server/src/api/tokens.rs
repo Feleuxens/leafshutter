@@ -29,6 +29,10 @@ pub enum TokenScope {
     /// Upload photos and videos into albums the user may add to.
     #[serde(rename = "media:upload")]
     MediaUpload,
+    /// Download originals unchanged, with all their metadata, from the
+    /// user's own albums (all albums for admins).
+    #[serde(rename = "media:originals")]
+    MediaOriginals,
 }
 
 impl From<TokenScope> for Scope {
@@ -37,6 +41,7 @@ impl From<TokenScope> for Scope {
             TokenScope::AlbumsRead => Self::AlbumsRead,
             TokenScope::AlbumsWrite => Self::AlbumsWrite,
             TokenScope::MediaUpload => Self::MediaUpload,
+            TokenScope::MediaOriginals => Self::MediaOriginals,
         }
     }
 }
@@ -47,6 +52,7 @@ impl From<Scope> for TokenScope {
             Scope::AlbumsRead => Self::AlbumsRead,
             Scope::AlbumsWrite => Self::AlbumsWrite,
             Scope::MediaUpload => Self::MediaUpload,
+            Scope::MediaOriginals => Self::MediaOriginals,
         }
     }
 }

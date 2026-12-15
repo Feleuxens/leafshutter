@@ -6924,6 +6924,56 @@
         ]
       }
     },
+    "/api/v1/media/{id}/original": {
+      "get": {
+        "tags": [
+          "media"
+        ],
+        "summary": "Downloads a photo's or video's original exactly as stored, with all its\nmetadata, whatever its album allows visitors to download or see. Only\nfor the owner of its album and admins; API tokens need the scope\n`media:originals`. After metadata was removed or the photo replaced,\nthis is the current file. Supports ranges; not counted as a download.",
+        "operationId": "download_original",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The original file, with its own media type",
+            "content": {
+              "application/octet-stream": {}
+            }
+          },
+          "206": {
+            "description": "The requested range"
+          },
+          "404": {
+            "description": "No such item, or only its album's owner and admins get its original",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "token": [
+              "media:originals"
+            ]
+          }
+        ]
+      }
+    },
     "/api/v1/media/{id}/poster": {
       "put": {
         "tags": [
@@ -13590,7 +13640,8 @@
         "enum": [
           "albums:read",
           "albums:write",
-          "media:upload"
+          "media:upload",
+          "media:originals"
         ]
       },
       "TopAlbum": {

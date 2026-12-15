@@ -1975,6 +1975,29 @@ export interface paths {
         patch: operations["edit_item"];
         trace?: never;
     };
+    "/api/v1/media/{id}/original": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Downloads a photo's or video's original exactly as stored, with all its
+         *     metadata, whatever its album allows visitors to download or see. Only
+         *     for the owner of its album and admins; API tokens need the scope
+         *     `media:originals`. After metadata was removed or the photo replaced,
+         *     this is the current file. Supports ranges; not counted as a download.
+         */
+        get: operations["download_original"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/media/{id}/poster": {
         parameters: {
             query?: never;
@@ -4500,7 +4523,7 @@ export interface components {
          * @description What a token may be used for.
          * @enum {string}
          */
-        TokenScope: "albums:read" | "albums:write" | "media:upload";
+        TokenScope: "albums:read" | "albums:write" | "media:upload" | "media:originals";
         TopAlbum: components["schemas"]["Counts"] & {
             /** @description Short ID. */
             id: string;
@@ -9493,6 +9516,44 @@ export interface operations {
                 };
             };
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    download_original: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The original file, with its own media type */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/octet-stream": unknown;
+                };
+            };
+            /** @description The requested range */
+            206: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No such item, or only its album's owner and admins get its original */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };

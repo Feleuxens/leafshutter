@@ -903,6 +903,20 @@ const PRIVATE_ROUTES: &[Case] = &[
             S::NOT_FOUND,
         ],
     ),
+    // Album owners and admins only; tested in original_tests.rs.
+    (
+        "GET /api/v1/media/{id}/original",
+        "/api/v1/media/AbCdEfGhIj/original",
+        "GET",
+        no_body,
+        [
+            UNAUTHORIZED,
+            S::NOT_FOUND,
+            S::NOT_FOUND,
+            S::NOT_FOUND,
+            S::NOT_FOUND,
+        ],
+    ),
     (
         "PUT /api/v1/media/{id}/poster",
         "/api/v1/media/AbCdEfGhIj/poster",

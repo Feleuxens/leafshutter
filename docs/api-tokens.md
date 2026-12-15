@@ -2,7 +2,8 @@
 
 At the end of this guide you have an API token and know how to call the
 Leafshutter API with it from a script or tool, for example to list your
-albums, create one, upload photos, or write their descriptions.
+albums, create one, upload photos, write their descriptions, or download
+their originals.
 
 A token acts for you: it can do what your account can, limited to the scopes
 you choose. Anyone who has it can use it, so keep it like a password.
@@ -19,6 +20,7 @@ you choose. Anyone who has it can use it, so keep it like a password.
    | `albums:read` | See albums, photos and videos you may see, and search |
    | `albums:write` | Create, edit, move and delete albums, photos and videos you may change, and share albums |
    | `media:upload` | Upload photos and videos into albums you may add to |
+   | `media:originals` | Download the original files of your own albums unchanged, with all metadata, including what the album hides from visitors |
 
 4. Optionally choose when it **Expires**. The token stops working at the
    end of that day.
@@ -107,6 +109,29 @@ To read every description of an album in one go, list its media:
 change, each entry has its `description` and its `captured_at`, the
 capture time to the microsecond. The list comes in pages: the
 `x-total-count` header says how many items there are.
+
+## Download originals
+
+A token with the scope `media:originals` downloads the original file of
+any photo or video in your own albums, exactly as you uploaded it, with
+all its metadata. It ignores the album's download setting and metadata
+settings, and it isn't counted as a download. Admins can download the
+originals of every album. Other users' albums give `404`, also when they
+are shared with you.
+
+```sh
+curl -OJ \
+  -H "Authorization: Bearer lsh_…" \
+  https://photos.example.com/api/v1/media/Ab3xY7kQ2m/original
+```
+
+You should see a file with the photo's uploaded name in the current
+folder. If you removed metadata from the photo, the file no longer has
+it. Interrupted downloads continue with a `Range` header, for example
+`curl -C -`.
+
+The file contains everything the album hides from visitors, such as the
+GPS position. Give this scope only to tools you trust with that data.
 
 ## When something doesn't work
 

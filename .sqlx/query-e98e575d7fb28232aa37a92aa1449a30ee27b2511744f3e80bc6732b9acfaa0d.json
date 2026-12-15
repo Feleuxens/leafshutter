@@ -1,0 +1,83 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT m.original_filename, coalesce(a.owner_id, m.owner_id) AS \"album_owner!\",\n                  f.id AS file_id, f.storage_path, f.byte_size, f.format\n           FROM media_items m\n           LEFT JOIN albums a ON a.id = m.album_id\n           JOIN media_files f ON f.item_id = m.id AND f.role = 'original'\n                             AND f.item_version = m.version\n           WHERE m.short_id = $1 AND m.trashed_at IS NULL\n             AND NOT coalesce(a.effective_trashed, false)",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "original_filename",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "media_items",
+            "name": "original_filename"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "album_owner!",
+        "type_info": "Uuid",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 2,
+        "name": "file_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "media_files",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "storage_path",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "media_files",
+            "name": "storage_path"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "byte_size",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "media_files",
+            "name": "byte_size"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "format",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "media_files",
+            "name": "format"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text"
+      ]
+    },
+    "nullable": [
+      false,
+      null,
+      false,
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "e98e575d7fb28232aa37a92aa1449a30ee27b2511744f3e80bc6732b9acfaa0d"
+}

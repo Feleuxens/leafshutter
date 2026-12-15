@@ -2652,6 +2652,12 @@ export interface components {
              */
             color_space?: string | null;
             /**
+             * @description The description, as the photo page shows it. Only for those who may
+             *     change the album, so a tool can read and update captions without a
+             *     request per photo.
+             */
+            description?: string | null;
+            /**
              * Format: int32
              * @description Videos: length in milliseconds, once processed.
              */

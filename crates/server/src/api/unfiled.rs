@@ -43,7 +43,7 @@ pub async fn list_unfiled(
     .fetch_one(&state.db)
     .await?;
     let rows = sqlx::query!(
-        r#"SELECT m.id, m.short_id, m.kind, m.title, m.original_filename, m.captured_at,
+        r#"SELECT m.id, m.short_id, m.kind, m.title, m.description, m.original_filename, m.captured_at,
                   m.processed_at IS NOT NULL AS "processed!", m.hdr_format IS NOT NULL AS "hdr!",
                   m.hdr_enabled, m.duration_ms, m.poster_time_ms, c.slug AS "category?",
                   (m.category_id IS NOT NULL OR m.category_none) AS "category_set!",
@@ -79,6 +79,7 @@ pub async fn list_unfiled(
                     id: r.short_id,
                     kind: r.kind,
                     title: r.title,
+                    description: Some(r.description),
                     filename: Some(r.original_filename),
                     captured_at: r.captured_at,
                     processed: r.processed,

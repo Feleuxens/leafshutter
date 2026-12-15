@@ -1,5 +1,6 @@
 //! Editing one photo's texts: changes only while the stored value is the
-//! expected one, so tools never overwrite a change made in between.
+//! expected one, so tools never overwrite a change made in between; and the
+//! descriptions in the media list for those who may change the album.
 
 use axum::http::{Method, StatusCode};
 use serde_json::json;
@@ -133,4 +134,32 @@ async fn only_those_who_may_change_the_album_edit_its_photos(db: PgPool) {
     let reply = call(&state, &writer, Method::PATCH, &path, edit(), None).await;
     assert_eq!(reply.status, StatusCode::OK, "{}", reply.body);
     assert_eq!(texts(&db, &item).await.1, "Mine now");
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn the_media_list_has_descriptions_for_those_who_change_the_album(db: PgPool) {
+    let state = AppState::for_tests(db.clone());
+    let mut anna = User::new(&state, "anna", "editor").await;
+    let mut otto = User::new(&state, "otto", "editor").await;
+    let album = anna.album("Race").await;
+    set_visibility(&db, &album, "public").await;
+    let item = add_item(&db, &album, "image", None).await;
+    sqlx::query(
+        "UPDATE media_items SET description = 'Runner 112', processed_at = now() WHERE short_id = $1",
+    )
+    .bind(&item)
+    .execute(&db)
+    .await
+    .unwrap();
+    let path = format!("/api/v1/albums/{album}/media");
+
+    let own = anna.get(&path).await;
+    assert_eq!(own.status, StatusCode::OK, "{}", own.body);
+    assert_eq!(own.body[0]["description"], "Runner 112");
+
+    // Visitors read it on the photo page; the list stays small for them.
+    let visitor = otto.get(&path).await;
+    assert_eq!(visitor.status, StatusCode::OK, "{}", visitor.body);
+    assert_eq!(visitor.body[0]["id"], item.as_str());
+    assert_eq!(visitor.body[0]["description"], json!(null));
 }

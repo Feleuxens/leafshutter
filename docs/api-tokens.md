@@ -93,6 +93,12 @@ If someone changed it in the meantime, you get `409` with the error
 Leave `expected_description` out to overwrite whatever is there.
 `expected_title` does the same for `title`.
 
+To read every description of an album in one go, list its media:
+`GET /api/v1/albums/{id}/media` with `albums:read`. For albums you may
+change, each entry has its `description` and its `captured_at`, the
+capture time to the microsecond. The list comes in pages: the
+`x-total-count` header says how many items there are.
+
 ## When something doesn't work
 
 - **`401` with `unauthorized`:** the token is wrong, revoked or expired, or

@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT m.id, m.short_id, m.kind, m.title, m.original_filename, m.captured_at,\n                  m.processed_at IS NOT NULL AS \"processed!\", m.hdr_format IS NOT NULL AS \"hdr!\",\n                  m.hdr_enabled, m.duration_ms, m.poster_time_ms, c.slug AS \"category?\",\n                  (m.category_id IS NOT NULL OR m.category_none) AS \"category_set!\",\n                  (SELECT o.color_space FROM media_files o\n                   WHERE o.item_id = m.id AND o.role = 'original' AND o.item_version = m.version) AS color_space,\n                  EXISTS (SELECT 1 FROM media_files r\n                          WHERE r.item_id = m.id AND r.role = 'replacement') AS \"replacing!\",\n                  m.hidden_at IS NOT NULL AS \"hidden!\", m.capture_shift_seconds,\n                  m.owner_id, u.display_name\n           FROM media_items m\n           JOIN users u ON u.id = m.owner_id\n           LEFT JOIN categories c ON c.id = m.category_id\n           WHERE m.album_id IS NULL AND m.trashed_at IS NULL AND ($1 OR m.owner_id = $2)\n           ORDER BY m.captured_at DESC NULLS LAST, m.created_at DESC, m.id\n           OFFSET $3 LIMIT $4",
+  "query": "SELECT m.id, m.short_id, m.kind, m.title, m.description, m.original_filename, m.captured_at,\n                  m.processed_at IS NOT NULL AS \"processed!\", m.hdr_format IS NOT NULL AS \"hdr!\",\n                  m.hdr_enabled, m.duration_ms, m.poster_time_ms, c.slug AS \"category?\",\n                  (m.category_id IS NOT NULL OR m.category_none) AS \"category_set!\",\n                  (SELECT o.color_space FROM media_files o\n                   WHERE o.item_id = m.id AND o.role = 'original' AND o.item_version = m.version) AS color_space,\n                  EXISTS (SELECT 1 FROM media_files r\n                          WHERE r.item_id = m.id AND r.role = 'replacement') AS \"replacing!\",\n                  m.hidden_at IS NOT NULL AS \"hidden!\", m.capture_shift_seconds,\n                  m.owner_id, u.display_name\n           FROM media_items m\n           JOIN users u ON u.id = m.owner_id\n           LEFT JOIN categories c ON c.id = m.category_id\n           WHERE m.album_id IS NULL AND m.trashed_at IS NULL AND ($1 OR m.owner_id = $2)\n           ORDER BY m.captured_at DESC NULLS LAST, m.created_at DESC, m.id\n           OFFSET $3 LIMIT $4",
   "describe": {
     "columns": [
       {
@@ -49,6 +49,17 @@
       },
       {
         "ordinal": 4,
+        "name": "description",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "media_items",
+            "name": "description"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
         "name": "original_filename",
         "type_info": "Text",
         "origin": {
@@ -59,7 +70,7 @@
         }
       },
       {
-        "ordinal": 5,
+        "ordinal": 6,
         "name": "captured_at",
         "type_info": "Timestamptz",
         "origin": {
@@ -70,19 +81,19 @@
         }
       },
       {
-        "ordinal": 6,
+        "ordinal": 7,
         "name": "processed!",
         "type_info": "Bool",
         "origin": "Expression"
       },
       {
-        "ordinal": 7,
+        "ordinal": 8,
         "name": "hdr!",
         "type_info": "Bool",
         "origin": "Expression"
       },
       {
-        "ordinal": 8,
+        "ordinal": 9,
         "name": "hdr_enabled",
         "type_info": "Bool",
         "origin": {
@@ -93,7 +104,7 @@
         }
       },
       {
-        "ordinal": 9,
+        "ordinal": 10,
         "name": "duration_ms",
         "type_info": "Int4",
         "origin": {
@@ -104,7 +115,7 @@
         }
       },
       {
-        "ordinal": 10,
+        "ordinal": 11,
         "name": "poster_time_ms",
         "type_info": "Int4",
         "origin": {
@@ -115,7 +126,7 @@
         }
       },
       {
-        "ordinal": 11,
+        "ordinal": 12,
         "name": "category?",
         "type_info": "Text",
         "origin": {
@@ -126,31 +137,31 @@
         }
       },
       {
-        "ordinal": 12,
+        "ordinal": 13,
         "name": "category_set!",
         "type_info": "Bool",
         "origin": "Expression"
       },
       {
-        "ordinal": 13,
+        "ordinal": 14,
         "name": "color_space",
         "type_info": "Text",
         "origin": "Expression"
       },
       {
-        "ordinal": 14,
+        "ordinal": 15,
         "name": "replacing!",
         "type_info": "Bool",
         "origin": "Expression"
       },
       {
-        "ordinal": 15,
+        "ordinal": 16,
         "name": "hidden!",
         "type_info": "Bool",
         "origin": "Expression"
       },
       {
-        "ordinal": 16,
+        "ordinal": 17,
         "name": "capture_shift_seconds",
         "type_info": "Int4",
         "origin": {
@@ -161,7 +172,7 @@
         }
       },
       {
-        "ordinal": 17,
+        "ordinal": 18,
         "name": "owner_id",
         "type_info": "Uuid",
         "origin": {
@@ -172,7 +183,7 @@
         }
       },
       {
-        "ordinal": 18,
+        "ordinal": 19,
         "name": "display_name",
         "type_info": "Text",
         "origin": {
@@ -197,6 +208,7 @@
       false,
       false,
       false,
+      false,
       true,
       null,
       null,
@@ -213,5 +225,5 @@
       false
     ]
   },
-  "hash": "81f92991e6baa6b1fdb4b48c4fb5387b22528a477749c93611d0c5e407b03093"
+  "hash": "2f14861451ec899cac1414955a26ead0dec16ab660d5f40eecedc2e06033d930"
 }

@@ -2226,6 +2226,10 @@ pub struct AlbumItem {
     /// `image` or `video`.
     pub kind: String,
     pub title: String,
+    /// The description, as the photo page shows it. Only for those who may
+    /// change the album, so a tool can read and update captions without a
+    /// request per photo.
+    pub description: Option<String>,
     /// The uploaded file's name. Only for those who may change the album.
     pub filename: Option<String>,
     #[serde(with = "time::serde::rfc3339::option")]
@@ -2360,7 +2364,7 @@ pub async fn list_album_media(
     .fetch_one(&state.db)
     .await?;
     let rows = sqlx::query!(
-        r#"SELECT m.id, m.short_id, m.kind, m.title, m.original_filename, m.captured_at,
+        r#"SELECT m.id, m.short_id, m.kind, m.title, m.description, m.original_filename, m.captured_at,
                   m.processed_at IS NOT NULL AS "processed!", m.hdr_format IS NOT NULL AS "hdr!",
                   m.hdr_enabled, m.duration_ms, m.poster_time_ms,
                   coalesce(pc.slug, ac.slug) AS category,
@@ -2412,6 +2416,7 @@ pub async fn list_album_media(
                     id: r.short_id,
                     kind: r.kind,
                     title: r.title,
+                    description: album.can_manage_media.then_some(r.description),
                     filename: album.can_manage_media.then_some(r.original_filename),
                     captured_at: r.captured_at.filter(|_| shows_capture),
                     processed: r.processed,

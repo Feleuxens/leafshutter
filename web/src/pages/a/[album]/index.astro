@@ -14,7 +14,7 @@ import { t } from '../../../i18n';
 import BaseLayout from '../../../layouts/BaseLayout.astro';
 import { albumMeta } from '../../../lib/format';
 import { checkRequired, passwordRequired } from '../../../lib/check';
-import { countTexts, report } from '../../../lib/count';
+import { countTexts, report, requestReferrer } from '../../../lib/count';
 import { parseAlbumParam } from '../../../lib/route';
 import { pageFrom } from '../../../lib/pages';
 import { pagesFrom, visitorApi } from '../../../lib/visitor';
@@ -71,7 +71,11 @@ const items = itemsReply.data;
 const response = itemsReply.response;
 if (!album || !items) return Astro.rewrite('/404');
 // A view of the album's page, reported from the server: no script needed.
-report(api, 'view', { album: album.id, secret: param.secret });
+report(api, 'view', {
+  album: album.id,
+  secret: param.secret,
+  referrer: requestReferrer(Astro.request),
+});
 if (album.noindex) Astro.response.headers.set('x-robots-tag', 'noindex');
 
 const shown = items.slice(0, limit - 1);

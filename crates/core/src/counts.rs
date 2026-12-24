@@ -66,6 +66,28 @@ pub fn is_automated(user_agent: Option<&str>) -> bool {
     AUTOMATED.iter().any(|part| agent.contains(part))
 }
 
+/// The kind of device a browser runs on, as far as its user agent says.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Device {
+    Phone,
+    Tablet,
+    Desktop,
+}
+
+/// The device a user agent names. Tablets that present themselves as
+/// computers, as iPads do by default, count as computers.
+pub fn device(user_agent: &str) -> Device {
+    let agent = user_agent.to_ascii_lowercase();
+    let has = |part: &str| agent.contains(part);
+    if has("ipad") || has("tablet") || (has("android") && !has("mobile")) {
+        Device::Tablet
+    } else if has("iphone") || has("ipod") || has("mobile") {
+        Device::Phone
+    } else {
+        Device::Desktop
+    }
+}
+
 /// The day (year, month, day) a moment falls on in a time zone, for the
 /// daily counts. An unknown time zone counts as UTC.
 pub fn local_day(unix_seconds: i64, zone: &str) -> (i16, i8, i8) {
@@ -115,6 +137,34 @@ mod tests {
             assert!(is_automated(Some(agent)), "{agent}");
         }
         assert!(is_automated(None));
+    }
+
+    #[test]
+    fn devices_follow_the_user_agent() {
+        for (agent, expected) in [
+            (
+                "Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) Version/18.1 Mobile/15E148 Safari/604.1",
+                Device::Phone,
+            ),
+            (
+                "Mozilla/5.0 (Linux; Android 15; Pixel 9) Chrome/131.0.0.0 Mobile Safari/537.36",
+                Device::Phone,
+            ),
+            (
+                "Mozilla/5.0 (Linux; Android 15; SM-X910) Chrome/131.0.0.0 Safari/537.36",
+                Device::Tablet,
+            ),
+            (
+                "Mozilla/5.0 (iPad; CPU OS 18_1 like Mac OS X) Mobile/15E148 Safari/604.1",
+                Device::Tablet,
+            ),
+            (
+                "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) Version/18.1 Safari/605.1.15",
+                Device::Desktop,
+            ),
+        ] {
+            assert_eq!(device(agent), expected, "{agent}");
+        }
     }
 
     #[test]

@@ -3,6 +3,7 @@
 // check's cookie. Used by the check page and, in the background, when a
 // larger image on a page needs the check (see `recover.ts`).
 import { browserApi, csrfHeader } from '../api/browser';
+import { outsideReferrer } from './count';
 import type { Challenge, Solution } from './pow';
 
 function solveInWorker(challenge: Challenge): Promise<Solution | undefined> {
@@ -32,7 +33,9 @@ export async function solveCheck(): Promise<boolean> {
     if (!solution) return false;
     const { response } = await api.POST('/api/v1/check', {
       params: { header: await csrfHeader() },
-      body: solution,
+      // Where the visitor came from: the page behind the check only sees
+      // a reload.
+      body: { ...solution, referrer: outsideReferrer(document.referrer, [location.host]) },
     });
     return response.ok;
   } catch {

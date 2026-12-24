@@ -261,8 +261,12 @@ impl FromRequestParts<AppState> for ClientIp {
     }
 }
 
-/// `POST /api/v1/albums/{id}/events`, which needs no CSRF token.
+/// `POST /api/v1/albums/{id}/events` and `POST /api/v1/events`, which need no
+/// CSRF token.
 fn is_count_event(path: &str) -> bool {
+    if path == "/api/v1/events" {
+        return true;
+    }
     path.strip_prefix("/api/v1/albums/")
         .and_then(|rest| rest.strip_suffix("/events"))
         .is_some_and(|id| !id.is_empty() && !id.contains('/'))
@@ -277,7 +281,9 @@ pub async fn require_csrf(State(state): State<AppState>, request: Request, next:
     }
     // Visitors' views and shares for the counters: a request from another
     // site carries neither the session nor the bot-check cookie (both
-    // `SameSite=Lax`), so it is never counted and changes nothing.
+    // `SameSite=Lax`), so it is never counted and changes nothing. Views of
+    // other pages count without these cookies; they only add to a number that
+    // anyone can add to by opening the page.
     if is_count_event(request.uri().path()) {
         return next.run(request).await;
     }

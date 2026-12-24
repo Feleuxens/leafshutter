@@ -11,17 +11,21 @@ import BaseLayout from '../../layouts/BaseLayout.astro';
 import { albumMeta } from '../../lib/format';
 import { addressText, LINK_ICONS } from '../../lib/link-icons';
 import { summary } from '../../lib/share';
+import { reportPage } from '../../lib/count';
 import { visitorApi } from '../../lib/visitor';
 import { albumUrl } from '../../site';
 
 const lang = Astro.locals.lang;
 const info = Astro.locals.site;
-const { data: profile } = await visitorApi(Astro).GET('/api/v1/users/{username}', {
+const api = visitorApi(Astro);
+const { data: profile } = await api.GET('/api/v1/users/{username}', {
   params: { path: { username: Astro.params.username ?? '' } },
 });
 if (!profile) return Astro.rewrite('/404');
 const here = `/u/${profile.username}`;
 if (profile.redirect) return Astro.redirect(here, 301);
+// Counted from the server: no script needed.
+reportPage(api, Astro.request, 'profile', profile.username);
 // A link shows its label, else its address. Icon-only links name the
 // platform when they have no label, so screen readers say "Instagram".
 const links = profile.links.map((link) => {

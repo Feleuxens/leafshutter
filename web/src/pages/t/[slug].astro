@@ -8,6 +8,7 @@ import SiteFooter from '../../components/ui/SiteFooter.astro';
 import SiteHeader from '../../components/ui/SiteHeader.astro';
 import { t, tCount } from '../../i18n';
 import BaseLayout from '../../layouts/BaseLayout.astro';
+import { reportPage } from '../../lib/count';
 import { visitorApi } from '../../lib/visitor';
 
 const PAGE = 60;
@@ -22,6 +23,8 @@ const [{ data: tag }, list] = await Promise.all([
   }),
 ]);
 if (!tag || !list.data) return Astro.rewrite('/404');
+// Counted from the server: no script needed.
+reportPage(api, Astro.request, 'tag', slug);
 const items = list.data.slice(0, PAGE);
 const total = Number.parseInt(list.response.headers.get('x-total-count') ?? '0', 10);
 const meta = [

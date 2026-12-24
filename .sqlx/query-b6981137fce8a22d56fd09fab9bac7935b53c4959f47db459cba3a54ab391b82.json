@@ -1,0 +1,21 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT least((SELECT min(day) FROM album_counts), (SELECT min(day) FROM media_counts))",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "least",
+        "type_info": "Date",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "b6981137fce8a22d56fd09fab9bac7935b53c4959f47db459cba3a54ab391b82"
+}

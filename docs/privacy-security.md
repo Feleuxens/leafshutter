@@ -466,8 +466,32 @@ Views, downloads and share-button uses are counted on the server
   button. A share count means "button used"; what happens afterwards is
   invisible to the server.
 - **No identifiers.** The database holds one row per item and day with three
-  numbers (`album_counts`, `media_counts`). It never holds addresses, user
-  agents, cookies or hashes of them; a test checks every table for them.
+  numbers (`album_counts`, `media_counts`), and one row per day and kind for
+  the numbers of the whole site (`site_counts`). It never holds visitors'
+  addresses, user agents, cookies or hashes of them; a test checks every
+  table for them.
+- **The whole site.** Per day, nothing about who or which album:
+  - the bot check: how often it was asked for (once per visitor in 30
+    minutes), solved and rejected;
+  - views of the start page, categories, tags, profiles, search and own pages.
+    These open without the bot check, so they count without it, and bots that
+    pose as browsers can be among them. Signed-in admins don't count. What
+    visitors search for is never stored;
+  - pages opened by verified Google and Bing crawlers;
+  - phone, tablet or computer, read from the user agent of visitors who
+    passed the bot check or are signed in.
+- **Where visitors come from** is counted only while an admin turns it on
+  (**Settings → Privacy → Counters**, off by default). `source_counts` then
+  holds, per day, the address of the page that linked here and a number, not
+  the album that was opened.
+  - Everything after `?` or `#`, user names and passwords in the address are
+    removed, because they can identify people.
+  - Addresses that contain `~` keep only the site's name, so the secret of an
+    unlisted album is never stored.
+  - Apps, IP addresses and names of local networks count as "Other". So does
+    everything beyond 200 different addresses per day.
+  - The numbers are kept forever unless an admin sets a number of months; the
+    worker then deletes older ones.
 - **Repeats.** The same visitor doing the same thing to the same item within
   30 minutes counts once. To recognise them, the server keeps a SHA-256 of a
   secret, the event, the item, the client address and the user agent. The
@@ -479,14 +503,14 @@ Views, downloads and share-button uses are counted on the server
   on), verified search engine crawlers, link-preview bots and other programs
   (recognised by user agent, which here only ever keeps a request *out* of
   the counts), requests with an API token, and signed-in users in their own
-  albums.
+  albums. Crawlers appear only in their own number for the whole site.
 - Counts collect in memory and are written every 5 seconds, and once more
   when the server stops; a crash loses at most those seconds. Deciding
   whether a request counts runs in its own task, so pages and files never
   wait for it. Days are those of the site's time zone.
 - **Who sees the numbers.** Admins see the whole site's under **Settings →
-  Status**; whoever may change an album sees its counts and its photos' in
-  the album. Visitors see a counter only where it is turned on: per counter
+  Status**; whoever may change an album sees its page views in the album
+  list, and its counts and its photos' in the album. Visitors see a counter only where it is turned on: per counter
   under **Settings → Privacy → Counters** (off by default), with per-album
   overrides (the album's settings, card **Counters**). Visitors see all-time
   counts, rounded.

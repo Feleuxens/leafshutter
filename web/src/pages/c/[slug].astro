@@ -9,6 +9,7 @@ import SiteHeader from '../../components/ui/SiteHeader.astro';
 import { t, tCount } from '../../i18n';
 import BaseLayout from '../../layouts/BaseLayout.astro';
 import { categoryDescription, categoryName } from '../../lib/categories';
+import { reportPage } from '../../lib/count';
 import { visitorApi } from '../../lib/visitor';
 
 const PAGE = 60;
@@ -24,6 +25,8 @@ const [{ data: category }, list, { data: all = [] }] = await Promise.all([
   api.GET('/api/v1/categories'),
 ]);
 if (!category || !list.data) return Astro.rewrite('/404');
+// Counted from the server: no script needed.
+reportPage(api, Astro.request, 'category', slug);
 const items = list.data.slice(0, PAGE);
 const total = Number.parseInt(list.response.headers.get('x-total-count') ?? '0', 10);
 const name = categoryName(category.names, lang);

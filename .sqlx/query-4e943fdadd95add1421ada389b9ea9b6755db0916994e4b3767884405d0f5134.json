@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "DELETE FROM source_counts WHERE day < current_date - make_interval(months => $1)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int4"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "4e943fdadd95add1421ada389b9ea9b6755db0916994e4b3767884405d0f5134"
+}

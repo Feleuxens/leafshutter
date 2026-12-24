@@ -33,6 +33,8 @@ const initial: PrivacyValues = {
   'counts.public_views': (value('counts.public_views') as boolean | undefined) ?? false,
   'counts.public_downloads': (value('counts.public_downloads') as boolean | undefined) ?? false,
   'counts.public_shares': (value('counts.public_shares') as boolean | undefined) ?? false,
+  'counts.sources': (value('counts.sources') as boolean | undefined) ?? false,
+  'counts.sources_months': (value('counts.sources_months') as number | undefined) ?? 0,
   'removal_requests.album_owners':
     (value('removal_requests.album_owners') as boolean | undefined) ?? false,
   'removal_requests.retention_days':

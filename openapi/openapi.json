@@ -128,6 +128,57 @@
         ]
       }
     },
+    "/api/v1/admin/albums/counts": {
+      "get": {
+        "tags": [
+          "albums"
+        ],
+        "summary": "The counts of the albums the signed-in user manages: their own, or every\nalbum for admins, as in `GET /api/v1/admin/albums`. Albums without any\ncounts are left out.",
+        "operationId": "managed_album_counts",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ManagedAlbumCounts"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "token": [
+              "albums:read"
+            ]
+          }
+        ]
+      }
+    },
     "/api/v1/admin/branding": {
       "get": {
         "tags": [
@@ -568,8 +619,31 @@
         "tags": [
           "admin"
         ],
-        "summary": "Views, downloads and shares of the whole site: per day for the last 30\ndays, totals, and the most viewed albums and photos. For admins.",
+        "summary": "Statistics of the whole site: views, downloads and shares over time, the\nmost viewed albums and photos, the bot check, other pages, search engine\ncrawlers, devices and where visitors came from. For admins.",
         "operationId": "statistics",
+        "parameters": [
+          {
+            "name": "period",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "oneOf": [
+                {
+                  "type": "string",
+                  "description": "Which time the statistics cover.",
+                  "enum": [
+                    "30d",
+                    "12m",
+                    "all"
+                  ]
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          }
+        ],
         "responses": {
           "200": {
             "content": {
@@ -6428,7 +6502,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/Solution"
+                "$ref": "#/components/schemas/SolveBody"
               }
             }
           },
@@ -6457,6 +6531,34 @@
             }
           }
         }
+      }
+    },
+    "/api/v1/events": {
+      "post": {
+        "tags": [
+          "site"
+        ],
+        "summary": "Reports a view of a page that isn't an album or photo, for the counters.\nThe web app sends it when it shows such a page. Answers 204 whether or\nnot the request counted: programs, repeats within 30 minutes and\nsigned-in admins don't.",
+        "operationId": "report_page_view",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PageViewBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {}
+        },
+        "security": [
+          {},
+          {
+            "session": []
+          }
+        ]
       }
     },
     "/api/v1/exports/{id}/download": {
@@ -9592,25 +9694,67 @@
         "type": "object",
         "description": "The numbers for the Status section.",
         "required": [
-          "days",
+          "period",
+          "step",
+          "starts",
+          "points",
           "totals",
           "top_albums",
-          "top_photos"
+          "top_photos",
+          "site",
+          "sources",
+          "counts_sources",
+          "bot_check"
         ],
         "properties": {
-          "days": {
+          "bot_check": {
+            "type": "boolean",
+            "description": "Whether the bot check is on now (`bot_check.enabled`)."
+          },
+          "counts_sources": {
+            "type": "boolean",
+            "description": "Whether sources are counted now (`counts.sources`)."
+          },
+          "period": {
+            "$ref": "#/components/schemas/Period"
+          },
+          "points": {
             "type": "array",
             "items": {
-              "$ref": "#/components/schemas/DayCounts"
+              "$ref": "#/components/schemas/Counts"
             },
-            "description": "Albums and photos together, per day, for the last 30 days, oldest\nfirst. Days without counts are zero."
+            "description": "Albums and photos together, per entry of `starts`."
+          },
+          "site": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SiteSeries"
+            },
+            "description": "The bot check, other pages, crawlers and devices: every kind, in a\nfixed order."
+          },
+          "sources": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SourceCount"
+            },
+            "description": "Where most visitors came from in the period, most first."
+          },
+          "starts": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The first day of each point of the charts, `YYYY-MM-DD` in the site's\ntime zone, oldest first."
+          },
+          "step": {
+            "$ref": "#/components/schemas/Step"
           },
           "top_albums": {
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/TopAlbum"
             },
-            "description": "The most viewed albums and photos of the last 30 days, most first."
+            "description": "The most viewed albums and photos of the period, most first."
           },
           "top_photos": {
             "type": "array",
@@ -9619,8 +9763,7 @@
             }
           },
           "totals": {
-            "$ref": "#/components/schemas/Window",
-            "description": "Albums and photos together."
+            "$ref": "#/components/schemas/Totals"
           }
         }
       },
@@ -9897,26 +10040,6 @@
           }
         }
       },
-      "DayCounts": {
-        "allOf": [
-          {
-            "$ref": "#/components/schemas/Counts"
-          },
-          {
-            "type": "object",
-            "required": [
-              "day"
-            ],
-            "properties": {
-              "day": {
-                "type": "string",
-                "description": "`YYYY-MM-DD`, in the site's time zone."
-              }
-            }
-          }
-        ],
-        "description": "One day's counts."
-      },
       "DownloadSetting": {
         "type": "string",
         "description": "What visitors may download from an album.",
@@ -10147,6 +10270,13 @@
               "null"
             ],
             "description": "Short ID of the photo or video; without it, the album itself."
+          },
+          "referrer": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The address of the page that led the visitor here, for views. Kept\nonly while the site counts it, without anything after `?` or `#`."
           }
         }
       },
@@ -11011,6 +11141,27 @@
           }
         }
       },
+      "ManagedAlbumCounts": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/Window",
+            "description": "Its page, its archive and its share button; not its photos'."
+          },
+          {
+            "type": "object",
+            "required": [
+              "id"
+            ],
+            "properties": {
+              "id": {
+                "type": "string",
+                "description": "Short ID of the album."
+              }
+            }
+          }
+        ],
+        "description": "One album's own counts."
+      },
       "ManagedCategory": {
         "type": "object",
         "description": "A category in the admin area.",
@@ -11813,6 +11964,31 @@
           }
         }
       },
+      "PageViewBody": {
+        "type": "object",
+        "required": [
+          "page"
+        ],
+        "properties": {
+          "key": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The page's slug or username. It only tells repeats of one page from\nviews of another, and is never kept. Never send search terms."
+          },
+          "page": {
+            "$ref": "#/components/schemas/SitePage"
+          },
+          "referrer": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The address of the page that led the visitor here. Kept only while\nthe site counts it, without anything after `?` or `#`."
+          }
+        }
+      },
       "PasskeyInfo": {
         "type": "object",
         "required": [
@@ -11865,6 +12041,15 @@
             "description": "The credential as `PublicKeyCredential.toJSON()` gives it."
           }
         }
+      },
+      "Period": {
+        "type": "string",
+        "description": "Which time the statistics cover.",
+        "enum": [
+          "30d",
+          "12m",
+          "all"
+        ]
       },
       "Photo": {
         "type": "object",
@@ -13336,6 +13521,26 @@
           }
         }
       },
+      "SiteKind": {
+        "type": "string",
+        "description": "What is counted for the whole site. `site_counts` accepts exactly these\nnames.",
+        "enum": [
+          "check_asked",
+          "check_solved",
+          "check_rejected",
+          "page_home",
+          "page_category",
+          "page_tag",
+          "page_profile",
+          "page_search",
+          "page_custom",
+          "crawler_google",
+          "crawler_bing",
+          "device_phone",
+          "device_tablet",
+          "device_desktop"
+        ]
+      },
       "SiteLink": {
         "type": "object",
         "description": "A link in the header or footer, labelled per language.",
@@ -13397,6 +13602,52 @@
               "null"
             ],
             "format": "int32"
+          }
+        }
+      },
+      "SitePage": {
+        "type": "string",
+        "description": "A page that isn't an album or photo.",
+        "enum": [
+          "home",
+          "category",
+          "tag",
+          "profile",
+          "search",
+          "custom"
+        ]
+      },
+      "SiteSeries": {
+        "type": "object",
+        "description": "One number of the whole site over the period.",
+        "required": [
+          "kind",
+          "total",
+          "points"
+        ],
+        "properties": {
+          "kind": {
+            "$ref": "#/components/schemas/SiteKind"
+          },
+          "points": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "format": "int64"
+            },
+            "description": "One number per entry of `starts`."
+          },
+          "previous": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "The period before; null as in `totals`."
+          },
+          "total": {
+            "type": "integer",
+            "format": "int64"
           }
         }
       },
@@ -13495,6 +13746,26 @@
           }
         }
       },
+      "SolveBody": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/Solution"
+          },
+          {
+            "type": "object",
+            "properties": {
+              "referrer": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "The address of the page that led here (`document.referrer`), for the\ncounters. Kept only while the site counts it, without anything after\n`?` or `#`."
+              }
+            }
+          }
+        ],
+        "description": "A solved challenge, and how the visitor got here."
+      },
       "SortOrder": {
         "type": "string",
         "description": "How an album sorts its photos and videos.",
@@ -13503,6 +13774,26 @@
           "capture_desc",
           "manual"
         ]
+      },
+      "SourceCount": {
+        "type": "object",
+        "description": "Where visitors came from.",
+        "required": [
+          "count"
+        ],
+        "properties": {
+          "count": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "source": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Host and path; null for all other sources together."
+          }
+        }
       },
       "StartRegeneration": {
         "type": "object",
@@ -13522,6 +13813,14 @@
             "$ref": "#/components/schemas/RegenerationScope"
           }
         }
+      },
+      "Step": {
+        "type": "string",
+        "description": "How long one point of a chart is.",
+        "enum": [
+          "day",
+          "month"
+        ]
       },
       "Tag": {
         "type": "object",
@@ -13648,7 +13947,7 @@
         "allOf": [
           {
             "$ref": "#/components/schemas/Counts",
-            "description": "Its own counts (page, archive, share button), last 30 days."
+            "description": "Its own counts (page, archive, share button) in the period."
           },
           {
             "type": "object",
@@ -13672,7 +13971,7 @@
         "allOf": [
           {
             "$ref": "#/components/schemas/Counts",
-            "description": "Last 30 days."
+            "description": "In the period."
           },
           {
             "type": "object",
@@ -13707,6 +14006,33 @@
             }
           }
         ]
+      },
+      "Totals": {
+        "type": "object",
+        "description": "Totals of albums and photos together.",
+        "required": [
+          "period",
+          "all_time"
+        ],
+        "properties": {
+          "all_time": {
+            "$ref": "#/components/schemas/Counts"
+          },
+          "period": {
+            "$ref": "#/components/schemas/Counts"
+          },
+          "previous": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Counts",
+                "description": "The period before; null for all time, and while there are no counts\nfrom that long ago."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
       },
       "TotpSetup": {
         "type": "object",

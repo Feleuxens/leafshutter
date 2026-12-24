@@ -35,6 +35,8 @@ const PUBLIC_ROUTES: &[(&str, &str)] = &[
     ("GET", "/api/v1/albums/{id}/archive/download"),
     // The album's rules decide; counting rules are tested in counts/tests.rs.
     ("POST", "/api/v1/albums/{id}/events"),
+    // Only adds to a counter; tested in counts/tests.rs.
+    ("POST", "/api/v1/events"),
     // The album's rules and its password decide; tested in password_tests.rs.
     ("POST", "/api/v1/albums/{id}/unlock"),
     // The album's rules and the bot check decide; tested in removal_tests.rs.
@@ -496,6 +498,13 @@ const PRIVATE_ROUTES: &[Case] = &[
     (
         "GET /api/v1/admin/albums",
         "/api/v1/admin/albums",
+        "GET",
+        no_body,
+        [UNAUTHORIZED, FORBIDDEN, S::OK, S::OK, S::OK],
+    ),
+    (
+        "GET /api/v1/admin/albums/counts",
+        "/api/v1/admin/albums/counts",
         "GET",
         no_body,
         [UNAUTHORIZED, FORBIDDEN, S::OK, S::OK, S::OK],

@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO source_counts (day, source, count)\n         SELECT $1, c.source, c.count FROM unnest($2::text[], $3::int[]) AS c (source, count)\n         ON CONFLICT (day, source) DO UPDATE SET count = source_counts.count + EXCLUDED.count",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Date",
+        "TextArray",
+        "Int4Array"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "0768fa51d67f3e7dd5c33331258f65d12ede6df79aa4ec4f13e418b0c44f7375"
+}

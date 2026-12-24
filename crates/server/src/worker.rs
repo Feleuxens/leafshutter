@@ -180,6 +180,15 @@ async fn maintenance(
             },
             Err(error) => tracing::warn!("cannot read the removal request retention: {error:#}"),
         }
+        match crate::counters::remove_old_sources(&db, &media.settings).await {
+            Ok(0) => {}
+            Ok(removed) => {
+                tracing::info!(removed, "removed old counts of where visitors came from")
+            }
+            Err(error) => {
+                tracing::warn!("cannot remove old counts of where visitors came from: {error:#}");
+            }
+        }
         match crate::unlocks::remove_expired(&db).await {
             Ok(0) => {}
             Ok(removed) => tracing::info!(removed, "removed expired album unlocks"),

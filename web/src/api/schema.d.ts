@@ -58,6 +58,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/albums/counts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The counts of the albums the signed-in user manages: their own, or every
+         *     album for admins, as in `GET /api/v1/admin/albums`. Albums without any
+         *     counts are left out.
+         */
+        get: operations["managed_album_counts"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/branding": {
         parameters: {
             query?: never;
@@ -161,8 +182,9 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Views, downloads and shares of the whole site: per day for the last 30
-         *     days, totals, and the most viewed albums and photos. For admins.
+         * Statistics of the whole site: views, downloads and shares over time, the
+         *     most viewed albums and photos, the bot check, other pages, search engine
+         *     crawlers, devices and where visitors came from. For admins.
          */
         get: operations["statistics"];
         put?: never;
@@ -1872,6 +1894,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/events": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Reports a view of a page that isn't an album or photo, for the counters.
+         *     The web app sends it when it shows such a page. Answers 204 whether or
+         *     not the request counted: programs, repeats within 30 minutes and
+         *     signed-in admins don't.
+         */
+        post: operations["report_page_view"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/exports/{id}/download": {
         parameters: {
             query?: never;
@@ -2920,16 +2964,30 @@ export interface components {
         };
         /** @description The numbers for the Status section. */
         CountStatistics: {
+            /** @description Whether the bot check is on now (`bot_check.enabled`). */
+            bot_check: boolean;
+            /** @description Whether sources are counted now (`counts.sources`). */
+            counts_sources: boolean;
+            period: components["schemas"]["Period"];
+            /** @description Albums and photos together, per entry of `starts`. */
+            points: components["schemas"]["Counts"][];
             /**
-             * @description Albums and photos together, per day, for the last 30 days, oldest
-             *     first. Days without counts are zero.
+             * @description The bot check, other pages, crawlers and devices: every kind, in a
+             *     fixed order.
              */
-            days: components["schemas"]["DayCounts"][];
-            /** @description The most viewed albums and photos of the last 30 days, most first. */
+            site: components["schemas"]["SiteSeries"][];
+            /** @description Where most visitors came from in the period, most first. */
+            sources: components["schemas"]["SourceCount"][];
+            /**
+             * @description The first day of each point of the charts, `YYYY-MM-DD` in the site's
+             *     time zone, oldest first.
+             */
+            starts: string[];
+            step: components["schemas"]["Step"];
+            /** @description The most viewed albums and photos of the period, most first. */
             top_albums: components["schemas"]["TopAlbum"][];
             top_photos: components["schemas"]["TopPhoto"][];
-            /** @description Albums and photos together. */
-            totals: components["schemas"]["Window"];
+            totals: components["schemas"]["Totals"];
         };
         /** @description Views, downloads and uses of the share button. */
         Counts: {
@@ -3070,11 +3128,6 @@ export interface components {
             /** @description `building`, `ready` or `failed`. */
             state: string;
         };
-        /** @description One day's counts. */
-        DayCounts: components["schemas"]["Counts"] & {
-            /** @description `YYYY-MM-DD`, in the site's time zone. */
-            day: string;
-        };
         /**
          * @description What visitors may download from an album.
          * @enum {string}
@@ -3162,6 +3215,11 @@ export interface components {
             event: components["schemas"]["VisitorEvent"];
             /** @description Short ID of the photo or video; without it, the album itself. */
             item?: string | null;
+            /**
+             * @description The address of the page that led the visitor here, for views. Kept
+             *     only while the site counts it, without anything after `?` or `#`.
+             */
+            referrer?: string | null;
         };
         /** @description A background job that ran out of attempts. */
         FailedJob: {
@@ -3531,6 +3589,11 @@ export interface components {
             kind: string;
             title: string;
         };
+        /** @description One album's own counts. */
+        ManagedAlbumCounts: components["schemas"]["Window"] & {
+            /** @description Short ID of the album. */
+            id: string;
+        };
         /** @description A category in the admin area. */
         ManagedCategory: {
             /** @description Short ID of the chosen cover photo. */
@@ -3855,6 +3918,19 @@ export interface components {
                 [key: string]: string;
             } | null;
         };
+        PageViewBody: {
+            /**
+             * @description The page's slug or username. It only tells repeats of one page from
+             *     views of another, and is never kept. Never send search terms.
+             */
+            key?: string | null;
+            page: components["schemas"]["SitePage"];
+            /**
+             * @description The address of the page that led the visitor here. Kept only while
+             *     the site counts it, without anything after `?` or `#`.
+             */
+            referrer?: string | null;
+        };
         PasskeyInfo: {
             /** Format: date-time */
             created_at: string;
@@ -3876,6 +3952,11 @@ export interface components {
             /** @description The credential as `PublicKeyCredential.toJSON()` gives it. */
             credential: Record<string, never>;
         };
+        /**
+         * @description Which time the statistics cover.
+         * @enum {string}
+         */
+        Period: "30d" | "12m" | "all";
         Photo: {
             /** @description The text for screen readers: alt text, otherwise title, otherwise empty. */
             alt: string;
@@ -4408,6 +4489,12 @@ export interface components {
             /** @description Palette and fonts. */
             theme: components["schemas"]["SiteTheme"];
         };
+        /**
+         * @description What is counted for the whole site. `site_counts` accepts exactly these
+         *     names.
+         * @enum {string}
+         */
+        SiteKind: "check_asked" | "check_solved" | "check_rejected" | "page_home" | "page_category" | "page_tag" | "page_profile" | "page_search" | "page_custom" | "crawler_google" | "crawler_bing" | "device_phone" | "device_tablet" | "device_desktop";
         /** @description A link in the header or footer, labelled per language. */
         SiteLink: {
             icon?: components["schemas"]["LinkIcon"] | null;
@@ -4432,6 +4519,24 @@ export interface components {
             url: string;
             /** Format: int32 */
             width?: number | null;
+        };
+        /**
+         * @description A page that isn't an album or photo.
+         * @enum {string}
+         */
+        SitePage: "home" | "category" | "tag" | "profile" | "search" | "custom";
+        /** @description One number of the whole site over the period. */
+        SiteSeries: {
+            kind: components["schemas"]["SiteKind"];
+            /** @description One number per entry of `starts`. */
+            points: number[];
+            /**
+             * Format: int64
+             * @description The period before; null as in `totals`.
+             */
+            previous?: number | null;
+            /** Format: int64 */
+            total: number;
         };
         SiteTheme: {
             /** @description The custom palette's colours, used when `palette` is `custom`. */
@@ -4465,17 +4570,38 @@ export interface components {
             salt: string;
             signature: string;
         };
+        /** @description A solved challenge, and how the visitor got here. */
+        SolveBody: components["schemas"]["Solution"] & {
+            /**
+             * @description The address of the page that led here (`document.referrer`), for the
+             *     counters. Kept only while the site counts it, without anything after
+             *     `?` or `#`.
+             */
+            referrer?: string | null;
+        };
         /**
          * @description How an album sorts its photos and videos.
          * @enum {string}
          */
         SortOrder: "capture_asc" | "capture_desc" | "manual";
+        /** @description Where visitors came from. */
+        SourceCount: {
+            /** Format: int64 */
+            count: number;
+            /** @description Host and path; null for all other sources together. */
+            source?: string | null;
+        };
         /** @description A run to start. */
         StartRegeneration: {
             /** @description The album's or photo's short ID; not for `instance`. */
             id?: string | null;
             scope: components["schemas"]["RegenerationScope"];
         };
+        /**
+         * @description How long one point of a chart is.
+         * @enum {string}
+         */
+        Step: "day" | "month";
         /** @description A tag on a photo. */
         Tag: {
             kind: components["schemas"]["TagKindName"];
@@ -4537,6 +4663,12 @@ export interface components {
             image?: components["schemas"]["Image"] | null;
             /** @description Its title, else its file name. */
             name: string;
+        };
+        /** @description Totals of albums and photos together. */
+        Totals: {
+            all_time: components["schemas"]["Counts"];
+            period: components["schemas"]["Counts"];
+            previous?: components["schemas"]["Counts"] | null;
         };
         TotpSetup: {
             /** @description The QR code as an SVG document. */
@@ -4853,6 +4985,41 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Album"][];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    managed_album_counts: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ManagedAlbumCounts"][];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
                 };
             };
             403: {
@@ -5191,7 +5358,9 @@ export interface operations {
     };
     statistics: {
         parameters: {
-            query?: never;
+            query?: {
+                period?: ("30d" | "12m" | "all") | null;
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -9191,7 +9360,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["Solution"];
+                "application/json": components["schemas"]["SolveBody"];
             };
         };
         responses: {
@@ -9217,6 +9386,27 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
+            };
+        };
+    };
+    report_page_view: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PageViewBody"];
+            };
+        };
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };

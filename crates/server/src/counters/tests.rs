@@ -168,8 +168,16 @@ async fn the_database_holds_counts_and_nothing_about_visitors(db: PgPool) {
         agent,
         now,
     );
+    state
+        .counters
+        .record_site(SiteKind::PageHome, "sport", visitor, agent, now);
+    state
+        .counters
+        .record_source("example.org/post".into(), visitor, agent, now);
     flush(&state).await.unwrap();
     assert!(state.counters.pending().is_empty());
+    assert!(state.counters.pending_site().is_empty());
+    assert!(state.counters.pending_sources().is_empty());
 
     let (views, downloads, shares): (i32, i32, i32) =
         sqlx::query_as("SELECT views, downloads, shares FROM media_counts WHERE item_id = $1")
@@ -189,14 +197,19 @@ async fn the_database_holds_counts_and_nothing_about_visitors(db: PgPool) {
     let columns: Vec<(String, String, String)> = sqlx::query_as(
         "SELECT table_name::text, column_name::text, data_type::text
          FROM information_schema.columns
-         WHERE table_name IN ('album_counts', 'media_counts') ORDER BY 1, ordinal_position",
+         WHERE table_name IN ('album_counts', 'media_counts', 'site_counts', 'source_counts')
+         ORDER BY 1, ordinal_position",
     )
     .fetch_all(&db)
     .await
     .unwrap();
     for (table, column, kind) in &columns {
         assert!(
-            matches!(kind.as_str(), "uuid" | "date" | "integer"),
+            matches!(kind.as_str(), "uuid" | "date" | "integer")
+                || matches!(
+                    (table.as_str(), column.as_str()),
+                    ("site_counts", "kind") | ("source_counts", "source")
+                ),
             "{table}.{column} is {kind}"
         );
     }
@@ -256,4 +269,113 @@ async fn counts_of_deleted_items_are_dropped(db: PgPool) {
         .await
         .unwrap();
     assert_eq!(rows, 1);
+}
+
+#[test]
+fn sources_are_kept_without_anything_personal() {
+    let own = Some("https://photos.example.com");
+    let kept = |referrer: &str| source(referrer, own);
+    let some = |text: &str| Some(text.to_owned());
+    assert_eq!(
+        kept("https://www.instagram.com/"),
+        some("www.instagram.com")
+    );
+    assert_eq!(
+        kept("https://user:pw@Forum.example.org:8443/thread/12/?fbclid=abc&u=me#post-3"),
+        some("forum.example.org/thread/12")
+    );
+    // This site, whatever the page.
+    assert_eq!(kept("https://photos.example.com/a/run~secret/x"), None);
+    // An unlisted album's secret, on another site or an unknown own name.
+    let secret = "https://alias.example.net/a/run~Zk3vN8qLr2TxWc5YbH7dMa/AbCdEfGhIj";
+    assert_eq!(kept(secret), some("alias.example.net"));
+    assert_eq!(kept(&secret.replace('~', "%7E")), some("alias.example.net"));
+    // Other: apps, addresses and local names.
+    for other in [
+        "android-app://com.google.android.gm/",
+        "http://192.168.1.4/admin",
+        "http://[2001:db8::1]/",
+        "http://[::ffff:10.0.0.1]/",
+        "http://localhost:3000/x",
+        "http://intranet/wiki",
+        "http://nas.local/photos",
+        "http://router.home.arpa/",
+    ] {
+        assert_eq!(kept(other), some(""), "{other}");
+    }
+    let long = format!("https://example.org/{}", "x".repeat(400));
+    assert_eq!(kept(&long), some("example.org"));
+    for nothing in ["", "about:client/x y", "not an address"] {
+        assert!(kept(nothing).is_none_or(|s| s.is_empty()), "{nothing}");
+    }
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn the_database_accepts_every_kind_and_adds_up(db: PgPool) {
+    let state = AppState::for_tests(db.clone());
+    for _ in 0..2 {
+        for kind in SiteKind::ALL {
+            state.counters.add_site(kind);
+        }
+        flush(&state).await.unwrap();
+    }
+    let rows: Vec<(String, i32)> = sqlx::query_as("SELECT kind, count FROM site_counts")
+        .fetch_all(&db)
+        .await
+        .unwrap();
+    assert_eq!(rows.len(), SiteKind::ALL.len());
+    assert!(rows.iter().all(|(_, n)| *n == 2), "{rows:?}");
+    for kind in SiteKind::ALL {
+        assert_eq!(serde_json::to_value(kind).unwrap(), kind.as_str());
+    }
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn a_day_keeps_a_limited_number_of_sources(db: PgPool) {
+    let state = AppState::for_tests(db.clone());
+    let now = Instant::now();
+    // Over several writes, so the limit isn't only the one in memory.
+    for start in [0, 150, 300] {
+        for n in start..start + 150 {
+            let site = format!("site{n}.example.org");
+            state
+                .counters
+                .record_source(site, ip("198.51.100.4"), SAFARI, now);
+        }
+        flush(&state).await.unwrap();
+    }
+    let known: i64 = sqlx::query_scalar("SELECT count(*) FROM source_counts WHERE source <> ''")
+        .fetch_one(&db)
+        .await
+        .unwrap();
+    assert_eq!(known, i64::try_from(SOURCES_PER_DAY).unwrap());
+    let total: i64 = sqlx::query_scalar("SELECT sum(count) FROM source_counts")
+        .fetch_one(&db)
+        .await
+        .unwrap();
+    assert_eq!(total, 450, "the rest counts as other");
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn old_sources_are_deleted_only_when_the_setting_says_so(db: PgPool) {
+    let state = AppState::for_tests(db.clone());
+    sqlx::query(
+        "INSERT INTO source_counts (day, source, count)
+         VALUES (current_date - 800, 'old.example.org', 1), (current_date, 'new.example.org', 1)",
+    )
+    .execute(&db)
+    .await
+    .unwrap();
+    assert_eq!(remove_old_sources(&db, &state.settings).await.unwrap(), 0);
+    sqlx::query("INSERT INTO settings (key, value) VALUES ('counts.sources_months', '12')")
+        .execute(&db)
+        .await
+        .unwrap();
+    let state = AppState::for_tests(db.clone());
+    assert_eq!(remove_old_sources(&db, &state.settings).await.unwrap(), 1);
+    let left: Vec<String> = sqlx::query_scalar("SELECT source FROM source_counts")
+        .fetch_all(&db)
+        .await
+        .unwrap();
+    assert_eq!(left, ["new.example.org"]);
 }

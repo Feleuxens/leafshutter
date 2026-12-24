@@ -146,6 +146,7 @@ pub struct Photo {
 pub async fn get_photo(
     State(state): State<AppState>,
     MaybeUser(user): MaybeUser,
+    crate::auth::ClientIp(ip): crate::auth::ClientIp,
     Path((id, item)): Path<(String, String)>,
     Query(query): Query<AlbumQuery>,
     headers: axum::http::HeaderMap,
@@ -154,7 +155,11 @@ pub async fn get_photo(
     let visit = crate::unlocks::Visit::from_headers(&headers);
     let album = open_album(&state, user.as_ref(), &visit, &id, query.secret.as_deref()).await?;
     if !crate::check::passed_as(&state, &headers, user.is_some()).await? {
-        return Err(check_required(&state, &album, &item).await?);
+        let error = check_required(&state, &album, &item).await?;
+        state
+            .counters
+            .record_check_asked(ip, crate::counters::user_agent(&headers));
+        return Err(error);
     }
 
     // The album's order, as the grid shows it to this visitor.

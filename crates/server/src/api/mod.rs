@@ -419,6 +419,8 @@ fn api_router() -> OpenApiRouter<AppState> {
         .routes(routes!(albums::list_album_media))
         .routes(routes!(counts::report_event))
         .routes(routes!(counts::album_counts))
+        .routes(routes!(counts::managed_album_counts))
+        .routes(routes!(counts::report_page_view))
         .routes(routes!(photos::get_photo))
         .routes(routes!(photos::request_download))
         .routes(routes!(site::site_info))

@@ -1,20 +1,24 @@
 ---
-// Status: counts, running and failed jobs, recently changed albums, visits.
-// Admins
-// only.
+// Status: counts, running and failed jobs, recently changed albums, and the
+// site's statistics over a chosen period. Admins only.
 import { adminApi } from '../../admin/server';
 import { CountStatistics } from '../../components/admin/CountStatistics';
 import { Overview } from '../../components/admin/Overview';
 import { RegenerationPanel } from '../../components/admin/RegenerationPanel';
+import { SiteStatistics } from '../../components/admin/SiteStatistics';
+import Chip from '../../components/ui/Chip.astro';
 import { t } from '../../i18n';
 import AdminLayout from '../../layouts/AdminLayout.astro';
 
 const lang = Astro.locals.lang;
 const api = adminApi(Astro);
+const PERIODS = ['30d', '12m', 'all'] as const;
+const asked = Astro.url.searchParams.get('period');
+const period = PERIODS.find((p) => p === asked) ?? '30d';
 const [{ data: overview }, { data: runs = [] }, { data: counts }] = await Promise.all([
   api.GET('/api/v1/admin/overview'),
   api.GET('/api/v1/admin/regenerations'),
-  api.GET('/api/v1/admin/counts'),
+  api.GET('/api/v1/admin/counts', { params: { query: { period } } }),
 ]);
 ---
 
@@ -24,7 +28,22 @@ const [{ data: overview }, { data: runs = [] }, { data: counts }] = await Promis
   </div>
   <div class="ls-admin-stack">
     {overview && <Overview client:load lang={lang} initial={overview} />}
-    {counts && <CountStatistics client:visible lang={lang} data={counts} />}
+    {counts && (
+      <>
+        <nav class="ls-chips" id="statistics" aria-label={t(lang, 'counts.period')}>
+          {PERIODS.map((option) => (
+            <Chip
+              href={`/settings/status${option === '30d' ? '' : `?period=${option}`}#statistics`}
+              selected={option === period}
+            >
+              {t(lang, `counts.period.${option}`)}
+            </Chip>
+          ))}
+        </nav>
+        <CountStatistics client:visible lang={lang} data={counts} />
+        <SiteStatistics client:visible lang={lang} data={counts} />
+      </>
+    )}
     <RegenerationPanel client:load lang={lang} initial={runs} />
   </div>
 </AdminLayout>

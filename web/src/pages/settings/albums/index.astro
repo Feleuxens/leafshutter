@@ -13,9 +13,17 @@ const SORTS = ['default', 'views_30d', 'views_all'] as const;
 type Sort = (typeof SORTS)[number];
 const asked = Astro.url.searchParams.get('sort');
 const sort: Sort = SORTS.find((s) => s === asked) ?? 'default';
-const { data: albums = [] } = await adminApi(Astro).GET('/api/v1/admin/albums', {
-  params: { query: { sort: sort === 'default' ? undefined : sort } },
-});
+const api = adminApi(Astro);
+const [{ data: albums = [] }, { data: counts }] = await Promise.all([
+  api.GET('/api/v1/admin/albums', {
+    params: { query: { sort: sort === 'default' ? undefined : sort } },
+  }),
+  api.GET('/api/v1/admin/albums/counts'),
+]);
+// Views of the album pages, as "Most viewed" sorts them. Albums nobody
+// viewed yet have no entry.
+const views = new Map((counts ?? []).map((c) => [c.id, c]));
+const number = new Intl.NumberFormat(lang);
 const rows = Object.fromEntries(
   albums.map((album) => {
     const parts = [
@@ -23,6 +31,16 @@ const rows = Object.fromEntries(
       tCount(lang, 'count.photos', album.photo_count),
     ];
     if (album.video_count > 0) parts.push(tCount(lang, 'count.videos', album.video_count));
+    if (counts) {
+      const all = views.get(album.id)?.all_time.views ?? 0;
+      const recent = views.get(album.id)?.last_30_days.views ?? 0;
+      const total = tCount(lang, 'count.views', all);
+      parts.push(
+        all > 0
+          ? `${total} ${t(lang, 'admin.albums.recentViews', { count: number.format(recent) })}`
+          : total,
+      );
+    }
     const owner =
       album.owner !== user.username
         ? t(lang, 'admin.albums.owner', { name: album.owner })

@@ -92,6 +92,12 @@ async fn a_solved_challenge_sets_a_cookie_that_opens_the_album(db: PgPool) {
         .send(Method::POST, "/api/v1/check", Some(wrong), Some(&csrf))
         .await;
     assert_eq!(reply.status, StatusCode::UNPROCESSABLE_ENTITY);
+    // Asked once however many pages that took, solved once, rejected twice.
+    use crate::counters::SiteKind;
+    let counted = state.counters.pending_site();
+    assert_eq!(counted[&SiteKind::CheckAsked], 1, "{counted:?}");
+    assert_eq!(counted[&SiteKind::CheckSolved], 1, "{counted:?}");
+    assert_eq!(counted[&SiteKind::CheckRejected], 2, "{counted:?}");
 }
 
 #[sqlx::test(migrations = "../../migrations")]

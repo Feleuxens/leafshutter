@@ -34,6 +34,8 @@ export interface PrivacyValues {
   'counts.public_views': boolean;
   'counts.public_downloads': boolean;
   'counts.public_shares': boolean;
+  'counts.sources': boolean;
+  'counts.sources_months': number;
   'removal_requests.album_owners': boolean;
   'removal_requests.retention_days': number;
   rate_limits: RateLimits;
@@ -172,6 +174,30 @@ export function PrivacySettings({ lang, initial }: Props) {
             </label>
           ),
         )}
+        <label className="ls-check">
+          <input
+            type="checkbox"
+            checked={values['counts.sources']}
+            onChange={(e) => setValues((s) => ({ ...s, 'counts.sources': e.target.checked }))}
+          />
+          <span>
+            {tr('privacy.counts.sources')}
+            <small className="ls-field-hint">{tr('privacy.counts.sourcesHint')}</small>
+          </span>
+        </label>
+        <label className="ls-field">
+          <span className="ls-field-label">{tr('privacy.counts.sourcesMonths')}</span>
+          <input
+            type="number"
+            min={0}
+            max={1200}
+            value={values['counts.sources_months']}
+            onChange={(e) =>
+              setValues((s) => ({ ...s, 'counts.sources_months': Number(e.target.value) }))
+            }
+          />
+          <span className="ls-field-hint">{tr('privacy.counts.sourcesMonthsHint')}</span>
+        </label>
       </section>
       <section className="ls-card ls-settings-card">
         <h2>{tr('privacy.removals.title')}</h2>

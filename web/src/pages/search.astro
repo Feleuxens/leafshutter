@@ -10,6 +10,7 @@ import SiteHeader from '../components/ui/SiteHeader.astro';
 import { t, tCount } from '../i18n';
 import BaseLayout from '../layouts/BaseLayout.astro';
 import { albumMeta } from '../lib/format';
+import { reportPage } from '../lib/count';
 import { visitorApi } from '../lib/visitor';
 
 const PAGE = 60;
@@ -17,8 +18,11 @@ const lang = Astro.locals.lang;
 const info = Astro.locals.site;
 const q = (Astro.url.searchParams.get('q') ?? '').slice(0, 200);
 const titles = info.layout.tile_titles === 'below' ? 'below' : 'over';
+const api = visitorApi(Astro);
+// Counted from the server, without what was searched for.
+reportPage(api, Astro.request, 'search');
 const { data: results } = q.trim()
-  ? await visitorApi(Astro).GET('/api/v1/search', {
+  ? await api.GET('/api/v1/search', {
       params: { query: { q, offset: 0, limit: PAGE + 1 } },
     })
   : { data: undefined };

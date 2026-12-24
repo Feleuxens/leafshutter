@@ -13,6 +13,7 @@ import { atLeast, roleOf } from '../admin/nav';
 import { t, tCount } from '../i18n';
 import BaseLayout from '../layouts/BaseLayout.astro';
 import { albumDate } from '../lib/format';
+import { reportPage } from '../lib/count';
 import { pageFrom } from '../lib/pages';
 import { visitorApi } from '../lib/visitor';
 import { categoryName } from '../lib/categories';
@@ -82,6 +83,8 @@ if (!endless && page > lastPage)
     lastPage === 1 ? base : `${base}${base.includes('?') ? '&' : '?'}page=${lastPage}`,
     302,
   );
+// Counted from the server: no script needed.
+reportPage(api, Astro.request, 'home');
 const showBanner = banner && (endless || page === 1);
 const user = Astro.locals.user;
 const canCreate = user && atLeast(roleOf(user), 'editor');

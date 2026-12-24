@@ -567,6 +567,16 @@ photos have their own rows. The rules that need no clock or randomness
 (which user agents are programs, the day in the site's time zone, an
 album's choice over the site's) are in `leafshutter_core::counts`.
 
+Numbers for the whole site take the same way into `site_counts`, one row per
+day and kind (`SiteKind`). Astro's server side reports views of the start
+page, categories, tags, profiles, search and own pages
+(`POST /api/v1/events`); the bot check counts itself. While
+`counts.sources` is on, views and solved bot checks also carry the address
+of the page that led here, which `crate::counters::source` shortens before
+it goes into `source_counts`. A new kind needs a migration that adds it to
+the table's `CHECK`. `GET /api/v1/admin/counts` returns everything the
+Status section shows, by day or by month.
+
 ## Translations
 
 UI texts come from one translation file per language. German and English are

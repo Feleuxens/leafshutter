@@ -657,6 +657,22 @@ pub const COUNTS_PUBLIC_SHARES: Setting<bool> = Setting {
     check: |_| Ok(()),
 };
 
+/// Whether the pages that lead visitors here are counted.
+pub const COUNTS_SOURCES: Setting<bool> = Setting {
+    key: "counts.sources",
+    description: "Count which pages lead visitors here: their address without anything after ? or # (true or false)",
+    default: || false,
+    check: |_| Ok(()),
+};
+
+/// How long the counts of those pages are kept.
+pub const COUNTS_SOURCES_MONTHS: Setting<u32> = Setting {
+    key: "counts.sources_months",
+    description: "Months the counts of pages that lead visitors here are kept; 0 keeps them forever",
+    default: || 0,
+    check: |&v| whole_number_between(0, 1200, v),
+};
+
 /// Request limits per client address (#94).
 pub const RATE_LIMITS: Setting<crate::limits::RateLimits> = Setting {
     key: "rate_limits",
@@ -1226,6 +1242,8 @@ pub static ALL: &[&dyn Definition] = &[
     &REMOVAL_ALBUM_OWNERS,
     &COUNTS_PUBLIC_DOWNLOADS,
     &COUNTS_PUBLIC_SHARES,
+    &COUNTS_SOURCES,
+    &COUNTS_SOURCES_MONTHS,
     &FEED_ORIGINS,
     &THEME_PALETTE,
     &THEME_CUSTOM_PALETTE,

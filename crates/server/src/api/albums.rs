@@ -543,6 +543,9 @@ pub(super) async fn require_check(
         );
         return Ok(());
     }
+    state
+        .counters
+        .record_check_asked(ip, crate::counters::user_agent(headers));
     let preview = if opened.effective.visibility == Visibility::Private {
         None
     } else {

@@ -44,8 +44,9 @@ fn code(secret: &[u8], offset: i64) -> String {
 }
 
 /// Adds an authenticator app for the signed-in (or enrolling) browser.
-/// Returns the secret and the answer to confirming it.
-async fn add_totp(browser: &mut Browser) -> (Vec<u8>, Reply) {
+/// Returns the secret, the code that confirmed it and the answer. Reuse that
+/// code to test repeats: a new one differs once the 30-second step is over.
+async fn add_totp(browser: &mut Browser) -> (Vec<u8>, String, Reply) {
     let setup = call(browser, Method::POST, "/api/v1/auth/totp/start", None).await;
     assert_eq!(setup.status, StatusCode::OK, "{}", setup.body);
     assert!(
@@ -64,14 +65,15 @@ async fn add_totp(browser: &mut Browser) -> (Vec<u8>, Reply) {
     )
     .await;
     assert_eq!(wrong.body["error"], "wrong_code");
+    let used = code(&secret, 0);
     let confirmed = call(
         browser,
         Method::POST,
         "/api/v1/auth/totp",
-        Some(json!({ "code": code(&secret, 0) })),
+        Some(json!({ "code": used })),
     )
     .await;
-    (secret, confirmed)
+    (secret, used, confirmed)
 }
 
 async fn signed_in_as(browser: &mut Browser) -> Value {
@@ -92,7 +94,7 @@ async fn an_authenticator_app_guards_the_sign_in(db: PgPool) {
         StatusCode::OK
     );
 
-    let (secret, confirmed) = add_totp(&mut browser).await;
+    let (secret, used_code, confirmed) = add_totp(&mut browser).await;
     assert_eq!(confirmed.status, StatusCode::OK, "{}", confirmed.body);
     let codes: Vec<String> =
         serde_json::from_value(confirmed.body["recovery_codes"].clone()).unwrap();
@@ -122,7 +124,7 @@ async fn an_authenticator_app_guards_the_sign_in(db: PgPool) {
         &mut browser,
         Method::POST,
         "/api/v1/auth/sign-in/second-factor",
-        Some(json!({ "code": code(&secret, 0) })),
+        Some(json!({ "code": used_code })),
     )
     .await;
     assert_eq!(used.body["error"], "wrong_code");
@@ -257,7 +259,7 @@ async fn admins_must_add_a_second_factor_when_the_site_requires_one(db: PgPool) 
         olga.get("/api/v1/admin/users").await.status,
         StatusCode::UNAUTHORIZED
     );
-    let (_, enrolled) = add_totp(&mut olga).await;
+    let (_, _, enrolled) = add_totp(&mut olga).await;
     assert_eq!(enrolled.status, StatusCode::OK, "{}", enrolled.body);
     assert_eq!(enrolled.body["session"]["user"]["username"], "olga");
     assert_eq!(
@@ -428,7 +430,7 @@ async fn the_command_line_removes_second_factors(db: PgPool) {
     create_user(&state, "anna", "admin").await;
     let mut browser = Browser::from_address(state.clone(), "10.73.0.1:1");
     browser.sign_in("anna", PASSWORD).await;
-    let (_, confirmed) = add_totp(&mut browser).await;
+    let (_, _, confirmed) = add_totp(&mut browser).await;
     assert_eq!(confirmed.status, StatusCode::OK);
 
     crate::owner::reset_password(
